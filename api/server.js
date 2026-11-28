@@ -4639,11 +4639,19 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const hasta    = new Date(ahoraArg); hasta.setDate(hasta.getDate() + 30);
     const hastaISO = hasta.toISOString().split("T")[0];
 
-    const upcoming = branchPanel.from(req, "turnos").select("*")
+    const agendaFields = [
+      "id", "created_at", "fecha_pago", "fecha", "hora", "nombre", "apellido",
+      "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
+      "precio_cobrado", "presupuesto_detalle", "monto_pagado", "tipo_cobro", "porcentaje_sena",
+      "pago_estado", "metodo_pago", "estado", "email", "telefono", "notas", "extras",
+      "monto_extras", "tc_gastados",
+    ].join(",");
+
+    const upcoming = branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).gte("fecha", hoyISO).lte("fecha", hastaISO).neq("estado", "cancelado")
       .order("fecha", { ascending: true }).order("hora", { ascending: true });
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-    const recentPayments = req.query.vista === "turnos" ? branchPanel.from(req, "turnos").select("*")
+    const recentPayments = req.query.vista === "turnos" ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
       .gte("fecha_pago", since).order("fecha_pago", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
     const [future, recent] = await Promise.all([upcoming, recentPayments]);
