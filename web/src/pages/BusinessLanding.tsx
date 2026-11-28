@@ -186,8 +186,9 @@ export default function BusinessLanding() {
     return () => controller.abort()
   }, [slug])
 
+  const hasServices = services.length > 0
   React.useEffect(() => {
-    if (state !== "ready" || !members.length || !services.length) return
+    if (state !== "ready" || !members.length || !hasServices) return
     const controller = new AbortController()
     const formatter = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" })
     const firstDate = new Date(`${formatter.format(new Date())}T12:00:00Z`)
@@ -219,7 +220,7 @@ export default function BusinessLanding() {
       if (!controller.signal.aborted) setAvailability(Object.fromEntries([...todayRows.filter(row => row.next), ...futureRows].map(row => [row.id, row.next])))
     })
     return () => controller.abort()
-  }, [state, slug, members, services])
+  }, [state, slug, members, hasServices])
 
   const loadOffers = React.useCallback(() => {
     if (!slug) return
