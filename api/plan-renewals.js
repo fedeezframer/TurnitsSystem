@@ -1,0 +1,189 @@
+import { verifyQuoteWebhook } from "./quote-payments.js";
+
+const states = new Set(["pending", "authorized", "paused", "cancelled"]);
+const terminalError = new Set([400, 401, 403, 422]);
+const safeId = (value) => /^[a-z0-9]{1,80}$/i.test(String(value ?? ""));
+const localId = (value) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(value ?? ""));
+const read = ({ data, error }) => { if (error) throw error; return data; };
+const conflict = (message) => Object.assign(new Error(message), { publicMessage: message, status: 409 });
+
+function checkoutLink(value) {
+  try {
+    const url = new URL(value);
+    return url.origin === "https://www.mercadopago.com.ar" && url.pathname === "/subscriptions/checkout"
+      ? url.href : null;
+  } catch { return null; }
+}
+
+export function registerPlanRenewals({
+  app, db, fetch, requireAuth, limiter, userBySlug, planPrice,
+  panelUrl, invalidateCache, notify, env = process.env, clock = Date.now,
+}) {
+  const token = env.MP_SUBSCRIPTIONS_ACCESS_TOKEN;
+  const secret = env.MP_SUBSCRIPTIONS_WEBHOOK_SECRET;
+  const configured = Boolean(token && secret);
+  const enabled = configured && env.MP_SUBSCRIPTIONS_ENABLED === "true";
+  const table = () => db.from("renovaciones_automaticas");
+  const current = async (userId) => read(await table().select("*").eq("usuario_id", userId).neq("estado", "cancelled").maybeSingle());
+  const lookup = async (id) => read(await table().select("*").eq("id", id).maybeSingle());
+  const localForProvider = async (remote) => {
+    if (!localId(remote.external_reference)) return null;
+    return lookup(remote.external_reference);
+  };
+  const panelData = (row) => row && ({
+    plan: row.plan, importe: row.importe, estado: row.estado,
+    siguiente_cobro: row.siguiente_cobro, ultimo_estado_pago: row.ultimo_estado_pago,
+    enlace: row.estado === "pending" ? checkoutLink(row.enlace) : null,
+  });
+
+  async function provider(path, body, method = "POST") {
+    const response = await fetch("https://api.mercadopago.com" + path, {
+      method: body ? method : "GET",
+      headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      signal: AbortSignal.timeout(10000),
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) throw Object.assign(new Error("Mercado Pago rechazó la operación."), { providerStatus: response.status });
+    return response.json();
+  }
+
+  async function sync(row, remote) {
+    if (!safeId(remote.id) || remote.external_reference !== row.id
+        || (row.proveedor_id && row.proveedor_id !== remote.id)) throw new Error("Referencia de suscripción inválida");
+    const estado = remote.status === "canceled" ? "cancelled" : remote.status;
+    const recurring = remote.auto_recurring;
+    if (!states.has(estado) || !recurring || recurring.currency_id !== "ARS"
+        || Number(recurring.frequency) !== 1 || recurring.frequency_type !== "months"
+        || Number(recurring.transaction_amount) !== Number(row.importe)) throw new Error("Condiciones de suscripción inválidas");
+    const next = remote.next_payment_date;
+    const values = {
+      proveedor_id: remote.id, estado, enlace: checkoutLink(remote.init_point) || row.enlace,
+      siguiente_cobro: estado === "cancelled" ? null : Number.isFinite(Date.parse(next)) ? next : row.siguiente_cobro,
+    };
+    const updated = read(await table().update(values).eq("id", row.id).neq("estado", "cancelled").select("*").maybeSingle());
+    return updated || await lookup(row.id);
+  }
+
+  async function applyInvoice(invoice) {
+    if (!safeId(invoice.preapproval_id) || !safeId(invoice.id)) return;
+    let row = read(await table().select("*").eq("proveedor_id", invoice.preapproval_id).maybeSingle());
+    if (!row) {
+      const remote = await provider("/preapproval/" + invoice.preapproval_id);
+      const local = await localForProvider(remote);
+      if (!local) return;
+      row = await sync(local, remote);
+    }
+    if (invoice.currency_id !== "ARS" || Number(invoice.transaction_amount) !== Number(row.importe)
+        || !Number.isFinite(Date.parse(invoice.debit_date))) throw new Error("Datos de cuota inválidos");
+    const payment = invoice.payment;
+    if (payment?.status === "approved" && safeId(payment.id)) {
+      const applied = read(await db.rpc("acreditar_cuota_plan_automatico", {
+        p_suscripcion: row.id, p_factura: String(invoice.id), p_payment: String(payment.id),
+        p_importe: row.importe, p_debito: invoice.debit_date,
+      }));
+      if (applied) {
+        const user = read(await db.from("usuarios").select("slug").eq("id", row.usuario_id).single());
+        invalidateCache(user.slug);
+      }
+    } else if (payment?.status === "rejected") {
+      const rejected = read(await table().update({ ultimo_estado_pago: "rejected", ultimo_debito: invoice.debit_date })
+        .eq("id", row.id).or(`ultimo_debito.is.null,ultimo_debito.lt.${new Date(invoice.debit_date).toISOString()}`)
+        .select("id").maybeSingle());
+      if (rejected) {
+        const user = read(await db.from("usuarios").select("slug").eq("id", row.usuario_id).single());
+        await notify(user.slug);
+      }
+    }
+  }
+
+  const respond = (handler) => async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try { res.json({ success: true, ...await handler(req) }); }
+    catch (error) {
+      console.error("Turnits / renovación automática:", error.code || error.providerStatus || error.name);
+      const message = error.publicMessage || (error.code === "P0001" ? error.message : "No se pudo gestionar la renovación automática. Volvé a consultar en Mi plan.");
+      res.status(error.status || (error.code === "P0001" ? 409 : 503)).json({ success: false, error: message });
+    }
+  };
+
+  app.get("/suscripcion/:slug/automatica", requireAuth, respond(async (req) => {
+    if (!configured) return { disponible: false, suscripcion: null };
+    const user = await userBySlug(req.params.slug);
+    let row = await current(user.id);
+    if (row?.proveedor_id) {
+      try { row = await sync(row, await provider("/preapproval/" + row.proveedor_id)); }
+      catch { /* Keep the last verified status if Mercado Pago is temporarily unavailable. */ }
+    }
+    return {
+      disponible: enabled, suscripcion: row?.estado === "cancelled" ? null : panelData(row),
+      precios: enabled ? { basico: planPrice("basico"), premium: planPrice("premium") } : undefined,
+    };
+  }));
+
+  app.post("/suscripcion/:slug/automatica", limiter, requireAuth, respond(async (req) => {
+    if (!enabled) throw conflict("La renovación automática todavía no está habilitada.");
+    const user = await userBySlug(req.params.slug);
+    const plan = req.body?.plan;
+    if (!["basico", "premium"].includes(plan) || req.body?.autorizacion !== true) throw conflict("Elegí un plan y confirmá el cobro mensual.");
+    const { fila, creada } = read(await db.rpc("preparar_renovacion_automatica", {
+      p_usuario: user.id, p_plan: plan, p_importe: planPrice(plan),
+    }));
+    if (!creada) return { suscripcion: panelData(fila) };
+    const start = Date.parse(fila.siguiente_cobro);
+    try {
+      const remote = await provider("/preapproval", {
+        reason: `Turnits — Plan ${plan === "basico" ? "Básico" : "Premium"} mensual`,
+        external_reference: fila.id, payer_email: user.email,
+        auto_recurring: {
+          frequency: 1, frequency_type: "months", transaction_amount: Number(fila.importe), currency_id: "ARS",
+          ...(start > clock() ? { start_date: new Date(start).toISOString() } : {}),
+        },
+        back_url: new URL("/renovar", panelUrl).href, status: "pending",
+      });
+      return { suscripcion: panelData(await sync(fila, remote)) };
+    } catch (error) {
+      if (terminalError.has(error.providerStatus)) {
+        read(await table().update({ estado: "cancelled" }).eq("id", fila.id).eq("estado", "creating").is("proveedor_id", null));
+      }
+      // A timeout can mean the authorization exists. Keep the reservation until its signed webhook arrives.
+      throw error;
+    }
+  }));
+
+  app.post("/suscripcion/:slug/automatica/cancelar", limiter, requireAuth, respond(async (req) => {
+    if (!configured) throw conflict("La renovación automática no está disponible.");
+    const user = await userBySlug(req.params.slug);
+    const row = await current(user.id);
+    if (!row) return { suscripcion: null };
+    if (!row.proveedor_id) throw conflict("Mercado Pago todavía no confirmó la creación. Revisá el estado antes de cancelar.");
+    const remote = await provider("/preapproval/" + row.proveedor_id, { status: "canceled" }, "PUT");
+    const updated = await sync(row, remote);
+    if (updated.estado !== "cancelled") throw new Error("Cancelación no confirmada");
+    return { suscripcion: null };
+  }));
+
+  app.post("/webhook/suscripciones-turnits", async (req, res) => {
+    if (!configured) return res.sendStatus(503);
+    const id = req.query["data.id"];
+    if (!verifyQuoteWebhook(req.headers, id, secret, clock()) || String(req.body?.data?.id) !== id) return res.sendStatus(401);
+    try {
+      if (req.body.type === "subscription_preapproval") {
+        const remote = await provider("/preapproval/" + id);
+        const row = await localForProvider(remote);
+        if (row) await sync(row, remote);
+      } else if (req.body.type === "subscription_authorized_payment") {
+        await applyInvoice(await provider("/authorized_payments/" + id));
+      } else if (req.body.type === "payment") {
+        // Some issuers send the final status via the Payments event.
+        const invoices = await provider("/authorized_payments/search?" + new URLSearchParams({ payment_id: id }));
+        for (const invoice of invoices.results || []) if (String(invoice.payment?.id) === id) await applyInvoice(invoice);
+      }
+      return res.sendStatus(200);
+    } catch (error) {
+      console.error("Turnits / aviso de renovación automática:", error.code || error.providerStatus || error.name);
+      return res.sendStatus(503);
+    }
+  });
+
+  return async (userId) => configured && Boolean(await current(userId));
+}

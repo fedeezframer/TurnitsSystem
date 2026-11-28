@@ -23,6 +23,7 @@ import { validCategories } from "../web/src/shared/categories.js";
 import { createBrowse } from "./browse.js";
 import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
+import { registerPlanRenewals } from "./plan-renewals.js";
 import { createReferenceCleanup } from "./quote-references.js";
 import { validateEnvironment, stagingMiddleware } from "./environment.js";
 import path from "node:path";
@@ -8364,6 +8365,16 @@ async function usuarioCompraPlan(slug) {
   if(!data)throw new Error("Negocio no encontrado.");
   return data;
 }
+const hasAutomaticPlanRenewal = registerPlanRenewals({
+  app, db: supabase, fetch, requireAuth, limiter: limiterAuth,
+  userBySlug: (slug) => usuarioCompraPlan(cleanSlug(slug)),
+  planPrice: precioMensualPlan, panelUrl: PANEL_URL, invalidateCache,
+  notify: (slug) => crearNotificacion({
+    slug, tipo: "sistema", titulo: "No se aprobó la renovación",
+    mensaje: "Revisá tu medio de pago en Mercado Pago y el estado de la suscripción desde Mi plan.",
+    data: { seccion: "pagos" },
+  }),
+});
 // Preferences usa distintas firmas de update según la versión del SDK.
 // Enviar JSON explícito evita que se omita el cuerpo al cambiar de medio.
 async function solicitarPreferenciaPlan(body, id) {
@@ -8566,6 +8577,7 @@ app.post("/renovacion/checkout/:slug", requireAuth, async (req, res) => {
     if (error) throw error;
     if (!user) return res.status(404).json({ success: false, error: "Negocio no encontrado." });
     const planCompra = req.body?.plan || (user.plan === "premium" ? "premium" : "basico");
+    if (await hasAutomaticPlanRenewal(user.id)) return res.status(409).json({ success: false, error: "Gestioná primero la renovación automática desde Mi plan." });
     if (!["basico", "premium"].includes(planCompra)) return res.status(400).json({ success: false, error: "Elegí Básico o Premium." });
     const precio = precioMensualPlan(planCompra);
 
