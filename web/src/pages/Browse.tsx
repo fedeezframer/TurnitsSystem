@@ -15,7 +15,7 @@ import { recommendServices } from "../shared/recommendations.js";
 import { messagePreview } from "../shared/consultations.js";
 import BrowseFlame from "./BrowseFlame";
 import { ChatIcon } from "../components/ChatChrome";
-import LoadingRunner from "../components/LoadingRunner";
+import LoadingRunner, { InlineLoading } from "../components/LoadingRunner";
 import "./Browse.css";
 import "../migrated/panel/design-refresh.css";
 
@@ -695,7 +695,7 @@ function BrowseContent() {
     </label>
   );
   const status = loading ? (
-    <LoadingRunner variant="waiting" label="Cargando tu espacio" />
+    <LoadingRunner label="Cargando tu espacio" />
   ) : error ? (
     <div className="browse-empty" role="alert">
       {error}
@@ -931,7 +931,7 @@ function BrowseContent() {
                 <section className="browse-favorites" aria-labelledby="browse-favorites-title">
                   <h2 id="browse-favorites-title">Tus negocios favoritos</h2>
                   <p>Solo vos podés ver tu lista.</p>
-                  {favorites.loading ? <p role="status">Cargando favoritos…</p> : favorites.error ? <p role="alert">{favorites.error} <button type="button" onClick={favorites.retry}>Reintentar</button></p> : (
+                  {favorites.loading ? <InlineLoading label="Cargando favoritos…" /> : favorites.error ? <p role="alert">{favorites.error} <button type="button" onClick={favorites.retry}>Reintentar</button></p> : (
                     <div className="browse-favorite-businesses">{favorites.favorites.map((slug: string) => {
                       const business = catalog.negocios.find((item: any) => item.slug === slug);
                       const name = business?.nombre || slug;
@@ -1036,7 +1036,7 @@ function BrowseContent() {
                   ¡Aprovechalos antes de que alguien más los reserve!
                 </p>
                 {offerError && <p role="alert">{offerError}</p>}
-                {offerLoading && !offers.length && <LoadingRunner variant="waiting" label="Cargando ofertas" />}
+                {offerLoading && !offers.length && <LoadingRunner label="Cargando ofertas" />}
                 <div className="browse-card-grid">
                   {nearbyOffers.map((o: any) => {
                     const s = catalog.servicios.find(
@@ -1412,14 +1412,14 @@ function BrowseContent() {
               </label>
               <label>
                 Horario
+                {slotLoading && <InlineLoading label="Cargando horarios…" />}
                 <select
+                  disabled={slotLoading}
                   value={form.hora || ""}
                   onChange={(e) => setForm({ ...form, hora: e.target.value })}
                 >
                   <option value="">
-                    {slotLoading
-                      ? "Cargando…"
-                      : slots.length
+                    {slotLoading || slots.length
                         ? "Elegí un horario"
                         : "No hay horarios disponibles"}
                   </option>

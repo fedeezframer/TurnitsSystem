@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useLocation } from "react-router";
 import "./LoadingRunner.css";
+import RunningCalendar from "./RunningCalendar";
 import {
   BRAND_WRITING_DURATION,
   brandWritingSvg,
@@ -120,7 +121,11 @@ export function StartupRouteReady() {
   return null;
 }
 
-export function SoftRouteLoading(){return <div className="route-blur-loading" role="status" aria-label="Cargando"><span /></div>}
+export function SoftRouteLoading({ label = "Cargando…" }: { label?: string } = {}) {
+  return <div className="turnits-runner-loading turnits-panel-preloader" role="status" aria-label={label}>
+    <RunningCalendar />
+  </div>;
+}
 export default function BrandPreloader() {
   useStartupLoading(true);
   if (!finished) return null;

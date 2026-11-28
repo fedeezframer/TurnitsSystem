@@ -122,9 +122,10 @@ function PublicationEditor({ url, post, services, onApply, onClose }: {
 function UbicacionPerfil({api, slug}: {api:string; slug:string}) {
   const [branches, setBranches] = React.useState<any[]>([]);
   const [selected, setSelected] = React.useState("principal");
-  const [status, setStatus] = React.useState("Cargando ubicaciones…");
+  const [status, setStatus] = React.useState<string | null>(null);
   React.useEffect(() => {
     const controller = new AbortController();
+    setStatus(null);
     fetch(`${api}/sucursales/${encodeURIComponent(slug)}`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error();
@@ -136,9 +137,9 @@ function UbicacionPerfil({api, slug}: {api:string; slug:string}) {
   }, [api, slug]);
   const pins = branches.map((s:any) => ({ id:s.id, nombre: branches.length === 1 && s.id === "principal" ? "Local" : s.nombre, latitud:s.latitud, longitud:s.longitud }));
   return <section className="perfil-ubicacion"><h3>Ubicación</h3>
-    {pins.length ? <React.Suspense fallback={<p className="negocio-muted">Cargando mapa…</p>}>
+    {pins.length ? <React.Suspense fallback={<InlineLoading label="Cargando mapa…" />}>
       <BranchMap pins={pins} selected={selected} onSelect={setSelected} label="Ubicaciones del negocio" />
-    </React.Suspense> : <p className="negocio-muted" role="status">{status || "Configurá tu local en Sucursales para mostrarlo acá."}</p>}
+    </React.Suspense> : status === null ? <InlineLoading label="Cargando ubicaciones…" /> : <p className="negocio-muted" role="status">{status || "Configurá tu local en Sucursales para mostrarlo acá."}</p>}
     {branches.length > 1 && <div className="perfil-sede-lista">{branches.map((s:any) => <button type="button" key={s.id} aria-pressed={selected === s.id} onClick={() => setSelected(s.id)}>{s.nombre}<small>{s.direccion}</small></button>)}</div>}
   </section>;
 }

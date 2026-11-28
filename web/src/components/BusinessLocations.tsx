@@ -1,3 +1,4 @@
+import { InlineLoading } from "./LoadingRunner"
 import React from "react"
 import PublicOverlay from "./PublicOverlay"
 import type { MapBranch } from "./BranchMap"
@@ -9,7 +10,7 @@ export default function BusinessLocations({ branches, onClose }: { branches: Map
     const [selected, setSelected] = React.useState("")
     const pins = branches.filter(validPoint).map(({ id, nombre, latitud, longitud }) => ({ id, nombre, latitud, longitud }))
     return <PublicOverlay title="Ubicaciones" onClose={onClose}>
-        {pins.length > 0 && <React.Suspense fallback={<p role="status">Cargando mapa…</p>}>
+        {pins.length > 0 && <React.Suspense fallback={<InlineLoading label="Cargando mapa…" />}>
             <BranchMap pins={pins} selected={selected} onSelect={setSelected} />
         </React.Suspense>}
         <ul style={{ margin: "16px 0 0", padding: 0, listStyle: "none", display: "grid", gap: 8 }}>

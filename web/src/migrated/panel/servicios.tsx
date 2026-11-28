@@ -2501,7 +2501,7 @@ function ServiciosManager(props: any) {
         }
     }
 
-    if ((vista !== "extras" && loading) || (vista !== "servicios" && loadingExtras)) return <InlineLoading label={vista === "extras" ? "Cargando productos…" : vista === "servicios" ? "Cargando servicios…" : "Cargando promociones…"} />
+    if ((vista !== "extras" && loading) || (vista !== "servicios" && loadingExtras)) return <LoadingRunner card label={vista === "extras" ? "Cargando productos…" : vista === "servicios" ? "Cargando servicios…" : "Cargando promociones…"} />
 
     const initialEditar: ServiciosManager_FormData | undefined = editando
         ? {
@@ -3019,7 +3019,7 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
                 </section>
                 {readyToSave && !globalEdit && <CatalogSaveState message={editando ? "Cambios en la promoción" : "Promoción lista para guardar"} label="Guardar promoción" saving={busy} onSave={()=>formRef.current?.requestSubmit()} />}
             </fieldset>
-        </motion.form> : loading ? <InlineLoading label="Cargando promociones…"/> : !visibles.length ? (!error && <PanelEmptyState fullPage>{lista.length ? "No hay promociones que coincidan." : "Todavía no hay promociones."}</PanelEmptyState>) : <motion.div key="list" {...transition} className="promo-grid">{visibles.map(p=>{
+        </motion.form> : loading ? <LoadingRunner card label="Cargando promociones…" /> : !visibles.length ? (!error && <PanelEmptyState fullPage>{lista.length ? "No hay promociones que coincidan." : "Todavía no hay promociones."}</PanelEmptyState>) : <motion.div key="list" {...transition} className="promo-grid">{visibles.map(p=>{
             const active=promoActiva(p),cover=p.imagen_url || fallbackCover(p.items)
             const repeated=p.items.length===1 && p.items[0].cantidad>1
             return <article className="promo-card" key={p.id}><div className="promo-cover">

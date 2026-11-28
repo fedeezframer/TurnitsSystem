@@ -1,3 +1,4 @@
+import LoadingRunner from "../../components/LoadingRunner"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import * as React from "react"
 import { MenuFooter_getSlug, MenuFooter_getToken, ServiciosManager_parseDesc, TurnitsGlobalSaveManager_get } from "./common"
@@ -220,7 +221,7 @@ export function SuscripcionesPanel({ api, accentColor }: { api: string; accentCo
         }
     }
 
-    if (!catalog) return error ? <div><p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>Reintentar</button></div> : <p role="status">Cargando suscripciones…</p>
+    if (!catalog) return error ? <div><p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>Reintentar</button></div> : <LoadingRunner card label="Cargando suscripciones…" />
 
     const servicesById = new Map(catalog.servicios.map(item => [item.id, item]))
     const productsById = new Map(catalog.productos.map(item => [item.id, item]))

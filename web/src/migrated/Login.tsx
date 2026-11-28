@@ -1,3 +1,4 @@
+import { InlineLoading } from "../components/LoadingRunner"
 import { appConfig } from "../config"
 import * as React from "react"
 import { Link } from "react-router"
@@ -809,11 +810,8 @@ export default function LoginApp(props: Props) {
                                     }}
                                 />
                                 {!googleReady && !googleError && (
-                                    <p className="tt-login-v2-google-status">
-                                        {canvas
-                                            ? "Continuar con Google · disponible en vista previa"
-                                            : "Cargando Google…"}
-                                    </p>
+                                    canvas ? <p className="tt-login-v2-google-status">Continuar con Google · disponible en vista previa</p>
+                                        : <InlineLoading label="Cargando Google…" size="small" />
                                 )}
                                 {googleError && (
                                     <>

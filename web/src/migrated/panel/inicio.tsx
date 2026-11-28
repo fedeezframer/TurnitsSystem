@@ -559,27 +559,7 @@ function PlanEstado(props: any) {
 
     const data = isCanvas ? PlanEstado_MOCK : info
 
-    if (loading) {
-        return (
-            <div
-                style={{
-                    height: 42,
-                    borderRadius: 14,
-                    background: menuStyle ? "#ffffff" : "linear-gradient(90deg, #f1f5f9 25%, #e8edf3 50%, #f1f5f9 75%)",
-                    backgroundSize: "200% 100%",
-                    animation: "planEstadoShimmer 1.4s infinite",
-                    ...style,
-                }}
-            >
-                <style>{`
-                    @keyframes planEstadoShimmer {
-                        0%   { background-position: 200% 0; }
-                        100% { background-position: -200% 0; }
-                    }
-                `}</style>
-            </div>
-        )
-    }
+    if (loading) return <div style={style}><InlineLoading label="Cargando estado del plan…" size="small" /></div>
 
     // Sin datos (sin slug / error de red): no mostramos nada en el menú.
     if (!data) return null
@@ -2278,21 +2258,7 @@ function TurnosHoy_SkeletonPulse({ width, height, style = {} }: any) {
 }
 
 function RendimientoEquipo_Spinner() {
-    return (
-        <span
-            role="status"
-            aria-label="Cargando"
-            style={{
-                display: "inline-block",
-                width: 22,
-                height: 22,
-                border: "2.5px solid #d4d4d4",
-                borderTopColor: "#111827",
-                borderRadius: "50%",
-                animation: "rendimientoEquipoSpin .75s linear infinite",
-            }}
-        />
-    )
+    return <InlineLoading label="Cargando rendimiento…" size="small" />
 }
 
 function RendimientoEquipo_EmptyState({

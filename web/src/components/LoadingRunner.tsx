@@ -8,9 +8,9 @@ const SectionLoadingContext = React.createContext<{
   initialComplete: boolean;
 } | null>(null);
 
-export function InlineLoading({ label = "Cargando…" }: { label?: string }) {
+export function InlineLoading({ label = "Cargando…", size = "normal" }: { label?: string; size?: "normal" | "small" }) {
   return (
-    <div className="turnits-inline-loading" role="status" aria-label={label}><span aria-hidden="true" /></div>
+    <span className="turnits-inline-loading" data-size={size} role="status" aria-label={label}><RunningCalendar /></span>
   );
 }
 
@@ -64,6 +64,7 @@ export function SectionLoadingBoundary({
 export default function LoadingRunner({
   label = "Cargando…",
   card = false,
+  size = "section",
   variant = "running",
 }: {
   label?: string;
@@ -82,6 +83,7 @@ export default function LoadingRunner({
       className={["turnits-runner-loading", card ? "is-card" : ""]
         .filter(Boolean)
         .join(" ")}
+      data-size={size}
       role="status"
       aria-label={label}
     >

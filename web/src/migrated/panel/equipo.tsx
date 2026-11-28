@@ -762,10 +762,7 @@ function TeamManager_MetricaNeto({
             {error ? (
                 <span style={{ fontSize: 12, color: "#ef4444" }}>{error}</span>
             ) : loading && !data ? (
-                <div
-                    className="tm-shimmer"
-                    style={{ height: 96, borderRadius: 12 }}
-                />
+                <InlineLoading label="Cargando rendimiento del profesional…" />
             ) : data ? (
                 <div
                     style={{

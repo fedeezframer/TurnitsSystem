@@ -12,7 +12,7 @@ import {
 import { costos, type Regla } from "./costos";
 import "./cobros-negocio.css";
 import { seccionesPagos } from "./secciones-pagos";
-import LoadingRunner from "../../components/LoadingRunner";
+import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner";
 import BackButton from "../../components/BackButton";
 
 const acreditacion = [
@@ -90,10 +90,11 @@ function Calculadora({
   const [valor, cambiar] = useState("");
   const [tasa, setTasa] = useState<number | null>(null);
   const [referencia, setReferencia] = useState("");
-  const [info, setInfo] = useState("Cargando comisiones de las reservas…");
+  const [info, setInfo] = useState<string | null>(null);
   const [revision, reintentar] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setInfo(null);
     json(api + "/comisiones-turnits/" + slug, { signal: controller.signal })
       .then((data) => {
         const m = data.metricas_mes;
@@ -166,13 +167,14 @@ function Calculadora({
       {!Number(valor) && (
         <small>Ingresá un importe mayor que cero para calcular.</small>
       )}
-      <small>
-        {info}{" "}
-        {info.startsWith("No se pudieron") && (
-          <button onClick={() => reintentar(revision + 1)}>Reintentar</button>
-        )}
-      </small>
-      {tasa === null && info.startsWith("Sin datos") && (
+      {info === null ? <InlineLoading label="Cargando comisiones de las reservas…" size="small" /> : (
+        <small>{info}{" "}
+          {info.startsWith("No se pudieron") && (
+            <button onClick={() => reintentar(revision + 1)}>Reintentar</button>
+          )}
+        </small>
+      )}
+      {tasa === null && info?.startsWith("Sin datos") && (
         <label>
           Simular plazo de acreditación
           <select
@@ -548,7 +550,8 @@ export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile }: any)
                     {!editBank && (
                       <div className="cb-payment-actions">
                         <button ref={bankTrigger} type="button" className="cb-payment-action" disabled={bankLoading} onClick={openBank}>
-                          {bankLoading ? "Cargando datos…" : config.cbu_final ? "Editar datos bancarios" : "Vincular un CBU"}
+                          {config.cbu_final ? "Editar datos bancarios" : "Vincular un CBU"}
+                          {bankLoading && <InlineLoading label="Cargando datos bancarios…" size="small" />}
                         </button>
                         {config.cbu_final && (
                           <button type="button" className="cb-payment-action"

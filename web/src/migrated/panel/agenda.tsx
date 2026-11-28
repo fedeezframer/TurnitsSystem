@@ -1,7 +1,7 @@
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos } from "./agenda-dias"
 import { BackButton } from "../../components/BackButton"
-import LoadingRunner from "../../components/LoadingRunner"
+import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import BookingReceipt from "../../components/BookingReceipt"
 import whatsappLogo from "../../components/whatsapp-icon.svg"
 import { appConfig } from "../../config"
@@ -1408,13 +1408,7 @@ function AgendaPanel(props: any) {
                                                     Comprobante
                                                 </div>
                                                 {comprobante.loading && (
-                                                    <AgendaPanel_Skel
-                                                        width="100%"
-                                                        height={140}
-                                                        style={{
-                                                            borderRadius: 12,
-                                                        }}
-                                                    />
+                                                    <InlineLoading label="Cargando comprobante…" />
                                                 )}
                                                 {!comprobante.loading &&
                                                     comprobante.error && (

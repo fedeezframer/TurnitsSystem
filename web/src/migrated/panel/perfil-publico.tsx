@@ -1,3 +1,4 @@
+import { InlineLoading } from "../../components/LoadingRunner";
 import * as React from "react";
 import { Link } from "react-router";
 import { appConfig } from "../../config";
@@ -247,9 +248,7 @@ export function PerfilContenido({
             {location ? (
               <React.Suspense
                 fallback={
-                  <div className="perfil-map-placeholder" role="status">
-                    Cargando mapa…
-                  </div>
+                  <div className="perfil-map-placeholder"><InlineLoading label="Cargando mapa…" /></div>
                 }
               >
                 <div className="perfil-map-clickable">
@@ -284,17 +283,15 @@ export function PerfilContenido({
               </React.Suspense>
             ) : (
               <div className="perfil-map-placeholder">
+                {mapLoading ? <InlineLoading label="Cargando ubicación…" /> : <>
                 <svg viewBox="0 0 32 42" aria-hidden="true">
                   <path d="M16 2A13 13 0 0 0 3 15c0 10 13 25 13 25s13-15 13-25A13 13 0 0 0 16 2Z" />
                   <circle cx="16" cy="15" r="4" />
                 </svg>
                 <span>
-                  {mapLoading
-                    ? "Cargando ubicación…"
-                    : mapError
-                      ? "No pudimos cargar la ubicación."
-                      : "Ubicación no configurada"}
+                  {mapError ? "No pudimos cargar la ubicación." : "Ubicación no configurada"}
                 </span>
+                </>}
               </div>
             )}
             {location?.direccion && (
@@ -392,7 +389,7 @@ export function PerfilContenido({
           <div><h2 id="perfil-reviews-title">Reseñas</h2><p>Experiencias de personas que reservaron en {name}.</p></div>
           {reviewSummary.cantidad > 0 && <div className="perfil-reviews-score"><Stars rating={reviewSummary.promedio} label={`${reviewSummary.promedio} de 5 estrellas`} /><strong>{reviewSummary.promedio}</strong><span>({reviewSummary.cantidad})</span></div>}
         </div>
-        {reviewLoading ? <p role="status">Cargando reseñas…</p> : reviews.length ? <div className="perfil-review-list">{reviews.map(review => <article className="perfil-review-card" key={review.id}><div className="perfil-review-card-heading"><strong>{review.nombre}</strong><time dateTime={review.created_at}>{new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" }).format(new Date(review.created_at))}</time></div><Stars rating={Number(review.puntuacion)} label={`${review.puntuacion} de 5 estrellas`} /><p>{review.comentario || "Sin comentario escrito."}</p></article>)}</div> : reviewError ? <p className="perfil-review-error" role="alert">{reviewError}</p> : <p>Todavía no hay reseñas. Si ya completaste un turno, podés dejar la primera.</p>}
+        {reviewLoading ? <InlineLoading label="Cargando reseñas…" /> : reviews.length ? <div className="perfil-review-list">{reviews.map(review => <article className="perfil-review-card" key={review.id}><div className="perfil-review-card-heading"><strong>{review.nombre}</strong><time dateTime={review.created_at}>{new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" }).format(new Date(review.created_at))}</time></div><Stars rating={Number(review.puntuacion)} label={`${review.puntuacion} de 5 estrellas`} /><p>{review.comentario || "Sin comentario escrito."}</p></article>)}</div> : reviewError ? <p className="perfil-review-error" role="alert">{reviewError}</p> : <p>Todavía no hay reseñas. Si ya completaste un turno, podés dejar la primera.</p>}
         {appConfig.consumerAccountsEnabled && <div className="perfil-review-action">
           {!signedInConsumer ? <p><Link to={`/login?${new URLSearchParams({ tipo: "usuario", volver: `/perfil/${slug || ""}#perfil-reviews` })}`}>Iniciá sesión como usuario para dejar una reseña.</Link></p> : myReview && !reviewEditing ? <button className="perfil-review-secondary" type="button" onClick={() => { setReviewRating(Number(myReview.puntuacion) || 5); setReviewComment(myReview.comentario || ""); setReviewEditing(true); setReviewError(""); setReviewNotice(""); }}>Editar mi reseña</button> : reviewEligible || myReview ? <form className="perfil-review-form" onSubmit={async event => {
             event.preventDefault();

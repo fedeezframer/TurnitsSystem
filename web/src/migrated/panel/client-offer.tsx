@@ -1,3 +1,4 @@
+import { InlineLoading } from "../../components/LoadingRunner"
 import { useNativeDialogExit } from "../../components/useNativeDialogExit"
 import { PromotionDiscountArrow } from "./PromotionDiscountArrow"
 import { ScheduleTimeInput } from "./ScheduleTimeInput"
@@ -28,7 +29,7 @@ export function ClientOfferDraft({bookingId,name,baseUrl,onClose}:{bookingId:str
     const [price,setPrice] = React.useState("")
     const [fixed,setFixed] = React.useState(false)
     const [validity,setValidity] = React.useState("semana")
-    const [status,setStatus] = React.useState("")
+    const [status,setStatus] = React.useState<string | null>(null)
     const [date,setDate] = React.useState("")
     const [time,setTime] = React.useState("")
     const [sending,setSending] = React.useState(false)
@@ -84,7 +85,7 @@ export function ClientOfferDraft({bookingId,name,baseUrl,onClose}:{bookingId:str
     React.useEffect(()=>{
         const ctrl = new AbortController()
         setItems([])
-        setStatus("Cargando catálogo…")
+        setStatus(null)
         fetch(baseUrl.replace(/\/$/,"")+"/admin/"+category+"/"+encodeURIComponent(ClientesGrid_getSlug()),{
             headers:{Authorization:"Bearer "+ClientesGrid_getToken()},signal:ctrl.signal
         }).then(async res=>{
@@ -121,7 +122,7 @@ export function ClientOfferDraft({bookingId,name,baseUrl,onClose}:{bookingId:str
             icon={(id,size) => <img alt="" width={size} height={size} src={"/assets/panel-nav/"+categoryOptions.find(option=>option.id===id)?.icon}/>}
             onChange={id=>setCategory(id as Category)}/>
         <label>Vigente durante<select value={validity} onChange={e=>setValidity(e.target.value)}><option value="tres_dias">3 días</option><option value="semana">7 días</option><option value="quincena">14 días</option><option value="mes">30 días</option><option value="dos_meses">60 días</option>{fixed && <option value="dia">Solo durante el día seleccionado</option>}</select></label></div>
-        <h3>Seleccioná {categories[category].toLowerCase()}</h3><div className="offer-picker"><div className="offer-items" ref={list}><div className="offer-item-list">{status.startsWith("Cargando") ? <div className="offer-loading" role="status" aria-label={status}>{[0,1,2].map(i=><span key={i}/>)}</div> : status && <p role="status">{status}</p>}{items.map(item=>{
+        <h3>Seleccioná {categories[category].toLowerCase()}</h3><div className="offer-picker"><div className="offer-items" ref={list}><div className="offer-item-list">{status === null ? <InlineLoading label="Cargando catálogo…" /> : status && <p role="status">{status}</p>}{items.map(item=>{
             const count=lines[category+"/"+item.id]?.count || 0
             return <div className="offer-item" data-selected={count>0} key={item.id}><button aria-pressed={count>0} onClick={()=>quantity(item,count?0:1)}><span aria-hidden="true" className="offer-check"/>{item.imagen && <img src={item.imagen} alt=""/>}<span><strong>{item.nombre}</strong><small>{item.descripcion || "Sin descripción"}</small></span></button>
             <div><b>{money(item.precio)}</b>{count>0 && <div className="offer-qty"><button aria-label={"Sumar "+item.nombre} onClick={()=>quantity(item,count+1)}>+</button>{count}<button aria-label={"Restar "+item.nombre} onClick={()=>quantity(item,count-1)}>−</button></div>}</div></div>

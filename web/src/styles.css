@@ -25,6 +25,3 @@
 @media(max-width:860px){.panel-message-fab{flex-basis:40px;width:40px;height:40px;min-height:40px;box-shadow:0 6px 18px #142b1424}.panel-message-fab svg{width:19px;height:19px}.panel-message-notice{top:64px;right:12px;width:min(340px,calc(100vw - 24px))}}
 .turnits-messages-active .panel-message-fab,.turnits-messages-active .panel-message-notice{display:none}
 @media(prefers-reduced-motion:reduce){.panel-message-fab,.panel-message-notice{animation:none;transition:none}}
-
-.route-blur-loading{position:fixed;inset:0;z-index:999;background:linear-gradient(135deg,#f3f7f1bb,#e9f0e8aa);backdrop-filter:blur(18px);animation:route-blur-in .2s ease both}.route-blur-loading span{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,#fff8,transparent 68%)}@keyframes route-blur-in{from{opacity:0;backdrop-filter:blur(0)}to{opacity:1;backdrop-filter:blur(18px)}}
-.route-blur-loading>span{animation:route-soft-breathe 1.8s ease-in-out infinite alternate}@keyframes route-soft-breathe{from{opacity:.35;transform:scale(.96)}to{opacity:.85;transform:scale(1.06)}}@media(prefers-reduced-motion:reduce){.route-blur-loading>span{animation:none}}

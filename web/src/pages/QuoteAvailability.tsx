@@ -1,3 +1,4 @@
+import { InlineLoading } from "../components/LoadingRunner";
 import * as React from "react";
 import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint } from "../shared/phone-policy.js";
 import { useNavigate } from "react-router";
@@ -206,7 +207,7 @@ export default function QuoteAvailability({ slug, business }: { slug: string; bu
           <label className="quote-availability-phone-number"><span className="quote-availability-sr-only">Número de teléfono</span><input autoComplete="tel-national" inputMode="tel" maxLength={phoneLimit(countryCode, contact.telefono)} placeholder={countryCode === "AR" ? "3515551234" : "Código de área y número"} title={phoneHint(countryCode)} type="tel" value={contact.telefono} onChange={(event) => setContact({ ...contact, telefono: event.target.value.replace(/\D/g, '') })} onPaste={event => { event.preventDefault(); const parsed = parsePhoneInput(event.clipboardData.getData('text'), countryCode); if (parsed.tooLong) { setError('El teléfono tiene demasiados dígitos.'); return; } setCountryCode(parsed.code); setContact({ ...contact, telefono: parsed.digits }); setError(''); }} /></label>
         </div>
         {error && <p className="quote-availability-error" role="alert">{error}{!services.length && <button type="button" onClick={() => setRetry((value) => value + 1)}>Reintentar</button>}</p>}
-        {loadingServices && <p className="quote-availability-status" role="status">Cargando…</p>}
+        {loadingServices && <InlineLoading label="Cargando servicios…" />}
         {!loadingServices && !services.length && !error && <p className="quote-availability-error" role="status">Este negocio todavía no tiene servicios disponibles para consultar.</p>}
         {canContinue && <button className="quote-availability-submit" type="submit" disabled={busy}>{busy ? "Abriendo el chat…" : "Ir al Chat"}</button>}
       </form>

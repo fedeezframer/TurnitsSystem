@@ -1,3 +1,4 @@
+import { InlineLoading } from "./LoadingRunner";
 import { useNativeDialogExit } from "./useNativeDialogExit"
 import { BackButton } from "./BackButton";
 import * as React from "react";
@@ -63,9 +64,7 @@ export function ProfileMapDialog({
       </header>
       <React.Suspense
         fallback={
-          <p className="perfil-dialog-loading" role="status">
-            Cargando mapa…
-          </p>
+          <InlineLoading label="Cargando mapa…" />
         }
       >
         <BranchMap

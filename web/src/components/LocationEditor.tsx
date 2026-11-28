@@ -1,3 +1,4 @@
+import { InlineLoading } from "./LoadingRunner";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import "./BranchMap.css";
@@ -135,7 +136,7 @@ export function LocationEditor({ value, onChange, disabled = false }: {
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); scheduleSearch(fields); } }} />
       </label>
     </div>
-    <React.Suspense fallback={<p className="tn-map-note">Cargando mapa…</p>}>
+    <React.Suspense fallback={<InlineLoading label="Cargando mapa…" />}>
       <LocationPicker latitud={value.latitud} longitud={value.longitud} onChange={selectPoint} disabled={disabled} />
     </React.Suspense>
     {status && <p className="tn-map-note" role="status">{status}</p>}

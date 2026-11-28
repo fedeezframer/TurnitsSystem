@@ -1,3 +1,4 @@
+import { InlineLoading } from "../components/LoadingRunner"
 import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
 import PublicOverlay from "../components/PublicOverlay"
@@ -6,7 +7,7 @@ import { fetchMembershipTickets, type MembershipTickets } from "../shared/member
 import BookingLogin, { readBookingToken, saveBookingToken } from "../components/BookingLogin"
 import { appConfig } from "../config"
 import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint, validInternationalPhone } from "../shared/phone-policy.js"
-import { useStartupLoading } from "../components/BrandPreloader"
+import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloader"
 import { consumerHeaders } from "../shared/consumer-session"
 import { bookingSteps, resolveBookingStep } from "../shared/booking-flow"
 import * as React from "react"
@@ -329,13 +330,7 @@ function buildTemaVars(tema: Tema): React.CSSProperties {
     } as React.CSSProperties
 }
 
-const shimmerCSS = `
-@keyframes bf-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.bf-shimmer {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--bf-bg, #F9FAFB) 85%, var(--bf-text, #111827) 15%) 25%, color-mix(in srgb, var(--bf-bg, #F9FAFB) 75%, var(--bf-text, #111827) 25%) 50%, color-mix(in srgb, var(--bf-bg, #F9FAFB) 85%, var(--bf-text, #111827) 15%) 75%);
-    background-size: 200% 100%;
-    animation: bf-shimmer 1.4s infinite;
-}
+const bookingStyles = `
 .bf-extras-row::-webkit-scrollbar { display: none; }
 
 * { box-sizing: border-box; }
@@ -464,13 +459,8 @@ const shimmerCSS = `
 }
 `
 
-function Skeleton({ h = 52, r = 14 }: { h?: number; r?: number }) {
-    return (
-        <div
-            className="bf-shimmer"
-            style={{ width: "100%", height: h, borderRadius: r }}
-        />
-    )
+function BookingLoading({ h = 52 }: { h?: number }) {
+    return <div style={{ display: "grid", placeItems: "center", minHeight: h, width: "100%" }}><InlineLoading label="Cargando agenda…" /></div>
 }
 
 function Reveal({
@@ -2311,14 +2301,17 @@ export default function BookingFlow(props: any) {
                 >
                     Reservar turno
                 </div>
-                <Skeleton h={200} />
+                <BookingLoading h={200} />
             </div>
         )
     }
 
-    if(personalKey && (personalError || !personal || (primaryPersonal && listoParaServicios && !loadingServicios && servicios.length && !servicios.some(s=>s.id===primaryPersonal.id)))) return <div role="status" style={statusStyle}>{personalError || (!personal?"Cargando tu promoción…":"El servicio de la oferta no está disponible para esta selección.")}</div>
+    if (personalKey && !personal && !personalError) return <SoftRouteLoading label="Cargando tu promoción…" />
+    if (personalKey && (personalError || (primaryPersonal && listoParaServicios && !loadingServicios && servicios.length && !servicios.some(s => s.id === primaryPersonal.id)))) {
+        return <div role="status" style={statusStyle}>{personalError || "El servicio de la oferta no está disponible para esta selección."}</div>
+    }
     if (loadingNegocio || (browseOfferId && (offerLoading || (!offerError && !negocio?.agenda_sin_pagos && !errorServicios && (loadingProf || loadingServicios || !servicioBase))))) {
-        return <div className="route-blur-loading" role="status" aria-label="Cargando agenda"><span /></div>
+        return <SoftRouteLoading label="Cargando agenda…" />
     }
     if(browseOfferId && (offerError || errorServicios || negocio?.agenda_sin_pagos))return <div style={{...wrapperStyle,...temaVars,minHeight:"65dvh",justifyContent:"center",alignItems:"center",textAlign:"center"}}><p role="alert">{offerError || errorServicios || "El negocio desactivó los cobros. Esta oferta ya no está disponible."}</p><a href={"/agenda/"+encodeURIComponent(slug)} style={{color:accent}}>Ver otros horarios</a></div>
     if (errorNegocio || !negocio) {
@@ -2440,7 +2433,7 @@ export default function BookingFlow(props: any) {
                       }
             }
         >
-            <style>{shimmerCSS}</style>
+            <style>{bookingStyles}</style>
             <style>{`@media(max-width:560px){.bf-basket-item-editor{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}.bf-basket-item-editor>label{min-width:0}}`}</style>
 
 
@@ -2521,7 +2514,7 @@ export default function BookingFlow(props: any) {
                                     gap: 14,
                                 }}
                             >
-                                {stepId === "sucursal" && <div><StepTitle title="Elegí la sucursal" bottomGap={4}/><React.Suspense fallback={<Skeleton/>}><BranchSelection branches={sucursales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense></div>}
+                                {stepId === "sucursal" && <div><StepTitle title="Elegí la sucursal" bottomGap={4}/><React.Suspense fallback={<BookingLoading/>}><BranchSelection branches={sucursales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense></div>}
                                 {stepId === "profesional" && (
                                     <div>
                                         {stepIndex>0 && <div style={{marginBottom:14}}><BookingBackButton onClick={volverPaso}/></div>}
@@ -2543,7 +2536,7 @@ export default function BookingFlow(props: any) {
                                             }}
                                         >
                                             {loadingProf ? (
-                                                <Skeleton />
+                                                <BookingLoading />
                                             ) : (
                                                 <>
                                                     {profesionalesVisibles.map((p) => (
@@ -2599,16 +2592,9 @@ export default function BookingFlow(props: any) {
                                                 }}
                                             >
                                                 {loadingServicios || loadingPromos ? (
-                                                    <>
-                                                        <Skeleton
-                                                            h={220}
-                                                            r={16}
-                                                        />
-                                                        <Skeleton
-                                                            h={220}
-                                                            r={16}
-                                                        />
-                                                    </>
+                                                    <div style={{ gridColumn: "1 / -1" }}>
+                                                        <BookingLoading h={220} />
+                                                    </div>
                                                 ) : errorServicios ? (
                                                     <div
                                                         style={{
@@ -2744,7 +2730,7 @@ export default function BookingFlow(props: any) {
                                             }} />
                                         )}
 
-                                        {loadingCuenta ? <Skeleton/> : cuentaConDatosCompletos && !personalKey ? <div aria-label="Datos de tu cuenta" style={{fontSize:14,color:"var(--bf-text-muted)"}}>Reservás como <strong style={{color:"var(--bf-text)"}}>{nombre} {apellido}</strong></div> : <div style={{ minWidth: 0 }}>
+                                        {loadingCuenta ? <BookingLoading/> : cuentaConDatosCompletos && !personalKey ? <div aria-label="Datos de tu cuenta" style={{fontSize:14,color:"var(--bf-text-muted)"}}>Reservás como <strong style={{color:"var(--bf-text)"}}>{nombre} {apellido}</strong></div> : <div style={{ minWidth: 0 }}>
                                             <SectionLabel
                                                 text="Tus datos"
                                                 accent={accent}
@@ -3359,7 +3345,7 @@ export function BookingCheckoutFrame({ theme, left, right }: {
 }) {
     return <main className="bf-full-viewport" style={{ width: "100%", maxWidth: 1100, minHeight: "100dvh", margin: "0 auto",
         fontFamily: "'DM Sans', -apple-system, sans-serif", boxSizing: "border-box", overflowX: "hidden", ...buildTemaVars({ ...DEFAULT_TEMA, ...theme }) }}>
-        <style>{shimmerCSS}</style>
+        <style>{bookingStyles}</style>
         <div className="bf-checkout-shell">
             <div className="bf-checkout-left"><div className="bf-checkout-left-inner">{left}</div></div>
             {right && <div className="bf-checkout-right">{right}</div>}
@@ -3723,9 +3709,10 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
         </label>
         <label style={{ fontSize: 13, fontWeight: 650 }}>Horario
             <select value={item.hora} disabled={!item.fecha || loading} onChange={event => onChange({ hora: event.target.value })} style={fieldStyle}>
-                <option value="">{loading ? "Cargando…" : "Elegí hora"}</option>
+                <option value="">Elegí hora</option>
                 {available.map(slot => <option key={`${slot.hora}-${slot.equipo_id || ""}`} value={slot.hora}>{slot.hora}</option>)}
             </select>
+            {loading && <InlineLoading label="Cargando horarios…" size="small" />}
         </label>
         {error && <span role="alert" style={{ fontSize: 12, color: "#b91c1c" }}>{error}</span>}
     </section>
@@ -4485,7 +4472,7 @@ function HorarioBlock({
         resaltadoTimer.current = setTimeout(() => setFranjaResaltada(""), 2800)
     }
 
-    if (loading) return <div style={statusStyle}>Cargando horarios...</div>
+    if (loading) return <InlineLoading label="Cargando horarios…" />
     if (error)
         return <div style={{ ...statusStyle, color: "#e55" }}>{error}</div>
     if (mostrarListaEspera) return <WaitlistForm {...espera} />
@@ -5121,12 +5108,7 @@ function ExtrasBlock({
                     boxSizing: "border-box",
                 }}
             >
-                <div style={{ width: 130, flexShrink: 0 }}>
-                    <Skeleton h={150} r={14} />
-                </div>
-                <div style={{ width: 130, flexShrink: 0 }}>
-                    <Skeleton h={150} r={14} />
-                </div>
+                <BookingLoading h={150} />
             </div>
         )
     }
@@ -5862,7 +5844,7 @@ export function BookingCardPayment({session,api,accent,onClose,paymentPath="/api
                 {!busy && !unresolved && <button type="button" onClick={onClose} aria-label="Volver al checkout" style={{border:0,background:"transparent",color:"inherit",cursor:"pointer",fontSize:24}}>×</button>}
             </div>
             <p style={{fontSize:14}}>Importe a pagar: <strong>{formatearMoneda(session.monto)}</strong></p>
-            {!ready && state==="idle" && <p>Cargando formulario seguro...</p>}
+            {!ready && state==="idle" && <InlineLoading label="Cargando formulario seguro…" />}
             <div id={container.current} style={{display:state==="idle"?"block":"none"}} />
             {busy && <p role="status">Procesando, esperá un momento...</p>}
             {message && <p role="status" style={{fontSize:13,lineHeight:1.5}}>{message}</p>}

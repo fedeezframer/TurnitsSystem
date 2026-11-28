@@ -1,3 +1,4 @@
+import { InlineLoading } from "./LoadingRunner"
 import React from "react"
 import BackButton from "./BackButton"
 import rescheduleArrow from "./boxicons_arrow-down-right-stroke-filled.svg"
@@ -157,7 +158,7 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
                     {!!history?.reservas.length && (history.reservas.length > 4 || history.hay_mas) && <button type="button" className="bam-text-button" aria-expanded={expanded} onClick={() => setExpanded(current => !current)}>{expanded ? "Ver recientes" : "Ver todas"}</button>}
                 </div>
                 {historyError ? <p role="alert">{historyError} <button type="button" className="bam-text-button" onClick={() => setRetry(x => x + 1)}>Reintentar</button></p>
-                    : !history ? <p role="status">Cargando tus reservas…</p> : !reservations.length && <p>Todavía no tenés reservas en tu cuenta.</p>}
+                    : !history ? <InlineLoading label="Cargando tus reservas…" /> : !reservations.length && <p>Todavía no tenés reservas en tu cuenta.</p>}
                 <ul className="bam-reservations">{reservations.map(row => <li key={row.id}>
                     {row.imagen ? <img alt="" src={row.imagen} loading="lazy" /> : <span className="bam-thumb" aria-hidden="true">{row.servicio.charAt(0)}</span>}
                     <div className="bam-reservation-name"><strong>{row.servicio}</strong><span>en {row.negocio}</span></div>
@@ -165,12 +166,12 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
                         {row.reprogramar && <a href={row.reprogramar} referrerPolicy="no-referrer">Reprogramar <img src={rescheduleArrow} alt="" width="12" height="12" /></a>}
                     </div>
                 </li>)}</ul>
-                {expanded && history?.hay_mas && <button type="button" className="bam-text-button" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Cargando…" : "Ver más reservas"}</button>}
+                {expanded && history?.hay_mas && <button type="button" className="bam-text-button" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? <InlineLoading label="Cargando más reservas…" /> : "Ver más reservas"}</button>}
             </section>
             <section aria-label="Tus datos">
                 <h3 className="bam-data-title">Tus datos</h3>
                 {profileError ? <p role="alert">{profileError} <button type="button" className="bam-text-button" onClick={() => setRetry(x => x + 1)}>Reintentar</button></p> :
-                    !profile ? <p role="status">Cargando tus datos…</p> :
+                    !profile ? <InlineLoading label="Cargando tus datos…" /> :
                     <div className="bam-fields">{fields.map(key => <div key={key}>
                         <span>{labels[key]}</span>
                         {key === "email" ? <span className="bam-field" title={displayValue(key)}>{displayValue(key)}</span> :

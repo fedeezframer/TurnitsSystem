@@ -1,3 +1,4 @@
+import { InlineLoading } from "./LoadingRunner"
 import { useNativeDialogExit } from "./useNativeDialogExit"
 import BackButton from "./BackButton"
 import BookingAccountMenu from "./BookingAccountMenu"
@@ -404,7 +405,7 @@ export default function BookingLogin({ api, onSession, accent, loginRequest, slu
                             {open && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", marginTop: 8 }}>
                                 <div ref={googleHost} style={{ gridArea: "1 / 1", minHeight: 40, opacity: googleReady ? 1 : 0 }} aria-hidden={!googleReady} />
                                 {!googleReady && <button type="button" disabled style={{ ...button, gridArea: "1 / 1", minHeight: 40, padding: "6px 12px", cursor: "default", background: "#fff", zIndex: 1 }}>
-                                    {googleError ? "Google no disponible" : "Cargando Google…"}
+                                    {googleError ? "Google no disponible" : <InlineLoading label="Cargando Google…" size="small" />}
                                 </button>}
                             </div>}
                             {googleReady && googleError && <p role="status" style={{ margin: 0, color: "#555", fontSize: 13 }}>{googleError}</p>}

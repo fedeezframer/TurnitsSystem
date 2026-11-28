@@ -1,3 +1,4 @@
+import { InlineLoading } from "../../components/LoadingRunner"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import * as React from "react"
 import { BackButton } from "../../components/BackButton"
@@ -179,7 +180,7 @@ export function AgendaTurnos({ dias, onTurnoClick, membership, includeMembership
             <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
             <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
         </div>
-        {loading && visible.length === 0 && <p className="agenda-empty-note" role="status">Cargando cobros…</p>}
+        {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
         {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}
         {visible.length === 0 && !loading && !error &&
             <PanelEmptyState fullPage>{pendingOnly ? "No hay reservas ni cobros pendientes de revisión." : "No hay reservas ni cobros para mostrar."}</PanelEmptyState>}
@@ -228,7 +229,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, onClose }: { t
         </dl>
         {turno.metodo_pago === "transferencia" && <div className="agenda-proof">
             <strong>Comprobante de transferencia</strong>
-            {comprobante.loading && <span role="status">Cargando comprobante…</span>}
+            {comprobante.loading && <InlineLoading label="Cargando comprobante…" />}
             {comprobante.error && <span role="status">{comprobante.error}</span>}
             {comprobante.url && <a href={comprobante.url} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
         </div>}
