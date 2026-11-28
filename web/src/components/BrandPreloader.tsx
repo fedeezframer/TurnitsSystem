@@ -10,6 +10,8 @@ import {
   prepareBrandArtwork,
 } from "../shared/brand-preloader";
 
+export const PublicBookingLoaderContext = React.createContext(false);
+
 // Keep the HTML loader mounted through JS download, lazy routes and session
 // checks, so the handwriting never restarts between those startup stages.
 let startup = document.getElementById("turnits-startup-preloader");
@@ -122,8 +124,9 @@ export function StartupRouteReady() {
 }
 
 export function SoftRouteLoading({ label = "Cargando…" }: { label?: string } = {}) {
+  const publicBooking = React.useContext(PublicBookingLoaderContext);
   return <div className="turnits-runner-loading turnits-panel-preloader" role="status" aria-label={label}>
-    <RunningCalendar />
+    <RunningCalendar variant={publicBooking ? "sipping" : "running"} />
   </div>;
 }
 export default function BrandPreloader() {

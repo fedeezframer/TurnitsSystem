@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-rou
 import { appConfig } from "./config"
 import Receipt from "./pages/Receipt"
 import ResetPassword from "./pages/ResetPassword"
-import BrandPreloader, { StartupRouteReady } from "./components/BrandPreloader"
+import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import AppGateway from "./pages/AppGateway"
 import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
@@ -24,6 +24,12 @@ const BusinessLanding = lazy(() => import("./pages/BusinessLanding"))
 const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
+
+function PublicBookingLoading({ children }: { children: React.ReactNode }) {
+  return <PublicBookingLoaderContext.Provider value={true}>
+    <Suspense fallback={<BrandPreloader />}>{children}</Suspense>
+  </PublicBookingLoaderContext.Provider>
+}
 
 function PanelRoute() {
   return <Panel {...appConfig.panel} baseUrl={appConfig.apiUrl} accentColor={appConfig.accentColor} logoImage={appConfig.logoUrl} mpClientId={appConfig.mpClientId} logoutUrl="/login" style={{ width: "100%", minHeight: "100dvh" }} />
@@ -126,9 +132,9 @@ export default function App() {
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/renovar" element={<RenewRoute />} />
-    <Route path="/agenda" element={<BookingRoute />} />
-    <Route path="/agenda/:slug" element={<BookingRoute />} />
-    <Route path="/suscripciones/:slug" element={<MembershipPage />} />
+    <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
+    <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
+    <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />
     <Route path="/planes" element={<PublicPlans />} />
     <Route path="/perfil/:slug" element={<LegacyProfileRedirect />} />
     <Route path="/perfil/:slug/publicaciones" element={<LegacyProfileRedirect publications />} />
@@ -139,7 +145,7 @@ export default function App() {
     <Route path="/login-test" element={<Navigate to={`/login${window.location.search}`} replace />} />
     <Route path="/register-test" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
     <Route path="/panel-test/:slug?" element={<PanelRoute />} />
-    <Route path="/agenda-test/:slug?" element={<BookingRoute />} />
+    <Route path="/agenda-test/:slug?" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/test" element={<AnimationTest />} />
     <Route path="/success" element={<Receipt />} />
     <Route path="/sucess" element={<Receipt />} />
@@ -153,7 +159,7 @@ export default function App() {
     <Route path="/cambiar-contraseña" element={<ResetPassword />} />
     <Route path="/cambiar-contrasena" element={<ResetPassword />} />
     {/* turnits.com/{slug}: las rutas fijas de arriba tienen prioridad sobre este comodín. */}
-    <Route path="/:slug" element={<BusinessLanding />} />
+    <Route path="/:slug" element={<PublicBookingLoading><BusinessLanding /></PublicBookingLoading>} />
     <Route path="*" element={<MissingPage />} />
   </Routes><StartupRouteReady /></Suspense>
 }

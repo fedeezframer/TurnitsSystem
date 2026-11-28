@@ -1,6 +1,6 @@
 import * as React from "react";
-import { useStartupLoading } from "./BrandPreloader";
-import RunningCalendar from "./RunningCalendar";
+import { PublicBookingLoaderContext, useStartupLoading } from "./BrandPreloader";
+import RunningCalendar, { type CalendarAnimation } from "./RunningCalendar";
 import "./LoadingRunner.css";
 
 const SectionLoadingContext = React.createContext<{
@@ -9,8 +9,9 @@ const SectionLoadingContext = React.createContext<{
 } | null>(null);
 
 export function InlineLoading({ label = "Cargando…", size = "normal" }: { label?: string; size?: "normal" | "small" }) {
+  const publicBooking = React.useContext(PublicBookingLoaderContext);
   return (
-    <span className="turnits-inline-loading" data-size={size} role="status" aria-label={label}><RunningCalendar /></span>
+    <span className="turnits-inline-loading" data-size={size} role="status" aria-label={label}><RunningCalendar variant={publicBooking ? "sipping" : "running"} /></span>
   );
 }
 
@@ -65,14 +66,15 @@ export default function LoadingRunner({
   label = "Cargando…",
   card = false,
   size = "section",
-  variant = "running",
+  variant,
 }: {
   label?: string;
   size?: "section" | "compact" | "inline";
   card?: boolean;
-  variant?: "running" | "waiting";
+  variant?: CalendarAnimation;
 }) {
   const instanceId = React.useId().replace(/:/g, "");
+  const publicBooking = React.useContext(PublicBookingLoaderContext);
   const section = React.useContext(SectionLoadingContext);
   const register = section?.initialComplete ? undefined : section?.register;
   React.useLayoutEffect(() => register?.(instanceId), [register, instanceId]);
@@ -87,7 +89,7 @@ export default function LoadingRunner({
       role="status"
       aria-label={label}
     >
-      <RunningCalendar variant={variant} />
+      <RunningCalendar variant={variant ?? (publicBooking ? "sipping" : "running")} />
 
     </div>
   );

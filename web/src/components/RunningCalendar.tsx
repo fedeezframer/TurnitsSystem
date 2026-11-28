@@ -1,9 +1,12 @@
 // Articulated SVG: every limb follows one continuous stride, without sprites.
-export default function RunningCalendar({variant="running"}:{variant?:"running"|"waiting"}) {
+export type CalendarAnimation = "running" | "waiting" | "sipping";
+
+export default function RunningCalendar({variant="running"}:{variant?:CalendarAnimation}) {
   const waiting=variant==="waiting";
+  const sipping=variant==="sipping";
   return (
     <svg
-      className={"turnits-runner-animation"+(waiting?" is-waiting":"")}
+      className={`turnits-runner-animation is-${variant}`}
       viewBox="0 0 240 240"
       aria-hidden="true"
       focusable="false"
@@ -23,7 +26,7 @@ export default function RunningCalendar({variant="running"}:{variant?:"running"|
         stroke="none"
         opacity=".12"
       />
-      {!waiting && <g className="calendar-sweat" stroke="none" fill="#6cb1c7"><path d="M58 51q-15-11-17-2t17 2"/><path d="M55 61q-17 1-11 9t11-9"/></g>}
+      {variant === "running" && <g className="calendar-sweat" stroke="none" fill="#6cb1c7"><path d="M58 51q-15-11-17-2t17 2"/><path d="M55 61q-17 1-11 9t11-9"/></g>}
       <g className="calendar-body">
         <g transform="translate(114 154)">
           <g className="calendar-leg calendar-leg-back">
@@ -56,8 +59,13 @@ export default function RunningCalendar({variant="running"}:{variant?:"running"|
           </g>
         </g>
         <g transform="translate(165 110)">
-          <g className={waiting?"calendar-scratch":"calendar-arm calendar-arm-back"}>
-            {waiting ? <><path d="M0-5 Q22-21 21-34 L12-42 L6-35 L11-29 Q9-16-1 4" fill="#fff"/><path d="m9-31 10 5 4-10-10-5Z" fill="#288c40"/><path d="M13-40 Q5-42 5-50 Q5-57 11-54 Q14-64 19-58 Q25-63 28-56 Q31-48 25-43 L22-35Z" fill="#fff"/><path d="m15-50 3 5m4-8 1 6" strokeWidth="2"/></> : <>
+          <g className={sipping ? "calendar-wave-arm" : waiting ? "calendar-scratch" : "calendar-arm calendar-arm-back"}>
+            {sipping ? <>
+              <path d="M0-2 Q19 11 29-1 Q34-7 34-20 L44-19 Q44 2 34 10 Q22 22 0 9Z" fill="#fff" />
+              <path d="M33-14 L44-12 L46-22 L34-25Z" fill="#288c40" />
+              <path d="M34-24 Q26-31 26-37 Q27-42 32-39 L36-35 L35-48 Q36-53 40-50 L42-40 L44-53 Q46-57 50-53 L49-39 L53-47 Q57-50 59-46 L55-33 Q53-25 45-21Z" fill="#fff" />
+              <path d="M59-34 Q66-37 68-43 M59-25 Q68-27 72-32" stroke="#288c40" strokeWidth="2.5" />
+            </> : waiting ? <><path d="M0-5 Q22-21 21-34 L12-42 L6-35 L11-29 Q9-16-1 4" fill="#fff"/><path d="m9-31 10 5 4-10-10-5Z" fill="#288c40"/><path d="M13-40 Q5-42 5-50 Q5-57 11-54 Q14-64 19-58 Q25-63 28-56 Q31-48 25-43 L22-35Z" fill="#fff"/><path d="m15-50 3 5m4-8 1 6" strokeWidth="2"/></> : <>
             <path
               d="M0-5 Q17-8 23 5 L27 16 L18 21 L14 10 Q9 3 0 5"
               fill="#f5f7f2"
@@ -140,8 +148,16 @@ export default function RunningCalendar({variant="running"}:{variant?:"running"|
           />
         </g>
         <g transform="translate(79 111)">
-          <g className={waiting?"calendar-watch-arm":"calendar-arm calendar-arm-front"}>
-            {waiting ? <><path d="M0-5 Q-24-1-26 17 Q-25 32-9 30 L7 20 L1 12 L-11 20 Q-17 22-15 14 Q-12 7 1 5" fill="#fff"/><path d="m-9 14 10-6 6 12-10 6Z" fill="#288c40"/><circle cx="-1" cy="17" r="6" fill="#fff" strokeWidth="2"/><path className="calendar-watch-hand" d="M-1 13v4l3 1" strokeWidth="1.6"/><path d="M5 12 Q9 6 14 9 Q17 9 17 14 Q23 16 20 21 Q16 25 10 22L5 20Z" fill="#fff"/></> : <>
+          <g className={sipping ? "calendar-shake-arm" : waiting ? "calendar-watch-arm" : "calendar-arm calendar-arm-front"}>
+            {sipping ? <>
+              <path d="M0-3 Q-22-1-22 16 Q-22 35-6 34 L9 28 L3 20 L-8 25 Q-14 27-13 17 Q-11 8 1 7Z" fill="#fff" />
+              <path d="M-4 23 L5 19 L9 29 L0 33Z" fill="#288c40" />
+              <path d="M5 14 H33 L29 43 Q29 47 25 47 H13 Q9 47 9 43Z" fill="#f4b8a8" />
+              <path d="M20 12 L27 0 Q28-2 31-2 H45" stroke="#288c40" />
+              <path d="M5 10 H33 Q36 10 36 14 Q36 17 33 17 H5 Q2 17 2 14 Q2 10 5 10Z" fill="#fffef9" />
+              <path d="M6 24 Q12 21 16 26 Q18 29 14 32 L8 34 Q4 34 3 30 Q2 27 6 24Z" fill="#fff" />
+              <path d="M22 25 l-4 6 h4 l-2 6 7-9 h-5Z" fill="#fffef9" stroke="none" />
+            </> : waiting ? <><path d="M0-5 Q-24-1-26 17 Q-25 32-9 30 L7 20 L1 12 L-11 20 Q-17 22-15 14 Q-12 7 1 5" fill="#fff"/><path d="m-9 14 10-6 6 12-10 6Z" fill="#288c40"/><circle cx="-1" cy="17" r="6" fill="#fff" strokeWidth="2"/><path className="calendar-watch-hand" d="M-1 13v4l3 1" strokeWidth="1.6"/><path d="M5 12 Q9 6 14 9 Q17 9 17 14 Q23 16 20 21 Q16 25 10 22L5 20Z" fill="#fff"/></> : <>
             <path
               d="M0-5 Q-19-7-25 7 L-28 17 L-19 21 L-15 11 Q-10 4 0 5"
               fill="#fff"

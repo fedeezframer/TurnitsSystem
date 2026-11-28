@@ -170,4 +170,30 @@ button .turnits-inline-loading { --runner-size: 28px; display: inline-grid; vert
 @keyframes calendar-watch-lift{0%,25%,100%{transform:rotate(0)}40%,70%{transform:rotate(8deg)}}
 @keyframes calendar-watch-tick{to{transform:rotate(360deg)}}
 @keyframes calendar-sweat{0%,100%{opacity:.4;transform:translate(0,0)}50%{opacity:.9;transform:translate(-3px,2px)}}
+
+.is-sipping .calendar-body,
+.is-sipping .calendar-shin,
+.is-sipping .calendar-leg,
+.is-sipping .calendar-ribbon,
+.is-sipping .calendar-shadow {
+  animation: none;
+}
+.is-sipping .calendar-leg-back { transform: translateX(-15px) rotate(8deg); }
+.is-sipping .calendar-leg-front { transform: translateX(19px) rotate(-7deg); }
+.calendar-wave-arm {
+  transform-origin: 0 3px;
+  animation: calendar-wave 1s ease-in-out infinite;
+}
+.calendar-shake-arm {
+  transform-origin: 0 2px;
+  animation: calendar-sip 2.5s ease-in-out infinite;
+}
+@keyframes calendar-wave {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(-16deg); }
+}
+@keyframes calendar-sip {
+  0%, 28%, 100% { transform: rotate(0deg); }
+  57%, 79% { transform: rotate(9deg); }
+}
 @media(prefers-reduced-motion:reduce){.turnits-runner-animation *{animation:none!important}}
