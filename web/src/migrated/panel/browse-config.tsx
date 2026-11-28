@@ -1,4 +1,4 @@
-import { InlineLoading } from "../../components/LoadingRunner"
+import LoadingRunner from "../../components/LoadingRunner"
 import * as React from "react";
 import { OfferSchedule } from "./OfferSchedule";
 import { BackButton } from "../../components/BackButton";
@@ -120,7 +120,7 @@ export default function BrowseBusiness({
         <button onClick={retry}>Reintentar</button>
       </div>
     );
-  if (!data) return <InlineLoading label="Cargando configuración…" />;
+  if (!data) return <LoadingRunner card label={view === "offers" ? "Cargando ofertas de último momento…" : "Cargando configuración…"} />;
   const services = data.servicios.filter(
       (s: any) => s.activo === true || s.activo === "true",
     ),
