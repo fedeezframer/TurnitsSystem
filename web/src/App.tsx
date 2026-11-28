@@ -67,17 +67,18 @@ function BookingRoute() {
   let slug = pathSlug || new URLSearchParams(location.search).get("u") || ""
   if (!slug) { try { slug = localStorage.getItem("user_slug") || "" } catch {} }
   slug = slug.trim().toLowerCase()
-  const [business, setBusiness] = React.useState<any>(null)
+  const [loadedBusiness, setLoadedBusiness] = React.useState<{ slug: string; data: any } | null>(null)
+  const business = loadedBusiness?.slug === slug ? loadedBusiness.data : null
   const [error, setError] = React.useState(false)
   const [retry, setRetry] = React.useState(0)
   React.useEffect(() => {
     if (!slug) return
-    const controller = new AbortController(); setBusiness(null); setError(false)
+    const controller = new AbortController(); setLoadedBusiness(null); setError(false)
     fetch(`${appConfig.apiUrl}/negocio/${encodeURIComponent(slug)}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
       if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error("Negocio no disponible")
       const data = await response.json()
       if (!response.ok || !data.success || !data.negocio) throw Error("Negocio no disponible")
-      if (!controller.signal.aborted) setBusiness({ ...data.negocio, suspendido: data.suspendido })
+      if (!controller.signal.aborted) setLoadedBusiness({ slug, data: { ...data.negocio, suspendido: !!data.suspendido } })
     }).catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
   }, [slug, retry])
@@ -90,7 +91,7 @@ function BookingRoute() {
       return <main className="app-page"><section className="app-card"><h1>Agenda no disponible por ahora</h1><p>Este tipo de agenda está pausado temporalmente.</p><Link className="app-button" to="/browse">Volver a Browse</Link></section></main>
     }
   }
-  return <Booking {...appConfig.booking} baseUrl={appConfig.apiUrl} manualSlug={slug || ""} useNegocioTheme={true} />
+  return <Booking {...appConfig.booking} baseUrl={appConfig.apiUrl} manualSlug={slug || ""} initialBusiness={business} useNegocioTheme={true} />
 }
 function MissingPage() {
   return <div className="app-page"><section className="app-card"><img className="app-brand" src={appConfig.logoUrl} alt="Turnits" /><h1>Página no encontrada</h1><p>Revisá el enlace o volvé a iniciar sesión.</p><Link className="app-button" to="/login">Ir al login</Link></section></div>

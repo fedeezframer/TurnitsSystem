@@ -786,6 +786,7 @@ export default function BookingFlow(props: any) {
     const {
         baseUrl = appConfig.apiUrl,
         manualSlug = "",
+        initialBusiness,
         useNegocioTheme: usarTemaProp,
         accentColor = "#000000",
         placeholderImage,
@@ -835,8 +836,9 @@ export default function BookingFlow(props: any) {
             .catch(e=>{if(!ctrl.signal.aborted)setPersonalError(e.message || "Oferta no disponible.")})
         return ()=>ctrl.abort()
     },[personalKey,api,slug])
-    const [negocio, setNegocio] = React.useState<Negocio | null>(null)
-    const [loadingNegocio, setLoadingNegocio] = React.useState(true)
+    const businessFromRoute: Negocio | null = initialBusiness?.slug === slug ? initialBusiness : null
+    const [negocio, setNegocio] = React.useState<Negocio | null>(businessFromRoute)
+    const [loadingNegocio, setLoadingNegocio] = React.useState(!businessFromRoute)
     const [errorNegocio, setErrorNegocio] = React.useState("")
 
     const [profesionales, setProfesionales] = React.useState<Profesional[]>([])
@@ -1037,6 +1039,11 @@ export default function BookingFlow(props: any) {
             setLoadingNegocio(false)
             return
         }
+        if (businessFromRoute) {
+            setNegocio(businessFromRoute)
+            setLoadingNegocio(false)
+            return
+        }
         if (!slug) {
             setErrorNegocio("No se encontró el negocio.")
             setLoadingNegocio(false)
@@ -1064,7 +1071,7 @@ export default function BookingFlow(props: any) {
         return () => {
             alive = false
         }
-    }, [api, slug, isCanvas])
+    }, [api, slug, isCanvas, businessFromRoute])
 
     // Al elegir un profesional se carga su configuración individual. En modo
     // "cualquiera" se usa la unión de sus días laborales para armar el calendario.
