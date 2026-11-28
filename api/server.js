@@ -4654,14 +4654,15 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const recentPayments = req.query.vista === "turnos" ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
       .gte("fecha_pago", since).order("fecha_pago", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
-    const [future, recent] = await Promise.all([upcoming, recentPayments]);
+    const pendingReschedules = branchPanel.from(req, "reprogramaciones")
+      .select("turno_id, fecha_propuesta, hora_propuesta, id")
+      .eq("slug", slug).eq("estado", "pendiente");
+    const [future, recent, { data: pendientesReprog }] = await Promise.all([
+      upcoming, recentPayments, pendingReschedules,
+    ]);
     if (future.error || recent.error) throw future.error || recent.error;
     const turnos = [...(future.data || []), ...(recent.data || [])];
 
-    // ── Reprogramaciones pendientes ──
-    const { data: pendientesReprog } = await branchPanel.from(req, "reprogramaciones")
-      .select("turno_id, fecha_propuesta, hora_propuesta, id")
-      .eq("slug", slug).eq("estado", "pendiente");
     const reprogPorTurno = {};
     (pendientesReprog || []).forEach((r) => { reprogPorTurno[r.turno_id] = r; });
 
