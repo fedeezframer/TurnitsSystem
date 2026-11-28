@@ -408,8 +408,9 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
+        const billingReturn = !consumer && requestedReturn === "/renovar" ? "/renovar" : ""
         window.location.replace(
-            `${window.location.origin}${result.es_admin ? "/internal" : messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
+            `${window.location.origin}${result.es_admin ? "/internal" : billingReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )
     }
     async function authenticateGoogle(credential: string, nonce: string) {

@@ -24,6 +24,7 @@ const BusinessLanding = lazy(() => import("./pages/BusinessLanding"))
 const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
+const PlanBilling = lazy(() => import("./pages/PlanBilling"))
 
 function PublicBookingLoading({ children }: { children: React.ReactNode }) {
   return <PublicBookingLoaderContext.Provider value={true}>
@@ -53,13 +54,6 @@ function LegacyConsultationsRoute() {
   destination.delete("seccion")
   destination.set("vista", "mensajes")
   return <Navigate to={`/browse?${destination}`} replace />
-}
-function RenewRoute() {
-  const query = new URLSearchParams(window.location.search)
-  const slug = query.get("u") || query.get("slug") || localStorage.getItem("user_slug") || ""
-  if (!slug) return <Navigate to="/login" replace />
-  query.set("planes", "actual")
-  return <Navigate to={`/panel/${encodeURIComponent(slug)}?${query}`} replace />
 }
 function LegacyProfileRedirect({ publications = false }: { publications?: boolean }) {
   const { slug } = useParams()
@@ -131,7 +125,7 @@ export default function App() {
     <Route path="/consultas" element={<LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
-    <Route path="/renovar" element={<RenewRoute />} />
+    <Route path="/renovar" element={<PlanBilling />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />

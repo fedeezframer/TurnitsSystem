@@ -951,6 +951,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
                 <BackButton disabled={busy} onClick={onClose} aria-label="Cerrar planes" />
             </div>}
             {!oferta && <p style={{ margin: "9px 0 20px", color: "#64748b", fontSize: 13, lineHeight: 1.6 }}>Elegí las herramientas que necesita tu negocio.{cuenta && <> Tu plan actual: <strong>{catalogo.find(p => p.id === cuenta.plan)?.nombre || cuenta.plan}</strong>{cuenta.estado === "trial" ? " · en prueba" : ""}.</>}</p>}
+            {!oferta && cuenta && <a href="/renovar" style={{ display: "inline-block", marginBottom: 16, color: "#196b1f", fontSize: 14, fontWeight: 600 }}>Gestionar mi plan</a>}
             </>}
             {error && !isCheckout && <p role="alert" style={{ fontSize: 13, color: "#b91c1c", padding: 12, background: "#fef2f2", borderRadius: 10 }}>{error}</p>}
             {loading ? <InlineLoading label="Cargando planes…" /> : avisoPlan ? <>
@@ -1037,6 +1038,7 @@ function MenuCuentaPagoRetorno({ api, logo }: { api: string; logo?: string }) {
         if (new URLSearchParams(window.location.search).get("gracias") === "pagarplan") { setGraciasDemo(true); setVisible(true) }
         if (new URLSearchParams(window.location.search).get("planes") === "gratis") { setPlanInicial("gratis"); setVisible(true) }
         if (new URLSearchParams(window.location.search).get("planes") === "actual") { setPlanInicial("actual"); setVisible(true) }
+        if (new URLSearchParams(window.location.search).get("planes") === "opciones") setVisible(true)
         const abrir = (event: Event) => {
             setPlanInicial((event as CustomEvent).detail?.plan || "actual")
             setVisible(true)
