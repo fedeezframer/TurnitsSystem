@@ -4,6 +4,7 @@ import { appConfig } from "./config"
 import Receipt from "./pages/Receipt"
 import ResetPassword from "./pages/ResetPassword"
 import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
+import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
 import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
@@ -125,7 +126,7 @@ export default function App() {
     <Route path="/consultas" element={<LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
-    <Route path="/renovar" element={<PlanBilling />} />
+    <Route path="/renovar" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu plan…" /></main>}><PlanBilling /></Suspense>} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />

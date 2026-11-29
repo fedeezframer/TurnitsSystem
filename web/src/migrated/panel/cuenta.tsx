@@ -1,7 +1,7 @@
 import { OverlayFade } from "../../components/OverlayFade"
 import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
-import { InlineLoading } from "../../components/LoadingRunner"
+import { PaymentSpinner } from "../../components/PaymentSpinner"
 import * as React from "react"
 import {
     useState,
@@ -538,26 +538,6 @@ function MenuCuentaCheckoutBrand({ logo }: { logo?: string }) {
     </div>
 }
 
-function MenuCuentaCheckoutMethods({ value, disabled, cardAvailable, automaticAvailable, automaticLocked, onChange }: any) {
-    return <aside className="tn-checkout-methods">
-        <h3>Método de pago</h3>
-        <div role="radiogroup" aria-label="Método de pago" className="tn-checkout-options">
-            {automaticAvailable && <button type="button" role="radio" aria-checked={value === "automatica"} disabled={disabled} onClick={() => onChange("automatica")} className="tn-checkout-option">
-                <span className={"tn-checkout-radio" + (value === "automatica" ? " selected" : "")} aria-hidden="true" />
-                <span className="tn-checkout-option-copy"><strong>Renovación automática</strong><span>Suscripción mensual</span></span>
-            </button>}
-            <button type="button" role="radio" aria-checked={value === "tarjeta"} disabled={disabled || !cardAvailable || automaticLocked} onClick={() => onChange("tarjeta")} className="tn-checkout-option">
-                <span className={"tn-checkout-radio" + (value === "tarjeta" ? " selected" : "")} aria-hidden="true" />
-                <span className="tn-checkout-option-copy"><strong>Tarjeta de crédito<br />o débito</strong><span className="tn-checkout-card-brands">Pagá con <svg width="30" height="14" viewBox="-3 -2 63 28" style={{ overflow: "visible" }} aria-label="Visa"><text x="0" y="19" fontFamily="Arial,sans-serif" fontSize="22" fontWeight="900" fontStyle="italic">VISA</text></svg><span>o</span><svg width="36" height="29" viewBox="0 0 42 34" aria-label="Mastercard"><circle cx="16" cy="13" r="11" fill="#eb001b" /><circle cx="28" cy="13" r="11" fill="#f79e1b" /><path d="M22 3.78a11 11 0 0 1 0 18.44 11 11 0 0 1 0-18.44Z" fill="#ff5f00" /><text x="21" y="32" textAnchor="middle" fontSize="5" fill="#111" fontFamily="Arial,sans-serif">mastercard</text></svg></span></span>
-            </button>
-            <button type="button" role="radio" aria-checked={value === "mercadopago"} disabled={disabled || automaticLocked} onClick={() => onChange("mercadopago")} className="tn-checkout-option">
-                <span className={"tn-checkout-radio" + (value === "mercadopago" ? " selected" : "")} aria-hidden="true" />
-                <span className="tn-checkout-option-copy"><strong>Mercado Pago</strong><span>Pagá con el dinero<br />disponible de tu cuenta</span></span>
-            </button>
-        </div>
-    </aside>
-}
-
 type CheckoutAutomatic = {
     disponible: boolean
     suscripcion: { plan: string; estado: string; importe: number; enlace: string | null } | null
@@ -640,7 +620,7 @@ function MenuCuentaPlanTarjeta({ compra, busy, onSubmit, onError }: any) {
         <div className="tn-checkout-field"><label htmlFor={id("name")}>Nombre del titular como aparece en la tarjeta</label><input id={id("name")} placeholder="María López" autoComplete="cc-name" /></div>
         <div className="tn-checkout-field"><label htmlFor={id("doc")}>Documento del titular</label><div className="tn-checkout-document"><select id={id("doc-type")} aria-label="Tipo de documento"><option value="DNI">DNI</option></select><input id={id("doc")} placeholder="99999999" inputMode="numeric" autoComplete="off" /></div></div>
         <div hidden aria-hidden="true"><select id={id("issuer")} tabIndex={-1} /><select id={id("installments")} tabIndex={-1} /><input id={id("email")} type="email" defaultValue={compra?.email || ""} tabIndex={-1} /></div>
-        <button type="submit" className="tn-checkout-pay" disabled={busy || !ready || fetching > 0 || !compra || compra.status !== "nuevo"}><MenuCuentaCheckoutLock />{busy ? "Procesando…" : !ready ? "Preparando…" : "Pagar"}</button>
+        <button type="submit" className="tn-checkout-pay" disabled={busy || !ready || fetching > 0 || !compra || compra.status !== "nuevo"}>{busy || !ready ? <PaymentSpinner label="Preparando pago…" size={18} /> : <><MenuCuentaCheckoutLock />Pagar</>}</button>
     </form>
 }
 
@@ -660,14 +640,13 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
     const [catalogo, setCatalogo] = React.useState<any[]>([])
     const [cuenta, setCuenta] = React.useState<any>(null)
     const [periodo, setPeriodo] = React.useState("mensual")
-    const [seleccion, setSeleccion] = React.useState<any>(null)
     const [avisoPlan, setAvisoPlan] = React.useState<any>(null)
     const [compra, setCompra] = React.useState<any>(null)
     const [loading, setLoading] = React.useState(true)
     const [busy, setBusy] = React.useState(false)
     const [error, setError] = React.useState("")
     const [mensaje, setMensaje] = React.useState("")
-    const [medio, setMedio] = React.useState("tarjeta")
+    const [planEnCurso, setPlanEnCurso] = React.useState("")
     const [automatica, setAutomatica] = React.useState<CheckoutAutomatic | null>(null)
     const busyRef = React.useRef(false)
     const dialog = React.useRef<HTMLDivElement>(null)
@@ -686,7 +665,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
         })
         const data = await response.json().catch(() => ({}))
         if (!response.ok || !data.success) {
-            if (data.compra && mounted.current) { setCompra(data.compra); setSeleccion(null); setMedio(data.compra.medio) }
+            if (data.compra && mounted.current) { setCompra(data.compra) }
             const e: any = new Error(data.error || "No se pudo completar la operación.")
             e.status = data.status
             throw e
@@ -711,22 +690,11 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
         document.addEventListener("keydown", onKey)
         Promise.all([request("/planes"), request("/suscripcion/" + encodeURIComponent(slug) + (new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_") ? "?retorno=1" : "")), request(automaticPath).catch(() => null)]).then(async ([planes, account, billing]) => {
             if (!mounted.current) return
-            if (planInicial && account.compra && account.compra.status !== "approved" && (planInicial === "gratis" || account.compra.plan !== account.plan || account.compra.periodo !== "mensual")) {
-                try {
-                    await request(`/suscripcion/${encodeURIComponent(slug)}/compra/${account.compra.id}/cancelar`, {})
-                    account.compra = null
-                } catch (e) {
-                    if (mounted.current) setError(e instanceof Error ? e.message : "Hay una compra en curso.")
-                }
-                if (!mounted.current) return
-            }
             setAutomatica(billing)
-            setCatalogo(planes.planes); setCuenta(account); setCompra(account.compra); setMedio(account.compra?.medio || (account.tarjeta_disponible ? "tarjeta" : "mercadopago")); if (account.compra?.periodo) setPeriodo(account.compra.periodo)
-            if (planInicial && !account.compra) {
-                const elegido = planes.planes.find((p: any) => p.id === (planInicial === "gratis" ? "gratis" : account.plan) && (planInicial === "gratis" || ["basico", "premium"].includes(p.id)))
-                if (elegido) {
-                    elegirOferta(elegido, account, billing)
-                }
+            setCatalogo(planes.planes); setCuenta(account); setCompra(account.compra)
+            if (account.compra?.periodo) setPeriodo(account.compra.periodo)
+            if (planInicial === "gratis" && !account.compra && account.plan !== "gratis" && !billing?.suscripcion) {
+                setAvisoPlan(planes.planes.find((plan: any) => plan.id === "gratis"))
             }
         }).catch(e => { if (mounted.current) setError(e.message) }).finally(() => { if (mounted.current) setLoading(false) })
         return () => { mounted.current = false; document.body.style.overflow = overflow; document.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus() }
@@ -757,77 +725,51 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
         document.addEventListener("visibilitychange", check)
         return () => { stopped = true; clearInterval(timer); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check) }
     }, [api, slug, compra?.id, compra?.status])
-    async function prepararTarjeta(plan: any, intervalo: string) {
-        const data = await request("/suscripcion/" + encodeURIComponent(slug) + "/compra", { plan: plan.id, periodo: intervalo, medio: "tarjeta" })
-        if (mounted.current) { setCompra(data.compra); setMensaje("") }
+    const subscriptionPath = `/suscripcion/${encodeURIComponent(slug)}`
+    async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, confirmed = false) {
+        if (billing?.suscripcion) {
+            const pendingLink = periodo === "mensual" && billing.suscripcion.plan === plan.id ? billing.suscripcion.enlace : null
+            window.location.assign(pendingLink || "/renovar")
+            return
+        }
+        if (periodo === "mensual" && billing?.disponible) {
+            const data = await request(automaticPath, { plan: plan.id, autorizacion: true, acepta_reduccion: confirmed })
+            if (mounted.current) window.location.assign(data.suscripcion?.enlace || "/renovar")
+            return
+        }
+        const data = await request(subscriptionPath + "/compra", { plan: plan.id, periodo, medio: "mercadopago" })
+        if (!data.compra?.payment_url) throw new Error("No se pudo abrir Mercado Pago.")
+        if (mounted.current) window.location.assign(data.compra.payment_url)
     }
-    function permiteAutomatica(plan: any, account: any, billing: CheckoutAutomatic | null, intervalo: string) {
-        if (billing?.suscripcion) return billing.suscripcion.plan === plan?.id
-        return !!billing?.disponible && intervalo === "mensual" && ["basico", "premium"].includes(plan?.id)
-            && (account?.plan === "gratis" || account?.plan === plan?.id)
-    }
-    function elegirOferta(plan: any, account = cuenta, billing = automatica) {
+    function revisarOferta(plan: any) {
         if (busyRef.current) return
-        if (!["gratis", "basico", "premium"].includes(account?.plan)) {
-            setError("No se pudo confirmar tu plan actual. Volvé a abrir los planes.")
-            return
-        }
-        if (billing?.suscripcion && (billing.suscripcion.plan !== plan.id || periodo === "anual")) {
-            setError("Gestioná la renovación automática desde Mi plan antes de cambiar de plan o período.")
-            return
-        }
-        if (plan.id === "gratis") {
-            setSeleccion(null); setError(""); setMensaje("")
-            setAvisoPlan(account.plan === "gratis" ? null : plan)
-            return
-        }
-        const orden = { gratis: 0, basico: 1, premium: 2 }
-        if (orden[plan.id] < orden[account?.plan] || account?.reducciones?.[plan.id]?.miembros_a_eliminar?.length) {
-            setAvisoPlan(plan); setError(""); setMensaje("")
-            return
-        }
-        confirmarOferta(plan, account, billing)
-    }
-    async function revisarOferta(plan: any) {
-        if (busyRef.current) return
-        let account: any = null
-        let billing = automatica
-        await action(async () => {
-            const [nextAccount, nextBilling] = await Promise.all([
-                request(`/suscripcion/${encodeURIComponent(slug)}`),
-                request(automaticPath).catch(() => automatica),
-            ])
-            account = nextAccount
-            billing = nextBilling
-            if (mounted.current) { setCuenta(account); setAutomatica(billing) }
-        })
-        if (account && mounted.current) elegirOferta(plan, account, billing)
-    }
-    function confirmarOferta(plan: any, account = cuenta, billing = automatica) {
-        if (busyRef.current) return
-        if (plan.id === "gratis") { elegirOferta(plan, account); return }
-        setSeleccion(plan); setError(""); setMensaje("")
-        const next = permiteAutomatica(plan, account, billing, periodo) ? "automatica"
-            : account?.tarjeta_disponible ? "tarjeta" : "mercadopago"
-        setMedio(next)
-        if (plan.id !== "gratis" && next === "tarjeta") action(() => prepararTarjeta(plan, periodo))
+        setPlanEnCurso(plan.id)
+        void action(async () => {
+            const [account, billing] = await Promise.all([request(subscriptionPath), request(automaticPath)])
+            if (!mounted.current) return
+            setCuenta(account); setAutomatica(billing)
+            if (account.compra) { setCompra(account.compra); return }
+            if (billing.suscripcion) { await abrirPlan(plan, billing); return }
+            if (!["gratis", "basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
+            const orden = { gratis: 0, basico: 1, premium: 2 }
+            if (plan.id === "gratis" || orden[plan.id] < orden[account.plan] || account.reducciones?.[plan.id]?.miembros_a_eliminar?.length) {
+                if (plan.id !== account.plan) setAvisoPlan(plan)
+                return
+            }
+            await abrirPlan(plan, billing)
+        }).finally(() => { if (mounted.current) setPlanEnCurso("") })
     }
     function aceptarReduccion() {
         if (busyRef.current || !avisoPlan) return
-        if (avisoPlan.id === "gratis") {
-            action(aplicarPlanGratis)
-        } else {
-            const plan = avisoPlan
-            setAvisoPlan(null)
-            confirmarOferta(plan)
-        }
+        if (avisoPlan.id === "gratis") void action(aplicarPlanGratis)
+        else void action(() => abrirPlan(avisoPlan, automatica, true))
     }
     async function aplicarPlanGratis() {
         const account = await request(`/suscripcion/${encodeURIComponent(slug)}`)
         if (!mounted.current) return
         setCuenta(account)
         if (account.plan === "gratis") {
-            setAvisoPlan(null); setSeleccion(null); setError(""); setMensaje("")
+            setAvisoPlan(null); setError(""); setMensaje("")
             return
         }
         if (!["basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
@@ -836,38 +778,6 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
         url.searchParams.delete("planes"); url.searchParams.delete("status")
         window.history.replaceState(window.history.state, "", url.toString())
         window.location.reload()
-    }
-    const cambiarMedio = (next: string, retry = false) => {
-        if (busyRef.current || (next === metodoActual && !retry)) return
-        if (automatica?.suscripcion || (next === "automatica" && !automaticAvailable)) return
-        
-        action(async () => {
-            if (compra && !terminal) await request(`/suscripcion/${encodeURIComponent(slug)}/compra/${compra.id}/cancelar`, {})
-            if (!mounted.current) return
-            setSeleccion(oferta); setCompra(null); setMedio(next); setMensaje("")
-            if (next === "tarjeta") await prepararTarjeta(oferta, compra?.periodo || periodo)
-        })
-    }
-    const pagarAutomatico = () => action(async () => {
-        if (!automaticAvailable || compra || automatica?.suscripcion) return
-        const data = await request(automaticPath, { plan: oferta.id, autorizacion: true })
-        if (!mounted.current) return
-        setAutomatica(current => current && ({ ...current, suscripcion: data.suscripcion }))
-        if (data.suscripcion?.enlace) window.location.assign(data.suscripcion.enlace)
-    })
-    const pagarMercadoPago = () => {
-        if (busyRef.current) return
-        const tab = window.open("about:blank", "_blank")
-        if (tab) tab.opener = null
-        action(async () => {
-            try {
-                const data = await request("/suscripcion/" + encodeURIComponent(slug) + "/compra", { plan: oferta.id, periodo, medio: "mercadopago" })
-                if (!data.compra?.payment_url) throw new Error("No se pudo abrir Mercado Pago.")
-                if (mounted.current) { setCompra(data.compra); setMensaje("") }
-                if (tab) tab.location.href = data.compra.payment_url
-                else if (mounted.current) setError("Tu navegador bloqueó la ventana. Tocá Pagar para abrir Mercado Pago.")
-            } catch (e) { tab?.close(); throw e }
-        })
     }
     async function pagarTarjeta(card: any) {
         if (busyRef.current || compra.status !== "nuevo") throw new Error("Hay un pago en curso.")
@@ -881,26 +791,20 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
     const volver = () => action(async () => {
         
         if (compra && !terminal) await request(`/suscripcion/${encodeURIComponent(slug)}/compra/${compra.id}/cancelar`, {})
-        if (mounted.current) { setCompra(null); setSeleccion(null); setMensaje("") }
+        if (mounted.current) { setCompra(null); setMensaje("") }
     })
     const features = (id: string) => id === "gratis" ? ["Agenda y recordatorios", "Servicios y productos ilimitados", "Sólo el titular", "Hasta 10 clientes visibles", "Estadísticas básicas y finanzas", "Mercado Pago: tarjetas y saldo", "$300 hasta $15.000 inclusive. Por encima, 2% del total"] : id === "basico" ? ["Todo lo de Gratis", "Titular + 2 miembros de equipo", "Hasta 50 clientes visibles", "Temas y estadísticas completas", "Combos y promociones", "Acceso y rendimiento del equipo", "Transferencia, efectivo y reservas sin cobro previo", "Sin comisión de Turnits"] : ["Todo lo de Básico", "Profesionales y clientes ilimitados", "Sucursales y encargados por sede", "Soporte prioritario", "Sin comisión de Turnits"]
     const button: React.CSSProperties = { border: 0, borderRadius: 11, padding: "13px 18px", background: "#181b18", color: "#fff", fontFamily: "inherit", fontSize: 13, fontWeight: 650, cursor: busy ? "wait" : "pointer", opacity: busy ? .6 : 1 }
-    const oferta = seleccion || (compra ? catalogo.find(p => p.id === compra.plan) : null)
-    const total = compra?.monto ?? (periodo === "anual" ? seleccion?.precio_anual : seleccion?.precio_mensual)
-    const anual = compra ? compra.periodo === "anual" : periodo === "anual"
+    const oferta = compra ? catalogo.find(p => p.id === compra.plan) : null
+    const anual = compra?.periodo === "anual"
     const terminal = compra && ["rejected", "cancelled", "refunded", "charged_back"].includes(compra.status)
-    const metodoActual = compra?.medio || medio
-    const renovacion = automatica?.suscripcion
-    const automaticAvailable = permiteAutomatica(oferta, cuenta, automatica, anual ? "anual" : "mensual")
-    const automaticSelected = metodoActual === "automatica"
-    const todayBA = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
-    const tieneVigencia = typeof cuenta?.fecha_vencimiento === "string" && cuenta.fecha_vencimiento.slice(0, 10) >= todayBA
+    const metodoActual = compra?.medio
     const isSuccess = compra?.status === "approved"
     const isCheckout = !!oferta && oferta.id !== "gratis" && compra?.status !== "approved"
     const miembrosReducidos = cuenta?.reducciones?.[avisoPlan?.id]?.miembros_a_eliminar || []
     React.useLayoutEffect(() => {
         if (dialog.current) dialog.current.scrollTop = 0
-    }, [isCheckout, metodoActual, seleccion?.id, avisoPlan?.id])
+    }, [isCheckout, metodoActual, avisoPlan?.id])
     return <OverlayFade className="tn-planes-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busyRef.current) closeRef.current() }}>
         <style>{`
           .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.38);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
@@ -987,15 +891,15 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
         `}</style>
         <motion.div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="tn-planes-title" className={"tn-planes-dialog" + (avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")} initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .18 }}>
             {avisoPlan ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={onClose} aria-label="Cerrar aviso" /></div> : <>
-            {isSuccess ? <div className="tn-checkout-controls"><BackButton onClick={() => closeRef.current()} aria-label="Cerrar confirmación" /></div> : isCheckout ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volver} aria-label="Volver a los planes" /></div> : <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
+            {isSuccess ? <div className="tn-checkout-controls"><BackButton onClick={() => closeRef.current()} aria-label="Cerrar confirmación" /></div> : isCheckout ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volver} aria-label={terminal ? "Volver a los planes" : "Cancelar pago y volver a los planes"} /></div> : <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
                 <h2 id="tn-planes-title" style={{ margin: 0, fontSize: 25, fontWeight: 650 }}>{compra?.status === "approved" ? "Tu plan ya está activo" : oferta ? `Plan ${oferta.nombre}` : "Un plan para cada etapa"}</h2>
                 <BackButton disabled={busy} onClick={onClose} aria-label="Cerrar planes" />
             </div>}
             {!oferta && <p style={{ margin: "9px 0 20px", color: "#64748b", fontSize: 13, lineHeight: 1.6 }}>Elegí las herramientas que necesita tu negocio.{cuenta && <> Tu plan actual: <strong>{catalogo.find(p => p.id === cuenta.plan)?.nombre || cuenta.plan}</strong>{cuenta.estado === "trial" ? " · en prueba" : ""}.</>}</p>}
-            {!oferta && cuenta && <a href="/renovar" style={{ display: "inline-block", marginBottom: 16, color: "#196b1f", fontSize: 14, fontWeight: 600 }}>Gestionar mi plan</a>}
+            {!oferta && cuenta && <a href="/renovar" style={{ display: "inline-flex", alignItems: "center", gap: 8, marginBottom: 16, padding: "9px 13px", border: "1px solid #dce7db", borderRadius: 10, background: "#f3f8f1", color: "#196b1f", fontSize: 13, fontWeight: 650, textDecoration: "none" }}>{MenuCuentaIconPlanes}Gestionar mi plan</a>}
             </>}
             {error && !isCheckout && <p role="alert" style={{ fontSize: 13, color: "#b91c1c", padding: 12, background: "#fef2f2", borderRadius: 10 }}>{error}</p>}
-            {loading ? <InlineLoading label="Cargando planes…" /> : avisoPlan ? <>
+            {loading ? <div style={{ display: "grid", placeItems: "center", minHeight: 100 }}><PaymentSpinner label="Cargando planes…" /></div> : avisoPlan ? <>
                 <h2 id="tn-planes-title" className="tn-reduction-title">¡Aviso de reducción!</h2>
                 <p className="tn-reduction-description">Estás por pasar tu cuenta a un plan con menos funcionalidades,<br /> por lo que perderás acceso y configuraciones.</p>
                 <div className="tn-reduction-art"><img src={MenuCuentaReduccionImagen} alt="Calendario con una señal de advertencia" /></div>
@@ -1004,7 +908,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
                     <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular, se desactivarán las promociones y se restablecerá el tema. Se deshabilitarán transferencia, efectivo y reservas sin cobro." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago."} El listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>
                     {avisoPlan.id !== "gratis" && <p>La reducción se aplicará únicamente cuando se apruebe el pago.</p>}
                 </div>
-                <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? "Aplicando…" : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
+                <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? <PaymentSpinner label="Preparando…" size={18} /> : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
             </> : !oferta && !compra ? <>
                 <div style={{ display: "flex", justifyContent: "center" }}><div role="group" aria-label="Período del plan" style={{ display: "inline-flex", gap: 4, background: "#f1f5f9", borderRadius: 12, padding: 4 }}>
                     {["mensual", "anual"].map(v => <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} style={{ border: 0, borderRadius: 9, padding: "10px 15px", fontFamily: "inherit", background: periodo === v ? "#fff" : "transparent", boxShadow: periodo === v ? "0 2px 5px #0f172a0c" : "none", color: periodo === v ? "#196b1f" : "#64748b", fontWeight: 650, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>{v === "anual" ? "Anual" : "Mensual"}{v === "anual" && <span style={{ fontSize: 10, background: "#e8f4e9", padding: "3px 6px", borderRadius: 5 }}>33% OFF</span>}</button>)}
@@ -1017,43 +921,31 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
                         <div style={{ textAlign: "center" }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: featured ? "#196b1f" : "#111827" }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
                             <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: featured ? "#196b1f" : "#111827", letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
-                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : "Por período de 30 días"}</div>
+                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : automatica?.disponible ? "Por mes · renovación automática" : "Por período de 30 días"}</div>
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
-                        <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: featured ? "#196b1f" : gratis ? "#f1f5f9" : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{gratis ? actual ? "Plan actual" : "Pasar a Gratis" : actual ? "Renovar plan" : "Comprar plan"}</button>
+                        <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: featured ? "#196b1f" : gratis ? "#f1f5f9" : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label="Abriendo Mercado Pago…" size={18} /> : gratis ? actual ? "Plan actual" : "Pasar a Gratis" : automatica?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"}</button>
                     </div>
                 })}</div>
-                <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>Anual: un pago por 365 días, con 33% de descuento sobre 12 mensualidades. Mercado Pago cobra sus costos de procesamiento por separado.</p>
+                <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>{periodo === "anual" ? "Pago único por 365 días, con 33% de descuento sobre 12 mensualidades." : automatica?.disponible ? "Autorizá el cobro mensual en Mercado Pago. Si tu plan está vigente, el primer débito se programa después del vencimiento." : "Pago único por 30 días."}</p>
             </> : isSuccess ? <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
                 <div className="tn-checkout-left">
                     <MenuCuentaCheckoutBrand logo={checkoutLogo} />
-                    {!automaticSelected && <MenuCuentaCheckoutMethods value={metodoActual} cardAvailable={cuenta?.tarjeta_disponible} disabled={busy} automaticAvailable={automaticAvailable} automaticLocked={!!renovacion} onChange={cambiarMedio} />}
                 </div>
                 <div className="tn-checkout-right">
                     <div className="tn-checkout-details">
                     <h2 id="tn-planes-title" className="tn-checkout-plan-title">Plan {oferta.nombre}</h2>
-                    <div className="tn-checkout-summary"><div><strong>{!automaticSelected && anual ? "Plan anual · 33% OFF" : "Plan mensual"}</strong><span>{automaticSelected ? "Cobro mensual automático" : anual ? "365 días · un solo pago" : "30 días · un solo pago"}</span></div><b>{money(automaticSelected ? renovacion?.importe ?? oferta.precio_mensual : total)}</b></div>
+                    <div className="tn-checkout-summary"><div><strong>{anual ? "Plan anual" : "Plan mensual"}</strong><span>Pago único</span></div><b>{money(compra.monto)}</b></div>
                     </div>
                     <div className="tn-checkout-payment">
-                    {automaticSelected && <div className="tn-checkout-mp-action" style={{ display: "grid", gap: 14 }}>
-                        {renovacion ? <>
-                            <p style={{ margin: 0, fontSize: 14 }}>{renovacion.estado === "pending" ? "Falta autorizar el débito en Mercado Pago." : "Consultá el estado de tu renovación automática en Mi plan."}</p>
-                            {renovacion.enlace && <a className="tn-checkout-pay" style={{ width: "fit-content" }} href={renovacion.enlace}><MenuCuentaCheckoutLock />Continuar en Mercado Pago</a>}
-                            <a href="/renovar" style={{ color: "#196b1f", fontSize: 14, fontWeight: 600 }}>Gestionar mi plan</a>
-                        </> : <>
-                            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{tieneVigencia ? "El primer cobro se programa después del vencimiento de tu plan." : "El primer cobro se inicia al autorizar la suscripción."} Podés cancelar la renovación desde Mi plan.</p>
-                            <button type="button" className="tn-checkout-pay" style={{ width: "fit-content" }} onClick={pagarAutomatico} disabled={busy}><MenuCuentaCheckoutLock />{busy ? "Preparando…" : "Autorizar cobro mensual"}</button>
-                            <button type="button" disabled={busy} onClick={() => cambiarMedio(cuenta?.tarjeta_disponible ? "tarjeta" : "mercadopago")} style={{ background: "none", border: 0, color: "#475569", padding: 0, width: "fit-content", font: "inherit", fontSize: 14, textDecoration: "underline", cursor: "pointer" }}>Hacer un pago único</button>
-                        </>}
-                    </div>}
                     {metodoActual === "tarjeta" && <MenuCuentaPlanTarjeta compra={compra} busy={busy} onSubmit={pagarTarjeta} onError={setError} />}
-                    {metodoActual === "mercadopago" && (!compra || compra.payment_url) && <div className="tn-checkout-mp-action">
-                        {compra?.payment_url ? <a className="tn-checkout-pay" href={compra.payment_url} target="_blank" rel="noopener noreferrer"><MenuCuentaCheckoutLock />Pagar</a> : <button type="button" className="tn-checkout-pay" disabled={busy} onClick={pagarMercadoPago}><MenuCuentaCheckoutLock />{busy ? "Preparando…" : "Pagar"}</button>}
+                    {metodoActual === "mercadopago" && compra.payment_url && !terminal && <div className="tn-checkout-mp-action">
+                        <a className="tn-checkout-pay" style={{ width: "fit-content" }} href={compra.payment_url}><MenuCuentaCheckoutLock />Continuar en Mercado Pago</a>
                     </div>}
                     {error && <p role="alert" className="tn-checkout-message error">{error}</p>}
                     {mensaje && <p role="status" className="tn-checkout-message">{mensaje}</p>}
-                    {terminal && <button type="button" disabled={busy} className="tn-checkout-pay tn-checkout-retry" onClick={() => cambiarMedio(metodoActual, true)}>Volver a intentar</button>}
+                    {terminal && <button type="button" disabled={busy} className="tn-checkout-pay tn-checkout-retry" onClick={volver}>Volver a los planes</button>}
                     </div>
                 </div>
             </div>}
@@ -2290,4 +2182,4 @@ function OnboardingNube_Input({
     )
 }
 
-export { MenuFooterMiembro, MenuFooterIconButton, MenuFooterSoporteIcon, MenuFooterLogoutIcon, MenuCuentaSvg, MenuCuentaIconPlanes, MenuCuentaIconInfo, MenuCuentaIconTrash, MenuCuentaIconExterno, MenuCuentaItem, MenuCuentaDivider, MenuCuentaEliminarModal, MenuCuentaCheckoutLock, MenuCuentaCheckoutBrand, MenuCuentaCheckoutMethods, MenuCuentaPlanTarjeta, MenuCuentaGraciasCalendario, MenuCuentaGraciasPlanes, MenuCuentaPlanesModal, MenuCuentaGraciasDemo, MenuCuentaPagoRetorno, MenuCuenta, MenuFooterReferidosBanner, MenuFooter, NotificacionesFlotantes, OnboardingNube_Fondo, OnboardingNube_Folio, OnboardingNube_Glass, OnboardingNube_Input }
+export { MenuFooterMiembro, MenuFooterIconButton, MenuFooterSoporteIcon, MenuFooterLogoutIcon, MenuCuentaSvg, MenuCuentaIconPlanes, MenuCuentaIconInfo, MenuCuentaIconTrash, MenuCuentaIconExterno, MenuCuentaItem, MenuCuentaDivider, MenuCuentaEliminarModal, MenuCuentaCheckoutLock, MenuCuentaCheckoutBrand, MenuCuentaPlanTarjeta, MenuCuentaGraciasCalendario, MenuCuentaGraciasPlanes, MenuCuentaPlanesModal, MenuCuentaGraciasDemo, MenuCuentaPagoRetorno, MenuCuenta, MenuFooterReferidosBanner, MenuFooter, NotificacionesFlotantes, OnboardingNube_Fondo, OnboardingNube_Folio, OnboardingNube_Glass, OnboardingNube_Input }

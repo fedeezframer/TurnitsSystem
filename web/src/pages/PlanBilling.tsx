@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
 import { Link, Navigate } from "react-router"
 import { appConfig } from "../config"
-import { InlineLoading } from "../components/LoadingRunner"
+import { PaymentSpinner } from "../components/PaymentSpinner"
+import "./PlanBilling.css"
 import { isBusinessSession, storedSessionToken } from "../shared/consultation-session.js"
 
 type Account = {
@@ -132,51 +133,60 @@ export default function PlanBilling() {
   const directRenewal = paid && automatic?.disponible && !renewal && !account.compra
     && typeof monthlyPrice === "number" && Number.isFinite(monthlyPrice) && monthlyPrice > 0
   const nextCharge = Date.parse(renewal?.siguiente_cobro || "")
-  const actions: React.CSSProperties = { display: "flex", alignItems: "center", gap: "12px 18px", flexWrap: "wrap", marginTop: 24 }
-
-  return <main className="app-page">
-    <section className="app-card" aria-labelledby="plan-billing-title">
-      <img className="app-brand" src={appConfig.logoUrl} alt="Turnits" />
+  return <main className="turnits-billing-page">
+    <section className="turnits-billing-shell" aria-labelledby="plan-billing-title">
+      <header className="turnits-billing-header">
+        <img src={appConfig.logoUrl} alt="Turnits" />
+        <Link className="turnits-billing-secondary" to={panel}>Volver al panel</Link>
+      </header>
       <h1 id="plan-billing-title">Mi plan</h1>
       {failure === "forbidden" ? <p role="alert">La gestión del plan está disponible para el titular del negocio.</p>
         : failure === "load" ? <><p role="alert">No pudimos cargar tu plan.</p><button type="button" className="app-button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></>
-          : !account ? <InlineLoading label="Cargando tu plan…" />
-            : <>
-                <dl style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "12px 16px", margin: "20px 0" }}>
-                  <dt>Plan actual</dt><dd style={{ margin: 0, fontWeight: 650 }}>{planNames[account.plan]}</dd>
-                  <dt>Estado</dt><dd style={{ margin: 0 }}>{status}</dd>
-                  {paid && <><dt>Vencimiento</dt><dd style={{ margin: 0, textAlign: "right" }}>{hasExpiration ? dateFormat.format(expiration) : "Sin fecha programada"}</dd></>}
-                </dl>
-                {renewal && <section aria-labelledby="automatic-renewal-title" style={{ margin: "24px 0", paddingTop: 20, borderTop: "1px solid #e5eaf0" }}>
-                  <h2 id="automatic-renewal-title" style={{ fontSize: 19, margin: "0 0 12px" }}>Renovación automática</h2>
-                    <p><strong>{automaticStatuses[renewal.estado]}</strong> · Plan {planNames[renewal.plan]} · {money.format(renewal.importe)} por mes</p>
-                    {Number.isFinite(nextCharge) && renewal.estado !== "paused" && <p>Próximo cobro: {dateFormat.format(nextCharge)}.</p>}
+          : !account ? <div className="turnits-billing-loading"><PaymentSpinner label="Cargando tu plan…" /></div>
+            : <div className="turnits-billing-grid">
+                <section className="turnits-billing-card turnits-billing-current" aria-labelledby="billing-current">
+                  <div className="turnits-billing-card-heading">
+                    <h2 id="billing-current">Plan {planNames[account.plan]}</h2>
+                    <span className="turnits-billing-status" data-status={status}>{status}</span>
+                  </div>
+                  {paid && <dl>
+                    <dt>Vencimiento</dt><dd>{hasExpiration ? dateFormat.format(expiration) : "Sin fecha programada"}</dd>
+                  </dl>}
+                  {account.compra && <Link className="turnits-billing-secondary" to={`${panel}?planes=opciones`}>Ver pago en curso</Link>}
+                </section>
+                <section className="turnits-billing-card" aria-labelledby="automatic-renewal-title">
+                  <h2 id="automatic-renewal-title">Renovación</h2>
+                  {renewal ? <>
+                    <p><strong>{automaticStatuses[renewal.estado]}</strong> · Plan {planNames[renewal.plan]}</p>
+                    <dl>
+                      <dt>Importe mensual</dt><dd>{money.format(renewal.importe)}</dd>
+                      {Number.isFinite(nextCharge) && renewal.estado !== "paused" && <><dt>Próximo cobro</dt><dd>{dateFormat.format(nextCharge)}</dd></>}
+                    </dl>
                     {renewal.ultimo_estado_pago === "rejected" && <p role="alert">El último cobro no se aprobó. Revisá el medio de pago asociado en Mercado Pago.</p>}
-                    {renewal.enlace && <a className="app-button" href={renewal.enlace}>Continuar en Mercado Pago</a>}
                     {renewal.estado === "creating"
                       ? <p>Estamos esperando la confirmación de Mercado Pago. Volvé a consultar en unos minutos.</p>
-                      : <div style={{ marginTop: 12 }}><button type="button" disabled={busy} onClick={() => void changeRenewal("cancel")}>Cancelar renovación automática</button></div>}
-                </section>}
-                {automaticError && <p role="alert">{automaticError}</p>}
-                {directRenewal && <p><strong>{money.format(monthlyPrice)} ARS por mes</strong> con renovación automática. {hasExpiration && !expired ? "El primer débito se programa después de tu vencimiento." : "El cobro se inicia cuando autorices la suscripción."}</p>}
-                {paid && !renewal && account.compra && <p>Tenés un pago en curso. Podés retomarlo o cancelarlo desde el checkout.</p>}
-                <div style={actions}>
-                  {directRenewal && <button type="button" className="app-button" disabled={busy} onClick={() => void changeRenewal("authorize")}>
-                    {busy ? "Abriendo Mercado Pago…" : "Renovar automáticamente"}
-                  </button>}
-                  {!renewal && (account.compra
-                    ? <Link className="app-button" to={`${panel}?planes=opciones`}>Ver pago en curso</Link>
-                    : directRenewal
-                      ? <Link to={`${panel}?planes=opciones`}>Ver otras opciones</Link>
-                      : !paid
-                        ? <Link className="app-button" to={`${panel}?planes=opciones`}>Ver planes</Link>
-                        : automatic || automaticError
-                          ? <Link className="app-button" to={`${panel}?planes=actual`}>Renovar plan</Link>
-                          : <InlineLoading size="small" label="Cargando opciones de renovación…" />)}
-                  <Link to={panel}>Ir al panel</Link>
-                </div>
-              </>}
-      {failure && <div style={actions}><Link to={panel}>Ir al panel</Link></div>}
+                      : <div className="turnits-billing-actions">
+                          {renewal.enlace && <a className="app-button" href={renewal.enlace}>Continuar en Mercado Pago</a>}
+                          <button type="button" className="turnits-billing-secondary" disabled={busy} onClick={() => void changeRenewal("cancel")}>
+                            {busy ? <PaymentSpinner label="Cancelando renovación…" size={18} /> : "Cancelar renovación automática"}
+                          </button>
+                        </div>}
+                  </> : directRenewal ? <>
+                    <p><strong>{money.format(monthlyPrice)} por mes</strong></p>
+                    <p>{hasExpiration && !expired ? "El primer débito se programa después de tu vencimiento." : "El cobro se inicia al autorizar la suscripción."}</p>
+                    <div className="turnits-billing-actions">
+                      <button type="button" className="app-button" disabled={busy} onClick={() => void changeRenewal("authorize")}>
+                        {busy ? <PaymentSpinner label="Abriendo Mercado Pago…" size={18} /> : "Renovar automáticamente"}
+                      </button>
+                      <Link className="turnits-billing-secondary" to={`${panel}?planes=opciones`}>Ver planes</Link>
+                    </div>
+                  </> : account.compra ? <p>Retomá el pago pendiente antes de iniciar una renovación.</p>
+                    : !paid || automatic || automaticError
+                      ? <Link className="turnits-billing-secondary" to={`${panel}?planes=opciones`}>Ver planes</Link>
+                      : <div className="turnits-billing-loading"><PaymentSpinner label="Cargando opciones de renovación…" size={18} /></div>}
+                  {automaticError && <p role="alert">{automaticError}</p>}
+                </section>
+              </div>}
     </section>
   </main>
 }

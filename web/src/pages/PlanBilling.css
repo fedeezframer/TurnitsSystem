@@ -1,0 +1,68 @@
+.turnits-billing-page {
+  min-height: 100dvh;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: clamp(18px, 5vw, 52px);
+  background: #f7faf6;
+  color: #18241b;
+}
+.turnits-billing-shell {
+  box-sizing: border-box;
+  width: min(100%, 860px);
+  padding: clamp(20px, 4vw, 38px);
+  border: 1px solid #e2e9e0;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 16px 54px #1b38150b;
+}
+.turnits-billing-header, .turnits-billing-card-heading, .turnits-billing-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.turnits-billing-header, .turnits-billing-card-heading { justify-content: space-between; }
+.turnits-billing-header img { width: 108px; height: 30px; object-fit: contain; object-position: left; }
+.turnits-billing-shell h1 { margin: 24px 0 18px; font-size: clamp(28px, 5vw, 36px); }
+.turnits-billing-card h2 { margin: 0 0 10px; font-size: 20px; }
+.turnits-billing-card-heading h2 { margin: 0; }
+.turnits-billing-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.turnits-billing-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: clamp(15px, 3vw, 24px);
+  border: 1px solid #e2e9e0;
+  border-radius: 18px;
+}
+.turnits-billing-current { background: #f3f8f1; }
+.turnits-billing-card-heading { width: 100%; }
+.turnits-billing-card p { margin: 0; color: #435248; line-height: 1.45; }
+.turnits-billing-card dl { display: grid; gap: 6px; margin: 8px 0; }
+.turnits-billing-card dt { font-size: 13px; color: #435248; }
+.turnits-billing-card dd { margin: 0 0 6px; font-weight: 650; }
+.turnits-billing-status { padding: 5px 9px; border-radius: 20px; background: #e8f3e5; color: #255d32; font-size: 12px; font-weight: 650; }
+.turnits-billing-status[data-status="Vencido"],
+.turnits-billing-status[data-status="Inactivo"] { background: #f6efe8; color: #7b4e31; }
+.turnits-billing-actions { margin-top: 8px; }
+.turnits-billing-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  color: #24592e;
+  border: 1px solid #dce7db;
+  background: #fff;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+}
+button.turnits-billing-secondary { cursor: pointer; }
+button.turnits-billing-secondary .turnits-payment-spinner img { filter: none; }
+.turnits-billing-loading { display: grid; place-items: center; min-height: 54px; }
+.turnits-billing-shell [role="alert"] { color: #a72b2b; }
