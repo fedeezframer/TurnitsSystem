@@ -8,6 +8,7 @@ type Account = {
   plan: "gratis" | "basico" | "premium"
   estado: string
   fecha_vencimiento: string | null
+  compra?: { id: string } | null
 }
 type AutomaticRenewal = {
   plan: "basico" | "premium"
@@ -20,6 +21,7 @@ type AutomaticRenewal = {
 type AutomaticBilling = {
   disponible: boolean
   suscripcion: AutomaticRenewal | null
+  precios?: Record<AutomaticRenewal["plan"], number>
 }
 
 const planNames = { gratis: "Gratis", basico: "Básico", premium: "Premium" }
@@ -78,10 +80,14 @@ export default function PlanBilling() {
         const response = await fetch(automaticUrl, {
           headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal,
         })
-        if (response.status === 404) return
+        if (response.status === 404) {
+          if (!controller.signal.aborted) setAutomatic({ disponible: false, suscripcion: null })
+          return
+        }
         if (!response.ok) throw new Error()
         const data = await response.json()
-        if (!controller.signal.aborted && data.success) setAutomatic(data)
+        if (!data.success) throw new Error()
+        if (!controller.signal.aborted) setAutomatic(data)
       } catch {
         if (!controller.signal.aborted) setAutomaticError("No pudimos consultar la renovación automática. Volvé a intentar.")
       }
@@ -91,18 +97,22 @@ export default function PlanBilling() {
     return () => { controller.abort(); window.removeEventListener("focus", refresh) }
   }, [account, automaticUrl, token, busy])
 
-  async function cancelRenewal() {
+  async function changeRenewal(action: "authorize" | "cancel") {
     if (busy) return
+    const cancel = action === "cancel"
+    if (!cancel && !directRenewal) return
     setBusy(true)
     setAutomaticError("")
     try {
-      const response = await fetch(automaticUrl + "/cancelar", {
+      const response = await fetch(automaticUrl + (cancel ? "/cancelar" : ""), {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: "{}",
+        body: JSON.stringify(cancel ? {} : { plan: account?.plan, autorizacion: true }),
       })
       const data = await response.json()
+      if (response.status === 401) return setFailure("auth")
       if (!response.ok || !data.success) throw new Error(data.error || "No se pudo actualizar la renovación automática.")
       setAutomatic(current => current && ({ ...current, suscripcion: data.suscripcion }))
+      if (!cancel && data.suscripcion?.enlace) window.location.assign(data.suscripcion.enlace)
     } catch (error) {
       setAutomaticError(error instanceof Error ? error.message : "No se pudo actualizar la renovación automática.")
     } finally { setBusy(false) }
@@ -118,6 +128,9 @@ export default function PlanBilling() {
   const paid = account && account.plan !== "gratis"
   const status = expired ? "Vencido" : account?.estado === "trial" ? "En prueba" : account?.estado === "activo" ? "Activo" : "Inactivo"
   const renewal = automatic?.suscripcion
+  const monthlyPrice = account && account.plan !== "gratis" ? automatic?.precios?.[account.plan] : undefined
+  const directRenewal = paid && automatic?.disponible && !renewal && !account.compra
+    && typeof monthlyPrice === "number" && Number.isFinite(monthlyPrice) && monthlyPrice > 0
   const nextCharge = Date.parse(renewal?.siguiente_cobro || "")
   const actions: React.CSSProperties = { display: "flex", alignItems: "center", gap: "12px 18px", flexWrap: "wrap", marginTop: 24 }
 
@@ -142,14 +155,24 @@ export default function PlanBilling() {
                     {renewal.enlace && <a className="app-button" href={renewal.enlace}>Continuar en Mercado Pago</a>}
                     {renewal.estado === "creating"
                       ? <p>Estamos esperando la confirmación de Mercado Pago. Volvé a consultar en unos minutos.</p>
-                      : <div style={{ marginTop: 12 }}><button type="button" disabled={busy} onClick={() => void cancelRenewal()}>Cancelar renovación automática</button></div>}
+                      : <div style={{ marginTop: 12 }}><button type="button" disabled={busy} onClick={() => void changeRenewal("cancel")}>Cancelar renovación automática</button></div>}
                 </section>}
                 {automaticError && <p role="alert">{automaticError}</p>}
-                {paid && !renewal && <p>{automatic?.disponible ? "Podés renovar cada mes de forma automática o hacer un pago único con Mercado Pago." : "Renovación manual con Mercado Pago."}</p>}
+                {directRenewal && <p><strong>{money.format(monthlyPrice)} ARS por mes</strong> con renovación automática. {hasExpiration && !expired ? "El primer débito se programa después de tu vencimiento." : "El cobro se inicia cuando autorices la suscripción."}</p>}
+                {paid && !renewal && account.compra && <p>Tenés un pago en curso. Podés retomarlo o cancelarlo desde el checkout.</p>}
                 <div style={actions}>
-                  {!renewal && (paid
-                    ? <Link className="app-button" to={`${panel}?planes=actual`}>Renovar plan</Link>
-                    : <Link className="app-button" to={`${panel}?planes=opciones`}>Ver planes</Link>)}
+                  {directRenewal && <button type="button" className="app-button" disabled={busy} onClick={() => void changeRenewal("authorize")}>
+                    {busy ? "Abriendo Mercado Pago…" : "Renovar automáticamente"}
+                  </button>}
+                  {!renewal && (account.compra
+                    ? <Link className="app-button" to={`${panel}?planes=opciones`}>Ver pago en curso</Link>
+                    : directRenewal
+                      ? <Link to={`${panel}?planes=opciones`}>Ver otras opciones</Link>
+                      : !paid
+                        ? <Link className="app-button" to={`${panel}?planes=opciones`}>Ver planes</Link>
+                        : automatic || automaticError
+                          ? <Link className="app-button" to={`${panel}?planes=actual`}>Renovar plan</Link>
+                          : <InlineLoading size="small" label="Cargando opciones de renovación…" />)}
                   <Link to={panel}>Ir al panel</Link>
                 </div>
               </>}

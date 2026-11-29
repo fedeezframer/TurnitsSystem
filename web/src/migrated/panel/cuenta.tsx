@@ -669,7 +669,6 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
     const [mensaje, setMensaje] = React.useState("")
     const [medio, setMedio] = React.useState("tarjeta")
     const [automatica, setAutomatica] = React.useState<CheckoutAutomatic | null>(null)
-    const [autorizaRecurrente, setAutorizaRecurrente] = React.useState(false)
     const busyRef = React.useRef(false)
     const dialog = React.useRef<HTMLDivElement>(null)
     const mounted = React.useRef(true)
@@ -807,7 +806,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
     function confirmarOferta(plan: any, account = cuenta, billing = automatica) {
         if (busyRef.current) return
         if (plan.id === "gratis") { elegirOferta(plan, account); return }
-        setSeleccion(plan); setError(""); setMensaje(""); setAutorizaRecurrente(false)
+        setSeleccion(plan); setError(""); setMensaje("")
         const next = permiteAutomatica(plan, account, billing, periodo) ? "automatica"
             : account?.tarjeta_disponible ? "tarjeta" : "mercadopago"
         setMedio(next)
@@ -845,12 +844,12 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
         action(async () => {
             if (compra && !terminal) await request(`/suscripcion/${encodeURIComponent(slug)}/compra/${compra.id}/cancelar`, {})
             if (!mounted.current) return
-            setSeleccion(oferta); setCompra(null); setMedio(next); setMensaje(""); setAutorizaRecurrente(false)
+            setSeleccion(oferta); setCompra(null); setMedio(next); setMensaje("")
             if (next === "tarjeta") await prepararTarjeta(oferta, compra?.periodo || periodo)
         })
     }
     const pagarAutomatico = () => action(async () => {
-        if (!autorizaRecurrente || !automaticAvailable || compra || automatica?.suscripcion) return
+        if (!automaticAvailable || compra || automatica?.suscripcion) return
         const data = await request(automaticPath, { plan: oferta.id, autorizacion: true })
         if (!mounted.current) return
         setAutomatica(current => current && ({ ...current, suscripcion: data.suscripcion }))
@@ -1029,7 +1028,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
             </> : isSuccess ? <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
                 <div className="tn-checkout-left">
                     <MenuCuentaCheckoutBrand logo={checkoutLogo} />
-                    <MenuCuentaCheckoutMethods value={metodoActual} cardAvailable={cuenta?.tarjeta_disponible} disabled={busy} automaticAvailable={automaticAvailable} automaticLocked={!!renovacion} onChange={cambiarMedio} />
+                    {!automaticSelected && <MenuCuentaCheckoutMethods value={metodoActual} cardAvailable={cuenta?.tarjeta_disponible} disabled={busy} automaticAvailable={automaticAvailable} automaticLocked={!!renovacion} onChange={cambiarMedio} />}
                 </div>
                 <div className="tn-checkout-right">
                     <div className="tn-checkout-details">
@@ -1044,11 +1043,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
                             <a href="/renovar" style={{ color: "#196b1f", fontSize: 14, fontWeight: 600 }}>Gestionar mi plan</a>
                         </> : <>
                             <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{tieneVigencia ? "El primer cobro se programa después del vencimiento de tu plan." : "El primer cobro se inicia al autorizar la suscripción."} Podés cancelar la renovación desde Mi plan.</p>
-                            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5 }}>
-                                <input type="checkbox" checked={autorizaRecurrente} onChange={e => setAutorizaRecurrente(e.target.checked)} disabled={busy} />
-                                Quiero autorizar el cobro mensual del Plan {oferta.nombre}.
-                            </label>
-                            <button type="button" className="tn-checkout-pay" style={{ width: "fit-content" }} onClick={pagarAutomatico} disabled={busy || !autorizaRecurrente}><MenuCuentaCheckoutLock />{busy ? "Preparando…" : "Continuar en Mercado Pago"}</button>
+                            <button type="button" className="tn-checkout-pay" style={{ width: "fit-content" }} onClick={pagarAutomatico} disabled={busy}><MenuCuentaCheckoutLock />{busy ? "Preparando…" : "Autorizar cobro mensual"}</button>
+                            <button type="button" disabled={busy} onClick={() => cambiarMedio(cuenta?.tarjeta_disponible ? "tarjeta" : "mercadopago")} style={{ background: "none", border: 0, color: "#475569", padding: 0, width: "fit-content", font: "inherit", fontSize: 14, textDecoration: "underline", cursor: "pointer" }}>Hacer un pago único</button>
                         </>}
                     </div>}
                     {metodoActual === "tarjeta" && <MenuCuentaPlanTarjeta compra={compra} busy={busy} onSubmit={pagarTarjeta} onError={setError} />}
