@@ -150,6 +150,12 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     paused = true
     await page.reload()
     await page.getByText("Débito automático: Pausado").waitFor()
+    cancelled = true
+    await page.reload()
+    await page.getByRole("button", { name: "Cancelar suscripción" }).click()
+    await page.getByText(/Este plan no tiene débito automático/).waitFor()
+    await page.getByRole("button", { name: "Cerrar planes" }).click()
+    cancelled = false
     expired = true
     await page.reload()
     await page.getByText(/La agenda está pausada/).waitFor()

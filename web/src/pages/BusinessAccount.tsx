@@ -217,15 +217,16 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
   const expiration = account.fecha_vencimiento ? Date.parse(account.fecha_vencimiento.slice(0, 10) + "T12:00:00-03:00")
     : typeof identity.suscripcion?.vencimiento_en === "number" ? identity.suscripcion.vencimiento_en : NaN
   const daysLeft = Number.isFinite(expiration) ? Math.ceil((expiration - Date.now()) / 86400000) : null
+  const recurring = Boolean(renewal && ["authorized", "paused"].includes(renewal.estado))
   return <>
     <p style={{ fontSize: 16, fontWeight: 700, marginTop: 72 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
     <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", borderBottom: "1px solid var(--account-border)", padding: "8px 0 14px" }}>
       <strong style={{ fontSize: "clamp(25px, 3vw, 38px)" }}><PlanMark plan={account.plan} size={34} /></strong>
       {Number.isFinite(expiration) && <strong style={{ fontSize: 22 }}>{account.vencida ? "Venció" : "Vence"} el {dateFormat.format(expiration)}{!account.vencida && daysLeft !== null && daysLeft <= 7 && <small style={{ display: "block", fontSize: 14, color: "var(--account-warning)" }}>{daysLeft <= 0 ? "Vence hoy" : `Faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`}</small>}</strong>}
-      <div style={{ display: "flex", gap: 12, marginLeft: "auto", flexWrap: "wrap" }}>
-        <button type="button" style={button} onClick={() => { setManage(false); setCatalog(value => !value) }}>{catalog ? "Cerrar planes" : account.vencida ? "Renovar o pasar a Gratis" : "Renovar"}</button>
-        {renewal && ["authorized", "paused"].includes(renewal.estado) && <button type="button" style={{ ...button, color: "var(--account-muted)", background: "var(--account-surface)", border: "1px solid var(--account-border-strong)" }} onClick={() => { setManage(true); setCatalog(true) }}>Cancelar suscripción</button>}
-      </div>
+    </div>
+    <div className="account-plan-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
+      <button type="button" style={button} onClick={() => { setManage(false); setCatalog(value => !value) }}>{catalog ? "Cerrar planes" : account.vencida ? "Renovar o pasar a Gratis" : "Renovar"}</button>
+      {account.plan !== "gratis" && <button type="button" style={{ ...button, color: "var(--account-muted)", background: "var(--account-surface)", border: "1px solid var(--account-border-strong)" }} onClick={() => { setManage(true); setCatalog(true) }}>Cancelar suscripción</button>}
     </div>
     {renewal && ["authorized", "paused"].includes(renewal.estado) && <div style={{ padding: "20px 0", lineHeight: 1.6 }}>
       <strong>Débito automático: {renewal.estado === "paused" ? "Pausado" : "Activo"}</strong>
@@ -259,7 +260,10 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
         return <p key={plan.id} style={{ ...muted, lineHeight: 1.5 }}><strong>Plan {planNames[plan.id] || plan.id}:</strong> {changes.length ? changes.join("; ") : "mantendrías estas configuraciones y usos"}.</p>
       })}
     </div></div>}
-    {catalog && <div style={{ marginTop: 24 }}><MenuCuentaPlanesModal key={manage ? "manage" : "plans"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl} initialManage={manage} onAutomaticChange={() => setAttempt(value => value + 1)} inlineCatalog={{ slug: session.slug, token: session.token, account }} /></div>}
+    {catalog && <div style={{ marginTop: 24 }}>
+      {manage && !recurring && <p role="status" style={{ ...muted, marginBottom: 16 }}>Este plan no tiene débito automático. Para dejar el plan pago, elegí «Pasar a Gratis». Antes de confirmar verás qué funciones y configuraciones cambiarán.</p>}
+      <MenuCuentaPlanesModal key={manage ? "manage" : "plans"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl} initialManage={manage && recurring} onAutomaticChange={() => setAttempt(value => value + 1)} inlineCatalog={{ slug: session.slug, token: session.token, account }} />
+    </div>}
     {!catalog && <p style={{ ...muted, marginTop: 24 }}>Desde acá podés cambiar de plan, renovar o gestionar una suscripción activa o pausada. El plan anual se paga una sola vez.</p>}
     {identity.suscripcion?.vencida && <p role="status" style={{ color: "var(--account-danger)" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</p>}
   </>
