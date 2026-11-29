@@ -538,20 +538,29 @@ function MenuCuentaCheckoutBrand({ logo }: { logo?: string }) {
     </div>
 }
 
-function MenuCuentaCheckoutMethods({ value, disabled, cardAvailable, onChange }: any) {
+function MenuCuentaCheckoutMethods({ value, disabled, cardAvailable, automaticAvailable, automaticLocked, onChange }: any) {
     return <aside className="tn-checkout-methods">
         <h3>Método de pago</h3>
         <div role="radiogroup" aria-label="Método de pago" className="tn-checkout-options">
-            <button type="button" role="radio" aria-checked={value === "tarjeta"} disabled={disabled || !cardAvailable} onClick={() => onChange("tarjeta")} className="tn-checkout-option">
+            {automaticAvailable && <button type="button" role="radio" aria-checked={value === "automatica"} disabled={disabled} onClick={() => onChange("automatica")} className="tn-checkout-option">
+                <span className={"tn-checkout-radio" + (value === "automatica" ? " selected" : "")} aria-hidden="true" />
+                <span className="tn-checkout-option-copy"><strong>Renovación automática</strong><span>Suscripción mensual</span></span>
+            </button>}
+            <button type="button" role="radio" aria-checked={value === "tarjeta"} disabled={disabled || !cardAvailable || automaticLocked} onClick={() => onChange("tarjeta")} className="tn-checkout-option">
                 <span className={"tn-checkout-radio" + (value === "tarjeta" ? " selected" : "")} aria-hidden="true" />
                 <span className="tn-checkout-option-copy"><strong>Tarjeta de crédito<br />o débito</strong><span className="tn-checkout-card-brands">Pagá con <svg width="30" height="14" viewBox="-3 -2 63 28" style={{ overflow: "visible" }} aria-label="Visa"><text x="0" y="19" fontFamily="Arial,sans-serif" fontSize="22" fontWeight="900" fontStyle="italic">VISA</text></svg><span>o</span><svg width="36" height="29" viewBox="0 0 42 34" aria-label="Mastercard"><circle cx="16" cy="13" r="11" fill="#eb001b" /><circle cx="28" cy="13" r="11" fill="#f79e1b" /><path d="M22 3.78a11 11 0 0 1 0 18.44 11 11 0 0 1 0-18.44Z" fill="#ff5f00" /><text x="21" y="32" textAnchor="middle" fontSize="5" fill="#111" fontFamily="Arial,sans-serif">mastercard</text></svg></span></span>
             </button>
-            <button type="button" role="radio" aria-checked={value === "mercadopago"} disabled={disabled} onClick={() => onChange("mercadopago")} className="tn-checkout-option">
+            <button type="button" role="radio" aria-checked={value === "mercadopago"} disabled={disabled || automaticLocked} onClick={() => onChange("mercadopago")} className="tn-checkout-option">
                 <span className={"tn-checkout-radio" + (value === "mercadopago" ? " selected" : "")} aria-hidden="true" />
                 <span className="tn-checkout-option-copy"><strong>Mercado Pago</strong><span>Pagá con el dinero<br />disponible de tu cuenta</span></span>
             </button>
         </div>
     </aside>
+}
+
+type CheckoutAutomatic = {
+    disponible: boolean
+    suscripcion: { plan: string; estado: string; importe: number; enlace: string | null } | null
 }
 
 function MenuCuentaPlanTarjeta({ compra, busy, onSubmit, onError }: any) {
@@ -659,12 +668,15 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
     const [error, setError] = React.useState("")
     const [mensaje, setMensaje] = React.useState("")
     const [medio, setMedio] = React.useState("tarjeta")
+    const [automatica, setAutomatica] = React.useState<CheckoutAutomatic | null>(null)
+    const [autorizaRecurrente, setAutorizaRecurrente] = React.useState(false)
     const busyRef = React.useRef(false)
     const dialog = React.useRef<HTMLDivElement>(null)
     const mounted = React.useRef(true)
     const closeRef = React.useRef(onClose)
     closeRef.current = () => { if (compra?.status === "approved") { const url = new URL(window.location.href); url.searchParams.delete("status"); window.history.replaceState(window.history.state, "", url.toString()); window.location.reload() } else onClose() }
     const slug = MenuFooter_getSlug()
+    const automaticPath = `/suscripcion/${encodeURIComponent(slug)}/automatica`
     const money = (n: number) => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 })
     async function request(path: string, body?: any) {
         const token = MenuFooter_getToken()
@@ -698,7 +710,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
             else if (!e.shiftKey && (document.activeElement === last || document.activeElement === dialog.current)) { e.preventDefault(); first.focus() }
         }
         document.addEventListener("keydown", onKey)
-        Promise.all([request("/planes"), request("/suscripcion/" + encodeURIComponent(slug) + (new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_") ? "?retorno=1" : ""))]).then(async ([planes, account]) => {
+        Promise.all([request("/planes"), request("/suscripcion/" + encodeURIComponent(slug) + (new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_") ? "?retorno=1" : "")), request(automaticPath).catch(() => null)]).then(async ([planes, account, billing]) => {
             if (!mounted.current) return
             if (planInicial && account.compra && account.compra.status !== "approved" && (planInicial === "gratis" || account.compra.plan !== account.plan || account.compra.periodo !== "mensual")) {
                 try {
@@ -709,11 +721,12 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
                 }
                 if (!mounted.current) return
             }
+            setAutomatica(billing)
             setCatalogo(planes.planes); setCuenta(account); setCompra(account.compra); setMedio(account.compra?.medio || (account.tarjeta_disponible ? "tarjeta" : "mercadopago")); if (account.compra?.periodo) setPeriodo(account.compra.periodo)
             if (planInicial && !account.compra) {
                 const elegido = planes.planes.find((p: any) => p.id === (planInicial === "gratis" ? "gratis" : account.plan) && (planInicial === "gratis" || ["basico", "premium"].includes(p.id)))
                 if (elegido) {
-                    elegirOferta(elegido, account)
+                    elegirOferta(elegido, account, billing)
                 }
             }
         }).catch(e => { if (mounted.current) setError(e.message) }).finally(() => { if (mounted.current) setLoading(false) })
@@ -749,10 +762,19 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
         const data = await request("/suscripcion/" + encodeURIComponent(slug) + "/compra", { plan: plan.id, periodo: intervalo, medio: "tarjeta" })
         if (mounted.current) { setCompra(data.compra); setMensaje("") }
     }
-    function elegirOferta(plan: any, account = cuenta) {
+    function permiteAutomatica(plan: any, account: any, billing: CheckoutAutomatic | null, intervalo: string) {
+        if (billing?.suscripcion) return billing.suscripcion.plan === plan?.id
+        return !!billing?.disponible && intervalo === "mensual" && ["basico", "premium"].includes(plan?.id)
+            && (account?.plan === "gratis" || account?.plan === plan?.id)
+    }
+    function elegirOferta(plan: any, account = cuenta, billing = automatica) {
         if (busyRef.current) return
         if (!["gratis", "basico", "premium"].includes(account?.plan)) {
             setError("No se pudo confirmar tu plan actual. Volvé a abrir los planes.")
+            return
+        }
+        if (billing?.suscripcion && (billing.suscripcion.plan !== plan.id || periodo === "anual")) {
+            setError("Gestioná la renovación automática desde Mi plan antes de cambiar de plan o período.")
             return
         }
         if (plan.id === "gratis") {
@@ -765,22 +787,29 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
             setAvisoPlan(plan); setError(""); setMensaje("")
             return
         }
-        confirmarOferta(plan, account)
+        confirmarOferta(plan, account, billing)
     }
     async function revisarOferta(plan: any) {
         if (busyRef.current) return
         let account: any = null
+        let billing = automatica
         await action(async () => {
-            account = await request(`/suscripcion/${encodeURIComponent(slug)}`)
-            if (mounted.current) setCuenta(account)
+            const [nextAccount, nextBilling] = await Promise.all([
+                request(`/suscripcion/${encodeURIComponent(slug)}`),
+                request(automaticPath).catch(() => automatica),
+            ])
+            account = nextAccount
+            billing = nextBilling
+            if (mounted.current) { setCuenta(account); setAutomatica(billing) }
         })
-        if (account && mounted.current) elegirOferta(plan, account)
+        if (account && mounted.current) elegirOferta(plan, account, billing)
     }
-    function confirmarOferta(plan: any, account = cuenta) {
+    function confirmarOferta(plan: any, account = cuenta, billing = automatica) {
         if (busyRef.current) return
         if (plan.id === "gratis") { elegirOferta(plan, account); return }
-        setSeleccion(plan); setError(""); setMensaje("")
-        const next = account?.tarjeta_disponible ? "tarjeta" : "mercadopago"
+        setSeleccion(plan); setError(""); setMensaje(""); setAutorizaRecurrente(false)
+        const next = permiteAutomatica(plan, account, billing, periodo) ? "automatica"
+            : account?.tarjeta_disponible ? "tarjeta" : "mercadopago"
         setMedio(next)
         if (plan.id !== "gratis" && next === "tarjeta") action(() => prepararTarjeta(plan, periodo))
     }
@@ -811,14 +840,22 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
     }
     const cambiarMedio = (next: string, retry = false) => {
         if (busyRef.current || (next === metodoActual && !retry)) return
+        if (automatica?.suscripcion || (next === "automatica" && !automaticAvailable)) return
         
         action(async () => {
             if (compra && !terminal) await request(`/suscripcion/${encodeURIComponent(slug)}/compra/${compra.id}/cancelar`, {})
             if (!mounted.current) return
-            setSeleccion(oferta); setCompra(null); setMedio(next); setMensaje("")
+            setSeleccion(oferta); setCompra(null); setMedio(next); setMensaje(""); setAutorizaRecurrente(false)
             if (next === "tarjeta") await prepararTarjeta(oferta, compra?.periodo || periodo)
         })
     }
+    const pagarAutomatico = () => action(async () => {
+        if (!autorizaRecurrente || !automaticAvailable || compra || automatica?.suscripcion) return
+        const data = await request(automaticPath, { plan: oferta.id, autorizacion: true })
+        if (!mounted.current) return
+        setAutomatica(current => current && ({ ...current, suscripcion: data.suscripcion }))
+        if (data.suscripcion?.enlace) window.location.assign(data.suscripcion.enlace)
+    })
     const pagarMercadoPago = () => {
         if (busyRef.current) return
         const tab = window.open("about:blank", "_blank")
@@ -854,6 +891,11 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
     const anual = compra ? compra.periodo === "anual" : periodo === "anual"
     const terminal = compra && ["rejected", "cancelled", "refunded", "charged_back"].includes(compra.status)
     const metodoActual = compra?.medio || medio
+    const renovacion = automatica?.suscripcion
+    const automaticAvailable = permiteAutomatica(oferta, cuenta, automatica, anual ? "anual" : "mensual")
+    const automaticSelected = metodoActual === "automatica"
+    const todayBA = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
+    const tieneVigencia = typeof cuenta?.fecha_vencimiento === "string" && cuenta.fecha_vencimiento.slice(0, 10) >= todayBA
     const isSuccess = compra?.status === "approved"
     const isCheckout = !!oferta && oferta.id !== "gratis" && compra?.status !== "approved"
     const miembrosReducidos = cuenta?.reducciones?.[avisoPlan?.id]?.miembros_a_eliminar || []
@@ -987,14 +1029,28 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { ap
             </> : isSuccess ? <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
                 <div className="tn-checkout-left">
                     <MenuCuentaCheckoutBrand logo={checkoutLogo} />
-                    <MenuCuentaCheckoutMethods value={metodoActual} cardAvailable={cuenta?.tarjeta_disponible} disabled={busy} onChange={cambiarMedio} />
+                    <MenuCuentaCheckoutMethods value={metodoActual} cardAvailable={cuenta?.tarjeta_disponible} disabled={busy} automaticAvailable={automaticAvailable} automaticLocked={!!renovacion} onChange={cambiarMedio} />
                 </div>
                 <div className="tn-checkout-right">
                     <div className="tn-checkout-details">
                     <h2 id="tn-planes-title" className="tn-checkout-plan-title">Plan {oferta.nombre}</h2>
-                    <div className="tn-checkout-summary"><div><strong>{anual ? "Plan anual · 33% OFF" : "Plan mensual"}</strong><span>{anual ? "365 días · un solo pago" : "30 días · un solo pago"}</span></div><b>{money(total)}</b></div>
+                    <div className="tn-checkout-summary"><div><strong>{!automaticSelected && anual ? "Plan anual · 33% OFF" : "Plan mensual"}</strong><span>{automaticSelected ? "Cobro mensual automático" : anual ? "365 días · un solo pago" : "30 días · un solo pago"}</span></div><b>{money(automaticSelected ? renovacion?.importe ?? oferta.precio_mensual : total)}</b></div>
                     </div>
                     <div className="tn-checkout-payment">
+                    {automaticSelected && <div className="tn-checkout-mp-action" style={{ display: "grid", gap: 14 }}>
+                        {renovacion ? <>
+                            <p style={{ margin: 0, fontSize: 14 }}>{renovacion.estado === "pending" ? "Falta autorizar el débito en Mercado Pago." : "Consultá el estado de tu renovación automática en Mi plan."}</p>
+                            {renovacion.enlace && <a className="tn-checkout-pay" style={{ width: "fit-content" }} href={renovacion.enlace}><MenuCuentaCheckoutLock />Continuar en Mercado Pago</a>}
+                            <a href="/renovar" style={{ color: "#196b1f", fontSize: 14, fontWeight: 600 }}>Gestionar mi plan</a>
+                        </> : <>
+                            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{tieneVigencia ? "El primer cobro se programa después del vencimiento de tu plan." : "El primer cobro se inicia al autorizar la suscripción."} Podés cancelar la renovación desde Mi plan.</p>
+                            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5 }}>
+                                <input type="checkbox" checked={autorizaRecurrente} onChange={e => setAutorizaRecurrente(e.target.checked)} disabled={busy} />
+                                Quiero autorizar el cobro mensual del Plan {oferta.nombre}.
+                            </label>
+                            <button type="button" className="tn-checkout-pay" style={{ width: "fit-content" }} onClick={pagarAutomatico} disabled={busy || !autorizaRecurrente}><MenuCuentaCheckoutLock />{busy ? "Preparando…" : "Continuar en Mercado Pago"}</button>
+                        </>}
+                    </div>}
                     {metodoActual === "tarjeta" && <MenuCuentaPlanTarjeta compra={compra} busy={busy} onSubmit={pagarTarjeta} onError={setError} />}
                     {metodoActual === "mercadopago" && (!compra || compra.payment_url) && <div className="tn-checkout-mp-action">
                         {compra?.payment_url ? <a className="tn-checkout-pay" href={compra.payment_url} target="_blank" rel="noopener noreferrer"><MenuCuentaCheckoutLock />Pagar</a> : <button type="button" className="tn-checkout-pay" disabled={busy} onClick={pagarMercadoPago}><MenuCuentaCheckoutLock />{busy ? "Preparando…" : "Pagar"}</button>}
