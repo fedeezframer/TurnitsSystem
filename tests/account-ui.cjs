@@ -1,0 +1,72 @@
+const assert = require("node:assert/strict")
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || "playwright")
+const base = process.env.ACCOUNT_TEST_URL || "http://127.0.0.1:4189"
+const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo", rol: "owner", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url") + ".test"
+
+;(async () => {
+  const browser = await chromium.launch({ headless: true, channel: "msedge" })
+  const context = await browser.newContext({ reducedMotion: "reduce" })
+  let expired = false, rejected = false, paused = false, cancelled = false
+  const writes = []
+  await context.route("**/*", async route => {
+    const req = route.request(), url = new URL(req.url())
+    if (url.hostname !== "negosocio.onrender.com") return route.continue()
+    if (req.method() !== "GET") writes.push(url.pathname)
+    if (url.pathname === "/suscripcion/demo/automatica/cancelar" && req.method() === "POST") cancelled = true
+    const plan = { success: true, plan: "basico", estado: expired ? "suspendido" : "activo", fecha_vencimiento: "2026-12-04T00:00:00Z", vencida: expired, compra: null }
+    let body = { success: true }
+    if (url.pathname === "/verify-session") body = { active: true, rol: "owner", slug: "demo", email: "owner@example.com", nombre_persona: "Ana", business_name: "Demo", plan: "basico", suscripcion: { estado: plan.estado, vencida: expired, vencimiento_en: Date.parse(plan.fecha_vencimiento) } }
+    if (url.pathname === "/settings/demo") body = { success: true, settings: { nombre_persona: "Ana", apellido: "Pérez", telefono: "+54 351 211 2007", business_name: "Demo", mp_status: "Conectado", acepta_transferencia: true, acepta_efectivo: false } }
+    if (url.pathname === "/suscripcion/demo") body = plan
+    if (url.pathname === "/suscripcion/demo/automatica") body = { success: true, disponible: true, suscripcion: cancelled ? null : { estado: paused ? "paused" : "authorized", siguiente_cobro: "2026-12-04T00:00:00Z", ultimo_estado_pago: rejected ? "rejected" : "approved" } }
+    if (url.pathname === "/finanzas/demo") body = { success: true, periodo: url.searchParams.get("mes"), summary: { ingresosBrutos: 150000, comisionesMercadoPago: 3000, comisionesTurnits: 1000 } }
+    if (url.pathname === "/planes") body = { success: true, planes: [] }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(15000)
+  try {
+    await page.goto(base + "/app/cuenta")
+    await page.waitForURL(/\/login/)
+    assert.match(page.url(), /volver=/)
+    await context.addInitScript(value => { try { localStorage.setItem("access_token", value) } catch {} }, token)
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(base + "/app/cuenta")
+      await page.getByRole("heading", { name: "Tus datos" }).waitFor()
+      if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/datos-" + width + ".png", fullPage: true })
+      await page.getByText("Ana Pérez").waitFor()
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      await page.getByRole("button", { name: "Facturación" }).click()
+      await page.getByText("$150.000").waitFor()
+      await page.getByRole("button", { name: "Tu plan" }).click()
+      await page.getByText("Débito automático: Activo").waitFor()
+      if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/plan-" + width + ".png", fullPage: true })
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    }
+    await page.getByRole("button", { name: "Cancelar suscripción" }).click()
+    await page.getByRole("heading", { name: "Suscripción de Mercado Pago" }).waitFor()
+    await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === "/suscripcion/demo/automatica/cancelar"),
+      page.getByRole("button", { name: "Cancelar suscripción" }).last().click(),
+    ])
+    assert.equal(writes.includes("/suscripcion/demo/automatica/cancelar"), true)
+    await page.getByText("Débito automático: Activo").waitFor({ state: "hidden" })
+    cancelled = false
+    rejected = true
+    await page.reload()
+    await page.getByText(/Mercado Pago rechazó el último cobro/).waitFor()
+    paused = true
+    await page.reload()
+    await page.getByText("Débito automático: Pausado").waitFor()
+    expired = true
+    await page.reload()
+    await page.getByText(/La agenda está pausada/).waitFor()
+    await page.getByRole("button", { name: "Renovar o pasar a Gratis" }).click()
+    await page.getByText(/Un plan para cada etapa|Plan Básico/).first().waitFor()
+    assert.equal(writes.some(path => /pagar|eliminar/.test(path)), false)
+    await page.goto(base + "/renovar")
+    await page.waitForURL(/\/app\/cuenta\?seccion=plan/)
+    console.log("Cuenta: sesión ausente, desktop/mobile, plan activo/vencido, débito activo/pausado y rechazo simulados.")
+  } finally { await browser.close() }
+})().catch(error => { console.error(error); process.exitCode = 1 })

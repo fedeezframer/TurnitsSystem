@@ -649,8 +649,8 @@ const planOrder = { gratis: 0, basico: 1, premium: 2 }
 const mobilePlanOrder = { basico: 1, premium: 2, gratis: 3 }
 const compactPlanLayout = "(max-width: 760px)"
 
-function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog }: {
-    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog
+function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog, initialManage = false, onAutomaticChange }: {
+    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog; initialManage?: boolean; onAutomaticChange?: () => void
 }) {
     const inline = Boolean(inlineCatalog)
     const inlineAccount = inlineCatalog?.account
@@ -676,7 +676,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const [mensaje, setMensaje] = React.useState("")
     const [planEnCurso, setPlanEnCurso] = React.useState("")
     const [automatica, setAutomatica] = React.useState<CheckoutAutomatic | null>(null)
-    const [gestionRenovacion, setGestionRenovacion] = React.useState(false)
+    const [gestionRenovacion, setGestionRenovacion] = React.useState(initialManage)
     const busyRef = React.useRef(false)
     const billingInFlight = React.useRef<Promise<CheckoutAutomatic> | null>(null)
     const dialog = React.useRef<HTMLDivElement>(null)
@@ -777,6 +777,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             if (!mounted.current) return
             setAutomatica(prev => prev && { ...prev, suscripcion: data.suscripcion })
             setGestionRenovacion(false)
+            onAutomaticChange?.()
         })
     }
     async function reemplazarCheckout(billing: CheckoutAutomatic | null) {
@@ -1420,7 +1421,7 @@ function MenuCuenta({
                                         label="Mi cuenta"
                                         onClick={() => {
                                             cerrar()
-                                            navigate("/app/cuenta")
+                                            navigate("/app/cuenta?seccion=datos")
                                         }}
                                     />
                                     <MenuCuentaItem
@@ -1428,7 +1429,7 @@ function MenuCuenta({
                                         label="Planes"
                                         onClick={() => {
                                             cerrar()
-                                            setPlanesAbierto(true)
+                                            navigate("/app/cuenta?seccion=plan")
                                         }}
                                     />
                                     <MenuCuentaItem
