@@ -1421,7 +1421,7 @@ function MenuCuenta({
                                         label="Mi cuenta"
                                         onClick={() => {
                                             cerrar()
-                                            navigate("/app/cuenta?seccion=datos")
+                                            navigate("/app/cuenta")
                                         }}
                                     />
                                     <MenuCuentaItem
