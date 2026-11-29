@@ -8464,6 +8464,7 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
     const {data:abierta,error:openError}=await supabase.from("compras_planes").select("*").eq("usuario_id",u.id).in("estado",["nuevo","procesando","pending","unknown"]).maybeSingle();
     if(openError)throw openError;
     if(abierta)return res.status(409).json({success:false,error:"Ya hay una compra abierta. Consultá su estado antes de crear otra.",compra:compraParaPanel(abierta,u.email)});
+    if(await hasAutomaticPlanRenewal(u.id)) return res.status(409).json({success:false,error:"Tu suscripción cambió. Volvé a elegir el plan."});
     const {data:c,error}=await supabase.from("compras_planes").insert({usuario_id:u.id,slug,...oferta,medio}).select("*").single();
     if(error)throw error;
     if(medio==="mercadopago") {
@@ -8612,6 +8613,7 @@ app.post("/renovacion/downgrade/:slug", requireAuth, async (req, res) => {
     if (user.plan === "gratis") {
       return res.json({ success: true, plan: "gratis", mensaje: "Tu cuenta ya está en Plan Gratis." });
     }
+    if (await hasAutomaticPlanRenewal(user.id)) return res.status(409).json({ success: false, error: "Tu suscripción cambió. Volvé a elegir el plan." });
 
     // El ajuste de límites y el cambio de plan se confirman juntos.
     const { error: updateError } = await supabase.rpc("reducir_plan_gratis",{p_usuario_id:user.id,p_slug:slug});
