@@ -42,3 +42,31 @@ test("owner preferences persist and block invalid or non-owner changes", async (
   assert.equal((await call("PUT", { section: "appearance", values: { theme: "dark" } })).result.notifications.bookings, false);
   assert.equal((await call("GET")).result.appearance.theme, "dark");
 });
+
+test("connection cards reflect payment token, contact phone, and Google login binding", async () => {
+  const routes = new Map();
+  const account = { mp_access_token: "secret", telefono: "+543512112007" };
+  let googleBinding = { google_sub: "google-owner" };
+  const app = { get: (path, ...handlers) => routes.set(path, handlers), put() {} };
+  const db = { from(table) {
+    const query = {
+      select() { return query; }, eq() { return query; },
+      async maybeSingle() { return { data: table === "usuarios" ? { id: "owner-id" } : googleBinding, error: null }; },
+      async single() { return { data: account, error: null }; },
+    };
+    return query;
+  } };
+  registerAccountPreferences({ app, db, requireAuth: (_req, _res, next) => next() });
+  async function read() {
+    let body;
+    const res = { set() { return res; }, json(value) { body = value; return res; }, status() { return res; } };
+    for (const handler of routes.get("/cuenta/:slug/conexiones")) await handler({ params: { slug: "demo" }, auth: { rol: "owner" } }, res, () => {});
+    return body;
+  }
+  const linked = await read();
+  assert.deepEqual([linked.mercadopago, linked.whatsapp, linked.google], [true, true, true]);
+  account.telefono = "";
+  googleBinding = null;
+  const unlinked = await read();
+  assert.deepEqual([unlinked.mercadopago, unlinked.whatsapp, unlinked.google], [true, false, false]);
+});

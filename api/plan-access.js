@@ -20,7 +20,7 @@ export function planVencido(cuenta, ahora = Date.now()) {
 }
 
 const billingRoutes = {
-  GET: new Set(["/suscripcion/:slug", "/suscripcion/:slug/automatica", "/suscripcion/:slug/compra/:id/estado", "/settings/:slug", "/cuenta/:slug/preferencias", "/cuenta/:slug/conexiones", "/cuenta/:slug/facturacion"]),
+  GET: new Set(["/suscripcion/:slug", "/suscripcion/:slug/automatica", "/suscripcion/:slug/compra/:id/estado", "/settings/:slug", "/cuenta/:slug/preferencias", "/cuenta/:slug/conexiones", "/cuenta/:slug/facturacion", "/cuenta/:slug/uso-plan"]),
   PUT: new Set(["/cuenta/:slug/preferencias"]),
   POST: new Set([
     "/cuenta/:slug/cambiar-email",

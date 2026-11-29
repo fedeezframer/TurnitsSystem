@@ -1029,7 +1029,7 @@ async function requireAuth(req, res, next) {
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug});
-allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth,whatsappConfigured:Boolean(WHATSAPP_TOKEN && WHATSAPP_PHONE_NUMBER_ID)});
+allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
 registerMembresias({ app, supabase, requireAuth, cleanSlug, isActivo, diasHastaVencer, catalogoConProfesionales });
 const consumerAccounts=createConsumerAccounts({app,supabase,bcrypt,jwt,limiterAuth,limiterCodigo,limiterRegistroAgenda,fetch,
   mailUrl:APPS_SCRIPT_URL,rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});
