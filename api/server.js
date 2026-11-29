@@ -24,6 +24,7 @@ import { createBrowse } from "./browse.js";
 import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
+import { diasHastaVencer, permiteRecuperarPlan, planTieneFuncionesPremium, planVencido, vencimientoPlanMs } from "./plan-access.js";
 import { createReferenceCleanup } from "./quote-references.js";
 import { validateEnvironment, stagingMiddleware } from "./environment.js";
 import path from "node:path";
@@ -46,7 +47,7 @@ if (process.env.APP_ENV === "staging") {
   const webRoot = path.resolve("web/dist");
   app.get("/robots.txt", (_req,res)=>res.type("text/plain").send("User-agent: *\nDisallow: /\n"));
   app.use((req,res,next)=>{
-    if(req.method === "GET" && req.headers.accept?.includes("text/html") && /^\/(?:$|login(?:\/|$)|registro(?:\/|$)|register(?:\/|$)|browse(?:\/|$)|consultas(?:\/|$)|panel(?:-test)?(?:\/|$)|agenda(?:-test)?(?:\/|$)|perfil(?:\/|$)|planes(?:\/|$)|success(?:\/|$)|sucess(?:\/|$)|pendiente(?:\/|$)|error(?:\/|$)|alert(?:\/|$)|reprogramar(?:\/|$)|terminos(?:\/|$)|privacidad(?:\/|$)|cambiar-)/.test(req.path))return res.sendFile(path.join(webRoot,"index.html"));
+    if(req.method === "GET" && req.headers.accept?.includes("text/html") && /^\/(?:$|login(?:\/|$)|registro(?:\/|$)|register(?:\/|$)|browse(?:\/|$)|consultas(?:\/|$)|panel(?:-test)?(?:\/|$)|renovar(?:\/|$)|agenda(?:-test)?(?:\/|$)|perfil(?:\/|$)|planes(?:\/|$)|success(?:\/|$)|sucess(?:\/|$)|pendiente(?:\/|$)|error(?:\/|$)|alert(?:\/|$)|reprogramar(?:\/|$)|terminos(?:\/|$)|privacidad(?:\/|$)|cambiar-)/.test(req.path))return res.sendFile(path.join(webRoot,"index.html"));
     next();
   });
   app.use(express.static(webRoot,{index:false}));
@@ -97,7 +98,6 @@ const TURNITS_COMISION_TASA = 0.02;
 //    Suscripción mensual; los accesos otorgados sin vencimiento se conservan.
 const PLANES_VALIDOS = ["gratis", "basico", "premium"];
 const esPlanVip = (plan) => plan === "premium";
-const planTieneFuncionesPremium = (plan) => plan === "basico" || plan === "premium";
 const planCobraComision = plan => !planTieneFuncionesPremium(plan);
 // Meta del logro "Facturaste $500 USD" (Tus logros, panel > Inicio). Se
 // fija en pesos porque es lo que factura el negocio; ~USD 500 al tipo de
@@ -527,12 +527,6 @@ const calcularVencimiento = (diasExtra = 30, baseISO = null) => {
   const base = baseISO ? new Date(baseISO + "T12:00:00-03:00") : new Date();
   base.setDate(base.getDate() + diasExtra);
   return base.toISOString().split("T")[0];
-};
-
-const diasHastaVencer = (fechaISO) => {
-  const hoy   = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
-  const vence = new Date(fechaISO + "T23:59:59-03:00");
-  return Math.ceil((vence - hoy) / (1000 * 60 * 60 * 24));
 };
 
 // Determina si una fecha es día laboral (según horarios + excepciones). Devuelve la config del día o null.
@@ -1007,6 +1001,15 @@ async function requireAuth(req, res, next) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       return next();
+    }
+    if (!permiteRecuperarPlan(req.method, req.route?.path)) {
+      const { data: cuenta, error } = await supabase.from("usuarios")
+        .select("plan,fecha_vencimiento").eq("slug", payload.slug).maybeSingle();
+      if (error) return res.status(503).json({ success: false, error: "No se pudo verificar el acceso al panel." });
+      if (!cuenta) return res.status(403).json({ success: false, error: "No autorizado para este negocio." });
+      if (planVencido(cuenta)) {
+        return res.status(403).json({ success: false, code: "plan_expired", error: "Tu plan venció. Elegí un plan para volver al panel." });
+      }
     }
     req.auth = payload;
     next();
@@ -1995,7 +1998,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
         if (!isActivo(user.activo) && !expired) return res.status(403).json({success:false,error:'Este negocio está desactivado.'});
         payload = {slug:user.slug,negocioId:user.id,rol:'owner'};
         result = {slug:user.slug,email:user.email,business_name:user.business_name,nombre_persona:user.nombre_persona,apellido:user.apellido || '',plan:user.plan || 'gratis',suscripcion:{estado:expired?'suspendido':user.estado_suscripcion || 'trial',fecha_vencimiento:user.fecha_vencimiento,dias_restantes:days,vencida:expired}};
-        if (expired && user.plan === 'basico') result.redirect='renovar';
+        if (expired && planTieneFuncionesPremium(user.plan)) result.redirect='renovar';
       } else if(consumer && consumer.activo === true && consumer.email_verificado === true) {
         payload={consumidorId:consumer.id,rol:'consumidor'};
         result={tipo_cuenta:'usuario',rol:'consumidor',consumidor_id:consumer.id,email:consumer.email,nombre_persona:consumer.nombre_persona,apellido:consumer.apellido || '',intereses:consumer.intereses,redirect:'browse'};
@@ -2269,7 +2272,9 @@ app.get("/verify-session", async (req, res) => {
       .eq("slug", payload.slug).maybeSingle();
 
     if (errorUsuario) throw errorUsuario;
-    if (!user || !isActivo(user.activo)) return res.json({ active: false, reason: "not_found" });
+    if (!user) return res.json({ active: false, reason: "not_found" });
+    const vencida = planVencido(user);
+    if (!isActivo(user.activo) && !vencida) return res.json({ active: false, reason: "not_found" });
 
     const diasRestantes = user.fecha_vencimiento ? diasHastaVencer(user.fecha_vencimiento) : null;
     res.json({
@@ -2282,7 +2287,8 @@ app.get("/verify-session", async (req, res) => {
       suscripcion: {
         estado:         user.estado_suscripcion,
         dias_restantes: diasRestantes,
-        vencida:        diasRestantes !== null && diasRestantes <= 0,
+        vencida,
+        vencimiento_en: planTieneFuncionesPremium(user.plan) ? vencimientoPlanMs(user.fecha_vencimiento) : null,
       },
     });
   } catch (e) {
@@ -2412,9 +2418,6 @@ const { data: user, error } = await supabase.from("usuarios")
     const estaSuspendido = user.estado_suscripcion === "suspendido" || (diasRestantes !== null && diasRestantes <= 0);
  
     if (estaSuspendido) {
-      if (user.estado_suscripcion !== "suspendido") {
-        supabase.from("usuarios").update({ estado_suscripcion: "suspendido" }).eq("slug", slug).then(() => {});
-      }
       return res.json({ success: true, suspendido: true, negocio: { slug: user.slug, business_name: user.business_name } });
     }
 
@@ -8448,7 +8451,7 @@ app.get("/suscripcion/:slug", requireAuth, async(req,res)=>{
       if(ultimoError)throw ultimoError;
       retomada=ultima;
     }
-    res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,
+    res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,vencida:planVencido(u),
       tarjeta_disponible:!!(process.env.MP_TURNERO_PUBLIC_KEY && MP_PLATFORM_TOKEN),
       compra:retomada?compraParaPanel(retomada,u.email):null,reducciones});
   }catch(e){res.status(500).json({success:false,error:"No se pudo cargar la suscripción. Revisá la instalación del servidor y la base de datos."});}
@@ -9844,7 +9847,7 @@ app.get("/cron/check-vencimientos", requireAdminKey, async (req, res) => {
 
     const slugs = (vencidos || []).filter((u) => !u.premium_promo).map((u) => u.slug);
     if (slugs.length > 0) {
-      await supabase.from("usuarios").update({ estado_suscripcion: "suspendido" }).in("slug", slugs);
+      await supabase.from("usuarios").update({ estado_suscripcion: "suspendido" }).in("slug", slugs).lt("fecha_vencimiento", hoyISO);
       slugs.forEach((s) => invalidateCache(s));
     }
 
