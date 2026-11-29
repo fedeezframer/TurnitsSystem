@@ -139,7 +139,7 @@ export function registerPlanRenewals({
           frequency: 1, frequency_type: "months", transaction_amount: Number(fila.importe), currency_id: "ARS",
           ...(start > clock() ? { start_date: new Date(start).toISOString() } : {}),
         },
-        back_url: new URL("/renovar", panelUrl).href, status: "pending",
+        back_url: `${panelUrl.replace(/\/+$/, "")}/${encodeURIComponent(user.slug)}`, status: "pending",
       });
       return { suscripcion: panelData(await sync(fila, remote)) };
     } catch (error) {
