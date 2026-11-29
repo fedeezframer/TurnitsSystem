@@ -127,6 +127,7 @@ export function registerPlanRenewals({
     if (!["basico", "premium"].includes(plan) || req.body?.autorizacion !== true) throw conflict("Elegí un plan y confirmá el cobro mensual.");
     const { fila, creada } = read(await db.rpc("preparar_renovacion_automatica", {
       p_usuario: user.id, p_plan: plan, p_importe: planPrice(plan),
+      p_acepta_reduccion: req.body?.acepta_reduccion === true,
     }));
     if (!creada) return { suscripcion: panelData(fila) };
     const start = Date.parse(fila.siguiente_cobro);

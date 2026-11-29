@@ -16,6 +16,7 @@ test("recurring payments serialize with manual checkout and extend access once",
       grant all on usuarios, compras_planes to service_role;
     `);
     await db.exec(fs.readFileSync("supabase/migrations/20261128230909_renovacion_automatica_planes.sql", "utf8"));
+    await db.exec(fs.readFileSync("supabase/migrations/20261129031332_cambio_plan_suscripcion.sql", "utf8"));
     const id = "01234567-8910-4321-9123-012345678912";
     const renewal = async () => (await db.query("select preparar_renovacion_automatica($1, 'basico', 19900) as payload", [id])).rows[0].payload;
     const debit = "2024-02-29T03:00:00Z";
@@ -42,8 +43,25 @@ test("recurring payments serialize with manual checkout and extend access once",
     assert.equal((await db.exec("select fecha_vencimiento::text as expiry from usuarios"))[0].rows[0].expiry, "2024-03-29");
     await db.exec("update renovaciones_automaticas set estado = 'cancelled'");
     await db.query("insert into compras_planes values ($1,'nuevo')", [id]);
+    await db.exec("update compras_planes set estado='cancelled'");
+    const change = async (plan, amount, accepted) =>
+      (await db.query("select preparar_renovacion_automatica($1,$2,$3,$4) as payload", [id, plan, amount, accepted])).rows[0].payload;
+    const upgrade = await change("premium", 49900, false);
+    assert.equal(upgrade.fila.plan_origen, "basico");
+    assert.equal((await db.exec("select plan from usuarios"))[0].rows[0].plan, "basico");
+    assert.equal(await apply(upgrade.fila.id, "upgrade", "payment-upgrade", 49900), true);
+    assert.equal((await db.exec("select plan from usuarios"))[0].rows[0].plan, "premium");
+    await assert.rejects(change("basico", 19900, true), /Gestioná la suscripción existente/);
+    await assert.rejects(db.exec("update usuarios set plan='basico'"), /Cancelá la renovación/);
+    await db.exec("update renovaciones_automaticas set estado='cancelled'");
+    await assert.rejects(change("basico", 19900, false), /Confirmá la reducción/);
+    const downgrade = await change("basico", 19900, true);
+    assert.equal(await apply(downgrade.fila.id, "downgrade", "payment-downgrade", 19900), true);
+    assert.equal((await db.exec("select plan from usuarios"))[0].rows[0].plan, "basico");
+    assert.equal(await apply(downgrade.fila.id, "downgrade", "payment-downgrade", 19900), false);
     await db.exec("reset role; set role authenticated");
     await assert.rejects(db.exec("select * from renovaciones_automaticas"), /permission denied/);
     await assert.rejects(renewal(), /permission denied/);
+    await assert.rejects(change("premium", 49900, true), /permission denied/);
   } finally { await db.close(); }
 });
