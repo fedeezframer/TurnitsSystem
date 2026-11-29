@@ -643,12 +643,25 @@ type InlinePlanCatalog = {
 }
 
 const planOrder = { gratis: 0, basico: 1, premium: 2 }
+const mobilePlanOrder = { basico: 1, premium: 2, gratis: 3 }
+const compactPlanLayout = "(max-width: 760px)"
 
 function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog }: {
     api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog
 }) {
     const inline = Boolean(inlineCatalog)
     const inlineAccount = inlineCatalog?.account
+    const [compact, setCompact] = React.useState(() =>
+        inline && typeof window !== "undefined" && window.matchMedia(compactPlanLayout).matches
+    )
+    React.useEffect(() => {
+        if (!inline) return
+        const viewport = window.matchMedia(compactPlanLayout)
+        const sync = () => setCompact(viewport.matches)
+        sync()
+        viewport.addEventListener("change", sync)
+        return () => viewport.removeEventListener("change", sync)
+    }, [inline])
     const [catalogo, setCatalogo] = React.useState<any[]>([])
     const [cuenta, setCuenta] = React.useState<any>(null)
     const [periodo, setPeriodo] = React.useState("mensual")
@@ -877,6 +890,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const isSuccess = compra?.status === "approved"
     const isCheckout = !!oferta && oferta.id !== "gratis" && compra?.status !== "approved"
     const miembrosReducidos = cuenta?.reducciones?.[avisoPlan?.id]?.miembros_a_eliminar || []
+    const mobileRank = (id: string) => id === cuenta?.plan ? 0 : mobilePlanOrder[id] ?? 4
+    const planesVisibles = inline && compact ? [...catalogo].sort((a, b) => mobileRank(a.id) - mobileRank(b.id)) : catalogo
     const renovacion = automatica?.suscripcion
     const tieneSuscripcion = renovacion?.estado === "authorized" || renovacion?.estado === "paused"
     function volverDeRenovacion() {
@@ -921,7 +936,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-planes-inline .tn-plan-badge.current{background:#e8eef6;color:#263b52;box-shadow:inset 0 0 0 1px #8b9cb1}
           .tn-planes-dialog button:focus-visible,.tn-planes-dialog a:focus-visible{outline:2px solid #196b1f;outline-offset:3px}
           .tn-planes-dialog button:not(:disabled):hover{filter:brightness(.96)}
-          @media(max-width:760px){.tn-planes-overlay{padding:12px}.tn-planes-dialog{padding:24px 18px;max-height:calc(100dvh - 24px);border-radius:20px}.tn-planes-grid{grid-template-columns:1fr;gap:26px}.tn-planes-card{padding:26px 22px}}
+          @media ${compactPlanLayout}{.tn-planes-overlay{padding:12px}.tn-planes-dialog{padding:24px 18px;max-height:calc(100dvh - 24px);border-radius:20px}.tn-planes-grid{grid-template-columns:1fr;gap:26px}.tn-planes-card{padding:26px 22px}}
           .tn-planes-dialog.tn-checkout-dialog{position:relative;min-height:min(716px,calc(100dvh - 48px))}
           .tn-checkout-controls{position:absolute;right:30px;top:30px;display:flex;gap:16px;z-index:2}
           .tn-checkout-control{width:34px;height:34px;border:0;border-radius:11px;background:#f1f5f9;color:#64748b;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
@@ -1030,7 +1045,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 <div style={{ display: "flex", justifyContent: "center" }}><div role="group" aria-label="Período del plan" style={{ display: "inline-flex", gap: 4, background: "#f1f5f9", borderRadius: 12, padding: 4 }}>
                     {["mensual", "anual"].map(v => <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} style={{ border: 0, borderRadius: 9, padding: "10px 15px", fontFamily: "inherit", background: periodo === v ? "#fff" : "transparent", boxShadow: periodo === v ? "0 2px 5px #0f172a0c" : "none", color: periodo === v ? "#196b1f" : "#64748b", fontWeight: 650, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>{v === "anual" ? "Anual" : "Mensual"}{v === "anual" && <span style={{ fontSize: 10, background: "#e8f4e9", padding: "3px 6px", borderRadius: 5 }}>33% OFF</span>}</button>)}
                 </div></div>
-                <div className="tn-planes-grid">{catalogo.map(p => {
+                <div className="tn-planes-grid">{planesVisibles.map(p => {
                     const gratis = p.id === "gratis", featured = p.id === "basico", monto = periodo === "anual" && !gratis ? p.precio_anual : p.precio_mensual
                     const actual = cuenta?.plan === p.id && (inline || gratis || (cuenta?.estado === "activo" && (!cuenta.fecha_vencimiento || new Date(cuenta.fecha_vencimiento) > new Date())))
                     const current = inline && actual
