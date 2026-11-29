@@ -86,9 +86,10 @@ function BookingRoute() {
   if (slug) {
     if (error) return <main className="app-page"><section className="app-card"><h1>No pudimos abrir la agenda</h1><button onClick={() => setRetry(value => value + 1)}>Reintentar</button></section></main>
     if (!business) return <BrandPreloader />
+    if (business.suspendido) return <main className="app-page"><section className="app-card"><h1>Esta agenda no se encuentra disponible por ahora</h1><p>Volvé a intentarlo más tarde.</p></section></main>
     if (new URLSearchParams(location.search).has("suscripcion")) return <MembershipCheckout key={slug} slug={slug} business={business} />
     if (business.modo_agenda === "presupuesto") {
-      if (appConfig.quoteBookingEnabled && !business.suspendido) return <QuoteAvailability slug={slug} business={business} />
+      if (appConfig.quoteBookingEnabled) return <QuoteAvailability slug={slug} business={business} />
       return <main className="app-page"><section className="app-card"><h1>Agenda no disponible por ahora</h1><p>Este tipo de agenda está pausado temporalmente.</p><Link className="app-button" to="/browse">Volver a Browse</Link></section></main>
     }
   }

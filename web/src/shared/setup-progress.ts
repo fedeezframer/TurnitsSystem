@@ -25,5 +25,5 @@ export function setupProgress(settings: any, services: any[], now = Date.now()) 
       ? "Elegí si pedís un pago al reservar o cobrás en el local."
       : "Conectá Mercado Pago para recibir reservas con seña o pago total.", done: payment },
   ];
-  return { steps, completed: steps.filter(step => step.done).length, paused, canRenew: active && premium && subscriptionPaused, expired, ready: !paused && steps.every(step => step.done) };
+  return { steps, completed: steps.filter(step => step.done).length, paused, ready: !paused && steps.every(step => step.done) };
 }

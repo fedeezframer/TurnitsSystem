@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react"
 import { useNavigate } from "react-router"
 import { prepareAppDestinationPreloader } from "../../components/BrandPreloader"
 import { preloadSessionDestination } from "../../shared/session-routes"
-import { clearStartupVerification, selectStoredSession, takeStartupVerification, type StoredSession, type SessionVerification } from "../../shared/session-startup"
+import { clearStartupVerification, planRecoveryPath, selectStoredSession, takeStartupVerification, type StoredSession, type SessionVerification } from "../../shared/session-startup"
 
 
 const API_BASE = appConfig.apiUrl
@@ -107,7 +107,7 @@ export function useAppSessionRedirect() {
                 }
 
                 guardarSesionCanonica(session, slug)
-                enter(`/panel/${encodeURIComponent(slug)}`)
+                enter(data.suscripcion?.vencida ? planRecoveryPath() : `/panel/${encodeURIComponent(slug)}`)
             } catch (error) {
                 // Si la API está temporalmente fuera de línea pero el JWT aún
                 // es válido, no borramos la sesión ni expulsamos al usuario.

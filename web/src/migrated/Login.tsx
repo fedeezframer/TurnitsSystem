@@ -3,6 +3,7 @@ import { appConfig } from "../config"
 import * as React from "react"
 import { Link } from "react-router"
 import { safeMessagesReturn } from "../shared/consultation-session.js"
+import { planRecoveryPath } from "../shared/session-startup"
 
 
 type Props = {
@@ -408,7 +409,8 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
-        const billingReturn = !consumer && requestedReturn === "/renovar" ? "/renovar" : ""
+        const billingReturn = !consumer && result.redirect === "renovar" ? planRecoveryPath()
+            : !consumer && requestedReturn === "/renovar" ? "/renovar" : ""
         window.location.replace(
             `${window.location.origin}${result.es_admin ? "/internal" : billingReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )

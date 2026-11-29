@@ -84,7 +84,6 @@ function TurnitsPanel_Inner(props: any) {
     // El tutorial habitual se resuelve primero. Si se omite o queda
     // incompleto, Inicio ofrece el siguiente paso sin volver a bloquear.
     const [onboardingListo, setOnboardingListo] = React.useState(false)
-    const [avisoPausaCerrado, setAvisoPausaCerrado] = React.useState(false)
     // ─── Preloader de arranque (logo → "Hola, Nombre" → se difumina) ──
 
     // ─── Estado de navegación (reemplaza las variantes de Framer) ─────────
@@ -748,9 +747,7 @@ function TurnitsPanel_Inner(props: any) {
                 {seccionActiva === "inicio" && (
                     <>
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
-                        <SetupGuide baseUrl={baseUrl} onNavigate={irA}
-                            showPause={!avisoPausaCerrado && !searchParams.has("planes") && !searchParams.get("status")?.startsWith("renovacion_")}
-                            onDismissPause={() => setAvisoPausaCerrado(true)} />
+                        <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
                     <SectionLoadingBoundary>
                     <SeccionInicio

@@ -845,6 +845,10 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         await reemplazarCheckout(automatica)
         if (!mounted.current) return
         await request(`/renovacion/downgrade/${encodeURIComponent(slug)}`, {})
+        if (inline) {
+            window.location.replace(`/panel/${encodeURIComponent(slug)}`)
+            return
+        }
         const url = new URL(window.location.href)
         url.searchParams.delete("planes"); url.searchParams.delete("status")
         window.history.replaceState(window.history.state, "", url.toString())

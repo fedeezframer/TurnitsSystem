@@ -9,8 +9,20 @@ export type StoredSession = {
 export type SessionVerification = {
   ok: boolean;
   status: number;
-  data: { active?: boolean; rol?: string; slug?: string } | null;
+  data: {
+    active?: boolean;
+    rol?: string;
+    slug?: string;
+    suscripcion?: { vencida?: boolean; vencimiento_en?: number | null };
+  } | null;
 };
+
+export function planRecoveryPath(search = "") {
+  const status = new URLSearchParams(search).get("status");
+  const query = new URLSearchParams({ motivo: "vencido" });
+  if (status?.startsWith("renovacion_")) query.set("status", status);
+  return `/renovar?${query}`;
+}
 
 // Self-contained: the HTML bootstrap uses the same selection and validation
 // code as React, before the application modules finish downloading.
