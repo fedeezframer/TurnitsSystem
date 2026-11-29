@@ -7661,7 +7661,7 @@ app.get("/auth/verify-email", async (req, res) => {
 });
 
 // El correo de acceso cambia únicamente después de verificar la nueva dirección.
-app.post("/cuenta/:slug/cambiar-email", requireAuth, onlyOrigin, async (req, res) => {
+app.post("/cuenta/:slug/cambiar-email", requireAuth, limiterAuth, async (req, res) => {
   if (req.auth.rol && req.auth.rol !== "owner") return res.status(403).json({ success: false, error: "Solo el titular puede cambiar el correo." });
   const newEmail = String(req.body?.email || "").trim().toLowerCase();
   if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) return res.status(400).json({ success: false, error: "Ingresá un correo válido." });
