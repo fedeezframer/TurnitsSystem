@@ -50,6 +50,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-logo-light { display: none; }
 html[data-turnits-ui-theme="dark"] .turnits-panel-logo-dark { display: block; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-light { display: none; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-dark { display: block; }
+html[data-turnits-ui-theme="dark"] .turnits-account-logo-dark { filter: brightness(0) invert(1); }
 .turnits-account-sidebar { border-color: var(--account-border) !important; }
 .turnits-account-page [data-account-row] { border-color: var(--account-border) !important; }
 .turnits-account-connections > div + div { border-left: 1px solid var(--account-border-strong); }
@@ -64,16 +65,27 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
   .turnits-account-connections > div + div { border-left: 0; border-top: 1px solid var(--account-border-strong); }
 }
 @media (max-width: 720px) {
-  .turnits-account-page { display: block !important; width: 100vw; min-height: 100dvh; }
+  .turnits-account-page { display: block !important; width: 100vw; min-height: 100dvh; overflow: clip; }
   button.turnits-back-button.turnits-account-global-back { right: 20px; top: 20px; }
-  .turnits-account-page.mobile-menu .turnits-account-sidebar { display: block !important; width: 100%; min-height: 100dvh; padding: 24px 20px !important; border: 0 !important; }
-  .turnits-account-page.mobile-menu .turnits-account-content { display: none !important; }
+  .turnits-account-page .turnits-account-sidebar,
+  .turnits-account-page .turnits-account-content { transition: opacity .26s ease, transform .26s ease, visibility 0s; }
+  .turnits-account-page.mobile-menu .turnits-account-sidebar { display: block !important; width: 100%; min-height: 100dvh; padding: 24px 20px !important; border: 0 !important; opacity: 1; transform: translateX(0); visibility: visible; }
+  .turnits-account-page.mobile-menu:not(.mobile-leaving) .turnits-account-sidebar { animation: account-menu-enter .26s ease-out both; }
+  .turnits-account-page.mobile-leaving .turnits-account-sidebar { animation: account-menu-exit .26s ease-in both; pointer-events: none; }
+  .turnits-account-page.mobile-leaving .turnits-account-global-back { pointer-events: none; }
+  .turnits-account-page.mobile-menu .turnits-account-content { position: absolute; inset: 0; opacity: 0; transform: translateX(24px); visibility: hidden; pointer-events: none; transition: opacity .26s ease, transform .26s ease, visibility 0s .26s; }
   .turnits-account-page.mobile-menu .turnits-account-nav { padding-top: 50px !important; gap: 8px !important; }
   .turnits-account-page.mobile-menu .turnits-account-nav button { min-height: 52px; width: 100%; padding: 10px 6px !important; }
-  .turnits-account-page.mobile-section .turnits-account-sidebar { display: none !important; }
-  .turnits-account-page.mobile-section .turnits-account-content { display: block !important; padding: 82px 20px 30px !important; }
+  .turnits-account-page.mobile-section .turnits-account-sidebar { position: absolute; inset: 0; width: 100%; min-height: 100dvh; opacity: 0; transform: translateX(-24px); visibility: hidden; pointer-events: none; transition: opacity .26s ease, transform .26s ease, visibility 0s .26s; }
+  .turnits-account-page.mobile-section .turnits-account-content { display: block !important; padding: 82px 20px 30px !important; opacity: 1; transform: translateX(0); visibility: visible; }
   .turnits-account-page .tn-planes-grid { grid-template-columns: 1fr; }
   .turnits-account-sidebar > img { margin-left: 0 !important; }
   .turnits-account-page [data-account-row] { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
   .turnits-account-page [data-account-row]:has(form) { grid-template-columns: 1fr; }
+  @keyframes account-menu-enter { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes account-menu-exit { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-24px); } }
+}
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .turnits-account-page .turnits-account-sidebar,
+  .turnits-account-page .turnits-account-content { transition: none !important; animation: none !important; }
 }

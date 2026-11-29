@@ -320,6 +320,7 @@ export default function BusinessAccount() {
   const [settingsAttempt, setSettingsAttempt] = useState(0)
   const [deleting, setDeleting] = useState(false)
   const [mobileView, setMobileView] = useState<"menu" | "section">(() => new URLSearchParams(window.location.search).has("seccion") ? "section" : "menu")
+  const [leavingMenu, setLeavingMenu] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [resetMessage, setResetMessage] = useState("")
   const [params, setParams] = useSearchParams()
@@ -364,13 +365,18 @@ export default function BusinessAccount() {
   const panel = `/panel/${encodeURIComponent(session.slug)}`
   const back = () => {
     if (window.matchMedia("(max-width:720px)").matches && mobileView === "section") { setMobileView("menu"); setParams({}); return }
+    if (window.matchMedia("(max-width:720px)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setLeavingMenu(true)
+      window.setTimeout(() => navigate(panel), 260)
+      return
+    }
     navigate(panel)
   }
-  return <main style={page} className={`turnits-account-page mobile-${mobileView}`}>
+  return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}`}>
     <BackButton className="turnits-account-global-back" onClick={back} aria-label={window.matchMedia("(max-width:720px)").matches && mobileView === "section" ? "Volver al menú de Cuenta" : "Volver al panel"} />
     <aside className="turnits-account-sidebar" style={sidebar}>
-      <img className="turnits-account-logo-light" src="/assets/turnits-logo.svg" alt="Turnits" style={{ width: 225, height: 40, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
-      <img className="turnits-account-logo-dark" src="/assets/turnits-logo-dark.svg" alt="" aria-hidden="true" style={{ width: 225, height: 40, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
+      <img className="turnits-account-logo-light" src="/assets/turnits-logo-completo.png" alt="Turnits" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
+      <img className="turnits-account-logo-dark" src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <nav id="turnits-account-sections" className="turnits-account-nav" aria-label="Configuración de cuenta" style={{ display: "grid", gap: 4, paddingTop: 30 }}>
         {sections.map(item => <button key={item.id} type="button" onClick={() => chooseSection(item.id)} aria-current={section === item.id ? "page" : undefined} style={{ display: "flex", gap: 9, alignItems: "center", padding: "9px 4px", border: 0, background: "transparent", color: section === item.id ? "var(--account-primary)" : "inherit", font: "inherit", fontSize: 18, fontWeight: section === item.id ? 600 : 400, textAlign: "left", cursor: "pointer" }}><AccountIcon name={item.icon} />{item.label}</button>)}
       </nav>
