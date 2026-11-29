@@ -24,6 +24,7 @@ import { createBrowse } from "./browse.js";
 import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
+import { registerAccountPreferences } from "./account-preferences.js";
 import { diasHastaVencer, permiteRecuperarPlan, planTieneFuncionesPremium, planVencido, vencimientoPlanMs } from "./plan-access.js";
 import { createReferenceCleanup } from "./quote-references.js";
 import { validateEnvironment, stagingMiddleware } from "./environment.js";
@@ -189,9 +190,11 @@ const PUSH_ICONOS_POR_TIPO = {
 // ya no es válido (404/410 → el usuario desinstaló, borró permisos,
 // cambió de navegador), se borra la suscripción vieja de la DB sola.
 // ══════════════════════════════════════════════════════════════
+let allowsAccountPush = async () => true;
 async function enviarPush(slug, { titulo, mensaje, tipo = "sistema", url = null, equipoId = null }) {
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return;
   try {
+    if (!(await allowsAccountPush(slug, tipo))) return;
     let consultaSubs = supabase.from("push_subscriptions")
       .select("id, endpoint, p256dh, auth").eq("slug", slug);
     // Las notificaciones del negocio siguen llegando a los dispositivos del
@@ -1026,6 +1029,7 @@ async function requireAuth(req, res, next) {
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug});
+allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth,whatsappConfigured:Boolean(WHATSAPP_TOKEN && WHATSAPP_PHONE_NUMBER_ID)});
 registerMembresias({ app, supabase, requireAuth, cleanSlug, isActivo, diasHastaVencer, catalogoConProfesionales });
 const consumerAccounts=createConsumerAccounts({app,supabase,bcrypt,jwt,limiterAuth,limiterCodigo,limiterRegistroAgenda,fetch,
   mailUrl:APPS_SCRIPT_URL,rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});
