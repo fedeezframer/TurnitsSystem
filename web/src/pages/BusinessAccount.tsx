@@ -108,7 +108,8 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
   if (failed) return <><p role="alert">No pudimos cargar tu plan.</p><button style={action} onClick={() => setAttempt(attempt + 1)}>Reintentar</button></>
   if (!account) return <PaymentSpinner label="Cargando tu plan…" />
   const next = renewal?.siguiente_cobro ? Date.parse(renewal.siguiente_cobro) : NaN
-  const expiration = account.fecha_vencimiento ? Date.parse(account.fecha_vencimiento) : NaN
+  const expiration = typeof identity.suscripcion?.vencimiento_en === "number" ? identity.suscripcion.vencimiento_en - 1
+    : account.fecha_vencimiento ? Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(account.fecha_vencimiento) ? account.fecha_vencimiento + "T12:00:00-03:00" : account.fecha_vencimiento) : NaN
   return <>
     <p style={{ fontSize: 16, fontWeight: 700, marginTop: 72 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
     <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", borderBottom: "1px solid #ccc", padding: "8px 0 14px" }}>
