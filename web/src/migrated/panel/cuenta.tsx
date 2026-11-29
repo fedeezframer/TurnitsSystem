@@ -540,7 +540,7 @@ function MenuCuentaCheckoutBrand({ logo }: { logo?: string }) {
 
 type CheckoutAutomatic = {
     disponible: boolean
-    suscripcion: { plan: string; estado: string; importe: number; enlace: string | null } | null
+    suscripcion: { checkout_id: string; plan: string; estado: string; enlace: string | null } | null
 }
 
 function MenuCuentaPlanTarjeta({ compra, busy, onSubmit, onError }: any) {
@@ -757,38 +757,33 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const subscriptionPath = `/suscripcion/${encodeURIComponent(slug)}`
     function cancelarRenovacion() {
         void action(async () => {
-            const data = await request(automaticPath + "/cancelar", {})
+            const data = await request(automaticPath + "/cancelar", { checkout_id: automatica?.suscripcion?.checkout_id })
             if (!mounted.current) return
             setAutomatica(prev => prev && { ...prev, suscripcion: data.suscripcion })
             setGestionRenovacion(false)
         })
     }
+    async function reemplazarCheckout(billing: CheckoutAutomatic | null) {
+        const checkout = billing?.suscripcion
+        if (!checkout) return
+        if (checkout.estado !== "pending" || !checkout.checkout_id) throw new Error("Mercado Pago está preparando el checkout. Volvé a intentar en unos segundos.")
+        await request(automaticPath + "/cancelar", { checkout_id: checkout.checkout_id, solo_pendiente: true })
+        if (mounted.current) setAutomatica(prev => prev && { ...prev, suscripcion: null })
+    }
     async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, confirmed = false) {
-        if (billing?.suscripcion) {
-            const renewal = billing.suscripcion
-            if (renewal.estado === "pending" && renewal.enlace) {
-                if (periodo === "mensual" && renewal.plan === plan.id) {
-                    window.location.assign(renewal.enlace)
-                    return
-                }
-                if (!inline) {
-                    setGestionRenovacion(true)
-                    return
-                }
-                const nombre = catalogo.find(p => p.id === renewal.plan)?.nombre
-                throw new Error(`Tenés una autorización pendiente para el plan ${nombre || renewal.plan} mensual. Cancelala para elegir otro plan o período.`)
-            }
-            setGestionRenovacion(true)
+        const checkout = billing?.suscripcion
+        if (periodo === "mensual" && checkout?.estado === "pending" && checkout.plan === plan.id && checkout.enlace) {
+            window.location.assign(checkout.enlace)
             return
         }
+        await reemplazarCheckout(billing)
+        if (!mounted.current) return
         if (periodo === "mensual" && billing?.disponible) {
             const data = await request(automaticPath, { plan: plan.id, autorizacion: true, acepta_reduccion: confirmed })
             if (!mounted.current) return
-            if (data.suscripcion?.enlace) window.location.assign(data.suscripcion.enlace)
-            else {
-                setAutomatica({ ...billing, suscripcion: data.suscripcion })
-                setGestionRenovacion(true)
-            }
+            setAutomatica({ ...billing, suscripcion: data.suscripcion })
+            if (!data.suscripcion?.enlace) throw new Error("Mercado Pago todavía no devolvió el enlace. Volvé a intentar en unos segundos.")
+            window.location.assign(data.suscripcion.enlace)
             return
         }
         const data = await request(subscriptionPath + "/compra", { plan: plan.id, periodo, medio: "mercadopago" })
@@ -813,7 +808,18 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 } else setCompra(pending)
                 return
             }
-            if (billing.suscripcion) { await abrirPlan(plan, billing); return }
+            const checkout = billing.suscripcion
+            if (checkout?.estado === "authorized" || checkout?.estado === "paused") {
+                if (periodo === "mensual" && checkout.plan === plan.id && checkout.estado === "authorized") {
+                    throw new Error("Ya tenés este plan mensual activo en Mercado Pago.")
+                }
+                setGestionRenovacion(true)
+                return
+            }
+            if (periodo === "mensual" && checkout?.estado === "pending" && checkout.plan === plan.id && checkout.enlace) {
+                await abrirPlan(plan, billing)
+                return
+            }
             if (!["gratis", "basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
             if (plan.id === "gratis" || planOrder[plan.id] < planOrder[account.plan] || account.reducciones?.[plan.id]?.miembros_a_eliminar?.length) {
                 if (plan.id !== account.plan) setAvisoPlan(plan)
@@ -836,6 +842,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             return
         }
         if (!["basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
+        await reemplazarCheckout(automatica)
+        if (!mounted.current) return
         await request(`/renovacion/downgrade/${encodeURIComponent(slug)}`, {})
         const url = new URL(window.location.href)
         url.searchParams.delete("planes"); url.searchParams.delete("status")
@@ -866,8 +874,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const isCheckout = !!oferta && oferta.id !== "gratis" && compra?.status !== "approved"
     const miembrosReducidos = cuenta?.reducciones?.[avisoPlan?.id]?.miembros_a_eliminar || []
     const renovacion = automatica?.suscripcion
-    const autorizacionPendiente = renovacion?.estado === "pending" ? renovacion : null
-    const planPendiente = autorizacionPendiente && (catalogo.find(p => p.id === autorizacionPendiente.plan)?.nombre || autorizacionPendiente.plan)
+    const tieneSuscripcion = renovacion?.estado === "authorized" || renovacion?.estado === "paused"
     function volverDeRenovacion() {
         setGestionRenovacion(false)
         setError("")
@@ -985,19 +992,11 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         <div ref={dialog} tabIndex={inline ? undefined : -1} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={inline ? undefined : "tn-planes-title"} className={"tn-planes-dialog" + (gestionRenovacion ? " tn-renewal-dialog" : avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")}>
             {gestionRenovacion ? <>
                 <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volverDeRenovacion} aria-label="Volver a los planes" /></div>
-                <h2 id="tn-planes-title" tabIndex={-1} style={{ margin: 0, fontSize: 24 }}>{autorizacionPendiente?.enlace ? inline ? "Cancelar autorización pendiente" : "Autorización pendiente" : "Gestionar renovación"}</h2>
-                <p style={{ fontSize: 14, lineHeight: 1.5 }}>{!renovacion || renovacion.estado === "creating"
-                    ? "Estamos esperando la confirmación de Mercado Pago. Volvé a consultar en unos minutos."
-                    : autorizacionPendiente
-                      ? autorizacionPendiente.enlace
-                        ? `Si cancelás la autorización del plan ${planPendiente} mensual, podés elegir otro plan o período.`
-                        : "Todavía no está disponible el enlace de autorización. Volvé a consultar en unos minutos."
-                      : renovacion.estado === "paused"
-                        ? "La renovación está pausada en Mercado Pago."
-                        : "Ya tenés una renovación automática autorizada."}</p>
-                {renovacion && renovacion.estado !== "creating" && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <h2 id="tn-planes-title" tabIndex={-1} style={{ margin: 0, fontSize: 24 }}>Suscripción de Mercado Pago</h2>
+                <p style={{ fontSize: 14, lineHeight: 1.5 }}>Podés cancelar los próximos cobros antes de elegir otro plan o período.</p>
+                {tieneSuscripcion && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                     <button type="button" style={{ ...button, background: "#f1f5f9", color: "#475569" }} onClick={cancelarRenovacion} disabled={busy}>
-                        {busy ? <PaymentSpinner label="Cancelando renovación…" size={18} /> : autorizacionPendiente?.enlace ? inline ? "Confirmar cancelación" : "Cancelar autorización pendiente" : "Cancelar renovación automática"}
+                        {busy ? <PaymentSpinner label="Cancelando…" size={18} /> : "Cancelar suscripción"}
                     </button>
                 </div>}
                 {error && <p role="alert" className="tn-checkout-message error">{error}</p>}
@@ -1028,10 +1027,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     const gratis = p.id === "gratis", featured = p.id === "basico", monto = periodo === "anual" && !gratis ? p.precio_anual : p.precio_mensual
                     const actual = cuenta?.plan === p.id && (inline || gratis || (cuenta?.estado === "activo" && (!cuenta.fecha_vencimiento || new Date(cuenta.fecha_vencimiento) > new Date())))
                     const current = inline && actual
-                    const retomar = periodo === "mensual" && autorizacionPendiente?.plan === p.id && autorizacionPendiente.enlace
                     const label = gratis ? actual ? "Plan actual" : "Pasar a Gratis"
                         : inline && actual ? "RENOVAR"
-                        : retomar ? "Continuar en Mercado Pago"
                         : inline ? planOrder[p.id] > planOrder[cuenta?.plan] ? "Mejorar plan" : `Pasar a ${p.nombre}`
                         : !automatica && periodo === "mensual" ? "Continuar"
                         : automatica?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"
@@ -1040,18 +1037,17 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         <div style={{ textAlign: "center" }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: featured ? "#196b1f" : "#111827" }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
                             <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: featured ? "#196b1f" : "#111827", letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
-                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : !automatica ? "Por mes" : automatica.disponible ? "Por mes · renovación automática" : "Por período de 30 días"}</div>
+                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : "Por mes"}</div>
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
                         <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: featured || (current && !gratis) ? "#196b1f" : gratis ? "#f1f5f9" : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
                     </div>
                 })}</div>
-                {(periodo === "anual" || automatica) && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>{periodo === "anual" ? "Pago único por 365 días, con 33% de descuento sobre 12 mensualidades." : automatica?.disponible ? "Autorizá el cobro mensual en Mercado Pago. Si tu plan está vigente, el primer débito se programa después del vencimiento." : "Pago único por 30 días."}</p>}
-                {renovacion && (inline || !autorizacionPendiente?.enlace) && <div className="tn-renewal-links">
-                    {autorizacionPendiente?.enlace && <a className="tn-renewal-link" href={autorizacionPendiente.enlace}>Autorizar {planPendiente} mensual en Mercado Pago</a>}
+                {periodo === "anual" && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>Pago único por 365 días, con 33% de descuento sobre 12 mensualidades.</p>}
+                {inline && tieneSuscripcion && <div className="tn-renewal-links">
                     <button className="tn-renewal-link" type="button" disabled={busy} onClick={() => { setError(""); setGestionRenovacion(true) }}>
-                        {autorizacionPendiente?.enlace ? "Cancelar autorización pendiente" : "Gestionar renovación"}
+                        Gestionar suscripción
                     </button>
                 </div>}
             </> : isSuccess ? <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
