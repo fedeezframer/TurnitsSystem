@@ -94,7 +94,10 @@ export default function PlanBilling() {
     <section className="turnits-billing-shell" aria-labelledby="plan-billing-title">
       <header className="turnits-billing-header">
         <img src={appConfig.logoUrl} alt="Turnits" />
-        {account?.vencida === false && <Link className="turnits-billing-secondary" to={panel}>Volver al panel</Link>}
+        {account && <nav aria-label="Cuenta" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <Link className="turnits-billing-secondary" to="/app/cuenta">Mi cuenta</Link>
+          {!account.vencida && <Link className="turnits-billing-secondary" to={panel}>Volver al panel</Link>}
+        </nav>}
       </header>
       <h1 id="plan-billing-title">{account?.vencida ? "Tu plan venció" : "Mi plan"}</h1>
       {account?.vencida && <p>Renová o pasá a Gratis para volver a usar el panel y habilitar tu agenda.</p>}

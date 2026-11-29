@@ -409,8 +409,9 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
-        const billingReturn = !consumer && result.redirect === "renovar" ? planRecoveryPath()
-            : !consumer && requestedReturn === "/renovar" ? "/renovar" : ""
+        const billingReturn = !consumer && requestedReturn === "/app/cuenta" ? "/app/cuenta"
+            : !consumer && result.redirect === "renovar" ? planRecoveryPath()
+                : !consumer && requestedReturn === "/renovar" ? "/renovar" : ""
         window.location.replace(
             `${window.location.origin}${result.es_admin ? "/internal" : billingReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )

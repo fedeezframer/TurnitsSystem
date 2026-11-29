@@ -12,6 +12,7 @@ import {
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
+import { useNavigate } from "react-router"
 import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaLoadMpSdk, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
 import { TurnitsPlanIcon } from "./shared"
 import { UserGreeting, PlanEstado, BotonNotificaciones, NotificacionesPanel } from "./inicio"
@@ -259,12 +260,14 @@ function MenuCuentaEliminarModal({
     plan,
     logoutUrl,
     onClose,
+    session,
 }: {
     api: string
     email: string
     plan: string
     logoutUrl: string
     onClose: () => void
+    session?: { slug: string; token: string }
 }) {
     const [password, setPassword] = React.useState("")
     const [cargando, setCargando] = React.useState(false)
@@ -289,8 +292,8 @@ function MenuCuentaEliminarModal({
             setError("Ingresá tu contraseña para confirmar.")
             return
         }
-        const slug = MenuFooter_getSlug()
-        const token = MenuFooter_getToken()
+        const slug = session?.slug || MenuFooter_getSlug()
+        const token = session?.token || MenuFooter_getToken()
         if (!slug || !token) {
             setError("Tu sesión expiró. Volvé a iniciar sesión.")
             return
@@ -298,7 +301,7 @@ function MenuCuentaEliminarModal({
         setCargando(true)
         setError("")
         try {
-            const res = await fetch(`${api}/cuenta/eliminar/${slug}`, {
+            const res = await fetch(`${api}/cuenta/eliminar/${encodeURIComponent(slug)}`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -1156,6 +1159,7 @@ function MenuCuenta({
     checkoutLogo?: string
 }) {
     const api = String(baseUrl).replace(/\/+$/, "")
+    const navigate = useNavigate()
     const isCanvas = false
 
     const [abierto, setAbierto] = React.useState(false)
@@ -1411,6 +1415,14 @@ function MenuCuenta({
                                     </div>
                                     {MenuCuentaDivider}
 
+                                    <MenuCuentaItem
+                                        icon={<img src="/assets/panel-nav/andrsrxn_book-user.svg" width={18} height={18} alt="" />}
+                                        label="Mi cuenta"
+                                        onClick={() => {
+                                            cerrar()
+                                            navigate("/app/cuenta")
+                                        }}
+                                    />
                                     <MenuCuentaItem
                                         icon={MenuCuentaIconPlanes}
                                         label="Planes"

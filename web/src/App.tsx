@@ -26,6 +26,7 @@ const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
 const PlanBilling = lazy(() => import("./pages/PlanBilling"))
+const BusinessAccount = lazy(() => import("./pages/BusinessAccount"))
 
 function PublicBookingLoading({ children }: { children: React.ReactNode }) {
   return <PublicBookingLoaderContext.Provider value={true}>
@@ -127,6 +128,7 @@ export default function App() {
     <Route path="/consultas" element={<LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
+    <Route path="/app/cuenta" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
     <Route path="/renovar" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu plan…" /></main>}><PlanBilling /></Suspense>} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />

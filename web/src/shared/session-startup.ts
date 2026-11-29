@@ -13,7 +13,11 @@ export type SessionVerification = {
     active?: boolean;
     rol?: string;
     slug?: string;
-    suscripcion?: { vencida?: boolean; vencimiento_en?: number | null };
+    business_name?: string;
+    email?: string;
+    nombre_persona?: string;
+    plan?: string;
+    suscripcion?: { estado?: string; vencida?: boolean; vencimiento_en?: number | null };
   } | null;
 };
 
