@@ -8,6 +8,8 @@ import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
 import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
+import { applyAccountAppearance, defaultPreferences, fetchAccountPreferences } from "./shared/account-preferences"
+import { selectStoredSession } from "./shared/session-startup"
 
 const Login = lazy(() => import("./migrated/Login"))
 const Register = lazy(() => import("./migrated/Register"))
@@ -57,7 +59,8 @@ function LegacyConsultationsRoute() {
   if (business) {
     destination.delete("vista")
     destination.set("seccion", "consultas")
-    const slug = localStorage.getItem("user_slug") || ""
+    let slug = ""
+    try { slug = localStorage.getItem("user_slug") || "" } catch {}
     return <Navigate to={`/panel${slug ? `/${encodeURIComponent(slug)}` : ""}?${destination}`} replace />
   }
   destination.delete("seccion")
@@ -124,7 +127,32 @@ function BusinessRegisterRedirect() {
 export default function App() {
   const location = useLocation()
   const loginType = new URLSearchParams(location.search).get("tipo")
-  return <Suspense fallback={<BrandPreloader />}>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
+  React.useEffect(() => {
+    const view = location.pathname.startsWith("/panel") ? "panel" : location.pathname === "/app/cuenta" ? "account" : ""
+    const session = view ? selectStoredSession() : null
+    if (!session?.slug || (session.role && session.role !== "owner")) { applyAccountAppearance(defaultPreferences.appearance, view); return }
+    const controller = new AbortController()
+    fetchAccountPreferences(appConfig.apiUrl, session, controller.signal)
+      .then(data => { if (!controller.signal.aborted) applyAccountAppearance(data.appearance, view) })
+      .catch(() => { if (!controller.signal.aborted) applyAccountAppearance(defaultPreferences.appearance, view) })
+    return () => controller.abort()
+  }, [location.pathname])
+  return <Suspense fallback={<BrandPreloader />}><style>{`
+    html[data-turnits-ui-font=sans] #root,html[data-turnits-ui-font=sans] #root *{font-family:Arial,Helvetica,sans-serif!important}
+    html[data-turnits-ui-font=serif] #root,html[data-turnits-ui-font=serif] #root *{font-family:Georgia,serif!important}
+    html[data-turnits-ui-large-text=true] #root{zoom:1.08}
+    html[data-turnits-ui-high-contrast=true] #root{filter:contrast(1.24)}
+    html[data-turnits-ui-page=panel][data-turnits-ui-theme=dark] #root{filter:invert(1) hue-rotate(180deg)}
+    html[data-turnits-ui-page=panel][data-turnits-ui-theme=dark][data-turnits-ui-high-contrast=true] #root{filter:invert(1) hue-rotate(180deg) contrast(1.24)}
+    html[data-turnits-ui-page=panel][data-turnits-ui-theme=dark] img,html[data-turnits-ui-page=panel][data-turnits-ui-theme=dark] video,html[data-turnits-ui-page=panel][data-turnits-ui-theme=dark] canvas{filter:invert(1) hue-rotate(180deg)}
+    html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-page,html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-sidebar{background:#222!important;color:#f7f7f7!important}
+    html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-page [data-account-row]{border-bottom-color:#666!important}
+    html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-page img:not([src*="mercado-pago"]){filter:invert(1)}
+    html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-page button[aria-current=page] img{filter:invert(45%) sepia(48%) saturate(711%) hue-rotate(79deg)!important}
+    html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] body{background:#222}
+    html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-page p:not([role=alert]){color:#bdbdbd!important}
+    html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-page input,html[data-turnits-ui-page=account][data-turnits-ui-theme=dark] .turnits-account-page select{background:#292929!important;color:#fff!important;border-color:#999!important}
+  `}</style>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
     <Route path="/" element={<Home />} />
     <Route path="/login" element={!appConfig.consumerAccountsEnabled && loginType === "usuario" ? <Navigate to="/" replace /> : <Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
     <Route path="/registro" element={<BusinessRegisterRedirect />} />

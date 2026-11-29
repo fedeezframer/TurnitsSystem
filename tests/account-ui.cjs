@@ -7,6 +7,8 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
   const browser = await chromium.launch({ headless: true, channel: "msedge" })
   const context = await browser.newContext({ reducedMotion: "reduce" })
   let expired = false, rejected = false, paused = false, cancelled = false
+  const preferences = { notifications: { enabled: true, bookings: true, recommendations: true, system: true }, appearance: { theme: "light", large_text: false, font: "system", high_contrast: false } }
+  const settings = { nombre_persona: "Ana", apellido: "Pérez", telefono: "+54 351 211 2007", business_name: "Demo", mp_status: "Conectado", acepta_transferencia: true, acepta_efectivo: false }
   const writes = []
   await context.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url())
@@ -16,7 +18,19 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     const plan = { success: true, plan: "basico", estado: expired ? "suspendido" : "activo", fecha_vencimiento: "2026-12-04T00:00:00Z", vencida: expired, compra: null }
     let body = { success: true }
     if (url.pathname === "/verify-session") body = { active: true, rol: "owner", slug: "demo", email: "owner@example.com", nombre_persona: "Ana", business_name: "Demo", plan: "basico", suscripcion: { estado: plan.estado, vencida: expired, vencimiento_en: Date.parse(plan.fecha_vencimiento) } }
-    if (url.pathname === "/settings/demo") body = { success: true, settings: { nombre_persona: "Ana", apellido: "Pérez", telefono: "+54 351 211 2007", business_name: "Demo", mp_status: "Conectado", acepta_transferencia: true, acepta_efectivo: false } }
+    if (url.pathname === "/settings/demo") {
+      if (req.method() === "PUT") Object.assign(settings, req.postDataJSON())
+      body = { success: true, settings }
+    }
+    if (url.pathname === "/cuenta/demo/preferencias") {
+      if (req.method() === "PUT") {
+        const { section, values } = req.postDataJSON()
+        Object.assign(preferences[section], values)
+      }
+      body = { success: true, ...preferences }
+    }
+    if (url.pathname === "/cuenta/demo/conexiones") body = { success: true, mercadopago: true, whatsapp: "turnits", google: false }
+    if (url.pathname === "/cuenta/demo/facturacion") body = { success: true, periodo: url.searchParams.get("mes"), servicios: { mercadopago: 150000, transferencia: 10000, efectivo: 5000 } }
     if (url.pathname === "/suscripcion/demo") body = plan
     if (url.pathname === "/suscripcion/demo/automatica") body = { success: true, disponible: true, suscripcion: cancelled ? null : { estado: paused ? "paused" : "authorized", siguiente_cobro: "2026-12-04T00:00:00Z", ultimo_estado_pago: rejected ? "rejected" : "approved" } }
     if (url.pathname === "/finanzas/demo") body = { success: true, periodo: url.searchParams.get("mes"), summary: { ingresosBrutos: 150000, comisionesMercadoPago: 3000, comisionesTurnits: 1000 } }
@@ -39,11 +53,33 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       await page.getByRole("button", { name: "Facturación" }).click()
       await page.getByText("$150.000").waitFor()
+      await page.getByRole("button", { name: "Notificaciones" }).click()
+      await page.getByRole("switch", { name: "Notificaciones de reservas" }).waitFor()
+      await page.getByRole("button", { name: "Conexiones" }).click()
+      await page.getByText("✓ Vinculado").waitFor()
+      await page.getByRole("button", { name: "Seguridad" }).click()
+      await page.getByRole("button", { name: /Cambiar/ }).waitFor()
       await page.getByRole("button", { name: "Tu plan" }).click()
       await page.getByText("Débito automático: Activo").waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/plan-" + width + ".png", fullPage: true })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     }
+    await page.getByRole("button", { name: "Notificaciones" }).click()
+    await page.getByRole("switch", { name: "Notificaciones de reservas" }).click()
+    await page.getByRole("switch", { name: "Notificaciones de reservas" }).and(page.locator('[aria-checked="false"]')).waitFor()
+    await page.reload()
+    assert.equal(await page.getByRole("switch", { name: "Notificaciones de reservas" }).getAttribute("aria-checked"), "false")
+    await page.getByRole("button", { name: "Apariencia" }).click()
+    await page.getByRole("switch", { name: "Modo oscuro" }).click()
+    await page.waitForFunction(() => document.documentElement.dataset.turnitsUiTheme === "dark")
+    await page.getByRole("switch", { name: "Aumento de letras" }).click()
+    await page.getByRole("combobox", { name: "Fuente" }).selectOption("serif")
+    await page.getByRole("switch", { name: "Contraste alto" }).click()
+    if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/apariencia-1280.png", fullPage: true })
+    await page.reload()
+    await page.getByRole("switch", { name: "Contraste alto" }).waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.turnitsUiTheme), "dark")
+    await page.getByRole("button", { name: "Tu plan" }).click()
     await page.getByRole("button", { name: "Cancelar suscripción" }).click()
     await page.getByRole("heading", { name: "Suscripción de Mercado Pago" }).waitFor()
     await Promise.all([
