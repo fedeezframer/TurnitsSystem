@@ -34,7 +34,7 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     if (url.pathname === "/suscripcion/demo") body = plan
     if (url.pathname === "/suscripcion/demo/automatica") body = { success: true, disponible: true, suscripcion: cancelled ? null : { estado: paused ? "paused" : "authorized", siguiente_cobro: "2026-12-04T00:00:00Z", ultimo_estado_pago: rejected ? "rejected" : "approved" } }
     if (url.pathname === "/finanzas/demo") body = { success: true, periodo: url.searchParams.get("mes"), summary: { ingresosBrutos: 150000, comisionesMercadoPago: 3000, comisionesTurnits: 1000 } }
-    if (url.pathname === "/planes") body = { success: true, planes: [] }
+    if (url.pathname === "/planes") body = { success: true, planes: [{ id: "basico", nombre: "Básico", precio_mensual: 19900, miembros_adicionales: 2, clientes_visibles: 50, temas: true, pagos_directos: true }] }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
   })
   const page = await context.newPage()
@@ -61,6 +61,7 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
       await page.getByRole("button", { name: /Cambiar/ }).waitFor()
       await page.getByRole("button", { name: "Tu plan" }).click()
       await page.getByText("Débito automático: Activo").waitFor()
+      await page.getByText("$19.900 /mes").waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/plan-" + width + ".png", fullPage: true })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     }

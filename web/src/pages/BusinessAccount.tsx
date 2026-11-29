@@ -14,6 +14,7 @@ type Identity = NonNullable<SessionVerification["data"]>
 type Settings = { nombre_persona: string; apellido: string; telefono: string; business_name: string; mp_status?: string; acepta_transferencia?: boolean; acepta_efectivo?: boolean }
 type Renewal = { estado: string; siguiente_cobro: string | null; ultimo_estado_pago: string | null }
 type Account = { plan: "gratis" | "basico" | "premium"; estado: string; fecha_vencimiento: string | null; vencida: boolean; compra?: { id: string } | null }
+type CatalogPlan = { id: string; precio_mensual: number; miembros_adicionales: number | null; clientes_visibles: number | null; temas: boolean; promociones: boolean; pagos_directos: boolean; sin_cobro: boolean; sucursales: boolean; comision_tasa: number }
 type Section = "datos" | "facturacion" | "plan" | "notificaciones" | "apariencia" | "seguridad" | "conexiones"
 const sections: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: "datos", label: "Tus datos", icon: "/assets/account/flowbite_profile-card-outline.svg", subtitle: "La información guardada" },
@@ -25,6 +26,11 @@ const sections: { id: Section; label: string; icon: string; subtitle: string }[]
   { id: "conexiones", label: "Conexiones", icon: "/assets/panel-nav/fluent_payment-wireless-28-regular.svg", subtitle: "Se muestran las plataformas externas a Turnits" },
 ]
 const planNames: Record<string, string> = { gratis: "Gratis", basico: "Básico", premium: "Premium" }
+const planFeatures: Record<string, string[]> = {
+  gratis: ["Agenda y recordatorios", "Servicios y productos ilimitados", "Sólo el titular", "Hasta 10 clientes visibles", "Estadísticas básicas y finanzas", "Mercado Pago para cobros"],
+  basico: ["Todo lo de Gratis", "Titular + 2 miembros de equipo", "Hasta 50 clientes visibles", "Temas y estadísticas completas", "Combos y promociones", "Acceso y rendimiento del equipo", "Transferencia, efectivo y reservas sin cobro previo", "Sin comisión de Turnits"],
+  premium: ["Todo lo de Básico", "Profesionales y clientes ilimitados", "Sucursales y encargados por sede", "Soporte prioritario", "Sin comisión de Turnits"],
+}
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Argentina/Buenos_Aires" })
 const page: CSSProperties = { minHeight: "100dvh", display: "grid", gridTemplateColumns: "270px minmax(0, 1fr)", background: "#fff", color: "#080808", fontFamily: "Arial, Helvetica, sans-serif" }
 const sidebar: CSSProperties = { borderRight: "1px solid #bdbdbd", padding: "22px 42px", minWidth: 0 }
@@ -152,6 +158,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
 
 function PlanSection({ session, identity }: { session: StoredSession; identity: Identity }) {
   const [account, setAccount] = useState<Account | null>(null)
+  const [planDetails, setPlanDetails] = useState<CatalogPlan | null>(null)
   const [renewal, setRenewal] = useState<Renewal | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -168,8 +175,10 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
       fetch(base + "/automatica", { headers, cache: "no-store", signal: controller.signal }).then(async response => response.status === 404 ? null : response.json()).catch(() => null),
     ]).then(([plan, automatic]) => { if (!controller.signal.aborted) { setAccount(plan); setRenewal(automatic?.success ? automatic.suscripcion : null) } })
       .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    fetch(`${appConfig.apiUrl}/planes`, { cache: "no-store", signal: controller.signal })
+      .then(response => response.json()).then(body => { if (!controller.signal.aborted) setPlanDetails(body.planes?.find((item: CatalogPlan) => item.id === identity.plan) || null) }).catch(() => {})
     return () => controller.abort()
-  }, [session.slug, session.token, attempt, returned])
+  }, [session.slug, session.token, identity.plan, attempt, returned])
   if (failed) return <><p role="alert">No pudimos cargar tu plan.</p><button style={action} onClick={() => setAttempt(attempt + 1)}>Reintentar</button></>
   if (!account) return <PaymentSpinner label="Cargando tu plan…" />
   const next = renewal?.siguiente_cobro ? Date.parse(renewal.siguiente_cobro) : NaN
@@ -190,6 +199,19 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
       {Number.isFinite(next) && renewal.estado === "authorized" && <p style={muted}>Próximo cobro: {dateFormat.format(next)}</p>}
       {renewal.ultimo_estado_pago === "rejected" && <p role="alert" style={{ color: "#a52323" }}>Mercado Pago rechazó el último cobro. Revisá el medio de pago en Mercado Pago y gestioná tu suscripción acá.</p>}
     </div>}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 42, margin: "28px 0" }}>
+      <div>{planDetails && <strong style={{ fontSize: 23 }}>{planDetails.precio_mensual ? `$${planDetails.precio_mensual.toLocaleString("es-AR")} /mes` : "Gratis"}</strong>}
+        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0", display: "grid", gap: 12 }}>{(planFeatures[account.plan] || []).map(feature => <li key={feature} style={{ color: "#555", fontSize: 14 }}>✓ {feature}</li>)}</ul>
+      </div>
+      <div><strong style={{ fontSize: 21 }}>Funcionalidades que son parte de tu plan</strong>
+        {planDetails && <div style={{ display: "grid", gap: 10, marginTop: 14, color: "#555", fontSize: 14 }}>
+          <span>Miembros del equipo: {planDetails.miembros_adicionales === null ? "sin límite" : `titular + ${planDetails.miembros_adicionales}`}</span>
+          <span>Clientes visibles: {planDetails.clientes_visibles ?? "sin límite"}</span>
+          <span>Tema personalizado: {planDetails.temas ? "incluido" : "no incluido"}</span>
+          <span>Medios de cobro: Mercado Pago{planDetails.pagos_directos ? ", transferencia y efectivo" : ""}</span>
+        </div>}
+      </div>
+    </div>
     {catalog && <div style={{ marginTop: 24 }}><MenuCuentaPlanesModal key={manage ? "manage" : "plans"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl} initialManage={manage} onAutomaticChange={() => setAttempt(value => value + 1)} inlineCatalog={{ slug: session.slug, token: session.token, account }} /></div>}
     {!catalog && <p style={{ ...muted, marginTop: 24 }}>Desde acá podés cambiar de plan, renovar o gestionar una suscripción activa o pausada. El plan anual se paga una sola vez.</p>}
     {identity.suscripcion?.vencida && <p role="status" style={{ color: "#a52323" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</p>}
