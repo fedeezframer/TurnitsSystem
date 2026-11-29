@@ -6,6 +6,7 @@ const safeId = (value) => /^[a-z0-9]{1,80}$/i.test(String(value ?? ""));
 const localId = (value) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(value ?? ""));
 const read = ({ data, error }) => { if (error) throw error; return data; };
 const conflict = (message) => Object.assign(new Error(message), { publicMessage: message, status: 409 });
+const subscriptionReason = plan => `Turnits — Plan ${plan === "basico" ? "Básico" : "Premium"} mensual`;
 
 function checkoutLink(value) {
   try {
@@ -44,7 +45,16 @@ export function registerPlanRenewals({
       signal: AbortSignal.timeout(10000),
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    if (!response.ok) throw Object.assign(new Error("Mercado Pago rechazó la operación."), { providerStatus: response.status });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      const message = typeof data?.message === "string" ? data.message : "";
+      const providerIssue = /\bstatus\b/i.test(message) ? "status" : /\breason\b/i.test(message) ? "reason" : "other";
+      throw Object.assign(new Error("Mercado Pago rechazó la operación."), {
+        providerStatus: response.status,
+        providerMethod: body ? method : "GET",
+        providerIssue,
+      });
+    }
     return response.json();
   }
 
@@ -101,7 +111,7 @@ export function registerPlanRenewals({
     res.set("Cache-Control", "no-store");
     try { res.json({ success: true, ...await handler(req) }); }
     catch (error) {
-      console.error("Turnits / renovación automática:", error.code || error.providerStatus || error.name);
+      console.error("Turnits / renovación automática:", error.code || error.providerStatus || error.name, error.providerMethod || "", error.providerIssue || "");
       const message = error.publicMessage || (error.code === "P0001" ? error.message : "No pudimos completar la operación con Mercado Pago. Volvé a intentar.");
       res.status(error.status || (error.code === "P0001" ? 409 : 503)).json({ success: false, error: message });
     }
@@ -134,7 +144,7 @@ export function registerPlanRenewals({
     const start = Date.parse(fila.siguiente_cobro);
     try {
       const remote = await provider("/preapproval", {
-        reason: `Turnits — Plan ${plan === "basico" ? "Básico" : "Premium"} mensual`,
+        reason: subscriptionReason(plan),
         external_reference: fila.id, payer_email: user.email,
         auto_recurring: {
           frequency: 1, frequency_type: "months", transaction_amount: Number(fila.importe), currency_id: "ARS",
@@ -163,19 +173,34 @@ export function registerPlanRenewals({
     if (checkoutId && checkoutId !== row.id) throw conflict("El checkout cambió. Volvé a elegir el plan.");
     if (!row.proveedor_id) throw conflict("Mercado Pago está preparando el checkout. Volvé a intentar en unos segundos.");
     const path = "/preapproval/" + row.proveedor_id;
-    const hasPayments = remote => Boolean(remote.summarized?.last_charged_date) || Number(remote.summarized?.charged_quantity) > 0;
+    const hasPayments = remote => Boolean(remote?.summarized?.last_charged_date) || Number(remote?.summarized?.charged_quantity) > 0;
     const activeMessage = "Ya hay una suscripción activa en Mercado Pago. Revisá tu plan antes de cambiar.";
-    if (onlyPending) {
-      if (row.estado !== "pending" || row.ultimo_estado_pago) throw conflict(activeMessage);
-      const previous = await provider(path);
-      const verified = await sync(row, previous);
-      if (verified.estado === "cancelled") return { suscripcion: null };
-      if (verified.estado !== "pending" || verified.ultimo_estado_pago || hasPayments(previous)) throw conflict(activeMessage);
+    const verifyBeforeCancel = async () => {
+      const remote = await provider(path);
+      const verified = await sync(row, remote);
+      if (onlyPending && (verified.ultimo_estado_pago || hasPayments(remote) ||
+          !["pending", "cancelled"].includes(verified.estado))) throw conflict(activeMessage);
+      return { remote, cancelled: verified.estado === "cancelled" };
+    };
+    if (onlyPending && (row.estado !== "pending" || row.ultimo_estado_pago)) throw conflict(activeMessage);
+    const previous = await verifyBeforeCancel();
+    if (previous.cancelled) return { suscripcion: null };
+    const reason = previous.remote.reason || subscriptionReason(row.plan);
+    let remote;
+    try {
+      remote = await provider(path, { status: "cancelled", reason }, "PUT");
+    } catch (error) {
+      if (error.providerStatus !== 400 && error.providerStatus !== 422) throw error;
+      // Recheck the subscription before retrying with the alternate status spelling.
+      const latest = await verifyBeforeCancel();
+      if (latest.cancelled) return { suscripcion: null };
+      remote = await provider(path, { status: "canceled", reason: latest.remote.reason || reason }, "PUT");
     }
-    const remote = await provider(path, { status: "canceled" }, "PUT");
+    const chargeDuringCancel = hasPayments(remote);
+    if (!remote?.auto_recurring || !remote.external_reference) remote = await provider(path);
     const updated = await sync(row, remote);
     if (updated.estado !== "cancelled") throw new Error("Cancelación no confirmada");
-    if (onlyPending && (updated.ultimo_estado_pago || hasPayments(remote))) throw conflict("Mercado Pago registró un cobro. Revisá tu plan antes de volver a pagar.");
+    if (onlyPending && (updated.ultimo_estado_pago || chargeDuringCancel || hasPayments(remote))) throw conflict("Mercado Pago registró un cobro. Revisá tu plan antes de volver a pagar.");
     return { suscripcion: null };
   }));
 

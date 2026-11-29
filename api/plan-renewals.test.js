@@ -4,10 +4,12 @@ import { registerPlanRenewals } from "./plan-renewals.js";
 
 const checkoutId = "b2a7d2c5-72ba-4564-914f-ca29622e7547";
 const providerId = "testpreapproval";
+const reason = "Turnits — Plan Premium mensual";
 
-function fixture({ state = "pending", remoteState = "pending", chargedAfterCancel = false } = {}) {
+function fixture({ state = "pending", remoteState = "pending", chargedAfterCancel = false, rejectedSpelling, stateAfterRejection, partialResponse = false } = {}) {
   let row = { id: checkoutId, proveedor_id: providerId, estado: state, plan: "premium", importe: 49900 };
   const calls = [];
+  const statuses = [];
   const endpoints = new Map();
   registerPlanRenewals({
     app: {
@@ -35,19 +37,30 @@ function fixture({ state = "pending", remoteState = "pending", chargedAfterCance
     async fetch(url, options) {
       assert.equal(url, "https://api.mercadopago.com/preapproval/" + providerId);
       calls.push(options.method);
-      const cancelled = options.method === "PUT";
-      if (cancelled) assert.deepEqual(JSON.parse(options.body), { status: "canceled" });
+      if (options.method === "PUT") {
+        const body = JSON.parse(options.body);
+        assert.equal(body.reason, reason);
+        statuses.push(body.status);
+        if (body.status === rejectedSpelling) {
+          if (stateAfterRejection) remoteState = stateAfterRejection;
+          return { ok: false, status: 400, json: async () => ({ message: "Invalid status" }) };
+        }
+        remoteState = "cancelled";
+        if (partialResponse) return { ok: true, json: async () => ({ id: providerId, status: remoteState }) };
+      }
       return { ok: true, json: async () => ({
         id: providerId,
         external_reference: checkoutId,
-        status: cancelled ? "canceled" : remoteState,
+        status: remoteState,
+        reason,
         auto_recurring: { currency_id: "ARS", frequency: 1, frequency_type: "months", transaction_amount: 49900 },
-        summarized: { charged_quantity: cancelled && chargedAfterCancel ? 1 : 0 },
+        summarized: { charged_quantity: remoteState === "cancelled" && chargedAfterCancel ? 1 : 0 },
       }) };
     },
   });
   return {
     calls,
+    statuses,
     state: () => row.estado,
     async cancel(body = { checkout_id: checkoutId, solo_pendiente: true }) {
       let status = 200;
@@ -63,10 +76,33 @@ function fixture({ state = "pending", remoteState = "pending", chargedAfterCance
 }
 
 test("replacing checkout verifies the pending state and closes that checkout", async () => {
-  const pending = fixture();
+  const pending = fixture({ rejectedSpelling: "canceled" });
   assert.deepEqual(await pending.cancel(), { status: 200, result: { success: true, suscripcion: null } });
   assert.equal(pending.state(), "cancelled");
   assert.deepEqual(pending.calls, ["GET", "PUT"]);
+  assert.deepEqual(pending.statuses, ["cancelled"]);
+});
+
+test("an alternate provider cancellation spelling is tried after a fresh pending check", async () => {
+  const pending = fixture({ rejectedSpelling: "cancelled" });
+  assert.equal((await pending.cancel()).status, 200);
+  assert.equal(pending.state(), "cancelled");
+  assert.deepEqual(pending.calls, ["GET", "PUT", "GET", "PUT"]);
+  assert.deepEqual(pending.statuses, ["cancelled", "canceled"]);
+});
+
+test("a subscription confirmed during provider rejection is protected from the retry", async () => {
+  const paying = fixture({ rejectedSpelling: "cancelled", stateAfterRejection: "authorized" });
+  assert.equal((await paying.cancel()).status, 409);
+  assert.equal(paying.state(), "authorized");
+  assert.deepEqual(paying.calls, ["GET", "PUT", "GET"]);
+});
+
+test("a partial cancellation response is verified before releasing the checkout", async () => {
+  const pending = fixture({ partialResponse: true });
+  assert.equal((await pending.cancel()).status, 200);
+  assert.equal(pending.state(), "cancelled");
+  assert.deepEqual(pending.calls, ["GET", "PUT", "GET"]);
 });
 
 test("a stale selection and an active local subscription both skip provider cancellation", async () => {
