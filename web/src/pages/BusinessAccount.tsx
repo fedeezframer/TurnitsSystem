@@ -130,7 +130,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
     if (editing === "email") {
       setBusy(true)
       try {
-        const response = await fetch(`${appConfig.apiUrl}/cuenta/${encodeURIComponent(session.slug)}/cambiar-email`, { method: "POST", headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ email: draft.email.trim() }), signal: AbortSignal.timeout(15000) })
+        const response = await fetch(`${appConfig.apiUrl}/cuenta/${encodeURIComponent(session.slug)}/cambiar-email`, { method: "POST", headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ email: draft.email.trim() }), signal: AbortSignal.timeout(30000) })
         const body = await response.json()
         if (!response.ok || !body.success) throw new Error(body.error || "No pudimos enviar el enlace.")
         setEditing(null)
@@ -319,7 +319,7 @@ export default function BusinessAccount() {
   const [attempt, setAttempt] = useState(0)
   const [settingsAttempt, setSettingsAttempt] = useState(0)
   const [deleting, setDeleting] = useState(false)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [mobileView, setMobileView] = useState<"menu" | "section">(() => new URLSearchParams(window.location.search).has("seccion") ? "section" : "menu")
   const [resetting, setResetting] = useState(false)
   const [resetMessage, setResetMessage] = useState("")
   const [params, setParams] = useSearchParams()
@@ -350,7 +350,7 @@ export default function BusinessAccount() {
     if (!identity?.email || resetting) return
     setResetting(true)
     try {
-      const response = await fetch(`${appConfig.apiUrl}/auth/forgot-password`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: identity.email, tipo_cuenta: "negocio" }), signal: AbortSignal.timeout(10000) })
+      const response = await fetch(`${appConfig.apiUrl}/auth/forgot-password`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: identity.email, tipo_cuenta: "negocio" }), signal: AbortSignal.timeout(30000) })
       const body = await response.json()
       if (!response.ok || !body.success) throw new Error()
       setResetMessage("Revisá tu correo para cambiar la contraseña.")
@@ -360,20 +360,22 @@ export default function BusinessAccount() {
   if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(section === "plan" ? "/app/cuenta?seccion=plan" : "/app/cuenta")}`} replace />
   if (!owner) return <Navigate to="/app" replace />
   const active = sections.find(item => item.id === section)!
-  const chooseSection = (next: Section) => { setParams({ seccion: next }); setMobileMenuOpen(false) }
+  const chooseSection = (next: Section) => { setParams({ seccion: next }); setMobileView("section") }
   const panel = `/panel/${encodeURIComponent(session.slug)}`
-  return <main style={page} className="turnits-account-page">
-    <style>{`@media(max-width:720px){.turnits-account-page{display:block!important}.turnits-account-sidebar{border-right:0!important;border-bottom:1px solid var(--account-border);padding:18px 20px!important}.turnits-account-menu-trigger{display:flex!important}.turnits-account-nav{display:grid!important;gap:4px;padding:10px 0!important}.turnits-account-nav:not(.is-open){display:none!important}.turnits-account-nav button{width:100%;padding:12px 8px!important}.turnits-account-content{padding:30px 20px!important}.turnits-account-page .tn-planes-grid{grid-template-columns:1fr}.turnits-account-page [data-account-row]{align-items:flex-start!important}.turnits-account-page [data-account-row]>div:last-child{min-width:0;max-width:100%;justify-content:flex-start!important}.turnits-account-page [data-account-row] form{justify-content:flex-start!important;width:100%}}`}</style>
+  const back = () => {
+    if (window.matchMedia("(max-width:720px)").matches && mobileView === "section") { setMobileView("menu"); setParams({}); return }
+    navigate(panel)
+  }
+  return <main style={page} className={`turnits-account-page mobile-${mobileView}`}>
+    <BackButton className="turnits-account-global-back" onClick={back} aria-label={window.matchMedia("(max-width:720px)").matches && mobileView === "section" ? "Volver al menú de Cuenta" : "Volver al panel"} />
     <aside className="turnits-account-sidebar" style={sidebar}>
       <img className="turnits-account-logo-light" src="/assets/turnits-logo.svg" alt="Turnits" style={{ width: 225, height: 40, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <img className="turnits-account-logo-dark" src="/assets/turnits-logo-dark.svg" alt="" aria-hidden="true" style={{ width: 225, height: 40, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
-      <button type="button" className="turnits-account-menu-trigger" aria-expanded={mobileMenuOpen} aria-controls="turnits-account-sections" onClick={() => setMobileMenuOpen(value => !value)} style={{ display: "none", width: "100%", alignItems: "center", justifyContent: "space-between", marginTop: 12, padding: "12px 4px", border: 0, borderTop: "1px solid var(--account-border)", background: "transparent", color: "var(--account-primary)", font: "inherit", fontWeight: 700, fontSize: 16, cursor: "pointer" }}>Cuenta · {active.label}<span aria-hidden="true">{mobileMenuOpen ? "⌃" : "⌄"}</span></button>
-      <nav id="turnits-account-sections" className={`turnits-account-nav ${mobileMenuOpen ? "is-open" : ""}`} aria-label="Configuración de cuenta" style={{ display: "grid", gap: 4, paddingTop: 30 }}>
+      <nav id="turnits-account-sections" className="turnits-account-nav" aria-label="Configuración de cuenta" style={{ display: "grid", gap: 4, paddingTop: 30 }}>
         {sections.map(item => <button key={item.id} type="button" onClick={() => chooseSection(item.id)} aria-current={section === item.id ? "page" : undefined} style={{ display: "flex", gap: 9, alignItems: "center", padding: "9px 4px", border: 0, background: "transparent", color: section === item.id ? "var(--account-primary)" : "inherit", font: "inherit", fontSize: 18, fontWeight: section === item.id ? 600 : 400, textAlign: "left", cursor: "pointer" }}><AccountIcon name={item.icon} />{item.label}</button>)}
       </nav>
     </aside>
     <div className="turnits-account-content" style={content}>
-      <div className="turnits-account-back" style={{ display: "flex", justifyContent: "flex-end" }}>{identity?.suscripcion?.vencida !== true && <BackButton onClick={() => navigate(panel)} aria-label="Volver al panel" />}</div>
       <h1 style={{ fontSize: "clamp(34px, 3vw, 48px)", lineHeight: 1.1, margin: "0 0 4px", fontWeight: 700 }}>{active.label}</h1>
       <p style={{ ...muted, fontSize: 16 }}>{active.subtitle}</p>
       {failure === "load" ? <div style={{ marginTop: 70 }}><p role="alert">No pudimos cargar tu cuenta.</p><button style={button} onClick={() => setAttempt(value => value + 1)}>Reintentar</button></div> : !identity ? <div style={{ marginTop: 70 }}><AccountSkeleton rows={section === "datos" ? 6 : 4} /></div> : <div style={{ marginTop: section === "plan" ? 0 : section === "conexiones" ? 40 : 60 }}>

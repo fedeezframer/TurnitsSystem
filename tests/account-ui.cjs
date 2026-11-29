@@ -33,6 +33,7 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     if (url.pathname === "/cuenta/demo/conexiones") body = { success: true, mercadopago: true, whatsapp: true, google: false }
     if (url.pathname === "/cuenta/demo/uso-plan") body = { success: true, uso: { miembros: 2, clientes: 43, tema_personalizado: true, medios: { mercadopago: true, transferencia: true, efectivo: false } } }
     if (url.pathname === "/cuenta/demo/facturacion") body = { success: true, periodo: url.searchParams.get("mes"), servicios: { mercadopago: 150000, transferencia: 10000, efectivo: 5000 } }
+    if (url.pathname === "/auth/forgot-password") body = { success: true, message: "Si el email existe, vas a recibir un enlace." }
     if (url.pathname === "/suscripcion/demo") body = plan
     if (url.pathname === "/suscripcion/demo/automatica") body = { success: true, disponible: true, suscripcion: cancelled ? null : { estado: paused ? "paused" : "authorized", siguiente_cobro: "2026-12-04T00:00:00Z", ultimo_estado_pago: rejected ? "rejected" : "approved" } }
     if (url.pathname === "/finanzas/demo") body = { success: true, periodo: url.searchParams.get("mes"), summary: { ingresosBrutos: 150000, comisionesMercadoPago: 3000, comisionesTurnits: 1000 } }
@@ -49,28 +50,42 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     for (const width of [375, 390, 768, 1280, 1366, 1920]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(base + "/app/cuenta")
+      if (width < 720) {
+        await page.getByRole("navigation", { name: "Configuración de cuenta" }).waitFor()
+        assert.equal(await page.getByRole("heading", { name: "Tus datos" }).isVisible(), false)
+        const back = await page.getByRole("button", { name: "Volver al panel" }).boundingBox()
+        assert(back && back.x > width - 70, "el botón global queda arriba a la derecha")
+        if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/menu-" + width + ".png", fullPage: true })
+        if (width === 375) {
+          await page.getByRole("button", { name: "Volver al panel" }).click()
+          await page.waitForURL(/\/panel\/demo/)
+          await page.goto(base + "/app/cuenta")
+        }
+        await page.getByRole("button", { name: "Tus datos" }).click()
+        assert.equal(await page.getByRole("navigation", { name: "Configuración de cuenta" }).isVisible(), false)
+      }
       await page.getByRole("heading", { name: "Tus datos" }).waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/datos-" + width + ".png", fullPage: true })
       await page.getByText("Ana Pérez").waitFor()
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-      if (width < 720) await page.getByRole("button", { name: "Cuenta · Tus datos" }).click()
-      if (process.env.ACCOUNT_SCREENSHOTS && width < 720) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/menu-" + width + ".png", fullPage: true })
+      if (width < 720) await page.getByRole("button", { name: "Volver al menú de Cuenta" }).click()
+      if (width < 720) assert.equal(await page.getByRole("navigation", { name: "Configuración de cuenta" }).isVisible(), true)
       await page.getByRole("button", { name: "Facturación" }).click()
       await page.getByText("$150.000").waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/facturacion-" + width + ".png", fullPage: true })
-      if (width < 720) await page.getByRole("button", { name: "Cuenta · Facturación" }).click()
+      if (width < 720) await page.getByRole("button", { name: "Volver al menú de Cuenta" }).click()
       await page.getByRole("button", { name: "Notificaciones" }).click()
       await page.getByRole("switch", { name: "Notificaciones de reservas" }).waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/notificaciones-" + width + ".png", fullPage: true })
-      if (width < 720) await page.getByRole("button", { name: "Cuenta · Notificaciones" }).click()
+      if (width < 720) await page.getByRole("button", { name: "Volver al menú de Cuenta" }).click()
       await page.getByRole("button", { name: "Conexiones" }).click()
       await page.getByText("✓ Vinculado").first().waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/conexiones-" + width + ".png", fullPage: true })
-      if (width < 720) await page.getByRole("button", { name: "Cuenta · Conexiones" }).click()
+      if (width < 720) await page.getByRole("button", { name: "Volver al menú de Cuenta" }).click()
       await page.getByRole("button", { name: "Seguridad" }).click()
       await page.getByRole("button", { name: /Cambiar/ }).waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/seguridad-" + width + ".png", fullPage: true })
-      if (width < 720) await page.getByRole("button", { name: "Cuenta · Seguridad" }).click()
+      if (width < 720) await page.getByRole("button", { name: "Volver al menú de Cuenta" }).click()
       await page.getByRole("button", { name: "Tu plan" }).click()
       await page.getByText("Débito automático: Activo").waitFor()
       await page.getByText("$19.900 /mes").waitFor()
@@ -79,6 +94,10 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/plan-" + width + ".png", fullPage: true })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     }
+    await page.getByRole("button", { name: "Seguridad" }).click()
+    await page.getByRole("button", { name: "Cambiar contraseña" }).click()
+    await page.getByText("Revisá tu correo para cambiar la contraseña.").waitFor()
+    assert.equal(writes.includes("/auth/forgot-password"), true)
     await page.getByRole("button", { name: "Tus datos" }).click()
     await page.getByRole("button", { name: "Editar nombre personal" }).click()
     assert.equal(await page.getByRole("textbox", { name: "Nombre", exact: true }).locator("xpath=ancestor::*[@data-account-row]").count(), 1)
