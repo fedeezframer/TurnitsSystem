@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      try {
+        const appearance = JSON.parse(localStorage.getItem("turnits:appearance") || "null");
+        if (appearance) {
+          document.documentElement.dataset.turnitsUiTheme = appearance.theme === "dark" ? "dark" : "light";
+          document.documentElement.dataset.turnitsUiFont = appearance.font || "system";
+          document.documentElement.dataset.turnitsUiLargeText = String(Boolean(appearance.large_text));
+          document.documentElement.dataset.turnitsUiHighContrast = String(Boolean(appearance.high_contrast));
+        }
+      } catch { /* Default appearance. */ }
+    </script>
     <meta name="theme-color" content="#1b6b1a" />
     <meta name="application-name" content="Turnits" />
     <meta name="apple-mobile-web-app-title" content="Turnits" />

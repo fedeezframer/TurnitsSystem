@@ -264,7 +264,10 @@ function BrandMark({
       }}
     >
       {logoImage ? (
-        <img src={logoImage} alt={logoText || "Logo"} style={{width:"100%",height:"100%",objectFit:"contain",objectPosition:"left center"}} />
+        logoImage === "/assets/framer/e82fY2McBwn3U9FKEezBQc23sY.png" ? <>
+          <img className="turnits-panel-logo-light" src={logoImage} alt={logoText || "Turnits"} style={{width:"100%",height:"100%",objectFit:"contain",objectPosition:"left center"}} />
+          <img className="turnits-panel-logo-dark" src="/assets/turnits-logo-dark.svg" alt="" aria-hidden="true" style={{width:"100%",height:"100%",objectFit:"contain",objectPosition:"left center"}} />
+        </> : <img src={logoImage} alt={logoText || "Logo"} style={{width:"100%",height:"100%",objectFit:"contain",objectPosition:"left center"}} />
       ) : (
         <span style={{color:light?"#fff":"#111",fontWeight:700,fontSize:20}}>{logoText || "Logo"}</span>
       )}

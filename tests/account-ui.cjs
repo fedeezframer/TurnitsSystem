@@ -25,16 +25,18 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     if (url.pathname === "/cuenta/demo/preferencias") {
       if (req.method() === "PUT") {
         const { section, values } = req.postDataJSON()
+        if (section === "appearance" && Object.hasOwn(values, "theme")) await new Promise(resolve => setTimeout(resolve, 800))
         Object.assign(preferences[section], values)
       }
       body = { success: true, ...preferences }
     }
-    if (url.pathname === "/cuenta/demo/conexiones") body = { success: true, mercadopago: true, whatsapp: "turnits", google: false }
+    if (url.pathname === "/cuenta/demo/conexiones") body = { success: true, mercadopago: true, whatsapp: true, google: false }
+    if (url.pathname === "/cuenta/demo/uso-plan") body = { success: true, uso: { miembros: 2, clientes: 43, tema_personalizado: true, medios: { mercadopago: true, transferencia: true, efectivo: false } } }
     if (url.pathname === "/cuenta/demo/facturacion") body = { success: true, periodo: url.searchParams.get("mes"), servicios: { mercadopago: 150000, transferencia: 10000, efectivo: 5000 } }
     if (url.pathname === "/suscripcion/demo") body = plan
     if (url.pathname === "/suscripcion/demo/automatica") body = { success: true, disponible: true, suscripcion: cancelled ? null : { estado: paused ? "paused" : "authorized", siguiente_cobro: "2026-12-04T00:00:00Z", ultimo_estado_pago: rejected ? "rejected" : "approved" } }
     if (url.pathname === "/finanzas/demo") body = { success: true, periodo: url.searchParams.get("mes"), summary: { ingresosBrutos: 150000, comisionesMercadoPago: 3000, comisionesTurnits: 1000 } }
-    if (url.pathname === "/planes") body = { success: true, planes: [{ id: "basico", nombre: "Básico", precio_mensual: 19900, miembros_adicionales: 2, clientes_visibles: 50, temas: true, pagos_directos: true }] }
+    if (url.pathname === "/planes") body = { success: true, planes: [{ id: "gratis", nombre: "Gratis", precio_mensual: 0, miembros_adicionales: 0, clientes_visibles: 10, temas: false, pagos_directos: false }, { id: "basico", nombre: "Básico", precio_mensual: 19900, miembros_adicionales: 2, clientes_visibles: 50, temas: true, pagos_directos: true }, { id: "premium", nombre: "Premium", precio_mensual: 29900, miembros_adicionales: null, clientes_visibles: null, temas: true, pagos_directos: true }] }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
   })
   const page = await context.newPage()
@@ -44,31 +46,49 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     await page.waitForURL(/\/login/)
     assert.match(page.url(), /volver=/)
     await context.addInitScript(value => { try { localStorage.setItem("access_token", value) } catch {} }, token)
-    for (const width of [390, 1280]) {
+    for (const width of [375, 390, 768, 1280, 1366, 1920]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(base + "/app/cuenta")
       await page.getByRole("heading", { name: "Tus datos" }).waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/datos-" + width + ".png", fullPage: true })
       await page.getByText("Ana Pérez").waitFor()
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      if (width < 720) await page.getByRole("button", { name: "Cuenta · Tus datos" }).click()
+      if (process.env.ACCOUNT_SCREENSHOTS && width < 720) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/menu-" + width + ".png", fullPage: true })
       await page.getByRole("button", { name: "Facturación" }).click()
       await page.getByText("$150.000").waitFor()
+      if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/facturacion-" + width + ".png", fullPage: true })
+      if (width < 720) await page.getByRole("button", { name: "Cuenta · Facturación" }).click()
       await page.getByRole("button", { name: "Notificaciones" }).click()
       await page.getByRole("switch", { name: "Notificaciones de reservas" }).waitFor()
+      if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/notificaciones-" + width + ".png", fullPage: true })
+      if (width < 720) await page.getByRole("button", { name: "Cuenta · Notificaciones" }).click()
       await page.getByRole("button", { name: "Conexiones" }).click()
-      await page.getByText("✓ Vinculado").waitFor()
+      await page.getByText("✓ Vinculado").first().waitFor()
+      if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/conexiones-" + width + ".png", fullPage: true })
+      if (width < 720) await page.getByRole("button", { name: "Cuenta · Conexiones" }).click()
       await page.getByRole("button", { name: "Seguridad" }).click()
       await page.getByRole("button", { name: /Cambiar/ }).waitFor()
+      if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/seguridad-" + width + ".png", fullPage: true })
+      if (width < 720) await page.getByRole("button", { name: "Cuenta · Seguridad" }).click()
       await page.getByRole("button", { name: "Tu plan" }).click()
       await page.getByText("Débito automático: Activo").waitFor()
       await page.getByText("$19.900 /mes").waitFor()
+      await page.getByText(/Clientes visibles: 43 de 50 permitidos/).waitFor()
+      await page.getByText(/33 clientes dejarían de estar visibles/).waitFor()
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/plan-" + width + ".png", fullPage: true })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     }
     await page.getByRole("button", { name: "Tus datos" }).click()
-    await page.getByRole("button", { name: "Editar correo electrónico" }).click()
-    await page.getByRole("textbox", { name: "Nuevo correo" }).fill("nuevo@example.com")
+    await page.getByRole("button", { name: "Editar nombre personal" }).click()
+    assert.equal(await page.getByRole("textbox", { name: "Nombre", exact: true }).locator("xpath=ancestor::*[@data-account-row]").count(), 1)
+    await page.getByRole("textbox", { name: "Nombre", exact: true }).fill("Ana María")
     await page.getByRole("button", { name: "Guardar" }).click()
+    await page.getByText("Ana María Pérez").waitFor()
+    await page.getByRole("button", { name: "Editar correo electrónico" }).click()
+    assert.equal(await page.getByRole("textbox", { name: "Nuevo correo" }).locator("xpath=ancestor::*[@data-account-row]").count(), 1)
+    await page.getByRole("textbox", { name: "Nuevo correo" }).fill("nuevo@example.com")
+    await page.getByRole("button", { name: "Enviar enlace" }).click()
     await page.getByText(/Revisá el nuevo correo/).waitFor()
     assert.equal(writes.includes("/cuenta/demo/cambiar-email"), true)
     await page.getByRole("button", { name: "Notificaciones" }).click()
@@ -78,7 +98,16 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
     assert.equal(await page.getByRole("switch", { name: "Notificaciones de reservas" }).getAttribute("aria-checked"), "false")
     await page.getByRole("button", { name: "Apariencia" }).click()
     await page.getByRole("switch", { name: "Modo oscuro" }).click()
-    await page.waitForFunction(() => document.documentElement.dataset.turnitsUiTheme === "dark")
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.turnitsUiTheme), "dark")
+    if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/apariencia-dark-1280.png", fullPage: true })
+    await page.goto(base + "/panel/demo")
+    await page.waitForFunction(() => document.documentElement.dataset.turnitsUiPage === "panel")
+    await page.locator(".turnits-panel-content").waitFor()
+    if (process.env.ACCOUNT_SCREENSHOTS) { await page.waitForTimeout(1800); await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/panel-dark-1280.png", fullPage: true }) }
+    assert.notEqual(await page.locator(".turnits-panel-content").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(0, 0, 0)")
+    assert.equal(await page.locator("#root").evaluate(node => getComputedStyle(node).filter), "none")
+    await page.goto(base + "/app/cuenta?seccion=apariencia")
+    await page.getByRole("switch", { name: "Aumento de letras" }).waitFor()
     await page.getByRole("switch", { name: "Aumento de letras" }).click()
     await page.getByRole("combobox", { name: "Fuente" }).selectOption("serif")
     await page.getByRole("switch", { name: "Contraste alto" }).click()

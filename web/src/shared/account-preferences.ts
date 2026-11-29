@@ -7,6 +7,14 @@ export const defaultPreferences: AccountPreferences = {
   notifications: { enabled: true, bookings: true, recommendations: true, system: true },
   appearance: { theme: "light", large_text: false, font: "system", high_contrast: false },
 }
+const appearanceKey = "turnits:appearance"
+export function storedAccountAppearance(): Appearance {
+  try {
+    const value = JSON.parse(localStorage.getItem(appearanceKey) || "null")
+    if (value && (value.theme === "light" || value.theme === "dark")) return { ...defaultPreferences.appearance, ...value }
+  } catch { /* Invalid local preference; use the server value when it arrives. */ }
+  return defaultPreferences.appearance
+}
 
 export function applyAccountAppearance(appearance: Appearance, page: "account" | "panel" | "" = "") {
   const root = document.documentElement
@@ -15,6 +23,7 @@ export function applyAccountAppearance(appearance: Appearance, page: "account" |
   root.dataset.turnitsUiLargeText = String(appearance.large_text)
   root.dataset.turnitsUiHighContrast = String(appearance.high_contrast)
   root.dataset.turnitsUiPage = page
+  try { localStorage.setItem(appearanceKey, JSON.stringify(appearance)) } catch { /* Browser storage may be unavailable. */ }
 }
 
 export async function fetchAccountPreferences(apiUrl: string, session: StoredSession, signal?: AbortSignal): Promise<AccountPreferences> {
