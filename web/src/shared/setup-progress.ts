@@ -13,7 +13,8 @@ export function setupProgress(settings: any, services: any[], now = Date.now()) 
       (settings.acepta_transferencia === true && Boolean(settings.datos_bancarios?.cbu || settings.datos_bancarios?.alias))));
   const expiryDate = settings.fecha_vencimiento;
   const expiry = /^\d{4}-\d{2}-\d{2}$/.test(expiryDate || "") ? Date.parse(`${expiryDate}T23:59:59.999-03:00`) : Date.parse(expiryDate || "");
-  const expired = Number.isFinite(expiry) && expiry <= now;
+  const daysLeft = settings.dias_restantes;
+  const expired = Number.isFinite(daysLeft) ? daysLeft <= 0 : Number.isFinite(expiry) && expiry <= now;
   const active = [true, "true"].includes(settings.activo);
   const subscriptionPaused = settings.estado_suscripcion === "suspendido" || expired;
   const paused = !active || subscriptionPaused || (Boolean(expiryDate) && !Number.isFinite(expiry));

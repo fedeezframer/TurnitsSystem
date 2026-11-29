@@ -32,5 +32,6 @@ assert.equal(setupProgress({ ...settings, fecha_vencimiento: "2030-01-01" }, ser
 const expiringToday = { ...settings, fecha_vencimiento: "2026-11-29" };
 assert.equal(setupProgress(expiringToday, services, Date.parse("2026-11-30T02:59:00Z")).paused, false);
 assert.equal(setupProgress(expiringToday, services, Date.parse("2026-11-30T03:00:00Z")).canRenew, true);
+assert.equal(setupProgress({ ...expiringToday, dias_restantes: 1 }, services, Date.parse("2026-11-30T03:00:00Z")).paused, false);
 assert.equal(setupProgress({ ...expiringToday, activo: false }, services, Date.parse("2026-11-30T03:00:00Z")).canRenew, false);
 console.log("PASS setup progress: active services, valid schedules, plan-specific payment methods, transfer details, inactive/suspended/expired accounts; no network or writes.");
