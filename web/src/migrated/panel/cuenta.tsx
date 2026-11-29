@@ -662,6 +662,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const [automatica, setAutomatica] = React.useState<CheckoutAutomatic | null>(null)
     const [gestionRenovacion, setGestionRenovacion] = React.useState(false)
     const busyRef = React.useRef(false)
+    const billingInFlight = React.useRef<Promise<CheckoutAutomatic> | null>(null)
     const dialog = React.useRef<HTMLDivElement>(null)
     const mounted = React.useRef(true)
     const closeRef = React.useRef(onClose)
@@ -709,10 +710,16 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         let active = true
         const retorno = new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_")
         const accountRequest = inlineAccount ?? request("/suscripcion/" + encodeURIComponent(slug) + (retorno ? "?retorno=1" : ""))
-        const billingRequest = request(automaticPath).catch(() => null)
-        Promise.all([request("/planes"), accountRequest, billingRequest]).then(([planes, account, billing]) => {
+        const billingRequest = request(automaticPath)
+        billingInFlight.current = billingRequest
+        const initialBilling = billingRequest.then(billing => {
+            if (active) setAutomatica(billing)
+            return billing
+        }, () => null).finally(() => {
+            if (billingInFlight.current === billingRequest) billingInFlight.current = null
+        })
+        Promise.all([request("/planes"), accountRequest, inline || planInicial === "gratis" ? initialBilling : null]).then(([planes, account, billing]) => {
             if (!active) return
-            setAutomatica(billing)
             setCatalogo(planes.planes); setCuenta(account); setCompra(account.compra)
             if (account.compra?.periodo) setPeriodo(account.compra.periodo)
             if (planInicial === "gratis" && !account.compra && account.plan !== "gratis" && !billing?.suscripcion) {
@@ -764,6 +771,10 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     window.location.assign(renewal.enlace)
                     return
                 }
+                if (!inline) {
+                    setGestionRenovacion(true)
+                    return
+                }
                 const nombre = catalogo.find(p => p.id === renewal.plan)?.nombre
                 throw new Error(`Tenés una autorización pendiente para el plan ${nombre || renewal.plan} mensual. Cancelala para elegir otro plan o período.`)
             }
@@ -788,7 +799,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         if (busyRef.current) return
         setPlanEnCurso(plan.id)
         void action(async () => {
-            const billingRequest = request(automaticPath).catch(e => {
+            const billingRequest = (billingInFlight.current ?? request(automaticPath)).catch(e => {
                 if (inline && e.httpStatus === 404) return { disponible: false, suscripcion: null }
                 throw e
             })
@@ -882,7 +893,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     }, [inline, isCheckout, isSuccess, metodoActual, avisoPlan, gestionRenovacion])
     const content = <>
         <style>{`
-          .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.38);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
+          .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.46);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
           .tn-planes-dialog{width:100%;max-width:1040px;max-height:calc(100dvh - 48px);overflow:auto;padding:30px;border-radius:24px;background:#fff;box-shadow:0 24px 80px #0f172a26;box-sizing:border-box;color:#111827;font-family:${MenuCuenta_FONT};outline:none}
           .tn-planes-inline .tn-planes-dialog{max-width:none;max-height:none;overflow:visible;box-shadow:none}
           .tn-planes-inline .tn-planes-dialog:not(.tn-checkout-dialog,.tn-reduction-dialog,.tn-thanks-dialog){padding:0}
@@ -971,10 +982,10 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-reduction-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:22px}
           @media(max-width:760px){.tn-reduction-dialog{padding:64px 22px 28px}.tn-reduction-title{font-size:27px;line-height:34px}.tn-reduction-description{font-size:14px;line-height:20px}.tn-reduction-art{margin-top:16px}.tn-reduction-details{font-size:12px;line-height:18px}}
         `}</style>
-        <motion.div ref={dialog} tabIndex={inline ? undefined : -1} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={inline ? undefined : "tn-planes-title"} className={"tn-planes-dialog" + (gestionRenovacion ? " tn-renewal-dialog" : avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")} initial={inline ? false : { opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .18 }}>
+        <div ref={dialog} tabIndex={inline ? undefined : -1} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={inline ? undefined : "tn-planes-title"} className={"tn-planes-dialog" + (gestionRenovacion ? " tn-renewal-dialog" : avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")}>
             {gestionRenovacion ? <>
                 <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volverDeRenovacion} aria-label="Volver a los planes" /></div>
-                <h2 id="tn-planes-title" tabIndex={-1} style={{ margin: 0, fontSize: 24 }}>{autorizacionPendiente?.enlace ? "Cancelar autorización pendiente" : "Gestionar renovación"}</h2>
+                <h2 id="tn-planes-title" tabIndex={-1} style={{ margin: 0, fontSize: 24 }}>{autorizacionPendiente?.enlace ? inline ? "Cancelar autorización pendiente" : "Autorización pendiente" : "Gestionar renovación"}</h2>
                 <p style={{ fontSize: 14, lineHeight: 1.5 }}>{!renovacion || renovacion.estado === "creating"
                     ? "Estamos esperando la confirmación de Mercado Pago. Volvé a consultar en unos minutos."
                     : autorizacionPendiente
@@ -986,7 +997,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         : "Ya tenés una renovación automática autorizada."}</p>
                 {renovacion && renovacion.estado !== "creating" && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                     <button type="button" style={{ ...button, background: "#f1f5f9", color: "#475569" }} onClick={cancelarRenovacion} disabled={busy}>
-                        {busy ? <PaymentSpinner label="Cancelando renovación…" size={18} /> : autorizacionPendiente?.enlace ? "Confirmar cancelación" : "Cancelar renovación automática"}
+                        {busy ? <PaymentSpinner label="Cancelando renovación…" size={18} /> : autorizacionPendiente?.enlace ? inline ? "Confirmar cancelación" : "Cancelar autorización pendiente" : "Cancelar renovación automática"}
                     </button>
                 </div>}
                 {error && <p role="alert" className="tn-checkout-message error">{error}</p>}
@@ -1022,21 +1033,22 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         : inline && actual ? "RENOVAR"
                         : retomar ? "Continuar en Mercado Pago"
                         : inline ? planOrder[p.id] > planOrder[cuenta?.plan] ? "Mejorar plan" : `Pasar a ${p.nombre}`
+                        : !automatica && periodo === "mensual" ? "Continuar"
                         : automatica?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"
                     return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
                         {(current || featured) && <span style={{ position: "absolute", top: -14, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", padding: "6px 13px", borderRadius: 99, background: "#196b1f", color: "#fff", fontSize: 12, fontWeight: 700 }}>{current ? "Tu plan" : "Más elegido"}</span>}
                         <div style={{ textAlign: "center" }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: featured ? "#196b1f" : "#111827" }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
                             <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: featured ? "#196b1f" : "#111827", letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
-                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : automatica?.disponible ? "Por mes · renovación automática" : "Por período de 30 días"}</div>
+                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : !automatica ? "Por mes" : automatica.disponible ? "Por mes · renovación automática" : "Por período de 30 días"}</div>
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
                         <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: featured || (current && !gratis) ? "#196b1f" : gratis ? "#f1f5f9" : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
                     </div>
                 })}</div>
-                <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>{periodo === "anual" ? "Pago único por 365 días, con 33% de descuento sobre 12 mensualidades." : automatica?.disponible ? "Autorizá el cobro mensual en Mercado Pago. Si tu plan está vigente, el primer débito se programa después del vencimiento." : "Pago único por 30 días."}</p>
-                {renovacion && <div className="tn-renewal-links">
+                {(periodo === "anual" || automatica) && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>{periodo === "anual" ? "Pago único por 365 días, con 33% de descuento sobre 12 mensualidades." : automatica?.disponible ? "Autorizá el cobro mensual en Mercado Pago. Si tu plan está vigente, el primer débito se programa después del vencimiento." : "Pago único por 30 días."}</p>}
+                {renovacion && (inline || !autorizacionPendiente?.enlace) && <div className="tn-renewal-links">
                     {autorizacionPendiente?.enlace && <a className="tn-renewal-link" href={autorizacionPendiente.enlace}>Autorizar {planPendiente} mensual en Mercado Pago</a>}
                     <button className="tn-renewal-link" type="button" disabled={busy} onClick={() => { setError(""); setGestionRenovacion(true) }}>
                         {autorizacionPendiente?.enlace ? "Cancelar autorización pendiente" : "Gestionar renovación"}
@@ -1063,7 +1075,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 </div>
             </div>}
             </>}
-        </motion.div>
+        </div>
     </>
     return inline ? <div className="tn-planes-inline">{content}</div>
         : <OverlayFade className="tn-planes-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busyRef.current) closeRef.current() }}>{content}</OverlayFade>
