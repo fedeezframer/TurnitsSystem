@@ -738,7 +738,7 @@ function AgendaPanel(props: any) {
 
     return (
         <>
-            {(sucursales.length > 0 || !calendario) && <div className="agenda-actions">
+            {sucursales.length > 0 && <div className="agenda-actions">
                 {sucursales.length > 0 && (
                     <label className="negocio-field">
                         Sucursal
@@ -749,10 +749,6 @@ function AgendaPanel(props: any) {
                         </select>
                     </label>
                 )}
-                {!calendario && <button className="agenda-add" type="button" onClick={abrirNuevo}>
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
-                    Crear turno
-                </button>}
             </div>}
             <div
                 ref={containerRef}
@@ -760,7 +756,7 @@ function AgendaPanel(props: any) {
             >
                 {calendario
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
-                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} membership={membershipPayments} includeMembership={sucursalFiltro === "todas"} />}
+                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} membership={membershipPayments} includeMembership={sucursalFiltro === "todas"} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 

@@ -152,7 +152,8 @@ type Activity = { timestamp: number; pending: boolean } & (
     { kind: "suscripcion"; payment: MembershipPayment }
 )
 
-export function AgendaTurnos({ dias, onTurnoClick, membership, includeMembership }: ReservasProps & {
+export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership }: ReservasProps & {
+    onCreateTurno: () => void
     includeMembership: boolean
     membership: ReturnType<typeof useAgendaMembershipPayments>
 }) {
@@ -176,9 +177,15 @@ export function AgendaTurnos({ dias, onTurnoClick, membership, includeMembership
     const loading = includeMembership && membership.loading
     const error = includeMembership ? membership.error : ""
     return <section className="agenda-turn-list" aria-label="Listado de turnos">
-        <div className="agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
-            <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
-            <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
+        <div className="agenda-turn-toolbar">
+            <div className="agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
+                <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
+                <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
+            </div>
+            <button className="agenda-add" type="button" onClick={onCreateTurno}>
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
+                Crear turno
+            </button>
         </div>
         {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
         {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}

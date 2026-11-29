@@ -1,9 +1,10 @@
 .agenda-board { container-type:inline-size; min-width:0; width:100%; }
 .agenda-actions { display:flex; align-items:flex-end; justify-content:flex-end; flex-wrap:wrap; gap:12px; }
 .agenda-actions .negocio-field { flex:1 1 170px; max-width:320px; min-width:0; margin-right:auto; }
-.agenda-actions select,.agenda-actions .agenda-add { box-sizing:border-box; min-height:42px; }
-.agenda-actions .agenda-add { display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 13px;border:0;border-radius:11px;background:#1b6b1a;color:white;font:inherit;font-size:14px;font-weight:700;cursor:pointer; }
-.agenda-actions .agenda-add:hover { background:#145415; }
+.agenda-actions select { box-sizing:border-box; min-height:42px; }
+.agenda-turn-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+.agenda-turn-toolbar .agenda-add { display:inline-flex;align-items:center;gap:7px;min-height:42px;white-space:nowrap;padding:9px 13px;border:0;border-radius:11px;background:#1b6b1a;color:white;font:inherit;font-size:14px;font-weight:700;cursor:pointer; }
+.agenda-turn-toolbar .agenda-add:hover { background:#145415; }
 .agenda-calendar-layout { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,0fr); row-gap:16px; column-gap:0; align-items:start; transition:grid-template-columns .24s ease, column-gap .24s ease; }
 .agenda-calendar,.agenda-day-reservations,.agenda-turn-list { min-width:0; padding:clamp(12px,2cqw,22px); background:white; border:1px solid #dfe8dd; border-radius:18px; box-shadow:0 5px 16px #17231908; }
 .agenda-calendar-head,.agenda-day-reservations header,.agenda-reservation-dialog header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px 12px; margin-bottom:14px; }
@@ -38,7 +39,6 @@
 .agenda-status[data-action=true] { background:#fff3d9; color:#745717; }
 .agenda-day-reservations .agenda-appointment { grid-template-columns:48px minmax(0,1fr); }
 
-.agenda-turn-filters { margin-bottom:12px; }
 .agenda-turn-filters button { gap:7px; padding-inline:12px; }
 .agenda-turn-filters button[aria-pressed=true] { background:#e8f4e6; border-color:#aacaab; color:#195821; }
 .agenda-turn-filters span { font-variant-numeric:tabular-nums; }
