@@ -43,6 +43,12 @@ html[data-turnits-ui-font="sans"] { font-family: Arial, Helvetica, sans-serif; }
 html[data-turnits-ui-font="serif"] { font-family: Georgia, serif; }
 .turnits-account-page { background: var(--account-surface) !important; color: var(--account-text) !important; }
 .turnits-account-page { position: relative; }
+.account-plan-gratis { color: #64748b; }
+.account-plan-basico { color: #196b1f; }
+.account-plan-premium { color: #111827; }
+html[data-turnits-ui-theme="dark"] .account-plan-gratis { color: #b8c2ce; }
+html[data-turnits-ui-theme="dark"] .account-plan-basico { color: #76cf7c; }
+html[data-turnits-ui-theme="dark"] .account-plan-premium { color: #f7f7f7; }
 button.turnits-back-button.turnits-account-global-back { position: absolute; right: clamp(24px, 6.4vw, 124px); top: 22px; z-index: 2; }
 .turnits-account-logo-dark { display: none; }
 .turnits-panel-logo-dark { display: none; }

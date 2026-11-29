@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router"
 import { BackButton } from "../components/BackButton"
 import { appConfig } from "../config"
 import { MenuCuentaEliminarModal, MenuCuentaPlanesModal } from "../migrated/panel/cuenta"
+import { TurnitsPlanIcon } from "../migrated/panel/shared"
 import { selectStoredSession, verifyStoredSession, type SessionVerification, type StoredSession } from "../shared/session-startup"
 import { applyAccountAppearance, fetchAccountPreferences, saveAccountPreference, type AccountPreferences } from "../shared/account-preferences"
 
@@ -28,6 +29,12 @@ function AccountIcon({ name, size = 21 }: { name: string; size?: number }) {
   return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><use href={`/assets/account/icons.svg#${name}`} /></svg>
 }
 const planNames: Record<string, string> = { gratis: "Gratis", basico: "Básico", premium: "Premium" }
+function PlanMark({ plan, size = 32 }: { plan: string; size?: number }) {
+  return <span className={`account-plan-mark account-plan-${plan}`} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+    {(plan === "basico" || plan === "premium") && <TurnitsPlanIcon plan={plan} size={size} />}
+    <span>Plan {planNames[plan] || plan}</span>
+  </span>
+}
 const planFeatures: Record<string, string[]> = {
   gratis: ["Agenda y recordatorios", "Servicios y productos ilimitados", "Sólo el titular", "Hasta 10 clientes visibles", "Estadísticas básicas y finanzas", "Mercado Pago para cobros"],
   basico: ["Todo lo de Gratis", "Titular + 2 miembros de equipo", "Hasta 50 clientes visibles", "Temas y estadísticas completas", "Combos y promociones", "Acceso y rendimiento del equipo", "Transferencia, efectivo y reservas sin cobro previo", "Sin comisión de Turnits"],
@@ -166,7 +173,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
     <Row title="Nombre del negocio" description="Cómo se muestra tu negocio a tus clientes">{editable("business", "nombre del negocio", settings?.business_name || identity.business_name || "Sin completar")}</Row>
     <Row title="Correo electrónico" description="Dirección vinculada a la cuenta">{editable("email", "correo electrónico", identity.email || "Sin correo")}</Row>
     <Row title="Número de teléfono" description="Número de contacto">{editable("phone", "teléfono", settings?.telefono || "Sin completar")}</Row>
-    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to="/app/cuenta?seccion=plan">{planNames[identity.plan || ""] || "Ver plan"}</Link></Row>
+    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to="/app/cuenta?seccion=plan">{identity.plan ? <PlanMark plan={identity.plan} size={18} /> : "Ver plan"}</Link></Row>
     <Row title="Borrar todos los datos" description="Tus datos serán eliminados" last><button type="button" style={{ ...action, color: "var(--account-danger)" }} onClick={onDelete}>Eliminar cuenta</button></Row>
     {editing === "email" && <p style={muted}>El correo actual seguirá funcionando hasta que confirmes el enlace enviado al nuevo.</p>}
     {message && <p role="status">{message}</p>}
@@ -213,7 +220,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
   return <>
     <p style={{ fontSize: 16, fontWeight: 700, marginTop: 72 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
     <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", borderBottom: "1px solid var(--account-border)", padding: "8px 0 14px" }}>
-      <strong style={{ color: "var(--account-primary)", fontSize: "clamp(25px, 3vw, 38px)" }}>♧ Plan {planNames[account.plan]}</strong>
+      <strong style={{ fontSize: "clamp(25px, 3vw, 38px)" }}><PlanMark plan={account.plan} size={34} /></strong>
       {Number.isFinite(expiration) && <strong style={{ fontSize: 22 }}>{account.vencida ? "Venció" : "Vence"} el {dateFormat.format(expiration)}{!account.vencida && daysLeft !== null && daysLeft <= 7 && <small style={{ display: "block", fontSize: 14, color: "var(--account-warning)" }}>{daysLeft <= 0 ? "Vence hoy" : `Faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`}</small>}</strong>}
       <div style={{ display: "flex", gap: 12, marginLeft: "auto", flexWrap: "wrap" }}>
         <button type="button" style={button} onClick={() => { setManage(false); setCatalog(value => !value) }}>{catalog ? "Cerrar planes" : account.vencida ? "Renovar o pasar a Gratis" : "Renovar"}</button>
