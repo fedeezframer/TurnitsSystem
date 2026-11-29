@@ -91,20 +91,32 @@ function AccountOptions({ session, section }: { session: StoredSession; section:
 }
 
 function DataSection({ session, identity, settings, reload, onDelete }: { session: StoredSession; identity: Identity; settings: Settings | null; reload: () => void; onDelete: () => void }) {
-  const [editing, setEditing] = useState<"name" | "business" | "phone" | null>(null)
-  const [draft, setDraft] = useState({ nombre_persona: "", apellido: "", business_name: "", telefono: "" })
+  const [editing, setEditing] = useState<"name" | "business" | "email" | "phone" | null>(null)
+  const [draft, setDraft] = useState({ nombre_persona: "", apellido: "", business_name: "", email: "", telefono: "" })
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const expired = identity.suscripcion?.vencida === true
-  function begin(field: "name" | "business" | "phone") {
+  function begin(field: "name" | "business" | "email" | "phone") {
     if (!settings) return
-    setDraft({ nombre_persona: settings.nombre_persona || "", apellido: settings.apellido || "", business_name: settings.business_name || "", telefono: settings.telefono || "" })
+    setDraft({ nombre_persona: settings.nombre_persona || "", apellido: settings.apellido || "", business_name: settings.business_name || "", email: identity.email || "", telefono: settings.telefono || "" })
     setMessage("")
     setEditing(field)
   }
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!editing || busy) return
+    if (editing === "email") {
+      setBusy(true)
+      try {
+        const response = await fetch(`${appConfig.apiUrl}/cuenta/${encodeURIComponent(session.slug)}/cambiar-email`, { method: "POST", headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ email: draft.email.trim() }), signal: AbortSignal.timeout(15000) })
+        const body = await response.json()
+        if (!response.ok || !body.success) throw new Error(body.error || "No pudimos enviar el enlace.")
+        setEditing(null)
+        setMessage("Revisá el nuevo correo y confirmá el cambio desde el enlace. Vence en una hora.")
+      } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos enviar el enlace.") }
+      finally { setBusy(false) }
+      return
+    }
     const changes = editing === "name" ? { nombre_persona: draft.nombre_persona.trim(), apellido: draft.apellido.trim() }
       : editing === "business" ? { business_name: draft.business_name.trim() } : { telefono: draft.telefono.trim() }
     setBusy(true)
@@ -118,20 +130,23 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos guardar los cambios.") }
     finally { setBusy(false) }
   }
-  const pencil = (field: "name" | "business" | "phone", label: string) => !expired && <button type="button" style={{ ...action, color: "#080808" }} aria-label={`Editar ${label}`} onClick={() => begin(field)}><img src="/assets/account/ant-design_edit-filled.svg" width={19} height={19} alt="" /></button>
+  const pencil = (field: "name" | "business" | "email" | "phone", label: string) => (!expired || field === "email") && <button type="button" style={{ ...action, color: "#080808" }} aria-label={`Editar ${label}`} onClick={() => begin(field)}><img src="/assets/account/ant-design_edit-filled.svg" width={19} height={19} alt="" /></button>
   return <>
     <Row title="Nombre personal" description="Nombre del titular de la cuenta"><span>{[settings?.nombre_persona, settings?.apellido].filter(Boolean).join(" ") || identity.nombre_persona || "Sin completar"}</span>{pencil("name", "nombre personal")}</Row>
     <Row title="Nombre del negocio" description="Nombre visible de tu negocio"><span>{settings?.business_name || identity.business_name || "Sin completar"}</span>{pencil("business", "nombre del negocio")}</Row>
-    <Row title="Correo electrónico" description="Dirección vinculada a la cuenta"><span>{identity.email || "Sin correo"}</span></Row>
+    <Row title="Correo electrónico" description="Dirección vinculada a la cuenta"><span>{identity.email || "Sin correo"}</span>{pencil("email", "correo electrónico")}</Row>
     <Row title="Número de teléfono" description="Número de contacto"><span>{settings?.telefono || "Sin completar"}</span>{pencil("phone", "teléfono")}</Row>
     <Row title="Plan" description="Tu tipo de plan"><Link style={action} to="/app/cuenta?seccion=plan">{planNames[identity.plan || ""] || "Ver plan"}</Link></Row>
     <Row title="Borrar todos los datos" description="Tus datos serán eliminados" last><button type="button" style={{ ...action, color: "#e12626" }} onClick={onDelete}>Eliminar cuenta</button></Row>
     {editing && <form onSubmit={save} style={{ display: "grid", gap: 12, maxWidth: 480, padding: 20, border: "1px solid #d4d4d4", borderRadius: 12 }}>
-      <strong>Editar {editing === "name" ? "nombre personal" : editing === "business" ? "nombre del negocio" : "teléfono"}</strong>
-      {(editing === "name" ? [["nombre_persona", "Nombre"], ["apellido", "Apellido"]] : editing === "business" ? [["business_name", "Nombre del negocio"]] : [["telefono", "Teléfono"]]).map(([key, label]) => <label key={key} style={{ display: "grid", gap: 5 }}>{label}<input style={input} value={draft[key as keyof typeof draft]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} required={key !== "apellido"} maxLength={key === "telefono" ? 24 : 80} /></label>)}
+      <strong>Editar {editing === "name" ? "nombre personal" : editing === "business" ? "nombre del negocio" : editing === "email" ? "correo electrónico" : "teléfono"}</strong>
+      {editing === "email" && <p style={muted}>Te enviaremos un enlace al nuevo correo para verificarlo. Hasta confirmarlo, seguirás ingresando con el actual.</p>}
+      {(editing === "name" ? [["nombre_persona", "Nombre"], ["apellido", "Apellido"]] : editing === "business" ? [["business_name", "Nombre del negocio"]] : editing === "email" ? [["email", "Nuevo correo"]] : [["telefono", "Teléfono"]]).map(([key, label]) => <label key={key} style={{ display: "grid", gap: 5 }}>{label}<input style={input} type={key === "email" ? "email" : "text"} value={draft[key as keyof typeof draft]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} required={key !== "apellido"} maxLength={key === "telefono" ? 24 : key === "email" ? 254 : 80} /></label>)}
       <div style={{ display: "flex", gap: 16 }}><button type="submit" style={button} disabled={busy}>{busy ? "Guardando…" : "Guardar"}</button><button type="button" style={action} onClick={() => setEditing(null)}>Cancelar</button></div>
     </form>}
     {message && <p role="status">{message}</p>}
+    {new URLSearchParams(window.location.search).get("email") === "ok" && <p role="status">Correo verificado. Ya podés ingresar con la nueva dirección.</p>}
+    {new URLSearchParams(window.location.search).get("email") === "error" && <p role="alert">El enlace venció o no se pudo confirmar. Solicitá uno nuevo.</p>}
   </>
 }
 

@@ -64,6 +64,12 @@ const token = "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ slug: "demo"
       if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path: process.env.ACCOUNT_SCREENSHOTS + "/plan-" + width + ".png", fullPage: true })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     }
+    await page.getByRole("button", { name: "Tus datos" }).click()
+    await page.getByRole("button", { name: "Editar correo electrónico" }).click()
+    await page.getByRole("textbox", { name: "Nuevo correo" }).fill("nuevo@example.com")
+    await page.getByRole("button", { name: "Guardar" }).click()
+    await page.getByText(/Revisá el nuevo correo/).waitFor()
+    assert.equal(writes.includes("/cuenta/demo/cambiar-email"), true)
     await page.getByRole("button", { name: "Notificaciones" }).click()
     await page.getByRole("switch", { name: "Notificaciones de reservas" }).click()
     await page.getByRole("switch", { name: "Notificaciones de reservas" }).and(page.locator('[aria-checked="false"]')).waitFor()
