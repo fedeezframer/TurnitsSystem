@@ -25,6 +25,7 @@ import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
 import { registerAccountPreferences } from "./account-preferences.js";
+import { sendAccountEmail } from "./account-email.js";
 import { diasHastaVencer, permiteRecuperarPlan, planTieneFuncionesPremium, planVencido, vencimientoPlanMs } from "./plan-access.js";
 import { createReferenceCleanup } from "./quote-references.js";
 import { validateEnvironment, stagingMiddleware } from "./environment.js";
@@ -7520,6 +7521,8 @@ app.post("/auth/forgot-password", limiterAuth, async (req, res) => {
     const email = req.body.email?.trim().toLowerCase();
     if (!email || !validateEmail(email))
       return res.status(400).json({ success: false, error: "Email inválido." });
+    if (!process.env.RESEND_API_KEY)
+      return res.status(503).json({ success: false, error: "El correo no está disponible ahora. Volvé a intentar." });
 
     const { data: user } = await supabase
       .from("usuarios").select("id, nombre_persona, email")
@@ -7538,16 +7541,12 @@ app.post("/auth/forgot-password", limiterAuth, async (req, res) => {
         login_reset_token_expiry: expiry.toISOString(),
       }).eq("id", miembro.id);
       const resetUrl = `${WEB_URL}/cambiar-contraseña?token=${token}`;
-      if (APPS_SCRIPT_URL) fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-           action: "resetPassword",
-          email: miembro.login_email,
-          nombre: `${miembro.nombre}${miembro.apellido ? ` ${miembro.apellido}` : ""}`,
-          resetUrl,
-        }),
-      }).catch((e) => console.error("Error mail reset empleado:", e.message));
+      await sendAccountEmail({
+        to: miembro.login_email, name: `${miembro.nombre}${miembro.apellido ? ` ${miembro.apellido}` : ""}`,
+        subject: "Cambiá tu contraseña de Turnits", intro: "Recibimos una solicitud para cambiar tu contraseña.",
+        action: "Cambiar contraseña", url: resetUrl, expiry: "El enlace vence en 30 minutos.",
+        idempotencyKey: `password-reset/${token}`,
+      });
       return res.json({ success: true, message: "Si el email existe, vas a recibir un enlace." });
     }
 
@@ -7561,15 +7560,17 @@ app.post("/auth/forgot-password", limiterAuth, async (req, res) => {
 
     const resetUrl = `${WEB_URL}/cambiar-contraseña?token=${token}`;
 
-    fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({ action: "resetPassword", email: user.email, nombre: user.nombre_persona, resetUrl }),
-    }).catch((e) => console.error("Error mail reset:", e.message));
+    await sendAccountEmail({
+      to: user.email, name: user.nombre_persona,
+      subject: "Cambiá tu contraseña de Turnits", intro: "Recibimos una solicitud para cambiar tu contraseña.",
+      action: "Cambiar contraseña", url: resetUrl, expiry: "El enlace vence en 30 minutos.",
+      idempotencyKey: `password-reset/${token}`,
+    });
 
     res.json({ success: true, message: "Si el email existe, vas a recibir un enlace." });
   } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
+    console.error("Error enviando recuperación de contraseña:", e.message);
+    res.status(503).json({ success: false, error: "No pudimos enviar el correo. Volvé a intentar." });
   }
 });
 
@@ -7665,7 +7666,7 @@ app.post("/cuenta/:slug/cambiar-email", requireAuth, limiterAuth, async (req, re
   if (req.auth.rol && req.auth.rol !== "owner") return res.status(403).json({ success: false, error: "Solo el titular puede cambiar el correo." });
   const newEmail = String(req.body?.email || "").trim().toLowerCase();
   if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) return res.status(400).json({ success: false, error: "Ingresá un correo válido." });
-  if (!APPS_SCRIPT_URL) return res.status(503).json({ success: false, error: "El correo de verificación no está disponible ahora." });
+  if (!process.env.RESEND_API_KEY) return res.status(503).json({ success: false, error: "El correo de verificación no está disponible ahora." });
   try {
     const slug = cleanSlug(req.params.slug);
     const { data: user, error: userError } = await supabase.from("usuarios").select("id,email,nombre_persona").eq("slug", slug).single();
@@ -7686,8 +7687,12 @@ app.post("/cuenta/:slug/cambiar-email", requireAuth, limiterAuth, async (req, re
     const { error: saveError } = await supabase.from("account_email_changes").upsert({ usuario_id: user.id, new_email: newEmail, token_hash: tokenHash, expires_at: new Date(Date.now() + 3600000).toISOString(), created_at: new Date().toISOString() }, { onConflict: "usuario_id" });
     if (saveError) throw saveError;
     const verificarUrl = `${API_URL}/auth/confirm-email-change?token=${token}`;
-    const mail = await fetch(APPS_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ action: "verificarEmail", email: newEmail, nombre: user.nombre_persona, verificarUrl }), signal: AbortSignal.timeout(15000) });
-    if (!mail.ok) throw new Error("No se pudo enviar el correo de verificación.");
+    await sendAccountEmail({
+      to: newEmail, name: user.nombre_persona,
+      subject: "Confirmá tu nuevo correo de Turnits", intro: "Recibimos una solicitud para cambiar el correo de acceso a tu cuenta.",
+      action: "Confirmar correo", url: verificarUrl, expiry: "El enlace vence en una hora. Tu correo actual seguirá activo hasta que confirmes el nuevo.",
+      idempotencyKey: `email-change/${tokenHash}`,
+    });
     res.set("Cache-Control", "no-store").json({ success: true, message: "Te enviamos un enlace al nuevo correo. Vence en una hora." });
   } catch (error) {
     console.error("Error solicitando cambio de correo:", error.message);
