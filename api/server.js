@@ -7660,6 +7660,62 @@ app.get("/auth/verify-email", async (req, res) => {
   }
 });
 
+// El correo de acceso cambia únicamente después de verificar la nueva dirección.
+app.post("/cuenta/:slug/cambiar-email", requireAuth, onlyOrigin, async (req, res) => {
+  if (req.auth.rol && req.auth.rol !== "owner") return res.status(403).json({ success: false, error: "Solo el titular puede cambiar el correo." });
+  const newEmail = String(req.body?.email || "").trim().toLowerCase();
+  if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) return res.status(400).json({ success: false, error: "Ingresá un correo válido." });
+  if (!APPS_SCRIPT_URL) return res.status(503).json({ success: false, error: "El correo de verificación no está disponible ahora." });
+  try {
+    const slug = cleanSlug(req.params.slug);
+    const { data: user, error: userError } = await supabase.from("usuarios").select("id,email,nombre_persona").eq("slug", slug).single();
+    if (userError || !user) return res.status(404).json({ success: false, error: "Cuenta no encontrada." });
+    if (user.email?.toLowerCase() === newEmail) return res.status(400).json({ success: false, error: "Ese ya es tu correo de acceso." });
+    const [business, consumer, member, admin, pending] = await Promise.all([
+      supabase.from("usuarios").select("id").ilike("email", newEmail).maybeSingle(),
+      supabase.from("consumidores").select("id").ilike("email", newEmail).maybeSingle(),
+      supabase.from("equipo").select("id").ilike("login_email", newEmail).maybeSingle(),
+      supabase.from("admins").select("id").ilike("email", newEmail).maybeSingle(),
+      supabase.from("account_email_changes").select("created_at").eq("usuario_id", user.id).maybeSingle(),
+    ]);
+    if (business.error || consumer.error || member.error || admin.error || pending.error) throw business.error || consumer.error || member.error || admin.error || pending.error;
+    if (business.data || consumer.data || member.data || admin.data) return res.status(409).json({ success: false, error: "Ese correo ya está en uso." });
+    if (pending.data && Date.now() - Date.parse(pending.data.created_at) < 60000) return res.status(429).json({ success: false, error: "Esperá un minuto antes de pedir otro enlace." });
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const { error: saveError } = await supabase.from("account_email_changes").upsert({ usuario_id: user.id, new_email: newEmail, token_hash: tokenHash, expires_at: new Date(Date.now() + 3600000).toISOString(), created_at: new Date().toISOString() }, { onConflict: "usuario_id" });
+    if (saveError) throw saveError;
+    const verificarUrl = `${API_URL}/auth/confirm-email-change?token=${token}`;
+    const mail = await fetch(APPS_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ action: "verificarEmail", email: newEmail, nombre: user.nombre_persona, verificarUrl }), signal: AbortSignal.timeout(15000) });
+    if (!mail.ok) throw new Error("No se pudo enviar el correo de verificación.");
+    res.set("Cache-Control", "no-store").json({ success: true, message: "Te enviamos un enlace al nuevo correo. Vence en una hora." });
+  } catch (error) {
+    console.error("Error solicitando cambio de correo:", error.message);
+    res.status(503).json({ success: false, error: "No pudimos enviar el enlace. Volvé a intentar." });
+  }
+});
+
+app.get("/auth/confirm-email-change", async (req, res) => {
+  const destination = (status) => `${WEB_URL}/app/cuenta?seccion=datos&email=${status}`;
+  const token = String(req.query.token || "");
+  if (!/^[a-f0-9]{64}$/.test(token)) return res.redirect(destination("error"));
+  try {
+    const hash = crypto.createHash("sha256").update(token).digest("hex");
+    const { data: change, error } = await supabase.from("account_email_changes").select("usuario_id,new_email,expires_at").eq("token_hash", hash).maybeSingle();
+    if (error || !change || Date.parse(change.expires_at) < Date.now()) return res.redirect(destination("error"));
+    const { data: user, error: userError } = await supabase.from("usuarios").select("slug").eq("id", change.usuario_id).single();
+    if (userError || !user) return res.redirect(destination("error"));
+    const { error: updateError } = await supabase.from("usuarios").update({ email: change.new_email, email_verificado: true }).eq("id", change.usuario_id);
+    if (updateError) return res.redirect(destination("error"));
+    await supabase.from("account_email_changes").delete().eq("usuario_id", change.usuario_id);
+    invalidateCache(user.slug);
+    return res.redirect(destination("ok"));
+  } catch (error) {
+    console.error("Error confirmando cambio de correo:", error.message);
+    return res.redirect(destination("error"));
+  }
+});
+
 app.get("/auth/reset-token-info", async (req, res) => {
   try {
     const { token } = req.query;
