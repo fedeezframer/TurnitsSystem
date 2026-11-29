@@ -640,8 +640,6 @@ type InlinePlanCatalog = {
     slug: string
     token: string
     account: { plan: string; estado: string; fecha_vencimiento: string | null; compra?: { id: string } | null }
-    automatic: CheckoutAutomatic | null
-    manageRenewal: () => void
 }
 
 const planOrder = { gratis: 0, basico: 1, premium: 2 }
@@ -651,7 +649,6 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
 }) {
     const inline = Boolean(inlineCatalog)
     const inlineAccount = inlineCatalog?.account
-    const inlineAutomatic = inlineCatalog?.automatic
     const [catalogo, setCatalogo] = React.useState<any[]>([])
     const [cuenta, setCuenta] = React.useState<any>(null)
     const [periodo, setPeriodo] = React.useState("mensual")
@@ -663,6 +660,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const [mensaje, setMensaje] = React.useState("")
     const [planEnCurso, setPlanEnCurso] = React.useState("")
     const [automatica, setAutomatica] = React.useState<CheckoutAutomatic | null>(null)
+    const [gestionRenovacion, setGestionRenovacion] = React.useState(false)
     const busyRef = React.useRef(false)
     const dialog = React.useRef<HTMLDivElement>(null)
     const mounted = React.useRef(true)
@@ -711,7 +709,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         let active = true
         const retorno = new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_")
         const accountRequest = inlineAccount ?? request("/suscripcion/" + encodeURIComponent(slug) + (retorno ? "?retorno=1" : ""))
-        const billingRequest = inline ? null : request(automaticPath).catch(() => null)
+        const billingRequest = request(automaticPath).catch(() => null)
         Promise.all([request("/planes"), accountRequest, billingRequest]).then(([planes, account, billing]) => {
             if (!active) return
             setAutomatica(billing)
@@ -723,7 +721,6 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         }).catch(e => { if (active) setError(e.message) }).finally(() => { if (active) setLoading(false) })
         return () => { active = false; mounted.current = false }
     }, [api, slug, planInicial, inline, inlineAccount])
-    const displayedBilling = automatica ?? inlineAutomatic
     async function action(fn: () => Promise<void>) {
         if (busyRef.current) return
         busyRef.current = true; setBusy(true); setError("")
@@ -751,23 +748,30 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         return () => { stopped = true; clearInterval(timer); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check) }
     }, [api, slug, compra?.id, compra?.status])
     const subscriptionPath = `/suscripcion/${encodeURIComponent(slug)}`
-    function manageRenewal() {
-        if (inlineCatalog) inlineCatalog.manageRenewal()
-        else window.location.assign("/renovar")
+    function cancelarRenovacion() {
+        void action(async () => {
+            const data = await request(automaticPath + "/cancelar", {})
+            if (!mounted.current) return
+            setAutomatica(prev => prev && { ...prev, suscripcion: data.suscripcion })
+            setGestionRenovacion(false)
+        })
     }
     async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, confirmed = false) {
         if (billing?.suscripcion) {
             const renewal = billing.suscripcion
-            const pendingLink = periodo === "mensual" && renewal.plan === plan.id && (!inline || renewal.estado === "pending") ? renewal.enlace : null
+            const pendingLink = periodo === "mensual" && renewal.plan === plan.id && renewal.estado === "pending" ? renewal.enlace : null
             if (pendingLink) window.location.assign(pendingLink)
-            else manageRenewal()
+            else setGestionRenovacion(true)
             return
         }
         if (periodo === "mensual" && billing?.disponible) {
             const data = await request(automaticPath, { plan: plan.id, autorizacion: true, acepta_reduccion: confirmed })
             if (!mounted.current) return
             if (data.suscripcion?.enlace) window.location.assign(data.suscripcion.enlace)
-            else manageRenewal()
+            else {
+                setAutomatica({ ...billing, suscripcion: data.suscripcion })
+                setGestionRenovacion(true)
+            }
             return
         }
         const data = await request(subscriptionPath + "/compra", { plan: plan.id, periodo, medio: "mercadopago" })
@@ -785,7 +789,13 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             const [account, billing] = await Promise.all([request(subscriptionPath), billingRequest])
             if (!mounted.current) return
             setCuenta(account); setAutomatica(billing)
-            if (account.compra) { setCompra(account.compra); return }
+            if (account.compra) {
+                const pending = account.compra
+                if (pending.plan === plan.id && pending.periodo === periodo && pending.medio === "mercadopago" && pending.status === "nuevo" && pending.payment_url) {
+                    window.location.assign(pending.payment_url)
+                } else setCompra(pending)
+                return
+            }
             if (billing.suscripcion) { await abrirPlan(plan, billing); return }
             if (!["gratis", "basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
             if (plan.id === "gratis" || planOrder[plan.id] < planOrder[account.plan] || account.reducciones?.[plan.id]?.miembros_a_eliminar?.length) {
@@ -838,7 +848,19 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const isSuccess = compra?.status === "approved"
     const isCheckout = !!oferta && oferta.id !== "gratis" && compra?.status !== "approved"
     const miembrosReducidos = cuenta?.reducciones?.[avisoPlan?.id]?.miembros_a_eliminar || []
+    const renovacion = automatica?.suscripcion
+    function volverDeRenovacion() {
+        setGestionRenovacion(false)
+        setError("")
+    }
     React.useLayoutEffect(() => {
+        if (gestionRenovacion) {
+            const heading = dialog.current?.querySelector<HTMLElement>("#tn-planes-title")
+            heading?.focus({ preventScroll: true })
+            if (inline) heading?.scrollIntoView({ block: "center" })
+            else if (dialog.current) dialog.current.scrollTop = 0
+            return
+        }
         if (!inline) {
             if (dialog.current) dialog.current.scrollTop = 0
             return
@@ -849,7 +871,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             heading?.focus({ preventScroll: true })
             heading?.scrollIntoView({ block: "start" })
         }
-    }, [inline, isCheckout, isSuccess, metodoActual, avisoPlan])
+    }, [inline, isCheckout, isSuccess, metodoActual, avisoPlan, gestionRenovacion])
     const content = <>
         <style>{`
           .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.38);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
@@ -857,6 +879,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-planes-inline .tn-planes-dialog{max-width:none;max-height:none;overflow:visible;box-shadow:none}
           .tn-planes-inline .tn-planes-dialog:not(.tn-checkout-dialog,.tn-reduction-dialog,.tn-thanks-dialog){padding:0}
           .tn-planes-inline .tn-planes-card.current{border-color:#196b1f}
+          .tn-planes-dialog.tn-renewal-dialog{max-width:570px;position:relative;padding:52px 32px 32px;margin-inline:auto}
+          .tn-renewal-dialog .tn-checkout-controls{top:14px;right:14px}
           .tn-planes-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:32px}
           .tn-planes-card{position:relative;border:1px solid #e2e8f0;border-radius:18px;padding:28px 23px;display:flex;flex-direction:column;min-width:0;gap:18px}
           .tn-planes-card.featured{border:1.5px solid #196b1f;background:linear-gradient(180deg,#196b1f0d,#fff 48%);box-shadow:0 8px 28px #196b1f15}
@@ -937,14 +961,31 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-reduction-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:22px}
           @media(max-width:760px){.tn-reduction-dialog{padding:64px 22px 28px}.tn-reduction-title{font-size:27px;line-height:34px}.tn-reduction-description{font-size:14px;line-height:20px}.tn-reduction-art{margin-top:16px}.tn-reduction-details{font-size:12px;line-height:18px}}
         `}</style>
-        <motion.div ref={dialog} tabIndex={inline ? undefined : -1} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={inline ? undefined : "tn-planes-title"} className={"tn-planes-dialog" + (avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")} initial={inline ? false : { opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .18 }}>
+        <motion.div ref={dialog} tabIndex={inline ? undefined : -1} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={inline ? undefined : "tn-planes-title"} className={"tn-planes-dialog" + (gestionRenovacion ? " tn-renewal-dialog" : avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")} initial={inline ? false : { opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .18 }}>
+            {gestionRenovacion ? <>
+                <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volverDeRenovacion} aria-label="Volver a los planes" /></div>
+                <h2 id="tn-planes-title" tabIndex={-1} style={{ margin: 0, fontSize: 24 }}>Gestionar renovación</h2>
+                <p style={{ fontSize: 14, lineHeight: 1.5 }}>{!renovacion || renovacion.estado === "creating"
+                    ? "Estamos esperando la confirmación de Mercado Pago. Volvé a consultar en unos minutos."
+                    : renovacion.estado === "pending"
+                      ? "La suscripción está esperando tu autorización en Mercado Pago."
+                      : renovacion.estado === "paused"
+                        ? "La renovación está pausada en Mercado Pago."
+                        : "Ya tenés una renovación automática autorizada."}</p>
+                {renovacion && renovacion.estado !== "creating" && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {renovacion.estado === "pending" && renovacion.enlace && <a className="app-button" href={renovacion.enlace}>Continuar en Mercado Pago</a>}
+                    <button type="button" style={{ ...button, background: "#f1f5f9", color: "#475569" }} onClick={cancelarRenovacion} disabled={busy}>
+                        {busy ? <PaymentSpinner label="Cancelando renovación…" size={18} /> : "Cancelar renovación automática"}
+                    </button>
+                </div>}
+                {error && <p role="alert" className="tn-checkout-message error">{error}</p>}
+            </> : <>
             {avisoPlan ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={inline ? () => { setAvisoPlan(null); setError("") } : onClose} aria-label="Cerrar aviso" /></div> : <>
             {isSuccess ? <div className="tn-checkout-controls"><BackButton onClick={() => closeRef.current()} aria-label="Cerrar confirmación" /></div> : isCheckout ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volver} aria-label={terminal ? "Volver a los planes" : "Cancelar pago y volver a los planes"} /></div> : !inline && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
                 <h2 id="tn-planes-title" style={{ margin: 0, fontSize: 25, fontWeight: 650 }}>{oferta ? `Plan ${oferta.nombre}` : "Un plan para cada etapa"}</h2>
                 <BackButton disabled={busy} onClick={onClose} aria-label="Cerrar planes" />
             </div>}
             {!inline && !oferta && <p style={{ margin: "9px 0 20px", color: "#64748b", fontSize: 13, lineHeight: 1.6 }}>Elegí las herramientas que necesita tu negocio.{cuenta && <> Tu plan actual: <strong>{catalogo.find(p => p.id === cuenta.plan)?.nombre || cuenta.plan}</strong>{cuenta.estado === "trial" ? " · en prueba" : ""}.</>}</p>}
-            {!inline && !oferta && cuenta && <a href="/renovar" style={{ display: "inline-flex", alignItems: "center", gap: 8, marginBottom: 16, padding: "9px 13px", border: "1px solid #dce7db", borderRadius: 10, background: "#f3f8f1", color: "#196b1f", fontSize: 13, fontWeight: 650, textDecoration: "none" }}>{MenuCuentaIconPlanes}Gestionar mi plan</a>}
             </>}
             {error && !isCheckout && <p role="alert" style={{ fontSize: 13, color: "#b91c1c", padding: 12, background: "#fef2f2", borderRadius: 10 }}>{error}</p>}
             {loading ? <div style={{ display: "grid", placeItems: "center", minHeight: 100 }}><PaymentSpinner label="Cargando planes…" /></div> : avisoPlan ? <>
@@ -967,20 +1008,21 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     const current = inline && actual
                     const label = gratis ? actual ? "Plan actual" : "Pasar a Gratis"
                         : inline ? actual ? "RENOVAR" : planOrder[p.id] > planOrder[cuenta?.plan] ? "Mejorar plan" : `Pasar a ${p.nombre}`
-                        : displayedBilling?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"
+                        : automatica?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"
                     return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
                         {(current || featured) && <span style={{ position: "absolute", top: -14, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", padding: "6px 13px", borderRadius: 99, background: "#196b1f", color: "#fff", fontSize: 12, fontWeight: 700 }}>{current ? "Tu plan" : "Más elegido"}</span>}
                         <div style={{ textAlign: "center" }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: featured ? "#196b1f" : "#111827" }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
                             <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: featured ? "#196b1f" : "#111827", letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
-                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : displayedBilling?.disponible ? "Por mes · renovación automática" : "Por período de 30 días"}</div>
+                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : automatica?.disponible ? "Por mes · renovación automática" : "Por período de 30 días"}</div>
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
                         <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: featured || (current && !gratis) ? "#196b1f" : gratis ? "#f1f5f9" : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
                     </div>
                 })}</div>
-                <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>{periodo === "anual" ? "Pago único por 365 días, con 33% de descuento sobre 12 mensualidades." : displayedBilling?.disponible ? "Autorizá el cobro mensual en Mercado Pago. Si tu plan está vigente, el primer débito se programa después del vencimiento." : "Pago único por 30 días."}</p>
+                <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>{periodo === "anual" ? "Pago único por 365 días, con 33% de descuento sobre 12 mensualidades." : automatica?.disponible ? "Autorizá el cobro mensual en Mercado Pago. Si tu plan está vigente, el primer débito se programa después del vencimiento." : "Pago único por 30 días."}</p>
+                {renovacion && <div style={{ textAlign: "center", marginTop: 12 }}><button type="button" disabled={busy} onClick={() => { setError(""); setGestionRenovacion(true) }} style={{ background: "transparent", border: 0, font: "inherit", fontSize: 13, color: "#196b1f", textDecoration: "underline", cursor: "pointer" }}>Gestionar renovación</button></div>}
             </> : isSuccess ? <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
                 <div className="tn-checkout-left">
                     <MenuCuentaCheckoutBrand logo={checkoutLogo} />
@@ -1001,6 +1043,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     </div>
                 </div>
             </div>}
+            </>}
         </motion.div>
     </>
     return inline ? <div className="tn-planes-inline">{content}</div>

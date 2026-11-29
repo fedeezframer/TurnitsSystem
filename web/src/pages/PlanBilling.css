@@ -16,48 +16,15 @@
   background: #fff;
   box-shadow: 0 16px 54px #1b38150b;
 }
-.turnits-billing-header, .turnits-billing-card-heading, .turnits-billing-actions {
+.turnits-billing-header {
+  justify-content: space-between;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
-.turnits-billing-header, .turnits-billing-card-heading { justify-content: space-between; }
 .turnits-billing-header img { width: 108px; height: 30px; object-fit: contain; object-position: left; }
 .turnits-billing-shell h1 { margin: 24px 0 18px; font-size: clamp(28px, 5vw, 36px); }
-.turnits-billing-card h2 { margin: 0 0 10px; font-size: 20px; }
-.turnits-billing-card-heading h2 { margin: 0; }
-.turnits-billing-card {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: clamp(15px, 3vw, 24px);
-  border: 1px solid #e2e9e0;
-  border-radius: 18px;
-}
-.turnits-billing-current {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-  margin-bottom: 28px;
-  background: #f3f8f1;
-}
-.turnits-billing-current h2 { font-size: 16px; }
-.turnits-billing-current dl { display: flex; align-items: baseline; flex-wrap: wrap; margin: 0; }
-.turnits-billing-current dd { margin: 0; font-size: 13px; }
-.turnits-billing-renewal { margin-top: 28px; }
-.turnits-billing-card p { margin: 0; color: #435248; line-height: 1.45; }
-.turnits-billing-card dl { display: grid; gap: 6px; margin: 8px 0; }
-.turnits-billing-card dt { font-size: 13px; color: #435248; }
-.turnits-billing-card dd { margin: 0 0 6px; font-weight: 650; }
-.turnits-billing-status { padding: 5px 9px; border-radius: 20px; background: #e8f3e5; color: #255d32; font-size: 12px; font-weight: 650; }
-.turnits-billing-status[data-status="Vencido"],
-.turnits-billing-status[data-status="Inactivo"] { background: #f6efe8; color: #7b4e31; }
-.turnits-billing-actions { margin-top: 8px; }
 .turnits-billing-secondary {
   display: inline-flex;
   align-items: center;
@@ -72,7 +39,5 @@
   font-size: 13px;
   text-decoration: none;
 }
-button.turnits-billing-secondary { cursor: pointer; }
-button.turnits-billing-secondary .turnits-payment-spinner img { filter: none; }
 .turnits-billing-loading { display: grid; place-items: center; min-height: 54px; }
 .turnits-billing-shell [role="alert"] { color: #a72b2b; }

@@ -11,9 +11,12 @@ export function setupProgress(settings: any, services: any[], now = Date.now()) 
   const payment = settings.mp_status === "Conectado" ||
     (premium && (settings.agenda_sin_pagos === true || settings.acepta_efectivo === true ||
       (settings.acepta_transferencia === true && Boolean(settings.datos_bancarios?.cbu || settings.datos_bancarios?.alias))));
-  const expiry = settings.fecha_vencimiento ? Date.parse(settings.fecha_vencimiento) : null;
-  const paused = ![true, "true"].includes(settings.activo) || settings.estado_suscripcion === "suspendido" ||
-    (expiry !== null && (!Number.isFinite(expiry) || expiry <= now));
+  const expiryDate = settings.fecha_vencimiento;
+  const expiry = /^\d{4}-\d{2}-\d{2}$/.test(expiryDate || "") ? Date.parse(`${expiryDate}T23:59:59.999-03:00`) : Date.parse(expiryDate || "");
+  const expired = Number.isFinite(expiry) && expiry <= now;
+  const active = [true, "true"].includes(settings.activo);
+  const subscriptionPaused = settings.estado_suscripcion === "suspendido" || expired;
+  const paused = !active || subscriptionPaused || (Boolean(expiryDate) && !Number.isFinite(expiry));
   const steps = [
     { id: "servicios", title: "Servicios", description: "Agregá el precio y la duración para que tus clientes puedan reservar.", done: service },
     { id: "horarios", title: "Horarios", description: "Elegí qué días atendés y en qué horarios.", done: schedule },
@@ -21,5 +24,5 @@ export function setupProgress(settings: any, services: any[], now = Date.now()) 
       ? "Elegí si pedís un pago al reservar o cobrás en el local."
       : "Conectá Mercado Pago para recibir reservas con seña o pago total.", done: payment },
   ];
-  return { steps, completed: steps.filter(step => step.done).length, paused, ready: !paused && steps.every(step => step.done) };
+  return { steps, completed: steps.filter(step => step.done).length, paused, canRenew: active && premium && subscriptionPaused, expired, ready: !paused && steps.every(step => step.done) };
 }
