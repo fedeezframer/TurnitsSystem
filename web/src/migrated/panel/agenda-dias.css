@@ -60,9 +60,6 @@
     .agenda-turn-list .agenda-appointment-summary { grid-column:2; justify-self:start; justify-items:start; text-align:left; }
 }
 
-.agenda-mobile-views { display:flex; gap:8px; }
-.agenda-mobile-views button { min-height:42px; padding:8px 15px; color:#344837; background:white; border:1px solid #d7e5d5; border-radius:10px; font:inherit; cursor:pointer; }
-.agenda-mobile-views button[aria-current=page] { color:#1b5b21; background:#e8f4e6; border-color:#aacaab; font-weight:700; }
 
 .agenda-calendar-layout[data-day-open=true] { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); column-gap:16px; }
 .agenda-appointment-summary { display:grid; gap:4px; justify-items:end; color:#3b513e; font-size:12px; text-align:right; }

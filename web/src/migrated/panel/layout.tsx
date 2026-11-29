@@ -845,10 +845,6 @@ function TurnitsPanel_Inner(props: any) {
                             subtitle={vistaAgenda === "calendario" ? "Elegí un día para ver sus reservas." : "Consultá tus reservas y gestioná los cobros y solicitudes pendientes."}
                             isMobile={isMobile}
                         />
-                        {isMobile && <nav className="agenda-mobile-views" aria-label="Vistas de Agenda">
-                            <button type="button" aria-current={vistaAgenda === "calendario" ? "page" : undefined} onClick={() => irA("agenda", "calendario")}>Calendario</button>
-                            <button type="button" aria-current={vistaAgenda === "turnos" ? "page" : undefined} onClick={() => irA("agenda", "turnos")}>Turnos</button>
-                        </nav>}
                         <SectionLoadingBoundary>
                             <AgendaPanel key={vistaAgenda}
                                 vista={vistaAgenda}
