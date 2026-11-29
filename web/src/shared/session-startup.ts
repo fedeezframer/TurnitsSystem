@@ -23,9 +23,9 @@ export type SessionVerification = {
 
 export function planRecoveryPath(search = "") {
   const status = new URLSearchParams(search).get("status");
-  const query = new URLSearchParams({ motivo: "vencido" });
+  const query = new URLSearchParams({ seccion: "plan", motivo: "vencido" });
   if (status?.startsWith("renovacion_")) query.set("status", status);
-  return `/renovar?${query}`;
+  return `/app/cuenta?${query}`;
 }
 
 // Self-contained: the HTML bootstrap uses the same selection and validation
