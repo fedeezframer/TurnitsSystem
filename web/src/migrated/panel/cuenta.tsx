@@ -908,7 +908,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-planes-dialog{width:100%;max-width:1040px;max-height:calc(100dvh - 48px);overflow:auto;padding:30px;border-radius:24px;background:#fff;box-shadow:0 24px 80px #0f172a26;box-sizing:border-box;color:#111827;font-family:${MenuCuenta_FONT};outline:none}
           .tn-planes-inline .tn-planes-dialog{max-width:none;max-height:none;overflow:visible;box-shadow:none}
           .tn-planes-inline .tn-planes-dialog:not(.tn-checkout-dialog,.tn-reduction-dialog,.tn-thanks-dialog){padding:0}
-          .tn-planes-inline .tn-planes-card.current{border-color:#196b1f}
+          .tn-planes-inline .tn-planes-grid{grid-auto-rows:1fr;align-items:stretch}
+          .tn-planes-inline .tn-planes-card.current{border-color:#8b9cb1;background:linear-gradient(180deg,#f0f4f9,#fff 48%);box-shadow:none}
           .tn-planes-dialog.tn-renewal-dialog{max-width:570px;position:relative;padding:52px 32px 32px;margin-inline:auto}
           .tn-renewal-dialog .tn-checkout-controls{top:14px;right:14px}
           .tn-renewal-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;margin-top:12px}
@@ -916,6 +917,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-planes-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:32px}
           .tn-planes-card{position:relative;border:1px solid #e2e8f0;border-radius:18px;padding:28px 23px;display:flex;flex-direction:column;min-width:0;gap:18px}
           .tn-planes-card.featured{border:1.5px solid #196b1f;background:linear-gradient(180deg,#196b1f0d,#fff 48%);box-shadow:0 8px 28px #196b1f15}
+          .tn-plan-badge{position:absolute;top:-14px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:6px 13px;border-radius:99px;background:#196b1f;color:#fff;font-size:12px;font-weight:700}
+          .tn-planes-inline .tn-plan-badge.current{background:#e8eef6;color:#263b52;box-shadow:inset 0 0 0 1px #8b9cb1}
           .tn-planes-dialog button:focus-visible,.tn-planes-dialog a:focus-visible{outline:2px solid #196b1f;outline-offset:3px}
           .tn-planes-dialog button:not(:disabled):hover{filter:brightness(.96)}
           @media(max-width:760px){.tn-planes-overlay{padding:12px}.tn-planes-dialog{padding:24px 18px;max-height:calc(100dvh - 24px);border-radius:20px}.tn-planes-grid{grid-template-columns:1fr;gap:26px}.tn-planes-card{padding:26px 22px}}
@@ -1031,21 +1034,25 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     const gratis = p.id === "gratis", featured = p.id === "basico", monto = periodo === "anual" && !gratis ? p.precio_anual : p.precio_mensual
                     const actual = cuenta?.plan === p.id && (inline || gratis || (cuenta?.estado === "activo" && (!cuenta.fecha_vencimiento || new Date(cuenta.fecha_vencimiento) > new Date())))
                     const current = inline && actual
+                    const planColor = current ? "#263b52" : featured ? "#196b1f" : "#111827"
                     const label = gratis ? actual ? "Plan actual" : "Pasar a Gratis"
                         : inline && actual ? "RENOVAR"
                         : inline ? planOrder[p.id] > planOrder[cuenta?.plan] ? "Mejorar plan" : `Pasar a ${p.nombre}`
                         : !automatica && periodo === "mensual" ? "Continuar"
                         : automatica?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"
                     return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
-                        {(current || featured) && <span style={{ position: "absolute", top: -14, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", padding: "6px 13px", borderRadius: 99, background: "#196b1f", color: "#fff", fontSize: 12, fontWeight: 700 }}>{current ? "Tu plan" : "Más elegido"}</span>}
+                        {(current || featured) && <span className={current ? "tn-plan-badge current" : "tn-plan-badge"}>
+                            {current && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
+                            {current ? "Tu plan" : "Más elegido"}
+                        </span>}
                         <div style={{ textAlign: "center" }}>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: featured ? "#196b1f" : "#111827" }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
-                            <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: featured ? "#196b1f" : "#111827", letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: planColor }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
+                            <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: planColor, letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
                             <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : "Por mes"}</div>
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
-                        <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: featured || (current && !gratis) ? "#196b1f" : gratis ? "#f1f5f9" : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
+                        <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: gratis ? "#f1f5f9" : current || featured ? planColor : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
                     </div>
                 })}</div>
                 {periodo === "anual" && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>Pago único por 365 días, con 33% de descuento sobre 12 mensualidades.</p>}
