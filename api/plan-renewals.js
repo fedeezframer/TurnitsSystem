@@ -134,6 +134,7 @@ export function registerPlanRenewals({
   app.post("/suscripcion/:slug/automatica", limiter, requireAuth, respond(async (req) => {
     if (!enabled) throw conflict("La renovación automática todavía no está habilitada.");
     const user = await userBySlug(req.params.slug);
+    if (read(await db.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id", user.id).maybeSingle())) throw conflict("La baja al vencimiento ya está programada. No se iniciará otro cobro.");
     const plan = req.body?.plan;
     if (!["basico", "premium"].includes(plan) || req.body?.autorizacion !== true) throw conflict("Elegí un plan y confirmá el cobro mensual.");
     const { fila, creada } = read(await db.rpc("preparar_renovacion_automatica", {
@@ -162,12 +163,9 @@ export function registerPlanRenewals({
     }
   }));
 
-  app.post("/suscripcion/:slug/automatica/cancelar", limiter, requireAuth, respond(async (req) => {
+  async function cancelAutomatic(user, checkoutId, onlyPending) {
     if (!configured) throw conflict("La renovación automática no está disponible.");
-    const checkoutId = req.body?.checkout_id;
-    const onlyPending = req.body?.solo_pendiente === true;
     if ((onlyPending || checkoutId !== undefined) && !localId(checkoutId)) throw conflict("Volvé a elegir el plan para actualizar el checkout.");
-    const user = await userBySlug(req.params.slug);
     const row = await current(user.id);
     if (!row) return { suscripcion: null };
     if (checkoutId && checkoutId !== row.id) throw conflict("El checkout cambió. Volvé a elegir el plan.");
@@ -202,6 +200,26 @@ export function registerPlanRenewals({
     if (updated.estado !== "cancelled") throw new Error("Cancelación no confirmada");
     if (onlyPending && (updated.ultimo_estado_pago || chargeDuringCancel || hasPayments(remote))) throw conflict("Mercado Pago registró un cobro. Revisá tu plan antes de volver a pagar.");
     return { suscripcion: null };
+  }
+
+  app.post("/suscripcion/:slug/automatica/cancelar", limiter, requireAuth, respond(async (req) => {
+    return cancelAutomatic(await userBySlug(req.params.slug), req.body?.checkout_id, req.body?.solo_pendiente === true);
+  }));
+
+  app.post("/suscripcion/:slug/cancelar-al-vencimiento", limiter, requireAuth, respond(async (req) => {
+    if (req.auth?.rol && req.auth.rol !== "owner") throw conflict("Solo el titular puede cancelar la suscripción.");
+    const user = await userBySlug(req.params.slug);
+    if (!["basico", "premium"].includes(user.plan) || !/^\d{4}-\d{2}-\d{2}$/.test(String(user.fecha_vencimiento || ""))) throw conflict("No hay un período pago vigente para cancelar.");
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(clock()));
+    if (user.fecha_vencimiento < today) throw conflict("El período ya terminó. Volvé a entrar al panel para elegir un plan.");
+    const scheduled = read(await db.from("plan_cancelaciones_programadas").select("plan,fecha_fin").eq("usuario_id", user.id).maybeSingle());
+    if (scheduled) return { cancelacion_programada: { plan: scheduled.plan, fecha_fin: scheduled.fecha_fin } };
+    const pending = read(await db.from("compras_planes").select("id").eq("usuario_id", user.id).in("estado", ["nuevo", "procesando", "pending", "unknown"]).limit(1));
+    if (pending?.length) throw conflict("Hay un pago en curso. Terminá o cancelá ese pago antes de solicitar la baja.");
+    if (await current(user.id)) await cancelAutomatic(user);
+    const { error } = await db.from("plan_cancelaciones_programadas").upsert({ usuario_id: user.id, plan: user.plan, fecha_fin: user.fecha_vencimiento }, { onConflict: "usuario_id" });
+    if (error) throw error;
+    return { cancelacion_programada: { plan: user.plan, fecha_fin: user.fecha_vencimiento } };
   }));
 
   app.post("/webhook/suscripciones-turnits", async (req, res) => {

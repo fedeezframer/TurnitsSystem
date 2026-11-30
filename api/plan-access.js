@@ -24,7 +24,7 @@ const billingRoutes = {
   PUT: new Set(["/cuenta/:slug/preferencias"]),
   POST: new Set([
     "/cuenta/:slug/cambiar-email",
-    "/suscripcion/:slug/automatica", "/suscripcion/:slug/automatica/cancelar",
+    "/suscripcion/:slug/automatica", "/suscripcion/:slug/automatica/cancelar", "/suscripcion/:slug/cancelar-al-vencimiento",
     "/suscripcion/:slug/compra", "/suscripcion/:slug/compra/:id/cancelar", "/suscripcion/:slug/compra/:id/pagar",
     "/renovacion/checkout/:slug", "/renovacion/downgrade/:slug",
   ]),

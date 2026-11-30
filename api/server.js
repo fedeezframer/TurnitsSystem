@@ -2274,12 +2274,24 @@ app.get("/verify-session", async (req, res) => {
         nombre_persona: `${miembro.nombre}${miembro.apellido ? ` ${miembro.apellido}` : ""}`,
       });
     }
-    const { data: user, error: errorUsuario } = await supabase.from("usuarios")
-      .select("slug, business_name, email, nombre_persona, activo, plan, estado_suscripcion, fecha_vencimiento")
+    let { data: user, error: errorUsuario } = await supabase.from("usuarios")
+      .select("id, slug, business_name, email, nombre_persona, activo, plan, estado_suscripcion, fecha_vencimiento")
       .eq("slug", payload.slug).maybeSingle();
 
     if (errorUsuario) throw errorUsuario;
     if (!user) return res.json({ active: false, reason: "not_found" });
+    if (planVencido(user)) {
+      const { data: scheduled, error: scheduleError } = await supabase.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id", user.id).maybeSingle();
+      if (scheduleError) throw scheduleError;
+      if (scheduled) {
+        const { data: finished, error: finishError } = await supabase.rpc("finalizar_cancelacion_plan", { p_usuario_id: user.id });
+        if (finishError) throw finishError;
+        if (finished) invalidateCache(user.slug);
+        const refreshed = await supabase.from("usuarios").select("id, slug, business_name, email, nombre_persona, activo, plan, estado_suscripcion, fecha_vencimiento").eq("id", user.id).single();
+        if (refreshed.error) throw refreshed.error;
+        user = refreshed.data;
+      }
+    }
     const vencida = planVencido(user);
     if (!isActivo(user.activo) && !vencida) return res.json({ active: false, reason: "not_found" });
 
@@ -8518,7 +8530,9 @@ app.get("/suscripcion/:slug", requireAuth, async(req,res)=>{
       if(ultimoError)throw ultimoError;
       retomada=ultima;
     }
-    res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,vencida:planVencido(u),
+    const { data: scheduled, error: scheduleError } = await supabase.from("plan_cancelaciones_programadas").select("plan,fecha_fin").eq("usuario_id",u.id).maybeSingle();
+    if(scheduleError)throw scheduleError;
+    res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,vencida:planVencido(u),cancelacion_programada:scheduled,
       tarjeta_disponible:!!(process.env.MP_TURNERO_PUBLIC_KEY && MP_PLATFORM_TOKEN),
       compra:retomada?compraParaPanel(retomada,u.email):null,reducciones});
   }catch(e){res.status(500).json({success:false,error:"No se pudo cargar la suscripción. Revisá la instalación del servidor y la base de datos."});}
@@ -8534,6 +8548,9 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
     const {data:abierta,error:openError}=await supabase.from("compras_planes").select("*").eq("usuario_id",u.id).in("estado",["nuevo","procesando","pending","unknown"]).maybeSingle();
     if(openError)throw openError;
     if(abierta)return res.status(409).json({success:false,error:"Ya hay una compra abierta. Consultá su estado antes de crear otra.",compra:compraParaPanel(abierta,u.email)});
+    const {data:bajaProgramada,error:bajaError}=await supabase.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id",u.id).maybeSingle();
+    if(bajaError)throw bajaError;
+    if(bajaProgramada)return res.status(409).json({success:false,error:"La baja al vencimiento ya está programada. No se iniciará otro cobro."});
     if(await hasAutomaticPlanRenewal(u.id)) return res.status(409).json({success:false,error:"Tu suscripción cambió. Volvé a elegir el plan."});
     const {data:c,error}=await supabase.from("compras_planes").insert({usuario_id:u.id,slug,...oferta,medio}).select("*").single();
     if(error)throw error;
@@ -8647,6 +8664,9 @@ app.post("/renovacion/checkout/:slug", requireAuth, async (req, res) => {
 
     if (error) throw error;
     if (!user) return res.status(404).json({ success: false, error: "Negocio no encontrado." });
+    const { data: bajaProgramada, error: bajaError } = await supabase.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id", user.id).maybeSingle();
+    if (bajaError) throw bajaError;
+    if (bajaProgramada) return res.status(409).json({ success: false, error: "La baja al vencimiento ya está programada. No se iniciará otro cobro." });
     const planCompra = req.body?.plan || (user.plan === "premium" ? "premium" : "basico");
     if (await hasAutomaticPlanRenewal(user.id)) return res.status(409).json({ success: false, error: "Gestioná primero la renovación automática desde Mi plan." });
     if (!["basico", "premium"].includes(planCompra)) return res.status(400).json({ success: false, error: "Elegí Básico o Premium." });
@@ -8683,6 +8703,9 @@ app.post("/renovacion/downgrade/:slug", requireAuth, async (req, res) => {
     if (user.plan === "gratis") {
       return res.json({ success: true, plan: "gratis", mensaje: "Tu cuenta ya está en Plan Gratis." });
     }
+    const { data: bajaProgramada, error: bajaError } = await supabase.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id", user.id).maybeSingle();
+    if (bajaError) throw bajaError;
+    if (bajaProgramada) return res.status(409).json({ success: false, error: "Tu baja al vencimiento ya está programada. El plan seguirá activo hasta entonces." });
     if (await hasAutomaticPlanRenewal(user.id)) return res.status(409).json({ success: false, error: "Tu suscripción cambió. Volvé a elegir el plan." });
 
     // El ajuste de límites y el cambio de plan se confirman juntos.
@@ -9893,6 +9916,20 @@ app.get("/cron/referidos", requireAdminKey, async (req, res) => {
 app.get("/cron/check-vencimientos", requireAdminKey, async (req, res) => {
   try {
     const hoyISO = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" })).toISOString().split("T")[0];
+    const { data: bajasPendientes, error: bajasError } = await supabase.from("plan_cancelaciones_programadas").select("usuario_id").lt("fecha_fin", hoyISO);
+    if (bajasError) throw bajasError;
+    const bajasAplicadas = [];
+    for (const baja of bajasPendientes || []) {
+      try {
+        const { data: applied, error } = await supabase.rpc("finalizar_cancelacion_plan", { p_usuario_id: baja.usuario_id });
+        if (error) throw error;
+        if (applied) {
+          bajasAplicadas.push(baja.usuario_id);
+          const { data: cuenta } = await supabase.from("usuarios").select("slug").eq("id", baja.usuario_id).maybeSingle();
+          if (cuenta?.slug) invalidateCache(cuenta.slug);
+        }
+      } catch (error) { console.error("No se pudo finalizar una baja programada:", error.message); }
+    }
 
     const { data: vencidos, error } = await supabase.from("usuarios")
       .select("id, slug, premium_promo, plan").eq("activo", "true").neq("estado_suscripcion", "suspendido")
@@ -9950,7 +9987,7 @@ app.get("/cron/check-vencimientos", requireAdminKey, async (req, res) => {
       }
     }
 
-    res.json({ success: true, fecha: hoyISO, suspendidos: slugs, reactivados: slugsReactivar, avisados_vencimiento: avisados });
+    res.json({ success: true, fecha: hoyISO, bajas_programadas_aplicadas: bajasAplicadas.length, suspendidos: slugs, reactivados: slugsReactivar, avisados_vencimiento: avisados });
   } catch (e) {
     res.status(500).json({ success: false, error: e.message });
   }
