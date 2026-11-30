@@ -5,6 +5,7 @@ const config: CapacitorConfig = {
   appName: "Turnits Negocios",
   webDir: "dist",
   server: { androidScheme: "https" },
+  plugins: { CapacitorHttp: { enabled: true } },
 }
 
 export default config
