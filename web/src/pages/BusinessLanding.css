@@ -99,9 +99,6 @@
 .bl-work-list{overflow-x:auto;scrollbar-width:none;overscroll-behavior-inline:contain}
 .bl-work-list::-webkit-scrollbar{display:none}
 .bl-work-track,.bl-work-group{display:flex;width:max-content}
-.bl-work-track:not(.is-static){animation:bl-work-drift var(--bl-work-duration,48s) linear infinite}
-.bl-work-list:hover .bl-work-track,.bl-work-list:focus-within .bl-work-track,.bl-work-list:active .bl-work-track{animation-play-state:paused}
-@keyframes bl-work-drift{to{transform:translate3d(-50%,0,0)}}
 .bl-work-group{flex:none;gap:13px;padding-right:13px}
 .bl-work{flex:0 0 min(25vw,280px);width:min(25vw,280px);min-width:0;border:1px solid #e1e9e1;border-radius:17px;background:#fff;overflow:hidden}
 .bl-work-photo{aspect-ratio:1;overflow:hidden;background:#ecf1eb}

@@ -56,6 +56,40 @@ interface Member { id: string; nombre: string; apellido?: string; color?: string
 interface Review { id: string; nombre: string; comentario?: string; puntuacion: number; created_at?: string }
 interface Branch { id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
+function LoopingWorkList({ children, active, duration }: { children: (group: number) => React.ReactNode; active: boolean; duration: number }) {
+  const list = React.useRef<HTMLDivElement>(null)
+  const paused = React.useRef(false)
+  React.useEffect(() => {
+    const node = list.current
+    if (!node || !active) return
+    const group = node.querySelector<HTMLElement>(".bl-work-group")
+    if (!group) return
+    let width = group.getBoundingClientRect().width
+    let frame = 0
+    let last = 0
+    const center = () => { width = group.getBoundingClientRect().width; node.scrollLeft = width }
+    center()
+    const resize = new ResizeObserver(center)
+    resize.observe(group)
+    const tick = (time: number) => {
+      if (!paused.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && last && width)
+        node.scrollLeft += Math.min(time - last, 50) * width / (duration * 1000)
+      last = time
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => { cancelAnimationFrame(frame); resize.disconnect() }
+  }, [active, duration])
+  const wrap = () => {
+    const node = list.current
+    const width = node?.querySelector<HTMLElement>(".bl-work-group")?.getBoundingClientRect().width || 0
+    if (!node || !width || !active) return
+    if (node.scrollLeft < width / 2) node.scrollLeft += width
+    else if (node.scrollLeft > width * 1.5) node.scrollLeft -= width
+  }
+  return <div ref={list} className="bl-work-list" onScroll={wrap} onPointerEnter={() => { paused.current = true }} onPointerLeave={() => { paused.current = false }} onPointerDown={() => { paused.current = true }} onPointerUp={() => { paused.current = false }} onFocusCapture={() => { paused.current = true }} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) paused.current = false }}><div className={`bl-work-track${active ? "" : " is-static"}`}>{(active ? [0, 1, 2] : [0]).map(group => <div className="bl-work-group" key={group}>{children(group)}</div>)}</div></div>
+}
+
 async function getJson(path: string, signal?: AbortSignal) {
   const response = await fetch(`${appConfig.apiUrl}${path}`, { signal, cache: "no-store" })
   const data = await response.json().catch(() => null)
@@ -475,11 +509,11 @@ export default function BusinessLanding() {
           </article>
         })}</div></section>}
 
-        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><div className="bl-work-list"><div className={`bl-work-track${works.length < 2 ? " is-static" : ""}`} style={{ "--bl-work-duration": `${Math.ceil(4 / works.length) * works.length * 12}s` } as React.CSSProperties}>{(works.length > 1 ? [0, 1] : [0]).map(group => <div className="bl-work-group" key={group}>{Array.from({ length: works.length > 1 ? Math.ceil(4 / works.length) : 1 }, () => works).flat().map(({ url, post, description }, index) => {
+        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList active={works.length > 1} duration={Math.ceil(4 / works.length) * works.length * 12}>{group => Array.from({ length: works.length > 1 ? Math.ceil(4 / works.length) : 1 }, () => works).flat().map(({ url, post, description }, index) => {
           const linked = services.find(service => service.id === post?.servicio_id)
-          const duplicate = group === 1 || index >= works.length
+          const duplicate = group !== 1 || index >= works.length
           return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><div className="bl-work-photo"><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></div><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
-        })}</div>)}</div></div></section>}
+        })}</LoopingWorkList></section>}
 
         {rankedPromos.length > 0 && <section id="bl-promos" className="bl-section bl-promotions"><div className="bl-section-heading"><div><h2>Más para vos, por menos</h2><p>Combos y beneficios para tu próxima visita.</p></div></div><div className="bl-promo-grid">{rankedPromos.map(promoCard)}</div></section>}
 
