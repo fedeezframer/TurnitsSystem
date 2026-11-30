@@ -8563,9 +8563,6 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
       .not("fecha_inicio_programada","is",null).maybeSingle();
     if(scheduledError)throw scheduledError;
     if(programada)return res.status(409).json({success:false,error:"Ya tenés un cambio de plan pago y programado. Esperá a que comience antes de comprar otro."});
-    const {data:bajaProgramada,error:bajaError}=await supabase.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id",u.id).maybeSingle();
-    if(bajaError)throw bajaError;
-    if(bajaProgramada)return res.status(409).json({success:false,error:"La baja al vencimiento ya está programada. No se iniciará otro cobro."});
     if(await hasAutomaticPlanRenewal(u.id)) return res.status(409).json({success:false,error:"Tu suscripción cambió. Volvé a elegir el plan."});
     const {data:c,error}=await supabase.from("compras_planes").insert({usuario_id:u.id,slug,...oferta,medio}).select("*").single();
     if(error)throw error;
