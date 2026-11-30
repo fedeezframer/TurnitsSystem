@@ -126,12 +126,10 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
   const [editing, setEditing] = useState<"name" | "business" | "email" | "phone" | null>(null)
   const [draft, setDraft] = useState({ nombre_persona: "", apellido: "", business_name: "", email: "", telefono: "" })
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState("")
   const [fieldError, setFieldError] = useState("")
   function begin(field: "name" | "business" | "email" | "phone") {
     if (!settings && field !== "email") return
     setDraft({ nombre_persona: settings?.nombre_persona || "", apellido: settings?.apellido || "", business_name: settings?.business_name || "", email: identity.email || "", telefono: settings?.telefono || "" })
-    setMessage("")
     setFieldError("")
     setEditing(field)
   }
@@ -150,7 +148,6 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
         const body = await response.json()
         if (!response.ok || !body.success) throw new Error(body.error || "No pudimos enviar el enlace.")
         setEditing(null)
-        setMessage("Revisá el nuevo correo y confirmá el cambio desde el enlace. Vence en una hora.")
       } catch (error) { setFieldError(error instanceof Error ? error.message : "No pudimos enviar el enlace.") }
       finally { setBusy(false) }
       return
@@ -163,7 +160,6 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
       const body = await response.json()
       if (!response.ok || !body.success) throw new Error(body.error || "No pudimos guardar los cambios.")
       setEditing(null)
-      setMessage("Datos guardados.")
       reload()
     } catch (error) { setFieldError(error instanceof Error ? error.message : "No pudimos guardar los cambios.") }
     finally { setBusy(false) }
@@ -184,11 +180,9 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
         {(editing === "name" ? [["nombre_persona", "Nombre"], ["apellido", "Apellido"]] : editing === "business" ? [["business_name", "Nombre del negocio"]] : editing === "email" ? [["email", "Nuevo correo"]] : [["telefono", "Teléfono"]]).map(([key, title]) => <label key={key}><span className="sr-only">{title}</span><input autoFocus={key === (editing === "name" ? "nombre_persona" : editing === "business" ? "business_name" : editing === "email" ? "email" : "telefono")} type={key === "email" ? "email" : key === "telefono" ? "tel" : "text"} value={draft[key as keyof typeof draft]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} placeholder={title} required={key !== "apellido"} maxLength={key === "telefono" ? 24 : key === "email" ? 254 : 80} /></label>)}
         {editing === "email" && <p>El correo actual seguirá activo hasta que confirmes el nuevo.</p>}
         {fieldError && <p role="alert" className="turnits-account-editor-error">{fieldError}</p>}
-        <div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={busy}>{busy ? "Guardando…" : editing === "email" ? "Enviar enlace" : "Guardar"}</button><button type="button" style={action} onClick={() => { setEditing(null); setFieldError("") }} disabled={busy}>Cancelar</button></div>
+        <div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={busy}>{busy ? "Guardando…" : editing === "email" ? "Enviar enlace" : "Guardar"}</button></div>
       </form>
     </AccountEditor>}</AnimatePresence>
-    {message && <p role="status">{message}</p>}
-    {new URLSearchParams(window.location.search).get("email") === "ok" && <p role="status">Correo verificado. Ya podés ingresar con la nueva dirección.</p>}
     {new URLSearchParams(window.location.search).get("email") === "error" && <p role="alert">El enlace venció o no se pudo confirmar. Solicitá uno nuevo.</p>}
   </>
 }
@@ -272,11 +266,11 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
       })}
     </div></div>}
     {catalog && <div style={{ marginTop: 24 }}>
-      {manage && !recurring && <p role="status" style={{ ...muted, marginBottom: 16 }}>Este plan no tiene débito automático. Para dejar el plan pago, elegí «Pasar a Gratis». Antes de confirmar verás qué funciones y configuraciones cambiarán.</p>}
+      {manage && !recurring && <div style={{ ...muted, marginBottom: 16 }}>Este plan no tiene débito automático. Para dejar el plan pago, elegí «Pasar a Gratis». Antes de confirmar verás qué funciones y configuraciones cambiarán.</div>}
       <MenuCuentaPlanesModal key={manage ? "manage" : "plans"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl} initialManage={manage && recurring} onAutomaticChange={() => setAttempt(value => value + 1)} inlineCatalog={{ slug: session.slug, token: session.token, account }} />
     </div>}
     {!catalog && <p style={{ ...muted, marginTop: 24 }}>Desde acá podés cambiar de plan, renovar o gestionar una suscripción activa o pausada. El plan anual se paga una sola vez.</p>}
-    {identity.suscripcion?.vencida && <p role="status" style={{ color: "var(--account-danger)" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</p>}
+    {identity.suscripcion?.vencida && <div style={{ color: "var(--account-danger)" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</div>}
   </>
 }
 
@@ -303,7 +297,7 @@ function BillingSection({ session, settings, panel }: { session: StoredSession; 
     {income ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 52, marginTop: 20 }}>
       {([["mercadopago", "Mercado Pago", "/assets/account/thesvg-color_mercado-pago.svg"], ["transferencia", "Transferencia", "/assets/panel-nav/fluent_payment-wireless-28-regular.svg"], ["efectivo", "Efectivo", "/assets/framer/achqfrkbUx8FK9Bi6iacF2pOKI.svg"]] as const).map(([key, label, icon]) =>
         <div key={key} style={{ minWidth: 0 }}><div style={{ display: "flex", alignItems: "center", gap: 8 }}><img src={icon} width={29} height={25} alt="" /><strong style={{ fontSize: 20 }}>{label}</strong></div><p style={{ fontSize: 24, fontWeight: 700, margin: "18px 0 8px" }}>{money(income[key])}</p><p style={{ ...muted, fontWeight: 600 }}>en servicios</p></div>)}
-    </div> : failed ? <p role="status">No pudimos consultar las finanzas de este mes.</p> : <AccountSkeleton rows={3} />}
+    </div> : failed ? <p role="alert">No pudimos consultar las finanzas de este mes.</p> : <AccountSkeleton rows={3} />}
     {summary && <Row title="Comisión de la plataforma" description="Total registrado este mes"><strong>{money(summary.comisionesTurnits)}</strong></Row>}
     <p style={{ ...muted, marginTop: 28 }}>Estos importes corresponden a servicios registrados. El historial de facturas y el desglose de productos o membresías todavía no están disponibles.</p>
     {settings && <p style={{ ...muted, marginTop: 14 }}>Medios configurados: Mercado Pago {settings.mp_status === "Conectado" ? "vinculado" : "sin vincular"}; transferencia {settings.acepta_transferencia ? "activa" : "inactiva"}; efectivo {settings.acepta_efectivo ? "activo" : "inactivo"}.</p>}
@@ -405,7 +399,7 @@ export default function BusinessAccount() {
       const body = await response.json()
       if (!response.ok || !body.success) throw new Error(body.error || "No pudimos completar el cambio.")
       if (passwordStep === "code") setPasswordStep("new")
-      else { setPasswordStep(null); setPasswordCode(""); setNewPassword(""); setConfirmPassword(""); setResetMessage("Contraseña actualizada.") }
+      else { setPasswordStep(null); setPasswordCode(""); setNewPassword(""); setConfirmPassword("") }
     } catch (error) { setPasswordError(error instanceof Error ? error.message : "No pudimos completar el cambio.") }
     finally { setResetting(false) }
   }
@@ -442,7 +436,7 @@ export default function BusinessAccount() {
         {section === "facturacion" && <BillingSection session={session} settings={settings} panel={panel} />}
         {section === "notificaciones" && <AccountOptions session={session} section="notificaciones" />}
         {section === "apariencia" && <AccountOptions session={session} section="apariencia" />}
-        {section === "seguridad" && <><Row title="Contraseña" description="Te enviaremos un correo para cambiarla"><span aria-label="Contraseña oculta">••••••••••••</span><button type="button" style={{ ...action, color: "var(--account-text)" }} aria-label="Cambiar contraseña" onClick={resetPassword} disabled={resetting}>{resetting ? "Enviando…" : <AccountIcon name="i-pencil" size={19} />}</button></Row><Row title="Política de privacidad" description="Cómo cuidamos y usamos tus datos" last><Link to="/privacidad" target="_blank" rel="noopener noreferrer" aria-label="Política de privacidad, se abre en una pestaña nueva" style={action}>Ir al documento ↗</Link></Row><Row title="Términos y condiciones" description="Condiciones de uso de Turnits" last><Link to="/terminos" target="_blank" rel="noopener noreferrer" aria-label="Términos y condiciones, se abre en una pestaña nueva" style={action}>Ir al documento ↗</Link></Row>{resetMessage && <p role="status">{resetMessage}</p>}<AnimatePresence>{passwordStep && <AccountEditor key="password" title={passwordStep === "code" ? "Cambiar contraseña" : "Nueva contraseña"} subtitle={passwordStep === "code" ? "Se envió un correo al correo asociado" : "Elegí una contraseña segura para tu cuenta"} onClose={() => { if (!resetting) { setPasswordStep(null); setPasswordError("") } }}><form className="turnits-account-editor-form" onSubmit={submitPassword}>{passwordStep === "code" ? <><label className="turnits-account-code"><span className="sr-only">Código de seis dígitos</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={passwordCode} onChange={event => setPasswordCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /><span className="turnits-account-code-boxes" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index}>{passwordCode[index] || ""}</span>)}</span></label><button type="button" style={action} onClick={resetPassword} disabled={resetting}>Reenviar código</button></> : <><label><span>Contraseña nueva</span><input autoFocus type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={event => setNewPassword(event.target.value)} required /></label><label><span>Confirmar contraseña</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required /></label></>}{passwordError && <p role="alert" className="turnits-account-editor-error">{passwordError}</p>}<div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={resetting}>{resetting ? "Procesando…" : passwordStep === "code" ? "Continuar" : "Guardar contraseña"}</button><button type="button" style={action} onClick={() => { setPasswordStep(null); setPasswordError("") }} disabled={resetting}>Cancelar</button></div></form></AccountEditor>}</AnimatePresence></>}
+        {section === "seguridad" && <><Row title="Contraseña" description="Te enviaremos un correo para cambiarla"><span aria-label="Contraseña oculta">••••••••••••</span><button type="button" style={{ ...action, color: "var(--account-text)" }} aria-label="Cambiar contraseña" onClick={resetPassword} disabled={resetting}>{resetting ? "Enviando…" : <AccountIcon name="i-pencil" size={19} />}</button></Row><Row title="Política de privacidad" description="Cómo cuidamos y usamos tus datos" last><Link to="/privacidad" target="_blank" rel="noopener noreferrer" aria-label="Política de privacidad, se abre en una pestaña nueva" style={action}>Ir al documento ↗</Link></Row><Row title="Términos y condiciones" description="Condiciones de uso de Turnits" last><Link to="/terminos" target="_blank" rel="noopener noreferrer" aria-label="Términos y condiciones, se abre en una pestaña nueva" style={action}>Ir al documento ↗</Link></Row>{resetMessage && <p role="alert">{resetMessage}</p>}<AnimatePresence>{passwordStep && <AccountEditor key="password" title={passwordStep === "code" ? "Cambiar contraseña" : "Nueva contraseña"} subtitle={passwordStep === "code" ? "Se envió un correo al correo asociado" : "Elegí una contraseña segura para tu cuenta"} onClose={() => { if (!resetting) { setPasswordStep(null); setPasswordError("") } }}><form className="turnits-account-editor-form" onSubmit={submitPassword}>{passwordStep === "code" ? <><label className="turnits-account-code"><span className="sr-only">Código de seis dígitos</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={passwordCode} onChange={event => setPasswordCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /><span className="turnits-account-code-boxes" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index}>{passwordCode[index] || ""}</span>)}</span></label><button type="button" style={action} onClick={resetPassword} disabled={resetting}>Reenviar código</button></> : <><label><span>Contraseña nueva</span><input autoFocus type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={event => setNewPassword(event.target.value)} required /></label><label><span>Confirmar contraseña</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required /></label></>}{passwordError && <p role="alert" className="turnits-account-editor-error">{passwordError}</p>}<div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={resetting}>{resetting ? "Procesando…" : passwordStep === "code" ? "Continuar" : "Guardar contraseña"}</button></div></form></AccountEditor>}</AnimatePresence></>}
         {section === "conexiones" && <ConnectionsSection session={session} />}
         {createPortal(<AnimatePresence>{deleting && <MenuCuentaEliminarModal api={appConfig.apiUrl} email={identity.email || ""} plan={identity.plan || ""} logoutUrl="/login" onClose={closeDelete} session={session} />}</AnimatePresence>, document.body)}
       </div>}

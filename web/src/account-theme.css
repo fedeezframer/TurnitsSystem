@@ -52,7 +52,8 @@ button.turnits-back-button.turnits-account-editor-back { position: absolute; rig
 .turnits-account-editor-form { display: grid; gap: 38px; margin-top: 44px; max-width: 360px; }
 .turnits-account-editor-form label { display: grid; gap: 6px; }
 .turnits-account-editor-form label > span:not(.sr-only) { font-size: 14px; }
-.turnits-account-editor-form label > input { width: 100%; padding: 0 0 2px; border: 0; border-bottom: 1px solid var(--account-text); border-radius: 0; outline-offset: 4px; background: transparent; color: var(--account-text); font: inherit; font-size: 18px; }
+.turnits-account-editor-form label > input { width: 100%; padding: 0 0 2px; border: 0; border-bottom: 1px solid var(--account-text); border-radius: 0; outline: none; box-shadow: none; background: transparent; color: var(--account-text); font: inherit; font-size: 18px; }
+.turnits-account-editor-form label > input:focus { border-bottom: 2px solid var(--account-text); padding-bottom: 1px; outline: none; box-shadow: none; }
 .turnits-account-editor-form > p { margin: 0; color: var(--account-muted); font-size: 14px; }
 .turnits-account-editor-form .turnits-account-editor-error { color: var(--account-danger); }
 .turnits-account-editor-actions { display: flex; align-items: center; gap: 22px; margin-top: 12px; }
