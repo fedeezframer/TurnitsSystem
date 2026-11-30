@@ -26,6 +26,7 @@ import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
 import { registerAccountPreferences } from "./account-preferences.js";
 import { sendAccountEmail } from "./account-email.js";
+import { registerAccountPasswordCode } from "./account-password-code.js";
 import { diasHastaVencer, permiteRecuperarPlan, planTieneFuncionesPremium, planVencido, vencimientoPlanMs } from "./plan-access.js";
 import { createReferenceCleanup } from "./quote-references.js";
 import { validateEnvironment, stagingMiddleware } from "./environment.js";
@@ -1031,6 +1032,7 @@ async function requireAuth(req, res, next) {
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug});
 allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
+registerAccountPasswordCode({ app, db: supabase, requireAuth, limiter: limiterAuth, bcrypt, rounds: BCRYPT_ROUNDS, validatePassword, passwordError: PASSWORD_ERROR });
 registerMembresias({ app, supabase, requireAuth, cleanSlug, isActivo, diasHastaVencer, catalogoConProfesionales });
 const consumerAccounts=createConsumerAccounts({app,supabase,bcrypt,jwt,limiterAuth,limiterCodigo,limiterRegistroAgenda,fetch,
   mailUrl:APPS_SCRIPT_URL,rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});

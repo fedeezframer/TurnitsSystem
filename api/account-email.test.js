@@ -30,3 +30,14 @@ test("account mail rejects missing configuration and unconfirmed responses", asy
   await assert.rejects(sendAccountEmail({ ...message, fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /did not confirm/);
   await assert.rejects(sendAccountEmail({ ...message, fetchImpl: async () => ({ ok: false, status: 429 }) }), /rejected/);
 });
+
+test("password code mail shows six digits without a reset link", async () => {
+  let body;
+  await sendAccountEmail({ ...message, code: "004219", action: undefined, url: undefined, fetchImpl: async (_url, options) => {
+    body = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ id: "code-mail" }) };
+  } });
+  assert.match(body.text, /Código: 004219/);
+  assert.match(body.html, /004219/);
+  assert.doesNotMatch(body.text, /undefined/);
+});
