@@ -17,7 +17,8 @@ export function registerMembresias({ app, supabase, requireAuth, cleanSlug, isAc
       return await action(req, res, slug);
     } catch (error) {
       console.error("Membresías:", error.code || error.name);
-      return res.status(500).json({ success: false, error: "No pudimos completar la operación." });
+      const limited = error.code === "P0001" && /^Límite de /.test(error.message);
+      return res.status(limited ? 409 : 500).json({ success: false, error: limited ? error.message : "No pudimos completar la operación." });
     }
   };
 

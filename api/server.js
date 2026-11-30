@@ -1575,8 +1575,8 @@ app.get("/panel-version", (_, res) => res.json({ success: true, version: PANEL_V
 // POST /registro/iniciar
 // ══════════════════════════════════════════════════════════════
 app.get("/planes", (_req,res) => res.json({success:true, moneda:"ARS", dias_prueba_basico:DIAS_PRUEBA, dias_prueba_premium:DIAS_PRUEBA, comision_trial:{minima:0,tasa:0}, comision_trial_por_plan:{basico:configComisionPlan("basico","trial"),premium:configComisionPlan("premium","trial")}, planes:[
-  {id:"gratis",nombre:"Gratis",precio_mensual:0,miembros_adicionales:0,comision_minima:300,comision_tasa:0.02,comision_umbral_ars:0,clientes_visibles:10,finanzas:true,temas:false,promociones:false,pagos_directos:false,sin_cobro:false,sucursales:false,soporte:"lista_espera"},
-  {id:"basico",nombre:"Básico",precio_mensual:PRECIO_BASICO,precio_anual:precioAnualPlan("basico"),descuento_anual:33,dias_anual:365,miembros_adicionales:2,comision_minima:0,comision_tasa:0,clientes_visibles:50,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:false,soporte:"lista_espera"},
+  {id:"gratis",nombre:"Gratis",precio_mensual:0,miembros_adicionales:0,comision_minima:300,comision_tasa:0.02,comision_umbral_ars:0,clientes_visibles:10,finanzas:true,temas:false,promociones:true,pagos_directos:false,sin_cobro:false,sucursales:false,limites:{servicios:5,productos:5,promociones:3,suscripciones:1},soporte:"lista_espera"},
+  {id:"basico",nombre:"Básico",precio_mensual:PRECIO_BASICO,precio_anual:precioAnualPlan("basico"),descuento_anual:33,dias_anual:365,miembros_adicionales:2,comision_minima:0,comision_tasa:0,clientes_visibles:50,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:false,limites:{servicios:10,productos:10,promociones:10,suscripciones:5},soporte:"lista_espera"},
   {id:"premium",nombre:"Premium",precio_mensual:PRECIO_PREMIUM,precio_anual:precioAnualPlan("premium"),descuento_anual:33,dias_anual:365,miembros_adicionales:null,comision_minima:0,comision_tasa:0,comision_umbral_ars:0,clientes_visibles:null,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:true,soporte:"prioritario"}
 ]}));
 
@@ -2440,6 +2440,10 @@ const { data: user, error } = await supabase.from("usuarios")
       return res.json({ success: true, suspendido: true, negocio: { slug: user.slug, business_name: user.business_name } });
     }
 
+    if (user.plan === "gratis" && !user.mp_access_token) {
+      return res.json({ success: true, suspendido: true, motivo: "mercadopago_requerido", negocio: { slug: user.slug, business_name: user.business_name } });
+    }
+
     // Deuda de comisiones (límite alcanzado o vencida): misma respuesta que
     // cuando no se paga el plan, así la página pública cae en el 404.
     // No toca estado_suscripcion: al pagar, la agenda vuelve sola.
@@ -2664,7 +2668,7 @@ async function resolverPromoBooking(slug,id,servicioId,fecha,equipoId,redeem) {
   if(!id) return null;
   const {data:negocioPlan,error:planError}=await supabase.from('usuarios').select('plan').eq('slug',slug).maybeSingle();
   if(planError)throw planError;
-  if(!negocioPlan || !planTieneFuncionesPremium(negocioPlan.plan))throw promoError('Las promociones no están disponibles para este negocio.');
+  if(!negocioPlan || !PLANES_VALIDOS.includes(negocioPlan.plan))throw promoError('Las promociones no están disponibles para este negocio.');
   if(!UUID_REGEX.test(String(id)))throw promoError('La promoción seleccionada no es válida.');
   const {data:p,error}=await supabase.from('promociones').select('*').eq('slug',slug).eq('id',id).maybeSingle();if(error)throw error;
   const today=promoHoyArgentina();
@@ -2723,7 +2727,7 @@ app.get('/promociones/:slug',limiterBooking,promocionesAsync(async(req,res)=>{
   const slug=cleanSlug(req.params.slug),today=promoHoyArgentina();
   const {data:negocio,error:ne}=await supabase.from('usuarios').select('activo,plan').eq('slug',slug).maybeSingle();if(ne)throw ne;
   if(!negocio || !isActivo(negocio.activo))return res.status(404).json({success:false,error:'Negocio no disponible.'});
-  if(!planTieneFuncionesPremium(negocio.plan))return res.json({success:true,promociones:[]});
+  if(!PLANES_VALIDOS.includes(negocio.plan))return res.json({success:true,promociones:[]});
   const {data,error}=await supabase.from('promociones').select('id,items').eq('slug',slug).eq('activo',true).lte('fecha_inicio',today).gte('fecha_fin',today).order('created_at',{ascending:false});
   if(error && ['42P01','PGRST205'].includes(error.code))return res.json({success:true,promociones:[]});if(error)throw error;
   const promociones=[];
@@ -3150,7 +3154,7 @@ app.post("/admin/servicios", requireAuth, async (req, res) => {
     res.status(201).json({ success: true, servicio: { ...data, activo: isActivo(data.activo) } });
   } catch (e) {
     console.error("Error creando servicio:", e.message);
-    res.status(500).json({ success: false, error: "No se pudo crear el servicio." });
+    res.status(e.code === "P0001" && /^Límite de /.test(e.message) ? 409 : 500).json({ success: false, error: e.code === "P0001" && /^Límite de /.test(e.message) ? e.message : "No se pudo crear el servicio." });
   }
 });
 
@@ -3458,7 +3462,7 @@ app.post("/admin/extras", requireAuth, async (req, res) => {
     res.status(201).json({ success: true, extra: (await catalogoConProfesionales(slugClean,[data],"producto"))[0] });
   } catch (e) {
     console.error("Error creando extra:", e.message);
-    res.status(500).json({ success: false, error: "No se pudo crear el producto." });
+    res.status(e.code === "P0001" && /^Límite de /.test(e.message) ? 409 : 500).json({ success: false, error: e.code === "P0001" && /^Límite de /.test(e.message) ? e.message : "No se pudo crear el producto." });
   }
 });
  
@@ -5678,7 +5682,7 @@ app.post("/empleado/:slug/extras", requireAuth, requireEmployeeCatalog, async (r
     res.status(201).json({ success: true, extra: (await catalogoConProfesionales(slugClean,[data],"producto"))[0] });
   } catch (e) {
     console.error("Error creando extra:", e.message);
-    res.status(500).json({ success: false, error: "No se pudo crear el producto." });
+    res.status(e.code === "P0001" && /^Límite de /.test(e.message) ? 409 : 500).json({ success: false, error: e.code === "P0001" && /^Límite de /.test(e.message) ? e.message : "No se pudo crear el producto." });
   }
 });
  
@@ -6030,7 +6034,7 @@ app.post("/empleado/:slug/servicios", requireAuth, async (req, res) => {
     } });
   } catch (e) {
     console.error("Error creando servicio de empleado:", e.message);
-    res.status(500).json({ success: false, error: "No se pudo crear el servicio." });
+    res.status(e.code === "P0001" && /^Límite de /.test(e.message) ? 409 : 500).json({ success: false, error: e.code === "P0001" && /^Límite de /.test(e.message) ? e.message : "No se pudo crear el servicio." });
   }
 });
 
@@ -6269,7 +6273,7 @@ const fechaISOValida = (value) => {
 };
 const numeroMesDias = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
-function promocionesAsync(handler) { return (req,res) => Promise.resolve(handler(req,res)).catch(e => { console.error("Error de promociones:",e.code || e.message);res.status(500).json({success:false,error:"No se pudo completar la operación de promociones."}); }); }
+function promocionesAsync(handler) { return (req,res) => Promise.resolve(handler(req,res)).catch(e => { console.error("Error de promociones:",e.code || e.message);res.status(e.code === "P0001" && /^Límite de /.test(e.message) ? 409 : 500).json({success:false,error:e.code === "P0001" && /^Límite de /.test(e.message) ? e.message : "No se pudo completar la operación de promociones."}); }); }
 // Gestión de promociones del titular. Precios y pertenencia verificados en el servidor.
 function promocionesValidar(body) {
   const {nombre,tipo,items,descuento_tipo,valor,fecha_inicio,fecha_fin}=body || {};
@@ -6319,7 +6323,7 @@ async function requirePromocionesPlan(req,res,next) {
   try {
     const {data,error}=await supabase.from("usuarios").select("plan").eq("slug",cleanSlug(req.params.slug)).maybeSingle();
     if(error)throw error;
-    if(!data || !planTieneFuncionesPremium(data.plan)) return res.status(403).json({success:false,codigo:"plan_requerido",error:"Combos y promociones requieren Básico o Premium."});
+    if(!data || !PLANES_VALIDOS.includes(data.plan)) return res.status(403).json({success:false,codigo:"plan_requerido",error:"Plan no disponible."});
     next();
   }catch{return res.status(500).json({success:false,error:"No pudimos verificar tu plan."});}
 }
@@ -6402,7 +6406,7 @@ async function contextoPromocionesEquipo(req,res) {
   ]);
   if(me)throw me;if(ne)throw ne;
   if(!miembro){res.status(404).json({success:false,error:'Profesional no encontrado.'});return null;}
-  if(!negocio || !planTieneFuncionesPremium(negocio.plan)){res.status(403).json({success:false,error:'Las promociones requieren Básico o Premium.'});return null;}
+  if(!negocio || !PLANES_VALIDOS.includes(negocio.plan)){res.status(403).json({success:false,error:'Plan no disponible.'});return null;}
   return {slug,equipoId};
 }
 async function validarAsignacionPromo(slug,promo,equipoId) {
