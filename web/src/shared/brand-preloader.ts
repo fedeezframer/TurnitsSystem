@@ -1,6 +1,7 @@
 export const BRAND_WRITING_DURATION = 2200;
 
-export const PLANET_IMAGE = "/assets/loading/turnits-planet-original.png";
+export const PLANET_IMAGE = "/assets/loading/turnits-planet-animated.gif";
+export const PLANET_STILL_IMAGE = "/assets/loading/turnits-planet-original.png";
 
 export function isAppGateway(pathname: string) {
   return /^\/app\/?$/i.test(pathname);
@@ -13,7 +14,7 @@ export function isBrandPreloaderPath(pathname: string) {
 // This is shared by the HTML loader and the React loaders, so the first paint
 // does not switch to a different loading illustration after JavaScript starts.
 export function brandWritingSvg(_id: string) {
-  return `<span class="turnits-load-mark" data-logo="true" aria-hidden="true"><img class="turnits-load-spinner" src="/assets/mingcute_loading-line.svg" alt=""><img class="turnits-load-planet" src="${PLANET_IMAGE}" alt=""></span>`;
+  return `<span class="turnits-load-mark" data-logo="true" aria-hidden="true"><img class="turnits-load-spinner" src="/assets/mingcute_loading-line.svg" alt=""><picture class="turnits-load-planet-picture"><source media="(prefers-reduced-motion: reduce)" srcset="${PLANET_STILL_IMAGE}"><img class="turnits-load-planet" src="${PLANET_IMAGE}" alt=""></picture></span>`;
 }
 
 export function prepareBrandArtwork(container: HTMLElement) {
