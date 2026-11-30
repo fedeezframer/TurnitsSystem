@@ -29,10 +29,10 @@ function DeletionDialog({ message, label, title, destructive, finish }: { messag
     node?.showModal()
     return () => { if (node?.open) node.close() }
   }, [])
-  return <dialog ref={dialog} className="turnits-delete-dialog" aria-labelledby="turnits-delete-title" aria-describedby="turnits-delete-message" onCancel={event => { event.preventDefault(); finish(false) }} onClose={() => finish(false)}>
+  return <dialog ref={dialog} className="turnits-delete-dialog" aria-labelledby="turnits-delete-title" aria-description={message} onCancel={event => { event.preventDefault(); finish(false) }} onClose={() => finish(false)}>
     <BackButton floating autoFocus onClick={() => finish(false)} aria-label="Volver" />
+    <img className="turnits-delete-icon" src="/assets/akar-icons_triangle-alert.svg" alt="" aria-hidden="true" />
     <h2 id="turnits-delete-title">{title}</h2>
-    <p id="turnits-delete-message">{message}</p>
     <button type="button" className={`turnits-delete-confirm${destructive ? " is-destructive" : ""}`} onClick={() => finish(true)}>{label}</button>
   </dialog>
 }
