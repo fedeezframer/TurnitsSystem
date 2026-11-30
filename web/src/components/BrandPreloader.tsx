@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useLocation } from "react-router";
 import "./LoadingRunner.css";
-import RunningCalendar from "./RunningCalendar";
+import LoaderMark from "./LoaderMark";
 import {
   BRAND_WRITING_DURATION,
   brandWritingSvg,
@@ -13,7 +13,7 @@ import {
 export const PublicBookingLoaderContext = React.createContext(false);
 
 // Keep the HTML loader mounted through JS download, lazy routes and session
-// checks, so the handwriting never restarts between those startup stages.
+// checks, so the loading cycle does not restart between those stages.
 let startup = document.getElementById("turnits-startup-preloader");
 let appDestinationPending = isAppGateway(window.location.pathname);
 let pending = 0;
@@ -25,16 +25,6 @@ let startFrame = 0;
 function finishStartup() {
   if (finished || !startup) return;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const image = startup.querySelector(".turnits-writing-finished");
-  if (
-    !reduced &&
-    !startup.classList.contains("is-art-error") &&
-    image &&
-    Number(getComputedStyle(image).opacity) < 0.999
-  ) {
-    requestAnimationFrame(finishStartup);
-    return;
-  }
   finished = true;
   startup.classList.add("is-leaving");
   setTimeout(() => startup.remove(), reduced ? 0 : 190);
@@ -58,24 +48,23 @@ function startWhenReady() {
       startFrame = 0;
       if (!readyToWrite() || !startup) return;
       writingStarted = true;
-      startup.dataset.startedAt = String(performance.now());
       startup.classList.add("is-writing");
       const reduced = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
+      const elapsed = performance.now() - Number(startup.dataset.startedAt || performance.now());
       setTimeout(
         finishStartup,
         reduced || startup.classList.contains("is-art-error")
           ? 0
-          : BRAND_WRITING_DURATION + 100,
+          : Math.max(0, BRAND_WRITING_DURATION - elapsed),
       );
     });
   });
 }
 startup?.addEventListener("turnits-brand-ready", startWhenReady);
 
-// /app has no artwork. Its first destination gets the same single writing
-// cycle without downloading a second document or restarting the application.
+// /app has no startup loader. Its first destination gets the same cycle.
 export function prepareAppDestinationPreloader(path: string) {
   if (!appDestinationPending) return;
   if (!isBrandPreloaderPath(path)) { appDestinationPending=false;return; }
@@ -124,9 +113,8 @@ export function StartupRouteReady() {
 }
 
 export function SoftRouteLoading({ label = "Cargando…" }: { label?: string } = {}) {
-  const publicBooking = React.useContext(PublicBookingLoaderContext);
   return <div className="turnits-runner-loading turnits-panel-preloader" role="status" aria-label={label}>
-    <RunningCalendar variant={publicBooking ? "sipping" : "running"} />
+    <LoaderMark logo />
   </div>;
 }
 export default function BrandPreloader() {
