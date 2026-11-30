@@ -214,3 +214,22 @@ button .turnits-inline-loading { --runner-size: 28px; display: inline-grid; vert
 @keyframes agendita-drink { 0%,25%,100% { transform: rotate(0); } 50%,70% { transform: rotate(-17deg); } }
 @keyframes agendita-breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .turnits-runner-animation .agendita-character, .turnits-runner-animation .agendita-character * { animation: none !important; } }
+
+.turnits-morph-loader .loader-orbit { transform-origin: 96px 72px; animation: loader-orbit-loop 3.2s linear infinite; }
+.turnits-morph-loader .loader-calendar { transform-origin: 96px 72px; animation: loader-calendar-loop 3.2s ease-in-out infinite; }
+@keyframes loader-orbit-loop {
+  0% { opacity: 1; transform: rotate(0); }
+  42% { opacity: 1; transform: rotate(360deg); }
+  50%, 75% { opacity: 0; transform: rotate(450deg); }
+  85% { opacity: 1; transform: rotate(630deg); }
+  100% { opacity: 1; transform: rotate(720deg); }
+}
+@keyframes loader-calendar-loop {
+  0%, 20% { opacity: 0; transform: scale(.78); }
+  40%, 85% { opacity: 1; transform: scale(1); }
+  96%, 100% { opacity: 0; transform: scale(.78); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turnits-morph-loader .loader-orbit { animation: none !important; opacity: 0; }
+  .turnits-morph-loader .loader-calendar { animation: none !important; opacity: 1; transform: none; }
+}
