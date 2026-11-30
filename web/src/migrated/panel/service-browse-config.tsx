@@ -60,7 +60,7 @@ export default function ServiceBrowseConfig({
     (!service?.owner_equipo_id || service.owner_equipo_id === m.id),
   );
   const minimum = offers[0]?.precio_minimo ?? "";
-  const enableOffer = offerEnabled ?? offers.some((o: any) => o.activo === true);
+  const enableOffer = data.offersAllowed && (offerEnabled ?? offers.some((o: any) => o.activo === true));
   const normalPrice = Math.max(0, Math.min(price, Number(data.servicios.find((s: any) => s.id === serviceId)?.precio ?? price)));
   const memberPrice = (member: any) => Number(assignments.find((a: any) => a.equipo_id === member.id)?.precio_override ?? price);
   const selectedMembers = members.filter((member: any) => offers.some((o: any) => o.equipo_id === member.id));
@@ -75,7 +75,7 @@ export default function ServiceBrowseConfig({
   };
   return (
     <div className="service-browse-config">
-      {normalPrice > 0 ? <fieldset disabled={busy} aria-label="Turnits Offers de este servicio">
+      {normalPrice > 0 ? <fieldset disabled={busy || !data.offersAllowed} aria-label="Turnits Offers de este servicio">
         <div className="service-browse-heading">
           <div><h4><Icon />Turnits Offers</h4><p>Ofrecé horarios libres cerca del límite de reserva.</p></div>
           <label className="service-browse-toggle">
@@ -97,6 +97,7 @@ export default function ServiceBrowseConfig({
         </div>
         {data.agendaSinPagos && <p className="service-browse-notice" role="status">Para publicar Offers, activá los cobros online en Pagos. La agenda de este negocio está configurada sin pagos.</p>}
         {!data.mercadoPagoConectado && <p className="service-browse-notice" role="status">Conectá Mercado Pago para cobrar las reservas de Turnits Offers.</p>}
+        {!data.offersAllowed && <p className="service-browse-hint">Las ofertas de último momento están disponibles desde el plan Básico.</p>}
         <fieldset className="service-browse-controls" disabled={!enableOffer}>
           <label className="service-browse-minimum-label">
             Tarifa mínima

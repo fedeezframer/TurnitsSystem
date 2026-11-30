@@ -133,6 +133,8 @@ export default function BrowseBusiness({
       {view === "coins" && <h3>Turnits T-Coins</h3>}
       {view === "offers" ? (
         <>
+          {!data.offersAllowed && <p>Las ofertas de último momento están disponibles desde el plan Básico.</p>}
+          {data.offersAllowed && <>
           <OfferCards offers={draft.offers} services={services} members={members} busy={busy} editIcon={editIcon}
             onCreate={() => { const offerId = id(); update(d => ({ ...d, offers: [...d.offers, { id: offerId, servicio_id: "", equipo_id: "", precio_minimo: 0, activo: false, franjas: [] }] })); setEditingOfferId(offerId); }}
             onEdit={setEditingOfferId}
@@ -193,6 +195,7 @@ export default function BrowseBusiness({
             </fieldset>
           ))}
           <button type="button" className="browse-offer-done" onClick={() => setEditingOfferId(null)}>Listo</button></motion.section></motion.div>}</AnimatePresence>, document.body)}
+          </>}
         </>
       ) : (
         <>
