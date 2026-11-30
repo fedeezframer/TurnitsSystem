@@ -2722,7 +2722,7 @@ export default function BookingFlow(props: any) {
                                     >
                                         {stepIndex > 0 && <BookingBackButton onClick={volverPaso} />}
 
-                                        {(!bookingAuthorization || bookingToken) && (
+                                        {bookingToken && (
                                             <BookingLogin api={api} slug={slug} onProfileChange={() => setAccountRevision(value => value + 1)} onSession={token => {
                                                 setLoadingCuenta(Boolean(token))
                                                 setCuentaConDatosCompletos(false)
