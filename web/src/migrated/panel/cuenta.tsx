@@ -649,8 +649,8 @@ const planOrder = { gratis: 0, basico: 1, premium: 2 }
 const mobilePlanOrder = { basico: 1, premium: 2, gratis: 3 }
 const compactPlanLayout = "(max-width: 760px)"
 
-function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog, initialManage = false, onAutomaticChange }: {
-    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog; initialManage?: boolean; onAutomaticChange?: () => void
+function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog, sessionCatalog, initialManage = false, onAutomaticChange }: {
+    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog; sessionCatalog?: Pick<InlinePlanCatalog, "slug" | "token">; initialManage?: boolean; onAutomaticChange?: () => void
 }) {
     const inline = Boolean(inlineCatalog)
     const inlineAccount = inlineCatalog?.account
@@ -683,11 +683,11 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const mounted = React.useRef(true)
     const closeRef = React.useRef(onClose)
     closeRef.current = () => { if (compra?.status === "approved") { const url = new URL(window.location.href); url.searchParams.delete("status"); window.history.replaceState(window.history.state, "", url.toString()); window.location.reload() } else onClose?.() }
-    const slug = inlineCatalog?.slug ?? MenuFooter_getSlug()
+    const slug = inlineCatalog?.slug ?? sessionCatalog?.slug ?? MenuFooter_getSlug()
     const automaticPath = `/suscripcion/${encodeURIComponent(slug)}/automatica`
     const money = (n: number) => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 })
     async function request(path: string, body?: any) {
-        const token = inlineCatalog?.token ?? MenuFooter_getToken()
+        const token = inlineCatalog?.token ?? sessionCatalog?.token ?? MenuFooter_getToken()
         if (!slug || !token) throw new Error("Tu sesión expiró. Volvé a iniciar sesión.")
         const response = await fetch(api + path, { method: body === undefined ? "GET" : "POST", cache: "no-store",
             headers: { Authorization: "Bearer " + token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
@@ -752,9 +752,9 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     }
     function showResult(data: any) {
         if (!mounted.current) return
-        setCompra((prev: any) => ({ ...prev, status: data.status }))
+        setCompra((prev: any) => ({ ...prev, status: data.status, programada: data.programada, fecha_inicio: data.fecha_inicio }))
         setMensaje(["rejected", "cancelled", "refunded", "charged_back"].includes(data.status) ? (data.message || "El pago no se aprobó.") : "")
-        if (data.status === "approved") setCuenta((prev: any) => ({ ...prev, plan: data.plan, estado: "activo", fecha_vencimiento: data.fecha_vencimiento }))
+        if (data.status === "approved" && !data.programada) setCuenta((prev: any) => ({ ...prev, plan: data.plan, estado: "activo", fecha_vencimiento: data.fecha_vencimiento }))
     }
     React.useEffect(() => {
         if (!compra?.id || compra.status === "approved" || ["rejected", "cancelled", "refunded", "charged_back"].includes(compra.status) || (compra.medio === "tarjeta" && compra.status === "nuevo")) return
@@ -795,7 +795,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         }
         await reemplazarCheckout(billing)
         if (!mounted.current) return
-        if (periodo === "mensual" && billing?.disponible) {
+        const paidDowngrade = cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[plan.id] < planOrder[cuenta.plan]
+        if (periodo === "mensual" && billing?.disponible && !paidDowngrade) {
             const data = await request(automaticPath, { plan: plan.id, autorizacion: true, acepta_reduccion: confirmed })
             if (!mounted.current) return
             setAutomatica({ ...billing, suscripcion: data.suscripcion })
@@ -1040,9 +1041,9 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 <p className="tn-reduction-description">Estás por pasar tu cuenta a un plan con menos funcionalidades,<br /> por lo que perderás acceso y configuraciones.</p>
                 <div className="tn-reduction-art"><img src={MenuCuentaReduccionImagen} alt="Calendario con una señal de advertencia" /></div>
                 <div className="tn-reduction-details">
-                    {miembrosReducidos.length > 0 && <p>Al activar Plan {avisoPlan.nombre}, se eliminarán los últimos {miembrosReducidos.length} empleados agregados que excedan el límite y su catálogo propio. Actualmente: <strong>{miembrosReducidos.map((m: any) => m.nombre).join(", ")}</strong>. Esta eliminación es permanente.</p>}
+                    {miembrosReducidos.length > 0 && <p>Cuando comience el Plan {avisoPlan.nombre}, se eliminarán los últimos {miembrosReducidos.length} empleados agregados que excedan el límite y su catálogo propio. Actualmente: <strong>{miembrosReducidos.map((m: any) => m.nombre).join(", ")}</strong>. Esta eliminación es permanente.</p>}
                     <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular, se desactivarán las promociones y se restablecerá el tema. Se deshabilitarán transferencia, efectivo y reservas sin cobro." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago."} El listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>
-                    {avisoPlan.id !== "gratis" && <p>La reducción se aplicará únicamente cuando se apruebe el pago.</p>}
+                    {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. Si elegís el período mensual, este pago cubre 30 días desde el inicio y no programa débitos posteriores.</p>}
                 </div>
                 <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? <PaymentSpinner label="Preparando…" size={18} /> : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
             </> : !oferta && !compra ? <>
@@ -1052,11 +1053,13 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 <div className="tn-planes-grid">{planesVisibles.map(p => {
                     const gratis = p.id === "gratis", featured = p.id === "basico", monto = periodo === "anual" && !gratis ? p.precio_anual : p.precio_mensual
                     const actual = cuenta?.plan === p.id && (inline || gratis || (cuenta?.estado === "activo" && (!cuenta.fecha_vencimiento || new Date(cuenta.fecha_vencimiento) > new Date())))
+                    const deferred = cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[p.id] < planOrder[cuenta.plan]
                     const current = inline && actual
                     const planColor = current ? "#263b52" : featured ? "#196b1f" : "#111827"
                     const label = gratis ? actual ? "Plan actual" : "Pasar a Gratis"
                         : inline && actual ? "RENOVAR"
                         : inline ? planOrder[p.id] > planOrder[cuenta?.plan] ? "Mejorar plan" : `Pasar a ${p.nombre}`
+                        : deferred ? `Pagar Plan ${p.nombre}`
                         : !automatica && periodo === "mensual" ? "Continuar"
                         : automatica?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"
                     return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
@@ -1080,7 +1083,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         Gestionar suscripción
                     </button>
                 </div>}
-            </> : isSuccess ? <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
+            </> : isSuccess ? compra?.programada ? <div style={{ padding: "60px 24px", textAlign: "center" }}><h2 id="tn-planes-title">Cambio de plan programado</h2><p>Tu pago fue aprobado. El Plan {catalogo.find(p => p.id === compra.plan)?.nombre || compra.plan} empezará el {new Date(compra.fecha_inicio + "T12:00:00-03:00").toLocaleDateString("es-AR")}. Hasta entonces conservás tu plan actual.</p></div> : <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
                 <div className="tn-checkout-left">
                     <MenuCuentaCheckoutBrand logo={checkoutLogo} />
                 </div>
