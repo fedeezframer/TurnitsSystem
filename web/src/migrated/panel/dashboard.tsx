@@ -649,7 +649,12 @@ function TurnitsDashboard_Upcoming({
                             gap: 10,
                         }}
                     >
-                        <PanelEmptyState illustrated>Aún no hay suficientes datos</PanelEmptyState>
+                        <img
+                            src="/assets/framer/2AHO8lTnQ55sjzJjkRiQ8yFTlA.png"
+                            alt=""
+                            style={{ maxWidth: 250, maxHeight: 250, width: "100%", height: "auto", objectFit: "contain" }}
+                        />
+                        <span style={{ color: "#94a3b8", fontSize: 12.5 }}>Aún no hay suficientes datos</span>
                     </div>
                 )}
             </div>
