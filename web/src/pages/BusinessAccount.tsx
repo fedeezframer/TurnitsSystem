@@ -16,7 +16,7 @@ type Account = { plan: "gratis" | "basico" | "premium"; estado: string; fecha_ve
 type CatalogPlan = { id: string; precio_mensual: number; miembros_adicionales: number | null; clientes_visibles: number | null; temas: boolean; promociones: boolean; pagos_directos: boolean; sin_cobro: boolean; sucursales: boolean; comision_tasa: number }
 type PlanUsage = { miembros: number; clientes: number; tema_personalizado: boolean; medios: { mercadopago: boolean; transferencia: boolean; efectivo: boolean } }
 type Section = "datos" | "facturacion" | "plan" | "notificaciones" | "apariencia" | "seguridad" | "conexiones"
-const sections: { id: Section; label: string; icon: string; subtitle: string }[] = [
+const sections: { id: Section; label: string; icon: string; subtitle: string }[] = ([
   { id: "plan", label: "Mi plan", icon: "i-crown", subtitle: "Estado y pagos de tu plan de Turnits" },
   { id: "datos", label: "Mis datos", icon: "i-id-card", subtitle: "Datos del titular y del negocio" },
   { id: "facturacion", label: "Cobros de reservas", icon: "i-coins", subtitle: "Ingresos y medios con los que cobrás reservas" },
@@ -24,7 +24,7 @@ const sections: { id: Section; label: string; icon: string; subtitle: string }[]
   { id: "apariencia", label: "Apariencia", icon: "i-sun", subtitle: "Personalizá cómo ves Turnits" },
   { id: "seguridad", label: "Seguridad", icon: "i-shield", subtitle: "Contraseña y privacidad" },
   { id: "conexiones", label: "Conexiones", icon: "i-plug", subtitle: "Se muestran las plataformas externas a Turnits" },
-]
+] as { id: Section; label: string; icon: string; subtitle: string }[]).filter(item => !appConfig.nativeBusinessApp || item.id !== "plan")
 function AccountIcon({ name, size = 21 }: { name: string; size?: number }) {
   return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><use href={`/assets/account/icons.svg#${name}`} /></svg>
 }

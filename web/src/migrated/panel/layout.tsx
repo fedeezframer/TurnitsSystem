@@ -652,7 +652,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 )}
             </AnimatePresence>
 
-            <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /></OwnerOnly>
+            {!appConfig.nativeBusinessApp && <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /></OwnerOnly>}
             {/* Botón flotante de notificaciones + overlay (fuera del menú) */}
             <NotificacionesFlotantes
                 baseUrl={baseUrl}

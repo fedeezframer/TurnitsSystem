@@ -14,6 +14,7 @@ if (
 
 export const appConfig = {
   staging,
+  nativeBusinessApp: import.meta.env.MODE === "native",
   customerExperienceEnabled: import.meta.env.VITE_CUSTOMER_EXPERIENCE_ENABLED === "true",
   // Reactivá esta bandera cuando vuelva a estar disponible la experiencia con cuentas de consumidores.
   consumerAccountsEnabled: false,

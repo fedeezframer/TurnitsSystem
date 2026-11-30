@@ -124,6 +124,19 @@ function BusinessRegisterRedirect() {
   query.delete("tipo")
   return <Navigate to={`/registro/negocio${query.size ? `?${query}` : ""}`} replace />
 }
+function NativeBusinessRoutes() {
+  return <Routes>
+    <Route path="/" element={<Navigate to="/app" replace />} />
+    <Route path="/app" element={<AppGateway />} />
+    <Route path="/login" element={<Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/login" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
+    <Route path="/panel" element={<PanelRoute />} />
+    <Route path="/panel/:slug" element={<PanelRoute />} />
+    <Route path="/app/cuenta" element={<BusinessAccount />} />
+    <Route path="/cambiar-contraseña" element={<ResetPassword />} />
+    <Route path="/cambiar-contrasena" element={<ResetPassword />} />
+    <Route path="*" element={<Navigate to="/app" replace />} />
+  </Routes>
+}
 export default function App() {
   const location = useLocation()
   const loginType = new URLSearchParams(location.search).get("tipo")
@@ -139,6 +152,7 @@ export default function App() {
       .catch(() => { if (!controller.signal.aborted) applyAccountAppearance(storedAccountAppearance(), view) })
     return () => controller.abort()
   }, [location.pathname])
+  if (appConfig.nativeBusinessApp) return <Suspense fallback={<BrandPreloader />}><NativeBusinessRoutes /><StartupRouteReady /></Suspense>
   return <Suspense fallback={<BrandPreloader />}>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
     <Route path="/" element={<Home />} />
     <Route path="/login" element={!appConfig.consumerAccountsEnabled && loginType === "usuario" ? <Navigate to="/" replace /> : <Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />

@@ -149,6 +149,7 @@ test("origin configuration includes staging and explicit widget origins without 
   const origins = allowedOrigins({ NODE_ENV: "production", API_URL: "https://staging.invalid", WEB_URL: "https://staging.invalid/app", PUBLIC_WIDGET_ORIGINS: "https://widget.invalid" });
   assert.equal(origins.has("https://staging.invalid"), true);
   assert.equal(origins.has("https://widget.invalid"), true);
+  assert.equal(origins.has("https://localhost"), true);
   assert.equal(origins.has("http://localhost:5173"), false);
 });
 test("security headers also protect rejected requests and HTTPS enables bounded HSTS", async () => {

@@ -16,6 +16,7 @@ import { useNavigate } from "react-router"
 import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaLoadMpSdk, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
 import { TurnitsPlanIcon } from "./shared"
 import { UserGreeting, PlanEstado, BotonNotificaciones, NotificacionesPanel } from "./inicio"
+import { appConfig } from "../../config"
 
 function MenuFooterIconButton({
     icon,
@@ -1406,14 +1407,14 @@ function MenuCuenta({
                                             navigate("/app/cuenta")
                                         }}
                                     />
-                                    <MenuCuentaItem
+                                    {!appConfig.nativeBusinessApp && <MenuCuentaItem
                                         icon={MenuCuentaIconPlanes}
                                         label="Planes"
                                         onClick={() => {
                                             cerrar()
                                             navigate("/app/cuenta?seccion=plan")
                                         }}
-                                    />
+                                    />}
                                     <MenuCuentaItem
                                         innerRef={subRowRef}
                                         icon={MenuCuentaIconInfo}
@@ -1484,7 +1485,7 @@ function MenuCuenta({
                         </AnimatePresence>
 
                         <AnimatePresence>
-                        {planesAbierto && <MenuCuentaPlanesModal key="planes" api={api} checkoutLogo={checkoutLogo} onClose={() => setPlanesAbierto(false)} />}
+                        {!appConfig.nativeBusinessApp && planesAbierto && <MenuCuentaPlanesModal key="planes" api={api} checkoutLogo={checkoutLogo} onClose={() => setPlanesAbierto(false)} />}
                         {borrarAbierto && (
                             <MenuCuentaEliminarModal
                                 key="eliminar"

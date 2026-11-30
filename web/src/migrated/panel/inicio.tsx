@@ -582,6 +582,11 @@ function PlanEstado(props: any) {
     const precio = Number(data.precio_renovacion) || 0
     const precioTxt = precio > 0 ? ` · $${precio.toLocaleString("es-AR")}` : ""
 
+    if (appConfig.nativeBusinessApp) return <div style={{ display: "flex", justifyContent: "space-between", gap: 8, color: textColor, fontSize: menuStyle ? 16 : 13, fontWeight: 600, ...style }}>
+        <span>{esVip ? "Plan Premium" : esPremium ? "Plan Básico" : "Plan Gratis"}</span>
+        {etiquetaDias && <span>{etiquetaDias}</span>}
+    </div>
+
     return (
         <div
             style={{
