@@ -455,6 +455,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
             {/* ─────────────── SIDEBAR (desktop) ─────────────── */}
             {!isMobile && (
                 <div
+                    className="turnits-sidebar"
                     style={
                         {
                             width: 400,

@@ -318,7 +318,7 @@ function BillingSection({ session }: { session: StoredSession }) {
   return <>
     <p style={{ fontWeight: 700 }}>Ingresos · {month}</p>
     {income ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 52, marginTop: 20 }}>
-      {([["mercadopago", "Mercado Pago", "/assets/account/thesvg-color_mercado-pago.svg"], ["transferencia", "Transferencia", "/assets/panel-nav/fluent_payment-wireless-28-regular.svg"], ["efectivo", "Efectivo", "/assets/framer/achqfrkbUx8FK9Bi6iacF2pOKI.svg"]] as const).map(([key, label, icon]) =>
+      {([["mercadopago", "Mercado Pago", "/assets/account/thesvg-color_mercado-pago.svg"], ["transferencia", "Transferencia", "/assets/framer/6HnJWRZrxyBon701og66LjgxfQ.svg"], ["efectivo", "Efectivo", "/assets/framer/achqfrkbUx8FK9Bi6iacF2pOKI.svg"]] as const).map(([key, label, icon]) =>
         <div key={key} style={{ minWidth: 0 }}><div style={{ display: "flex", alignItems: "center", gap: 8 }}><img src={icon} width={29} height={25} alt="" /><strong style={{ fontSize: 20 }}>{label}</strong></div><p style={{ fontSize: 24, fontWeight: 700, margin: "18px 0 8px" }}>{money(income[key])}</p><p style={{ ...muted, fontWeight: 600 }}>en servicios</p></div>)}
     </div> : failed ? <p role="alert">No pudimos consultar las finanzas de este mes.</p> : <AccountSkeleton rows={3} />}
     {summary && <Row title="Comisión de la plataforma" description="Total registrado este mes"><strong>{money(summary.comisionesTurnits)}</strong></Row>}

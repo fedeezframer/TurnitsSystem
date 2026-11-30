@@ -35,6 +35,11 @@ html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] :is(body, #root
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-panel-content { background: var(--turnits-canvas) !important; color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(input, textarea, select) { background: var(--turnits-surface); color: var(--turnits-ink); border-color: var(--turnits-line); }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-sidebar, .turnits-mobile-topbar, .turnits-mobile-menu-sheet) { background: var(--turnits-surface) !important; border-color: var(--turnits-line) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-sidebar { color: var(--turnits-ink) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-sidebar, .turnits-dashboard-clients, .turnits-dashboard-upcoming, .turnits-dashboard-chart) :is(a, button, strong, b) { color: inherit; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-dashboard-copy-link, .turnits-dashboard-clients a, .turnits-dashboard-upcoming a) { color: var(--turnits-green) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-dashboard-clients, .turnits-dashboard-upcoming) :is(p, small, span) { color: var(--turnits-muted); }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-dashboard-clients, .turnits-dashboard-upcoming) strong { color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-mobile-bottom-nav-items { background: rgba(35, 48, 39, .96) !important; border-color: var(--turnits-line) !important; box-shadow: 0 10px 30px rgba(0,0,0,.32) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-panel-nav-button, .turnits-bottom-nav-button) { color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-panel-nav-button, .turnits-bottom-nav-button):hover,
@@ -49,8 +54,17 @@ html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-dashboard-metric, .turnits-dashboard-chart, .turnits-dashboard-upcoming, .turnits-dashboard-services, .turnits-dashboard-business, .turnits-dashboard-clients, .turnits-dashboard-weekly) { background: var(--turnits-surface) !important; border-color: var(--turnits-line) !important; box-shadow: none !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .panel-empty-state > p { color: var(--turnits-muted); }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.svc-edit-button, .svc-sort-button, .svc-row-menu, .svc-sort-menu) { background: var(--turnits-surface) !important; color: var(--turnits-ink) !important; border-color: var(--turnits-line) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .svc-row-menu { background: #29392f !important; color: var(--turnits-ink) !important; border-color: var(--turnits-line) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .svc-row-menu button { color: var(--turnits-ink) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .svc-row-menu button.is-danger { color: #ff9a92 !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .tm-card { background: var(--turnits-surface) !important; border-color: var(--turnits-line) !important; color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.svc-row-menu button, .svc-sort-menu button, .svc-filter-button, .svc-row-price, .svc-more-button, .svc-search input) { color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.svc-row-menu button, .svc-sort-menu button, .svc-filter-button, .svc-more-button):hover { background: var(--turnits-soft) !important; }
+.turnits-load-planet { mix-blend-mode: multiply; }
+.tn-reduction-art img { mix-blend-mode: multiply; }
+html[data-turnits-ui-theme="dark"] .turnits-load-planet,
+html[data-turnits-ui-theme="dark"] .tn-reduction-art img { filter: grayscale(1) invert(1); mix-blend-mode: screen; }
+html[data-turnits-ui-theme="dark"] .turnits-brand-preloader { background: #171f1a; }
 html[data-turnits-ui-page="account"][data-turnits-ui-high-contrast="true"],
 html[data-turnits-ui-page="panel"][data-turnits-ui-high-contrast="true"] {
   --account-muted: var(--account-text);
@@ -89,6 +103,7 @@ html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-acco
 html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page :is(.account-plan-status, .turnits-account-connections) { background: #223128; }
 html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page .tn-planes-dialog { background: #223128 !important; color: #f3f7f2 !important; }
 html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page :is(.tn-planes-card, .tn-planes-card.current, .tn-planes-card.featured) { background: #293a2e !important; color: #f3f7f2 !important; border-color: #819a86 !important; box-shadow: none !important; }
+html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page img[src*="6HnJWRZrxyBon701og66LjgxfQ.svg"] { filter: invert(1); }
 .turnits-account-switch { box-sizing: border-box; width: 72px; height: 26px; padding: 3px; border: 1.5px solid var(--account-border-strong); border-radius: 30px; background: var(--account-surface); color: var(--account-text); cursor: pointer; transition: background-color .22s ease, border-color .22s ease, box-shadow .22s ease; }
 .turnits-account-switch-thumb { display: block; width: 17px; height: 17px; border-radius: 50%; background: var(--account-muted); transform: translateX(0); transition: transform .22s cubic-bezier(.2,.8,.2,1), background-color .22s ease; }
 .turnits-account-switch[aria-checked="true"] { background: var(--account-primary); border-color: var(--account-primary); }

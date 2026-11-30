@@ -15,7 +15,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { ServiciosManager_parseDesc, TeamManager_getSlug, TeamManager_getToken, TeamManager_COLORES, TeamManager_ServicioAsignable, TeamManager_NetoData, TeamManager_PERIODOS_NETO, TeamManager_fmtPesos, TeamManager_FORM_EMPTY, TeamManager_FormData, TeamManager_ROLES, TeamManager_OwnerFallback, TeamManager_Miembro, TeamManager_cardBase, TeamManager_shimmerCSS, TeamManager_useContainerWidth, TurnitsLockedStyle, SeccionId, TurnitsGlobalSaveManager_get } from "./common"
-import { Turnits_ImageAdjustDialog } from "./servicios"
+import { ServiciosManager_RowMenu, Turnits_ImageAdjustDialog } from "./servicios"
 import { TurnitsPlanRequirement } from "./shared"
 
 function TeamManager_formatPhone(value?: string) {
@@ -1372,6 +1372,16 @@ function TeamManager_MiembroCard({
 }) {
     const [actionsOpen, setActionsOpen] = React.useState(false)
     const [confirmDelete, setConfirmDelete] = React.useState(false)
+    const actionsAnchor = React.useRef<HTMLButtonElement>(null)
+    React.useEffect(() => {
+        if (!actionsOpen) return
+        const close = (event: PointerEvent) => {
+            const target = event.target as Element
+            if (!actionsAnchor.current?.contains(target) && !target.closest(".svc-row-menu")) setActionsOpen(false)
+        }
+        document.addEventListener("pointerdown", close)
+        return () => document.removeEventListener("pointerdown", close)
+    }, [actionsOpen])
     const branch = useBranchAdmin()
     const locked = !!branch && miembro.es_dueño
     const ownBranchAccess = !!branch && miembro.id === branch.equipo_id
@@ -1473,124 +1483,11 @@ function TeamManager_MiembroCard({
                     Editar
                 </button>
 
-                {!esDueño && !ownBranchAccess && <button type="button" className="equipo-mas" aria-label={`Opciones de ${miembro.nombre}`} aria-expanded={actionsOpen} onClick={() => {setActionsOpen(!actionsOpen);setConfirmDelete(false)}}>•••</button>}
-                                {/* Toggle activo / disponible — el dueño no se puede desactivar */}
-                {actionsOpen && !esDueño && !ownBranchAccess && (
-                    <button
-                        className="tm-btn-icon"
-                        title={miembro.activo ? "Desactivar" : "Activar"}
-                        onClick={onToggle}
-                        style={{
-                            width: isMobile ? 28 : 30,
-                            height: isMobile ? 28 : 30,
-                            borderRadius: 8,
-                            border: "1px solid #e2e8f0",
-                            background: miembro.activo
-                                ? accentColor + "12"
-                                : "#f1f5f9",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: isMobile ? 12 : 13,
-                            color: miembro.activo ? accentColor : "#94a3b8",
-                            transition: "opacity 0.15s",
-                        }}
-                    >
-                        {iconoCheck ? (
-                            <img
-                                src={iconoCheck}
-                                alt=""
-                                style={{
-                                    width: isMobile ? 14 : 16,
-                                    height: isMobile ? 14 : 16,
-                                    objectFit: "contain",
-                                    opacity: miembro.activo ? 1 : 0.4,
-                                }}
-                            />
-                        ) : miembro.activo ? (
-                            "●"
-                        ) : (
-                            "○"
-                        )}
-                    </button>
-                )}
-
-                {/* Eliminar — el dueño no se puede eliminar */}
-                {actionsOpen && !esDueño && !ownBranchAccess &&
-                    (confirmDelete ? (
-                        <div style={{ display: "flex", gap: 3 }}>
-                            <button
-                                onClick={() => {
-                                    onDelete()
-                                    setConfirmDelete(false)
-                                }}
-                                style={{
-                                    padding: isMobile ? "4px 6px" : "4px 8px",
-                                    borderRadius: 6,
-                                    border: "none",
-                                    background: "#ef4444",
-                                    color: "#fff",
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                Sí
-                            </button>
-                            <button
-                                onClick={() => setConfirmDelete(false)}
-                                style={{
-                                    padding: isMobile ? "4px 6px" : "4px 8px",
-                                    borderRadius: 6,
-                                    border: "1px solid #e2e8f0",
-                                    background: "none",
-                                    fontSize: 11,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                No
-                            </button>
-                        </div>
-                    ) : (
-                        <button
-                            className="tm-btn-icon"
-                            title="Eliminar"
-                            onClick={() => setConfirmDelete(true)}
-                            style={{
-                                width: isMobile ? 28 : 30,
-                                height: isMobile ? 28 : 30,
-                                borderRadius: 8,
-                                border: "1px solid #fee2e2",
-                                background: "#fff5f5",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontSize: isMobile ? 12 : 13,
-                                color: "#ef4444",
-                                transition: "opacity 0.15s",
-                            }}
-                        >
-                            {iconoEliminar ? (
-                                <img
-                                    src={iconoEliminar}
-                                    alt=""
-                                    style={{
-                                        width: isMobile ? 14 : 16,
-                                        height: isMobile ? 14 : 16,
-                                        objectFit: "contain",
-                                    }}
-                                />
-                            ) : (
-                                "×"
-                            )}
-                        </button>
-                    ))}
+                {!esDueño && !ownBranchAccess && <button type="button" ref={actionsAnchor} className="svc-more-button" aria-label={`Opciones de ${miembro.nombre}`} aria-expanded={actionsOpen} onClick={() => {setActionsOpen(!actionsOpen);setConfirmDelete(false)}}>•••</button>}
+                <AnimatePresence>{actionsOpen && !esDueño && !ownBranchAccess && <ServiciosManager_RowMenu anchor={actionsAnchor}>
+                    <button type="button" onClick={() => { setActionsOpen(false); onToggle() }}>{miembro.activo ? "Pausar" : "Activar"}</button>
+                    {confirmDelete ? <><button type="button" className="is-danger" onClick={() => { setActionsOpen(false); setConfirmDelete(false); onDelete() }}>Confirmar eliminación</button><button type="button" onClick={() => setConfirmDelete(false)}>Volver</button></> : <button type="button" className="is-danger" onClick={() => setConfirmDelete(true)}>Eliminar</button>}
+                </ServiciosManager_RowMenu>}</AnimatePresence>
             </div>
         </motion.div>
     )
