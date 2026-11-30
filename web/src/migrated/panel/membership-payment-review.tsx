@@ -1,4 +1,5 @@
 import * as React from "react"
+import { confirmAction } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import { useNativeDialogExit } from "../../components/useNativeDialogExit"
 import { AgendaPanel_formatMonto, AgendaPanel_metodoPagoLabel, MenuFooter_getSlug, MenuFooter_getToken } from "./common"
@@ -78,8 +79,8 @@ export function MembershipPaymentReview({ payment, request, review, onClose }: {
         finally { setBusy(false) }
     }
 
-    function confirm(approve: boolean) {
-        if (!window.confirm(approve ? `¿Confirmar el cobro de ${AgendaPanel_formatMonto(payment.importe)} y acreditar los tickets?` : "¿Rechazar este pago de suscripción?")) return
+    async function confirm(approve: boolean) {
+        if (!await confirmAction(approve ? `Se acreditarán los tickets por ${AgendaPanel_formatMonto(payment.importe)}.` : "Se rechazará este pago de suscripción.", approve ? "Confirmar cobro" : "Rechazar cobro", approve ? "¿Confirmar este cobro?" : "¿Rechazar este pago?", !approve)) return
         void perform(async () => {
             await review(payment, approve)
             dialog.current?.close()

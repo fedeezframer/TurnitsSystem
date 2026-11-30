@@ -5,6 +5,7 @@ import { CatalogToolbar } from "./CatalogToolbar"
 import { useCatalogTransition } from "./catalog-motion"
 import "./promociones.css"
 import { BackButton } from "../../components/BackButton"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { useBranchAdmin } from "../../components/BranchAdmin"
 import { appConfig } from "../../config"
@@ -2910,7 +2911,7 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
     }
     const promoActiva=(promo:any)=>promo.activo===true && hoy()>=promo.fecha_inicio && hoy()<=promo.fecha_fin
     const cambiarEstado=async(promo:any)=>{setBusy(true);setError("");try{const result=await request(`/${promo.id}/estado`,"PUT",{activo:!promoActiva(promo)});setLista(prev=>prev.map(p=>p.id===promo.id ? result.promocion : p));if(editando===promo.id)setForm(prev=>({...prev,activo:result.promocion.activo}));ServiciosManager_updatePending("promociones",promo.id,d=>({...d,form:{...d.form,activo:result.promocion.activo},payload:{...d.payload,activo:result.promocion.activo}}))}catch(e:any){setError(e.message)}finally{setBusy(false)}}
-    const eliminar=async(id:string)=>{if(!window.confirm("¿Eliminar esta promoción?"))return;setBusy(true);setError("");try{await request(`/${id}`,"DELETE");setLista(prev=>prev.filter(p=>p.id!==id));ServiciosManager_updatePending("promociones",id,null)}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+    const eliminar=async(id:string)=>{if(!await confirmDeletion("Se eliminará esta promoción."))return;setBusy(true);setError("");try{await request(`/${id}`,"DELETE");setLista(prev=>prev.filter(p=>p.id!==id));ServiciosManager_updatePending("promociones",id,null)}catch(e:any){setError(e.message)}finally{setBusy(false)}}
     const photo = (item:any) => item?.imagen_url || item?.imagen || ServiciosManager_parseDesc(item?.descripcion || "").imagen
     const lookup = (item:any) => (item.tipo === "servicio" ? servicios : productos).find(s => s.id === item.id)
     const fallbackCover = (items:any[]) => items.map(lookup).map(photo).find(Boolean) || ""

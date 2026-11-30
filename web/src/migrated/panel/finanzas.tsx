@@ -2,6 +2,7 @@ import PanelEmptyState from "../../components/PanelEmptyState"
 import { PanelDatePicker as FinanzasDatePicker } from "./PanelDatePicker"
 import { IconOptionPicker } from "./IconOptionPicker"
 import { BackButton } from "../../components/BackButton"
+import { confirmAction, confirmDeletion } from "../../components/confirmDeletion"
 import * as React from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { useOverlayPresence } from "./useOverlayPresence"
@@ -275,7 +276,9 @@ function FinanzasPanel({
                 ? `¿Finalizar “${gasto.descripcion}” desde este mes? Se conservarán los meses anteriores.`
                 : `¿Eliminar “${gasto.descripcion}” y toda su serie mensual?`
             : "¿Eliminar este gasto?"
-        if (!window.confirm(pregunta)) return
+        if (!await (esSerieConHistorial
+            ? confirmAction(pregunta, "Finalizar serie", "¿Querés finalizar esta serie?", true)
+            : confirmDeletion(pregunta))) return
         try {
             const res = await fetch(
                 `${api}/finanzas/${encodeURIComponent(slug)}/gastos/${id}?desde=${mes}`,

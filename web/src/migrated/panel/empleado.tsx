@@ -1,5 +1,6 @@
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
+import { confirmAction, confirmDeletion } from "../../components/confirmDeletion"
 import { ServiciosManager, HorariosConfig, ExcepcionesConfig, MercadoPagoConexion, ConfigPagos, SucursalEmpleado } from "./section-components"
 import LoadingRunner, { SectionLoadingBoundary, InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
@@ -356,7 +357,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         }
     }
     const quitarServicio = async (s: any) => {
-        if (!window.confirm(`¿Quitar “${s.nombre}” de tus servicios?`)) return
+        if (!await confirmDeletion(`Se quitará “${s.nombre}” de tus servicios.`, "Quitar servicio")) return
         setError("")
         try {
             const res = await fetch(
@@ -410,8 +411,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const rechazarTurnoEmpleado = async (turno: any) => {
         if (!turno?.id || aprobandoTurno) return
         if (
-            !window.confirm(
-                "¿Querés rechazar este turno? Se cancelará y se notificará al cliente."
+            !await confirmAction(
+                "Se cancelará el turno y se notificará al cliente.", "Rechazar turno", "¿Querés rechazar este turno?", true
             )
         )
             return
@@ -480,9 +481,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             const body = await res.json().catch(() => ({}))
             if (res.status === 409 && body.conflicto && !forzar) {
                 if (
-                    window.confirm(
+                    await confirmAction(
                         body.error ||
-                            "Ya hay un turno en ese horario. ¿Querés agendarlo igual?"
+                            "Ya hay un turno en ese horario.", "Agendar igual", "¿Querés agendarlo igual?"
                     )
                 ) {
                     setManualGuardando(false)

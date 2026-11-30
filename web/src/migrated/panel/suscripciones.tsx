@@ -3,6 +3,7 @@ import PanelEmptyState from "../../components/PanelEmptyState"
 import * as React from "react"
 import { MenuFooter_getSlug, MenuFooter_getToken, ServiciosManager_parseDesc, TurnitsGlobalSaveManager_get } from "./common"
 import { BackButton } from "../../components/BackButton"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import { PromotionDiscountArrow } from "./PromotionDiscountArrow"
 import { CatalogToolbar } from "./CatalogToolbar"
 import { ServiciosManager_FieldIcon, ServiciosManager_ImageUploader, ServiciosManager_RowMenu, ServiciosManager_SeccionIcon } from "./servicios"
@@ -201,7 +202,7 @@ export function SuscripcionesPanel({ api, accentColor }: { api: string; accentCo
 
     const remove = async (plan: Plan) => {
         const manager = TurnitsGlobalSaveManager_get()
-        if (manager?.isSaving() || !window.confirm(`¿Eliminar la suscripción «${plan.nombre}»?`)) return
+        if (manager?.isSaving() || !await confirmDeletion(`Se eliminará la suscripción «${plan.nombre}».`)) return
         setMenuId(null)
         setBusy(true)
         setError("")
