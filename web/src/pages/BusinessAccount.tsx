@@ -118,7 +118,6 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [fieldError, setFieldError] = useState("")
-  const expired = identity.suscripcion?.vencida === true
   function begin(field: "name" | "business" | "email" | "phone") {
     if (!settings && field !== "email") return
     setDraft({ nombre_persona: settings?.nombre_persona || "", apellido: settings?.apellido || "", business_name: settings?.business_name || "", email: identity.email || "", telefono: settings?.telefono || "" })
@@ -159,7 +158,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
     } catch (error) { setFieldError(error instanceof Error ? error.message : "No pudimos guardar los cambios.") }
     finally { setBusy(false) }
   }
-  const pencil = (field: "name" | "business" | "email" | "phone", label: string) => (!expired || field === "email") && <button type="button" style={{ ...action, color: "var(--account-text)" }} aria-label={`Editar ${label}`} onClick={() => begin(field)}><AccountIcon name="i-pencil" size={19} /></button>
+  const pencil = (field: "name" | "business" | "email" | "phone", label: string) => <button type="button" style={{ ...action, color: "var(--account-text)" }} aria-label={`Editar ${label}`} disabled={!settings && field !== "email"} onClick={() => begin(field)}><AccountIcon name="i-pencil" size={19} /></button>
   const editable = (field: "name" | "business" | "email" | "phone", label: string, current: string) => editing === field
     ? <form onSubmit={save} onKeyDown={event => { if (event.key === "Escape") { setEditing(null); setFieldError("") } }} style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", maxWidth: "100%" }}>
       {(field === "name" ? [["nombre_persona", "Nombre"], ["apellido", "Apellido"]] : field === "business" ? [["business_name", "Nombre del negocio"]] : field === "email" ? [["email", "Nuevo correo"]] : [["telefono", "Teléfono"]]).map(([key, title]) => <label key={key} style={{ display: "grid", gap: 4, fontSize: 12, minWidth: 130, flex: "1 1 130px" }}>{title}<input style={{ ...input, fontSize: 14, padding: "7px 9px" }} autoFocus={key === (field === "name" ? "nombre_persona" : field === "business" ? "business_name" : field === "email" ? "email" : "telefono")} type={key === "email" ? "email" : "text"} value={draft[key as keyof typeof draft]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} required={key !== "apellido"} maxLength={key === "telefono" ? 24 : key === "email" ? 254 : 80} /></label>)}
@@ -303,14 +302,16 @@ function BillingSection({ session, settings, panel }: { session: StoredSession; 
 function ConnectionsSection({ session }: { session: StoredSession }) {
   const [data, setData] = useState<{ mercadopago: boolean; google: boolean; whatsapp: boolean } | null>(null)
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
+    setFailed(false)
     fetch(`${appConfig.apiUrl}/cuenta/${encodeURIComponent(session.slug)}/conexiones`, { headers: { Authorization: `Bearer ${session.token}` }, cache: "no-store", signal: controller.signal })
       .then(async response => { const body = await response.json(); if (!response.ok || !body.success) throw new Error(); return body })
       .then(body => { if (!controller.signal.aborted) setData(body) }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
-  }, [session])
-  if (failed) return <p role="alert">No pudimos consultar las conexiones. Volvé a intentar más tarde.</p>
+  }, [session, attempt])
+  if (failed) return <p role="alert">No pudimos consultar las conexiones. <button type="button" style={action} onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>
   if (!data) return <AccountSkeleton rows={3} />
   const items = [
     ["Mercado Pago", "/assets/account/thesvg-color_mercado-pago.svg", data.mercadopago ? "✓ Vinculado" : "× Sin vincular", data.mercadopago],
@@ -326,6 +327,7 @@ export default function BusinessAccount() {
   const [session] = useState(selectStoredSession)
   const [identity, setIdentity] = useState<Identity | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [settingsFailure, setSettingsFailure] = useState(false)
   const [failure, setFailure] = useState<"auth" | "load" | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [settingsAttempt, setSettingsAttempt] = useState(0)
@@ -354,8 +356,11 @@ export default function BusinessAccount() {
   useEffect(() => {
     if (!identity || !session) return
     const controller = new AbortController()
+    setSettingsFailure(false)
     fetch(`${appConfig.apiUrl}/settings/${encodeURIComponent(session.slug)}`, { headers: { Authorization: `Bearer ${session.token}` }, cache: "no-store", signal: controller.signal })
-      .then(response => response.json()).then(body => { if (!controller.signal.aborted && body.success) setSettings(body.settings) }).catch(() => {})
+      .then(async response => { const body = await response.json(); if (!response.ok || !body.success || !body.settings) throw new Error(); return body.settings })
+      .then(value => { if (!controller.signal.aborted) setSettings(value) })
+      .catch(() => { if (!controller.signal.aborted) setSettingsFailure(true) })
     return () => controller.abort()
   }, [identity, session, settingsAttempt])
   async function resetPassword() {
@@ -395,6 +400,7 @@ export default function BusinessAccount() {
     <div className="turnits-account-content" style={content}>
       <h1 style={{ fontSize: "clamp(34px, 3vw, 48px)", lineHeight: 1.1, margin: "0 0 4px", fontWeight: 700 }}>{active.label}</h1>
       <p style={{ ...muted, fontSize: 16 }}>{active.subtitle}</p>
+      {settingsFailure && section === "datos" && <p role="alert" style={{ color: "var(--account-danger)", marginTop: 24 }}>No pudimos cargar tus datos. <button type="button" style={action} onClick={() => setSettingsAttempt(value => value + 1)}>Reintentar</button></p>}
       {failure === "load" ? <div style={{ marginTop: 70 }}><p role="alert">No pudimos cargar tu cuenta.</p><button style={button} onClick={() => setAttempt(value => value + 1)}>Reintentar</button></div> : !identity ? <div style={{ marginTop: 70 }}><AccountSkeleton rows={section === "datos" ? 6 : 4} /></div> : <div style={{ marginTop: section === "plan" ? 0 : section === "conexiones" ? 40 : 60 }}>
         {section === "datos" && <DataSection session={session} identity={identity} settings={settings} reload={() => setSettingsAttempt(value => value + 1)} onDelete={() => setDeleting(true)} />}
         {section === "plan" && <PlanSection session={session} identity={identity} />}
