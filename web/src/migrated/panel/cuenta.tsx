@@ -796,7 +796,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         await reemplazarCheckout(billing)
         if (!mounted.current) return
         const paidDowngrade = cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[plan.id] < planOrder[cuenta.plan]
-        if (periodo === "mensual" && billing?.disponible && !paidDowngrade) {
+        const scheduledReplacement = Boolean(cuenta?.cancelacion_programada)
+        if (periodo === "mensual" && billing?.disponible && !paidDowngrade && !scheduledReplacement) {
             const data = await request(automaticPath, { plan: plan.id, autorizacion: true, acepta_reduccion: confirmed })
             if (!mounted.current) return
             setAutomatica({ ...billing, suscripcion: data.suscripcion })
@@ -839,8 +840,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 return
             }
             if (!["gratis", "basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
-            if (plan.id === "gratis" || planOrder[plan.id] < planOrder[account.plan] || account.reducciones?.[plan.id]?.miembros_a_eliminar?.length) {
-                if (plan.id !== account.plan) setAvisoPlan(plan)
+            if (plan.id === "gratis" || account.cancelacion_programada || planOrder[plan.id] < planOrder[account.plan] || account.reducciones?.[plan.id]?.miembros_a_eliminar?.length) {
+                if (plan.id !== account.plan || account.cancelacion_programada) setAvisoPlan(plan)
                 return
             }
             await abrirPlan(plan, billing)
@@ -1037,12 +1038,12 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             </>}
             {error && !isCheckout && <p role="alert" style={{ fontSize: 13, color: "#b91c1c", padding: 12, background: "#fef2f2", borderRadius: 10 }}>{error}</p>}
             {loading ? <div style={{ display: "grid", placeItems: "center", minHeight: 100 }}><PaymentSpinner label="Cargando planes…" /></div> : avisoPlan ? <>
-                <h2 id="tn-planes-title" className="tn-reduction-title">¡Aviso de reducción!</h2>
-                <p className="tn-reduction-description">Estás por pasar tu cuenta a un plan con menos funcionalidades,<br /> por lo que perderás acceso y configuraciones.</p>
-                <div className="tn-reduction-art"><img src={MenuCuentaReduccionImagen} alt="Calendario con una señal de advertencia" /></div>
+                <h2 id="tn-planes-title" className="tn-reduction-title">{cuenta?.cancelacion_programada && avisoPlan.id !== "gratis" ? "Cambiar el plan al vencimiento" : "Aviso de reducción"}</h2>
+                <p className="tn-reduction-description">{cuenta?.cancelacion_programada && avisoPlan.id !== "gratis" ? "Ya tenés una baja programada. Si pagás este plan y el pago se aprueba, reemplazará la baja y comenzará cuando termine la vigencia actual." : "Estás por pasar tu cuenta a un plan con menos funcionalidades, por lo que perderás acceso y configuraciones."}</p>
+                {(!cuenta?.cancelacion_programada || planOrder[avisoPlan.id] < planOrder[cuenta.plan]) && <div className="tn-reduction-art"><img src={MenuCuentaReduccionImagen} alt="Calendario con una señal de advertencia" /></div>}
                 <div className="tn-reduction-details">
                     {miembrosReducidos.length > 0 && <p>Cuando comience el Plan {avisoPlan.nombre}, se eliminarán los últimos {miembrosReducidos.length} empleados agregados que excedan el límite y su catálogo propio. Actualmente: <strong>{miembrosReducidos.map((m: any) => m.nombre).join(", ")}</strong>. Esta eliminación es permanente.</p>}
-                    <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular, se desactivarán las promociones y se restablecerá el tema. Se deshabilitarán transferencia, efectivo y reservas sin cobro." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago."} El listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>
+                    {(avisoPlan.id === "gratis" || planOrder[avisoPlan.id] < planOrder[cuenta?.plan]) && <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular, se desactivarán las promociones y se restablecerá el tema. Se deshabilitarán transferencia, efectivo y reservas sin cobro." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago."} El listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>}
                     {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. Si elegís el período mensual, este pago cubre 30 días desde el inicio y no programa débitos posteriores.</p>}
                 </div>
                 <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? <PaymentSpinner label="Preparando…" size={18} /> : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
@@ -1053,10 +1054,10 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 <div className="tn-planes-grid">{planesVisibles.map(p => {
                     const gratis = p.id === "gratis", featured = p.id === "basico", monto = periodo === "anual" && !gratis ? p.precio_anual : p.precio_mensual
                     const actual = cuenta?.plan === p.id && (inline || gratis || (cuenta?.estado === "activo" && (!cuenta.fecha_vencimiento || new Date(cuenta.fecha_vencimiento) > new Date())))
-                    const deferred = cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[p.id] < planOrder[cuenta.plan]
+                    const deferred = Boolean(cuenta?.cancelacion_programada) || (cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[p.id] < planOrder[cuenta.plan])
                     const current = inline && actual
                     const planColor = current ? "#263b52" : featured ? "#196b1f" : "#111827"
-                    const label = gratis ? actual ? "Plan actual" : "Pasar a Gratis"
+                    const label = gratis ? actual ? "Plan actual" : cuenta?.cancelacion_programada ? "Baja programada" : "Pasar a Gratis"
                         : inline && actual ? "RENOVAR"
                         : inline ? planOrder[p.id] > planOrder[cuenta?.plan] ? "Mejorar plan" : `Pasar a ${p.nombre}`
                         : deferred ? `Pagar Plan ${p.nombre}`
@@ -1074,7 +1075,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
-                        <button type="button" disabled={busy || (gratis && actual)} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: gratis ? "#f1f5f9" : current || featured ? planColor : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && actual ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
+                        <button type="button" disabled={busy || (gratis && (actual || cuenta?.cancelacion_programada))} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: gratis ? "#f1f5f9" : current || featured ? planColor : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && (actual || cuenta?.cancelacion_programada) ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
                     </div>
                 })}</div>
                 {periodo === "anual" && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>Pago único por 365 días, con 33% de descuento sobre 12 mensualidades.</p>}
