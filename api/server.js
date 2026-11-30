@@ -8475,7 +8475,9 @@ async function solicitarPreferenciaPlan(body, id) {
 }
 function compraParaPanel(c, email) {
   return {id:c.id,plan:c.plan,periodo:c.periodo,dias:c.dias,monto:c.importe,medio:c.medio,status:c.estado,email,
-    public_key:c.medio==="tarjeta" ? process.env.MP_TURNERO_PUBLIC_KEY : undefined,payment_url:c.payment_url};
+    public_key:c.medio==="tarjeta" ? process.env.MP_TURNERO_PUBLIC_KEY : undefined,payment_url:c.payment_url,
+    programada:c.estado==="approved" && !!c.fecha_inicio_programada && !c.fecha_activada,
+    fecha_inicio:c.fecha_inicio_programada || null};
 }
 async function compraDelTitular(req) {
   const slug=cleanSlug(req.params.slug);
@@ -8509,7 +8511,9 @@ async function resultadoCompraPlan(c, pay) {
   if(pay.status==="approved") {
     const activation=await procesarRenovacion(pay);
     if(!activation)throw new Error("El pago está aprobado, pero falta activar el plan. Consultá nuevamente o contactá a soporte.");
-    return {success:true,status:"approved",plan:c.plan,fecha_vencimiento:activation.fecha_vencimiento,message:"Pago aprobado. Tu plan ya está activo."};
+    return {success:true,status:"approved",plan:c.plan,fecha_vencimiento:activation.fecha_vencimiento,
+      programada:!!activation.programada,fecha_inicio:activation.fecha_inicio || null,
+      message:activation.programada?"Pago aprobado. El nuevo plan empezará cuando termine el actual.":"Pago aprobado. Tu plan ya está activo."};
   }
   const status=["rejected","cancelled","refunded","charged_back"].includes(pay.status)?pay.status:"pending";
   const {error}=await supabase.from("compras_planes").update({estado:status,payment_id:String(pay.id)}).eq("id",c.id).is("fecha_activada",null);
@@ -8532,9 +8536,15 @@ app.get("/suscripcion/:slug", requireAuth, async(req,res)=>{
     }
     const { data: scheduled, error: scheduleError } = await supabase.from("plan_cancelaciones_programadas").select("plan,fecha_fin").eq("usuario_id",u.id).maybeSingle();
     if(scheduleError)throw scheduleError;
+    const {data:programada,error:scheduledChangeError}=await supabase.from("compras_planes")
+      .select("plan,periodo,fecha_inicio_programada").eq("usuario_id",u.id)
+      .eq("estado","approved").is("fecha_activada",null)
+      .not("fecha_inicio_programada","is",null).maybeSingle();
+    if(scheduledChangeError)throw scheduledChangeError;
     res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,vencida:planVencido(u),cancelacion_programada:scheduled,
       tarjeta_disponible:!!(process.env.MP_TURNERO_PUBLIC_KEY && MP_PLATFORM_TOKEN),
-      compra:retomada?compraParaPanel(retomada,u.email):null,reducciones});
+      compra:retomada?compraParaPanel(retomada,u.email):null,
+      cambio_programado:programada?{plan:programada.plan,periodo:programada.periodo,fecha_inicio:programada.fecha_inicio_programada}:null,reducciones});
   }catch(e){res.status(500).json({success:false,error:"No se pudo cargar la suscripción. Revisá la instalación del servidor y la base de datos."});}
 });
 app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>{
@@ -8548,6 +8558,11 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
     const {data:abierta,error:openError}=await supabase.from("compras_planes").select("*").eq("usuario_id",u.id).in("estado",["nuevo","procesando","pending","unknown"]).maybeSingle();
     if(openError)throw openError;
     if(abierta)return res.status(409).json({success:false,error:"Ya hay una compra abierta. Consultá su estado antes de crear otra.",compra:compraParaPanel(abierta,u.email)});
+    const {data:programada,error:scheduledError}=await supabase.from("compras_planes").select("id")
+      .eq("usuario_id",u.id).eq("estado","approved").is("fecha_activada",null)
+      .not("fecha_inicio_programada","is",null).maybeSingle();
+    if(scheduledError)throw scheduledError;
+    if(programada)return res.status(409).json({success:false,error:"Ya tenés un cambio de plan pago y programado. Esperá a que comience antes de comprar otro."});
     const {data:bajaProgramada,error:bajaError}=await supabase.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id",u.id).maybeSingle();
     if(bajaError)throw bajaError;
     if(bajaProgramada)return res.status(409).json({success:false,error:"La baja al vencimiento ya está programada. No se iniciará otro cobro."});
@@ -9524,7 +9539,11 @@ async function procesarRenovacion(payData) {
   const {data:result,error}=await supabase.rpc("activar_compra_plan",{p_usuario_id:user.id,p_slug:slug,p_plan:planCompra,p_dias:dias,p_payment_id:String(payData.id),p_importe:precioEsperado,p_compra_id:compra?.id || null});
   if(error)throw error;
   invalidateCache(slug);
-  if(result?.aplicada) {
+  if(result?.aplicada && result?.programada) {
+    crearNotificacion({slug,tipo:"sistema",titulo:"Cambio de plan programado",
+      mensaje:`Tu Plan ${nombrePlan(planCompra)} empezará el ${new Date(result.fecha_inicio + "T12:00:00-03:00").toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}. Hasta entonces conservás tu plan actual.`,
+      data:{fecha_inicio:result.fecha_inicio,seccion:"pagos"}});
+  } else if(result?.aplicada) {
     const nuevaFecha=result.fecha_vencimiento;
     if(user.email && APPS_SCRIPT_URL)fetch(APPS_SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({action:"renovacionAprobada",adminEmail:user.email,nombre:user.nombre_persona || "Cliente",slug,nuevaFecha})}).catch(()=>{});
     crearNotificacion({slug,tipo:"sistema",titulo:"Plan activado",mensaje:`Tu Plan ${nombrePlan(planCompra)} ${compra?.periodo || "mensual"} está activo. Vence el ${new Date(nuevaFecha).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}.`,data:{nuevaFecha,seccion:"pagos"}});
