@@ -789,21 +789,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     }
     async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, confirmed = false) {
         const checkout = billing?.suscripcion
-        if (periodo === "mensual" && checkout?.estado === "pending" && checkout.plan === plan.id && checkout.enlace) {
-            window.location.assign(checkout.enlace)
-            return
-        }
         await reemplazarCheckout(billing)
         if (!mounted.current) return
-        if (periodo === "mensual") {
-            if (!billing?.disponible) throw new Error("El débito automático mensual no está disponible en este momento. Volvé a intentar más tarde.")
-            const data = await request(automaticPath, { plan: plan.id, autorizacion: true, acepta_reduccion: confirmed })
-            if (!mounted.current) return
-            setAutomatica({ ...billing, suscripcion: data.suscripcion })
-            if (!data.suscripcion?.enlace) throw new Error("Mercado Pago todavía no devolvió el enlace. Volvé a intentar en unos segundos.")
-            window.location.assign(data.suscripcion.enlace)
-            return
-        }
         const data = await request(subscriptionPath + "/compra", { plan: plan.id, periodo, medio: "mercadopago" })
         if (!data.compra?.payment_url) throw new Error("No se pudo abrir Mercado Pago.")
         if (mounted.current) window.location.assign(data.compra.payment_url)
@@ -821,7 +808,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             setCuenta(account); setAutomatica(billing)
             if (account.compra) {
                 const pending = account.compra
-                if (pending.plan === plan.id && pending.periodo === periodo && periodo !== "mensual" && pending.medio === "mercadopago" && pending.status === "nuevo" && pending.payment_url) {
+                if (pending.plan === plan.id && pending.periodo === periodo && pending.medio === "mercadopago" && pending.status === "nuevo" && pending.payment_url) {
                     window.location.assign(pending.payment_url)
                 } else setCompra(pending)
                 return
@@ -832,10 +819,6 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     throw new Error("Ya tenés este plan mensual activo en Mercado Pago.")
                 }
                 setGestionRenovacion(true)
-                return
-            }
-            if (periodo === "mensual" && checkout?.estado === "pending" && checkout.plan === plan.id && checkout.enlace) {
-                await abrirPlan(plan, billing)
                 return
             }
             if (!["gratis", "basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
@@ -1043,7 +1026,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 <div className="tn-reduction-details">
                     {miembrosReducidos.length > 0 && <p>Cuando comience el Plan {avisoPlan.nombre}, se eliminarán los últimos {miembrosReducidos.length} empleados agregados que excedan el límite y su catálogo propio. Actualmente: <strong>{miembrosReducidos.map((m: any) => m.nombre).join(", ")}</strong>. Esta eliminación es permanente.</p>}
                     {(avisoPlan.id === "gratis" || planOrder[avisoPlan.id] < planOrder[cuenta?.plan]) && <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular, se desactivarán las promociones y se restablecerá el tema. Se deshabilitarán transferencia, efectivo y reservas sin cobro." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago."} El listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>}
-                    {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. {periodo === "mensual" ? "El primer cobro mensual está previsto para después de la vigencia actual." : "El plan anual se paga una sola vez ahora y no programa cobros posteriores."}</p>}
+                    {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. Este pago cubre {periodo === "mensual" ? "30 días" : "365 días"} y no programa cobros posteriores.</p>}
                 </div>
                 <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? <PaymentSpinner label="Preparando…" size={18} /> : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
             </> : !oferta && !compra ? <>
@@ -1057,7 +1040,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     const current = inline && actual
                     const planColor = current ? "#263b52" : featured ? "#196b1f" : "#111827"
                     const label = gratis ? actual ? "Plan actual" : cuenta?.cancelacion_programada ? "Baja programada" : "Pasar a Gratis"
-                        : periodo === "mensual" ? "Suscribirse" : "Comprar"
+                        : "Comprar"
                     return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
                         {(current || featured) && <span className={current ? "tn-plan-badge current" : "tn-plan-badge"}>
                             {current && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
@@ -1066,7 +1049,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         <div style={{ textAlign: "center" }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: planColor }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
                             <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: planColor, letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
-                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : "Cobro mensual"}</div>
+                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : "Pago único por 30 días"}</div>
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
@@ -1090,8 +1073,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     </div>
                     <div className="tn-checkout-payment">
                     {metodoActual === "tarjeta" && <MenuCuentaPlanTarjeta compra={compra} busy={busy} onSubmit={pagarTarjeta} onError={setError} />}
-                    {compra.periodo === "mensual" && !terminal && <div className="tn-checkout-mp-action"><p role="status">Este enlace de pago es anterior. Cancelalo para elegir la suscripción mensual.</p><button type="button" className="tn-checkout-pay" disabled={busy} onClick={volver}>Cancelar este enlace</button></div>}
-                    {metodoActual === "mercadopago" && compra.periodo !== "mensual" && compra.payment_url && !terminal && <div className="tn-checkout-mp-action">
+                    {metodoActual === "mercadopago" && compra.payment_url && !terminal && <div className="tn-checkout-mp-action">
                         <a className="tn-checkout-pay" style={{ width: "fit-content" }} href={compra.payment_url}><MenuCuentaCheckoutLock />Continuar en Mercado Pago</a>
                     </div>}
                     {error && <p role="alert" className="tn-checkout-message error">{error}</p>}
