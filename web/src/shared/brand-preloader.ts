@@ -1,6 +1,6 @@
 export const BRAND_WRITING_DURATION = 2200;
 
-export const PLANET_IMAGE = "/assets/loading/turnits-planet-animated.gif";
+export const PLANET_IMAGE = "/assets/loading/turnits-planet-transparent.gif";
 export const PLANET_STILL_IMAGE = "/assets/loading/turnits-planet-original.png";
 
 export function isAppGateway(pathname: string) {
