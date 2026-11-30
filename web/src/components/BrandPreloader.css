@@ -20,7 +20,11 @@
 }
 .turnits-load-mark img { position: absolute; display: block; object-fit: contain; }
 .turnits-load-spinner { width: 72%; height: 72%; animation: turnits-loader-spin .8s linear infinite; }
-.turnits-load-planet { width: 100%; height: 100%; }
+.turnits-load-planet-wrap { display: contents; }
+.turnits-load-planet { position: absolute; display: block; width: 100%; height: 100%; }
+.turnits-load-needle-short, .turnits-load-needle-long { transform-box: view-box; transform-origin: 23px 23px; }
+.turnits-load-needle-short { animation: turnits-needle-short 1.8s ease-in-out infinite; }
+.turnits-load-needle-long { animation: turnits-needle-long 1.8s ease-in-out infinite; }
 .turnits-load-mark[data-logo="true"] .turnits-load-spinner { animation: turnits-loader-spinner-phase 3.2s linear infinite; }
 .turnits-load-mark[data-logo="true"] .turnits-load-planet { animation: turnits-loader-planet-phase 3.2s ease-in-out infinite; }
 @keyframes turnits-loader-spin { to { transform: rotate(360deg); } }
@@ -32,14 +36,16 @@
   100% { opacity: 1; transform: rotate(1080deg); }
 }
 @keyframes turnits-loader-planet-phase {
-  0%, 27% { opacity: 0; transform: scale(.82) rotate(-20deg); }
-  44% { opacity: 1; transform: scale(1) rotate(0); }
-  76% { opacity: 1; transform: scale(1) rotate(300deg); }
-  92%, 100% { opacity: 0; transform: scale(.82) rotate(360deg); }
+  0%, 27% { opacity: 0; transform: scale(.9); }
+  44%, 76% { opacity: 1; transform: scale(1); }
+  92%, 100% { opacity: 0; transform: scale(.9); }
 }
+@keyframes turnits-needle-short { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(9deg); } }
+@keyframes turnits-needle-long { 0%, 100% { transform: rotate(13deg); } 50% { transform: rotate(-17deg); } }
 @media (prefers-reduced-motion: reduce) {
   .turnits-brand-preloader { transition: none; }
   .turnits-load-mark .turnits-load-spinner { animation: none !important; }
   .turnits-load-mark[data-logo="true"] .turnits-load-spinner { opacity: 0; }
   .turnits-load-mark[data-logo="true"] .turnits-load-planet { animation: none !important; opacity: 1; transform: none; }
+  .turnits-load-needle-short, .turnits-load-needle-long { animation: none !important; transform: none; }
 }
