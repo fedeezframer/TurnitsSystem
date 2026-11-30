@@ -459,8 +459,8 @@ const bookingStyles = `
 }
 `
 
-function BookingLoading({ h = 52 }: { h?: number }) {
-    return <div style={{ display: "grid", placeItems: "center", minHeight: h, width: "100%" }}><InlineLoading label="Cargando agenda…" /></div>
+function BookingLoading({ h = 52, label = "Cargando agenda…" }: { h?: number; label?: string }) {
+    return <div style={{ display: "grid", placeItems: "center", minHeight: h, width: "100%" }}><InlineLoading label={label} /></div>
 }
 
 function Reveal({
@@ -4479,7 +4479,7 @@ function HorarioBlock({
         resaltadoTimer.current = setTimeout(() => setFranjaResaltada(""), 2800)
     }
 
-    if (loading) return <InlineLoading label="Cargando horarios…" />
+    if (loading) return <BookingLoading h={160} label="Cargando horarios…" />
     if (error)
         return <div style={{ ...statusStyle, color: "#e55" }}>{error}</div>
     if (mostrarListaEspera) return <WaitlistForm {...espera} />
