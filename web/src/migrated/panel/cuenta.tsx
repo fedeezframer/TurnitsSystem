@@ -1327,7 +1327,7 @@ function MenuCuenta({
                     padding: "3px 8px 3px 3px",
                     margin: "-3px 0 -3px -3px",
                     border: "none",
-                    borderRadius: 12,
+                    borderRadius: 999,
                     background:
                         abierto || hoverTrigger ? "#eef1f6" : "transparent",
                     cursor: "pointer",
