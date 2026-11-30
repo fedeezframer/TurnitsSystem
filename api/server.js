@@ -4490,9 +4490,10 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     }
 
     const { data: user, error: userError } = await supabase.from("usuarios")
-      .select("activo, duracion_turno, capacidad_por_turno, plan, estado_suscripcion, telefono, business_name, horarios, excepciones, agenda_sin_pagos").eq("slug", slugClean).maybeSingle();
+      .select("activo, duracion_turno, capacidad_por_turno, plan, estado_suscripcion, telefono, business_name, horarios, excepciones, agenda_sin_pagos, mp_access_token").eq("slug", slugClean).maybeSingle();
     if (userError) throw userError;
     if (!user) return res.status(404).json({ success: false, error: "Negocio no encontrado." });
+    if (user.plan === "gratis" && !user.mp_access_token) return res.status(403).json({ success: false, error: "Conectá Mercado Pago para usar la agenda en Gratis." });
 
     let miembroManual = null;
     if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
