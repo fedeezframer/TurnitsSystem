@@ -19,8 +19,8 @@ export function confirmAction(message: string, label: string, title: string, des
   })
 }
 
-export const confirmDeletion = (message: string, label = "Eliminar") =>
-  confirmAction(message, label, "¿Estás seguro de que querés eliminarlo?", true)
+export const confirmDeletion = (message: string, label = "Eliminar", title = "¿Estás seguro de que querés eliminarlo?") =>
+  confirmAction(message, label, title, true)
 
 function DeletionDialog({ message, label, title, destructive, finish }: { message: string; label: string; title: string; destructive: boolean; finish: (answer: boolean) => void }) {
   const dialog = React.useRef<HTMLDialogElement>(null)

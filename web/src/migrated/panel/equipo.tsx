@@ -1,5 +1,6 @@
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
 import { appConfig } from "../../config"
@@ -1371,7 +1372,6 @@ function TeamManager_MiembroCard({
     isMobile: boolean
 }) {
     const [actionsOpen, setActionsOpen] = React.useState(false)
-    const [confirmDelete, setConfirmDelete] = React.useState(false)
     const actionsAnchor = React.useRef<HTMLButtonElement>(null)
     React.useEffect(() => {
         if (!actionsOpen) return
@@ -1483,10 +1483,10 @@ function TeamManager_MiembroCard({
                     Editar
                 </button>
 
-                {!esDueño && !ownBranchAccess && <button type="button" ref={actionsAnchor} className="svc-more-button" aria-label={`Opciones de ${miembro.nombre}`} aria-expanded={actionsOpen} onClick={() => {setActionsOpen(!actionsOpen);setConfirmDelete(false)}}>•••</button>}
+                {!esDueño && !ownBranchAccess && <button type="button" ref={actionsAnchor} className="svc-more-button" aria-label={`Opciones de ${miembro.nombre}`} aria-expanded={actionsOpen} onClick={() => setActionsOpen(!actionsOpen)}>•••</button>}
                 <AnimatePresence>{actionsOpen && !esDueño && !ownBranchAccess && <ServiciosManager_RowMenu anchor={actionsAnchor}>
                     <button type="button" onClick={() => { setActionsOpen(false); onToggle() }}>{miembro.activo ? "Pausar" : "Activar"}</button>
-                    {confirmDelete ? <><button type="button" className="is-danger" onClick={() => { setActionsOpen(false); setConfirmDelete(false); onDelete() }}>Confirmar eliminación</button><button type="button" onClick={() => setConfirmDelete(false)}>Volver</button></> : <button type="button" className="is-danger" onClick={() => setConfirmDelete(true)}>Eliminar</button>}
+                    <button type="button" className="is-danger" onClick={async () => { setActionsOpen(false); if (await confirmDeletion(`Se eliminará a ${miembro.nombre} del equipo.`, "Eliminar", "¿Eliminar a este miembro del equipo?")) onDelete() }}>Eliminar</button>
                 </ServiciosManager_RowMenu>}</AnimatePresence>
             </div>
         </motion.div>

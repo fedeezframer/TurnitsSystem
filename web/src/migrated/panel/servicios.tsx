@@ -1722,7 +1722,6 @@ function ServiciosManager_ServicioCard({
 }) {
     const quoteMode = useQuoteMode()
     const branch = useBranchAdmin()
-    const [confirmDelete, setConfirmDelete] = React.useState(false)
     const [imgError, setImgError] = React.useState(false)
     const moreButtonRef = React.useRef<HTMLButtonElement>(null)
 
@@ -1795,16 +1794,11 @@ function ServiciosManager_ServicioCard({
                     {iconoEditar ? <img src={iconoEditar} alt="" /> : <span aria-hidden="true">✎</span>} Editar
                 </button>}
                 {!branch && employeeCanEdit && <div style={{position:"relative"}}>
-                    <button ref={moreButtonRef} type="button" className="svc-more-button" aria-label={`Más opciones para ${svc.nombre}`} aria-expanded={menuAbierto} onClick={() => {onToggleMenu();setConfirmDelete(false)}}>•••</button>
+                    <button ref={moreButtonRef} type="button" className="svc-more-button" aria-label={`Más opciones para ${svc.nombre}`} aria-expanded={menuAbierto} onClick={onToggleMenu}>•••</button>
                     <AnimatePresence>
                         {menuAbierto && <ServiciosManager_RowMenu key="row-menu" anchor={moreButtonRef}>
-                            {confirmDelete ? <>
-                                <button type="button" className="is-danger" onClick={() => {onDelete();setConfirmDelete(false);onToggleMenu()}}>Confirmar eliminación</button>
-                                <button type="button" onClick={() => setConfirmDelete(false)}>Cancelar</button>
-                            </> : <>
-                                {!employeeMode && <button type="button" onClick={() => {onToggle();onToggleMenu()}}>{svc.activo ? "Pausar" : "Activar"}</button>}
-                                <button type="button" className="is-danger" onClick={() => setConfirmDelete(true)}>Eliminar</button>
-                            </>}
+                            {!employeeMode && <button type="button" onClick={() => {onToggle();onToggleMenu()}}>{svc.activo ? "Pausar" : "Activar"}</button>}
+                            <button type="button" className="is-danger" onClick={async () => {onToggleMenu(); if (await confirmDeletion(`Se eliminará el servicio “${svc.nombre}”.`, "Eliminar", "¿Eliminar este servicio?")) onDelete()}}>Eliminar</button>
                         </ServiciosManager_RowMenu>}
                     </AnimatePresence>
                 </div>}
@@ -1888,7 +1882,6 @@ function ServiciosManager_ExtraCard({
     iconoPlaceholderUrl?: string; iconoCheck?: string; iconoEditar?: string; iconoEliminar?: string;
     onEdit: () => void; onToggle: () => void; onDelete: () => void; isMobile: boolean;
 }) {
-    const [confirmDelete, setConfirmDelete] = React.useState(false)
     const [menuAbierto, setMenuAbierto] = React.useState(false)
     const [imgError, setImgError] = React.useState(false)
     const moreButtonRef = React.useRef<HTMLButtonElement>(null)
@@ -1906,9 +1899,9 @@ function ServiciosManager_ExtraCard({
             {canEdit && <div style={{display:"flex",alignItems:"center",gap:4,flexShrink:0}}>
                 <button className="svc-edit-button" type="button" onClick={onEdit} title="Editar">{iconoEditar?<img src={iconoEditar} alt=""/>:<span aria-hidden="true">✎</span>} Editar</button>
                 <div className="svc-row-menu-anchor">
-                    <button ref={moreButtonRef} className="svc-more-button" type="button" aria-label={menuAbierto?"Cerrar opciones":"Más opciones"} aria-expanded={menuAbierto} onClick={()=>{setMenuAbierto(value=>!value);setConfirmDelete(false)}}>···</button>
+                    <button ref={moreButtonRef} className="svc-more-button" type="button" aria-label={menuAbierto?"Cerrar opciones":"Más opciones"} aria-expanded={menuAbierto} onClick={()=>setMenuAbierto(value=>!value)}>···</button>
                     <AnimatePresence>{menuAbierto && <ServiciosManager_RowMenu key="row-menu" anchor={moreButtonRef}>
-                        {confirmDelete ? <><span className="svc-delete-confirm-label">¿Eliminar producto?</span><button type="button" className="is-danger" onClick={()=>{onDelete();setMenuAbierto(false);setConfirmDelete(false)}}>Sí, eliminar</button><button type="button" onClick={()=>setConfirmDelete(false)}>Cancelar</button></> : <><button type="button" onClick={()=>{onToggle();setMenuAbierto(false)}}>{extra.activo?"Pausar":"Reactivar"}</button><button type="button" className="is-danger" onClick={()=>setConfirmDelete(true)}>Eliminar</button></>}
+                        <button type="button" onClick={()=>{onToggle();setMenuAbierto(false)}}>{extra.activo?"Pausar":"Reactivar"}</button><button type="button" className="is-danger" onClick={async ()=>{setMenuAbierto(false);if(await confirmDeletion(`Se eliminará el producto “${extra.nombre}”.`,"Eliminar","¿Eliminar este producto?"))onDelete()}}>Eliminar</button>
                     </ServiciosManager_RowMenu>}</AnimatePresence>
                 </div>
             </div>}

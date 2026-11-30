@@ -2,6 +2,7 @@ import PanelEmptyState from "../../components/PanelEmptyState"
 import { AnimatePresence } from "framer-motion";
 import { OverlayFade } from "../../components/OverlayFade";
 import { BackButton } from "../../components/BackButton"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import { LocationEditor } from "../../components/LocationEditor";
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { useBranchAdmin } from "../../components/BranchAdmin";
@@ -527,8 +528,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
     [error, setError] = React.useState(""),
     [busy, setBusy] = React.useState(false),
     [form, setForm] = React.useState<typeof sucursalVacia | null>(null),
-    [menuId, setMenuId] = React.useState<string | null>(null),
-    [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
+    [menuId, setMenuId] = React.useState<string | null>(null);
   const menuAnchor = React.useRef<HTMLButtonElement>(null);
   const cargar = React.useCallback(
     () => request(`${api}/admin/sucursales/${slug}`).then(setData),
@@ -569,14 +569,12 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
     const outside = (e: PointerEvent) => {
       if (!(e.target as Element).closest(".svc-row-menu,.sucursal-menu-trigger")) {
         setMenuId(null);
-        setConfirmDeleteId(null);
       }
     };
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         menuAnchor.current?.focus();
         setMenuId(null);
-        setConfirmDeleteId(null);
       }
     };
     document.addEventListener("pointerdown", outside);
@@ -593,7 +591,6 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
       await request(`${api}/admin/sucursales/${slug}/${encodeURIComponent(id)}`, { method:"DELETE" });
       await cargar();
       setMenuId(null);
-      setConfirmDeleteId(null);
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -871,13 +868,9 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
               >
                 {iconoEditar && <img src={iconoEditar} alt="" aria-hidden="true"/>}Editar
               </button>
-              {!locked && s.id !== "principal" && <button type="button" className="sucursal-menu-trigger" ref={menuId === s.id ? menuAnchor : undefined} aria-label={`Opciones de ${s.nombre}`} aria-haspopup="menu" aria-expanded={menuId === s.id} disabled={disabled || busy} onClick={() => { setConfirmDeleteId(null); setMenuId(menuId === s.id ? null : s.id); }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>}
+              {!locked && s.id !== "principal" && <button type="button" className="sucursal-menu-trigger" ref={menuId === s.id ? menuAnchor : undefined} aria-label={`Opciones de ${s.nombre}`} aria-haspopup="menu" aria-expanded={menuId === s.id} disabled={disabled || busy} onClick={() => setMenuId(menuId === s.id ? null : s.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>}
               {menuId === s.id && <ServiciosManager_RowMenu anchor={menuAnchor}>
-                {confirmDeleteId === s.id ? <>
-                  <span className="sucursal-delete-confirm">¿Eliminar esta sucursal?</span>
-                  <button type="button" className="is-danger" disabled={busy} onClick={() => eliminarSucursal(s.id)}>Eliminar definitivamente</button>
-                  <button type="button" disabled={busy} onClick={() => setConfirmDeleteId(null)}>Cancelar</button>
-                </> : <button type="button" className="is-danger" disabled={busy} onClick={() => setConfirmDeleteId(s.id)}>Eliminar</button>}
+                <button type="button" className="is-danger" disabled={busy} onClick={async () => {setMenuId(null); if (await confirmDeletion(`Se eliminará la sucursal “${s.nombre}”.`, "Eliminar", "¿Eliminar esta sucursal?")) await eliminarSucursal(s.id)}}>Eliminar</button>
               </ServiciosManager_RowMenu>}
               </div>
             </article>
