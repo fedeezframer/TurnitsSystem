@@ -8552,7 +8552,6 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
     if(!MP_PLATFORM_TOKEN)throw new Error("Los pagos de planes todavía no están configurados.");
     const slug=cleanSlug(req.params.slug),u=await usuarioCompraPlan(slug);
     const oferta=condicionesCompraPlan(req.body?.plan,req.body?.periodo || "mensual");
-    if(oferta.periodo==="mensual")return res.status(409).json({success:false,error:"Para el plan mensual, autorizá el débito automático desde Suscripciones."});
     const medio=req.body?.medio;
     if(!["tarjeta","mercadopago"].includes(medio))throw new Error("Elegí un medio de pago.");
     if(medio==="tarjeta" && !process.env.MP_TURNERO_PUBLIC_KEY)throw new Error("El pago con tarjeta no está configurado.");
