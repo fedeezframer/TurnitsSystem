@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const quoteBookingEnabled = process.env.QUOTE_BOOKING_ENABLED === "true" && process.env.QUOTE_BOOKING_ROLLOUT_ENABLED === "true";
 const active = (v) => v === true || v === "true";
+const offersAllowed = (plan) => plan === "basico" || plan === "premium";
 const result = (r) => {
   if (r.error) throw r.error;
   return r.data;
@@ -757,7 +758,7 @@ export function createBrowse({
         try {
           const ctx = await context(o.slug, o.servicio_id, o.equipo_id, read);
           if (
-            ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token ||
+            !offersAllowed(ctx.user.plan) || ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token ||
             (await read(["commissions", o.slug, ctx.user.plan], () => checkCommissions(o.slug, ctx.user.plan)))
           )
             return offers;
@@ -843,7 +844,7 @@ export function createBrowse({
     if (!offer || offer.slug !== input.slug || offer.servicio_id !== input.servicio_id || offer.equipo_id !== input.equipo_id)
       fail("Esta oferta ya no está disponible.", 409);
     const ctx = await context(offer.slug, offer.servicio_id, offer.equipo_id);
-    if (ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token || await checkCommissions(offer.slug, ctx.user.plan)) fail("El negocio desactivó los cobros o la oferta no admite pagos en este momento.", 409);
+    if (!offersAllowed(ctx.user.plan) || ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token || await checkCommissions(offer.slug, ctx.user.plan)) fail("La oferta no está disponible en este momento.", 409);
     const lead = Number.isInteger(Number(ctx.config.anticipacion_minutos)) && Number(ctx.config.anticipacion_minutos) >= 1 ? Math.min(43200, Number(ctx.config.anticipacion_minutos)) : 30;
     const start = new Date(`${input.fecha}T${input.hora}:00-03:00`);
     const close = new Date(start.getTime() - lead * 60000);
@@ -1001,6 +1002,7 @@ export function createBrowse({
       if (!t.browse_cierre || Date.parse(t.browse_cierre) <= Date.now())
         fail("Finalizó el plazo para pagar esta oferta.");
       const ctx = await context(t.slug, t.servicio_id, t.equipo_id);
+      if (!offersAllowed(ctx.user.plan)) fail("La oferta ya no está disponible.", 409);
       if (await checkCommissions(t.slug, ctx.user.plan))
         fail("La agenda está pausada. Contactá al negocio.", 403);
       res.json(await createCheckout(t, ctx, req.body?.card_checkout === true));
@@ -1048,7 +1050,7 @@ export function createBrowse({
           .eq("slug", slug),
         supabase
           .from("usuarios")
-          .select("agenda_sin_pagos,mp_access_token")
+          .select("plan,agenda_sin_pagos,mp_access_token")
           .eq("slug", slug)
           .maybeSingle(),
       ]);
@@ -1062,6 +1064,7 @@ export function createBrowse({
         productos: result(x) || [],
         agendaSinPagos: paymentSettings?.agenda_sin_pagos === true,
         mercadoPagoConectado: Boolean(paymentSettings?.mp_access_token),
+        offersAllowed: offersAllowed(paymentSettings?.plan),
       });
     }),
   );
@@ -1079,6 +1082,7 @@ export function createBrowse({
         recompensas.length > 100
       )
         fail("Revisá la configuración.");
+      const plan = result(await supabase.from("usuarios").select("plan").eq("slug", slug).maybeSingle())?.plan;
       const cleanOffers = [],
         cleanRewards = [];
       for (const o of offers) {
@@ -1140,7 +1144,7 @@ export function createBrowse({
           servicio_id: o.servicio_id,
           equipo_id: o.equipo_id,
           precio_minimo: o.precio_minimo,
-          activo: o.activo === true,
+          activo: offersAllowed(plan) && o.activo === true,
           franjas,
           updated_at: new Date().toISOString(),
         });
