@@ -134,7 +134,6 @@ export function registerPlanRenewals({
   app.post("/suscripcion/:slug/automatica", limiter, requireAuth, respond(async (req) => {
     if (!enabled) throw conflict("La renovación automática todavía no está habilitada.");
     const user = await userBySlug(req.params.slug);
-    if (read(await db.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id", user.id).maybeSingle())) throw conflict("La baja al vencimiento ya está programada. No se iniciará otro cobro.");
     const plan = req.body?.plan;
     if (!["basico", "premium"].includes(plan) || req.body?.autorizacion !== true) throw conflict("Elegí un plan y confirmá el cobro mensual.");
     const { fila, creada } = read(await db.rpc("preparar_renovacion_automatica", {

@@ -126,3 +126,49 @@ test("a charge reported during checkout cancellation blocks the next checkout", 
   assert.equal((await paying.cancel()).status, 409);
   assert.deepEqual(paying.calls, ["GET", "PUT"]);
 });
+
+test("a lower monthly plan opens a subscription with its first charge after the current period", async () => {
+  const handlers = new Map();
+  const nextCharge = "2026-12-11T03:00:00.000Z";
+  const checkoutUrl = "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_id=testpreapproval";
+  let row = { id: checkoutId, usuario_id: "owner", plan: "basico", importe: 19900,
+    estado: "creating", siguiente_cobro: nextCharge };
+  let sent;
+  registerPlanRenewals({
+    app: { get() {}, post(path, ...middleware) { handlers.set(path, middleware.at(-1)); } },
+    db: {
+      rpc: async (_name, args) => {
+        assert.equal(args.p_acepta_reduccion, true);
+        return { data: { fila: row, creada: true } };
+      },
+      from() {
+        let changes;
+        const query = {
+          update(values) { changes = values; return this; },
+          eq() { return this; }, neq() { return this; }, select() { return this; },
+          async maybeSingle() { if (changes) row = { ...row, ...changes }; return { data: row }; },
+        };
+        return query;
+      },
+    },
+    userBySlug: async () => ({ id: "owner", slug: "test", email: "test@example.com", plan: "premium" }),
+    planPrice: () => 19900, panelUrl: "https://turnits.com/panel",
+    clock: () => Date.parse("2026-11-30T12:00:00.000Z"),
+    env: { MP_SUBSCRIPTIONS_ACCESS_TOKEN: "fixture", MP_SUBSCRIPTIONS_WEBHOOK_SECRET: "fixture", MP_SUBSCRIPTIONS_ENABLED: "true" },
+    async fetch(url, options) {
+      assert.equal(url, "https://api.mercadopago.com/preapproval");
+      sent = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ id: providerId, external_reference: checkoutId,
+        status: "pending", init_point: checkoutUrl, next_payment_date: nextCharge,
+        auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 19900, currency_id: "ARS" } }) };
+    },
+  });
+  let status = 200; let result;
+  await handlers.get("/suscripcion/:slug/automatica")(
+    { params: { slug: "test" }, body: { plan: "basico", autorizacion: true, acepta_reduccion: true } },
+    { set() {}, status(value) { status = value; return this; }, json(value) { result = value; } },
+  );
+  assert.equal(status, 200);
+  assert.equal(sent.auto_recurring.start_date, nextCharge);
+  assert.equal(result.suscripcion.enlace, checkoutUrl);
+});
