@@ -46,7 +46,7 @@ export function SectionLoadingBoundary({
     <div className="turnits-section-loading" aria-busy={loading}>
       {loading && (
         <SectionLoadingContext.Provider value={null}>
-          <LoadingRunner card />
+          <LoadingRunner label="Cargando sección…" />
         </SectionLoadingContext.Provider>
       )}
       <div

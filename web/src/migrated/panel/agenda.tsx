@@ -662,19 +662,7 @@ function AgendaPanel(props: any) {
     }
 
     if (loading)
-        return (
-            <div
-                ref={containerRef}
-                style={{ ...AgendaPanel_wrapperBase, ...style }}
-            >
-                <AgendaPanel_SkeletonAgenda
-                    accentColor={accentColor}
-                    colsDias={colsDias}
-                    isMobile={isMobile}
-                />
-                <style>{AgendaPanel_globalCSS}</style>
-            </div>
-        )
+        return <AgendaPanel_SkeletonAgenda accentColor={accentColor} colsDias={colsDias} isMobile={isMobile} />
 
     if (error)
         return (
@@ -2521,7 +2509,7 @@ function AgendaPanel_TurnoRow({
     )
 }
 
-function AgendaPanel_SkeletonAgenda({ accentColor, colsDias, isMobile }: any) { return <LoadingRunner card label="Cargando agenda…" /> }
+function AgendaPanel_SkeletonAgenda({ accentColor, colsDias, isMobile }: any) { return <LoadingRunner label="Cargando agenda…" /> }
 
 function AgendaPanel_Skel({ width, height, style = {} }: any) {
     return (
