@@ -83,11 +83,10 @@ html[data-turnits-ui-page="panel"][data-turnits-ui-font="serif"] .turnits-root {
 .account-plan-status.needs-action { border-color: var(--account-danger); }
 .account-plan-status p { margin: 7px 0 16px; }
 .account-plan-primary, .turnits-account-menu-summary button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 9px 16px; border: 0; border-radius: 10px; background: var(--account-primary); color: var(--account-surface); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; box-sizing: border-box; }
-.turnits-account-menu-summary { display: none; }
 .account-icon-label { display: inline-flex; align-items: center; gap: 7px; }
 .account-icon-label svg { flex: none; }
 html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page { --account-surface: #18231c; --account-text: #f3f7f2; --account-muted: #c0d0c3; --account-border: #45594a; --account-border-strong: #819a86; }
-html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page :is(.account-plan-status, .turnits-account-menu-summary, .turnits-account-connections) { background: #223128; }
+html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page :is(.account-plan-status, .turnits-account-connections) { background: #223128; }
 html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page .tn-planes-dialog { background: #223128 !important; color: #f3f7f2 !important; }
 html[data-turnits-ui-page="account"][data-turnits-ui-theme="dark"] .turnits-account-page :is(.tn-planes-card, .tn-planes-card.current, .tn-planes-card.featured) { background: #293a2e !important; color: #f3f7f2 !important; border-color: #819a86 !important; box-shadow: none !important; }
 .turnits-account-switch { box-sizing: border-box; width: 72px; height: 26px; padding: 3px; border: 1.5px solid var(--account-border-strong); border-radius: 30px; background: var(--account-surface); color: var(--account-text); cursor: pointer; transition: background-color .22s ease, border-color .22s ease, box-shadow .22s ease; }
@@ -152,8 +151,6 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
 }
 @media (max-width: 720px) {
   .turnits-account-page { display: block !important; width: 100%; min-height: 100dvh; }
-  .turnits-account-menu-summary { display: block; margin-top: 34px; padding: 18px; border: 1px solid var(--account-border-strong); border-radius: 14px; line-height: 1.45; }
-  .turnits-account-menu-summary p { margin: 8px 0 16px; color: var(--account-muted); }
   button.turnits-back-button.turnits-account-global-back { right: 20px; top: 20px; }
   .turnits-account-page .turnits-account-sidebar,
   .turnits-account-page .turnits-account-content { transition: opacity .26s ease, transform .26s ease, visibility 0s; }

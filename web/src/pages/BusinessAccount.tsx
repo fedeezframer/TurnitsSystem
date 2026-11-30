@@ -253,17 +253,18 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     finally { setCancelling(false) }
   }
   return <>
-    <div className={`account-plan-status${needsAction ? " needs-action" : ""}`} role={needsAction ? "alert" : "status"}>
-      <strong>{needsAction ? "Tenés una acción pendiente" : "Estado de tu cuenta"}</strong>
+    {needsAction && <div className="account-plan-status needs-action" role="alert">
+      <strong>Tenés una acción pendiente</strong>
       <p>{statusMessage}</p>
-      <Link className="account-plan-primary" to="/renovar">{account.vencida ? "Renovar o pasar a Gratis" : rejected ? "Regularizar mi plan" : account.plan === "gratis" ? "Conocer los planes" : "Gestionar mi plan"}</Link>
-    </div>
+      <Link className="account-plan-primary" to="/renovar">{account.vencida ? "Renovar o pasar a Gratis" : rejected ? "Regularizar mi plan" : "Gestionar mi plan"}</Link>
+    </div>}
     <p style={{ fontSize: 16, fontWeight: 700, marginTop: 32 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
     <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", borderBottom: "1px solid var(--account-border)", padding: "8px 0 14px" }}>
       <strong style={{ fontSize: "clamp(25px, 3vw, 38px)" }}><PlanMark plan={account.plan} size={34} /></strong>
       {Number.isFinite(expiration) && <strong style={{ fontSize: 22 }}>{account.vencida ? "Venció" : trial ? "La prueba termina" : "El plan vence"} el {dateFormat.format(expiration)}{!account.vencida && daysLeft !== null && daysLeft <= 7 && <small style={{ display: "block", fontSize: 14, color: "var(--account-warning)" }}>{daysLeft <= 0 ? "Vence hoy" : `Faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`}</small>}</strong>}
     </div>
     <div className="account-plan-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
+      {!needsAction && <Link className="account-plan-primary" to="/renovar">{account.plan === "gratis" ? "Conocer los planes" : "Gestionar mi plan"}</Link>}
       {account.plan !== "gratis" && !account.vencida && !account.cancelacion_programada && account.fecha_vencimiento && Number.isFinite(expiration) && <button type="button" style={{ ...button, color: "var(--account-muted)", background: "var(--account-surface)", border: "1px solid var(--account-border-strong)" }} onClick={() => { setCancelError(""); setConfirmCancel(true) }}>Cancelar suscripción</button>}
     </div>
     {account.cancelacion_programada && <div style={{ color: "var(--account-primary)", marginTop: 16 }}>Baja programada. Tu plan pasa a Gratis después del {dateFormat.format(Date.parse(account.cancelacion_programada.fecha_fin + "T12:00:00-03:00"))}. No se iniciarán más cobros.</div>}
@@ -361,7 +362,7 @@ export default function BusinessAccount() {
   const [attempt, setAttempt] = useState(0)
   const [settingsAttempt, setSettingsAttempt] = useState(0)
   const [deleting, setDeleting] = useState(false)
-  const [mobileView, setMobileView] = useState<"menu" | "section">("section")
+  const [mobileView, setMobileView] = useState<"menu" | "section">(() => new URLSearchParams(window.location.search).has("seccion") ? "section" : "menu")
   const [leavingMenu, setLeavingMenu] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [resetMessage, setResetMessage] = useState("")
@@ -372,7 +373,7 @@ export default function BusinessAccount() {
   const [passwordError, setPasswordError] = useState("")
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const section = sections.find(item => item.id === params.get("seccion"))?.id || "plan"
+  const section = sections.find(item => item.id === params.get("seccion"))?.id || "datos"
   const owner = Boolean(session?.slug && (!session.role || session.role === "owner"))
   const closeDelete = useCallback(() => setDeleting(false), [])
 
@@ -426,7 +427,7 @@ export default function BusinessAccount() {
     } catch (error) { setPasswordError(error instanceof Error ? error.message : "No pudimos completar el cambio.") }
     finally { setResetting(false) }
   }
-  if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(section === "plan" ? "/app/cuenta?seccion=plan" : "/app/cuenta")}`} replace />
+  if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(params.get("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta")}`} replace />
   if (!owner) return <Navigate to="/app" replace />
   const active = sections.find(item => item.id === section)!
   const chooseSection = (next: Section) => { setParams({ seccion: next }); setMobileView("section") }
@@ -445,13 +446,8 @@ export default function BusinessAccount() {
     <aside className="turnits-account-sidebar" style={sidebar}>
       <img className="turnits-account-logo-light" src="/assets/turnits-logo-completo.png" alt="Turnits" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <img className="turnits-account-logo-dark" src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
-      <div className="turnits-account-menu-summary">
-        <strong>{identity?.plan ? `Plan ${planNames[identity.plan] || identity.plan}` : "Cargando tu plan…"}</strong>
-        <p>{identity?.suscripcion?.vencida ? "Tu plan venció. Tenés que elegir cómo seguir." : identity ? "Entrá a Mi plan para ver si tenés algo pendiente." : "Consultando el estado de tu cuenta…"}</p>
-        <button type="button" onClick={() => chooseSection("plan")}>{identity?.suscripcion?.vencida ? "Renovar o pasar a Gratis" : "Ver mi plan"}</button>
-      </div>
       <nav id="turnits-account-sections" className="turnits-account-nav" aria-label="Configuración de cuenta" style={{ display: "grid", gap: 4, paddingTop: 30 }}>
-        {sections.map(item => <button key={item.id} type="button" onClick={() => chooseSection(item.id)} aria-current={section === item.id ? "page" : undefined} style={{ display: "flex", gap: 9, alignItems: "center", padding: "9px 4px", border: 0, background: "transparent", color: section === item.id ? "var(--account-primary)" : "inherit", font: "inherit", fontSize: 18, fontWeight: section === item.id ? 600 : 400, textAlign: "left", cursor: "pointer" }}><AccountIcon name={item.icon} />{item.label}</button>)}
+        {sections.map(item => { const selected = section === item.id && (mobileView === "section" || window.matchMedia("(min-width:721px)").matches); return <button key={item.id} type="button" onClick={() => chooseSection(item.id)} aria-current={selected ? "page" : undefined} style={{ display: "flex", gap: 9, alignItems: "center", padding: "9px 4px", border: 0, background: "transparent", color: selected ? "var(--account-primary)" : "inherit", font: "inherit", fontSize: 18, fontWeight: selected ? 600 : 400, textAlign: "left", cursor: "pointer" }}><AccountIcon name={item.icon} />{item.label}</button> })}
       </nav>
     </aside>
     <div className="turnits-account-content" style={content}>
