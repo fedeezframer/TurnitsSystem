@@ -795,9 +795,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         }
         await reemplazarCheckout(billing)
         if (!mounted.current) return
-        const paidDowngrade = cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[plan.id] < planOrder[cuenta.plan]
-        const scheduledReplacement = Boolean(cuenta?.cancelacion_programada)
-        if (periodo === "mensual" && billing?.disponible && !paidDowngrade && !scheduledReplacement) {
+        if (periodo === "mensual") {
+            if (!billing?.disponible) throw new Error("El débito automático mensual no está disponible en este momento. Volvé a intentar más tarde.")
             const data = await request(automaticPath, { plan: plan.id, autorizacion: true, acepta_reduccion: confirmed })
             if (!mounted.current) return
             setAutomatica({ ...billing, suscripcion: data.suscripcion })
@@ -822,7 +821,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             setCuenta(account); setAutomatica(billing)
             if (account.compra) {
                 const pending = account.compra
-                if (pending.plan === plan.id && pending.periodo === periodo && pending.medio === "mercadopago" && pending.status === "nuevo" && pending.payment_url) {
+                if (pending.plan === plan.id && pending.periodo === periodo && periodo !== "mensual" && pending.medio === "mercadopago" && pending.status === "nuevo" && pending.payment_url) {
                     window.location.assign(pending.payment_url)
                 } else setCompra(pending)
                 return
@@ -1044,7 +1043,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 <div className="tn-reduction-details">
                     {miembrosReducidos.length > 0 && <p>Cuando comience el Plan {avisoPlan.nombre}, se eliminarán los últimos {miembrosReducidos.length} empleados agregados que excedan el límite y su catálogo propio. Actualmente: <strong>{miembrosReducidos.map((m: any) => m.nombre).join(", ")}</strong>. Esta eliminación es permanente.</p>}
                     {(avisoPlan.id === "gratis" || planOrder[avisoPlan.id] < planOrder[cuenta?.plan]) && <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular, se desactivarán las promociones y se restablecerá el tema. Se deshabilitarán transferencia, efectivo y reservas sin cobro." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago."} El listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>}
-                    {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. Si elegís el período mensual, este pago cubre 30 días desde el inicio y no programa débitos posteriores.</p>}
+                    {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. {periodo === "mensual" ? "En Mercado Pago vas a autorizar el débito automático mensual; el primer cobro está previsto para después de la vigencia actual." : "El plan anual se paga una sola vez ahora y no programa débitos posteriores."}</p>}
                 </div>
                 <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? <PaymentSpinner label="Preparando…" size={18} /> : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
             </> : !oferta && !compra ? <>
@@ -1060,6 +1059,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     const label = gratis ? actual ? "Plan actual" : cuenta?.cancelacion_programada ? "Baja programada" : "Pasar a Gratis"
                         : inline && actual ? "RENOVAR"
                         : inline ? planOrder[p.id] > planOrder[cuenta?.plan] ? "Mejorar plan" : `Pasar a ${p.nombre}`
+                        : deferred && periodo === "mensual" ? "Autorizar débito mensual"
                         : deferred ? `Pagar Plan ${p.nombre}`
                         : !automatica && periodo === "mensual" ? "Continuar"
                         : automatica?.disponible && periodo === "mensual" ? actual ? "Renovar en Mercado Pago" : "Suscribirme" : "Pagar en Mercado Pago"
@@ -1095,7 +1095,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     </div>
                     <div className="tn-checkout-payment">
                     {metodoActual === "tarjeta" && <MenuCuentaPlanTarjeta compra={compra} busy={busy} onSubmit={pagarTarjeta} onError={setError} />}
-                    {metodoActual === "mercadopago" && compra.payment_url && !terminal && <div className="tn-checkout-mp-action">
+                    {compra.periodo === "mensual" && !terminal && <div className="tn-checkout-mp-action"><p role="status">Este enlace de pago único es anterior. Cancelalo para elegir la suscripción con débito automático.</p><button type="button" className="tn-checkout-pay" disabled={busy} onClick={volver}>Cancelar este enlace</button></div>}
+                    {metodoActual === "mercadopago" && compra.periodo !== "mensual" && compra.payment_url && !terminal && <div className="tn-checkout-mp-action">
                         <a className="tn-checkout-pay" style={{ width: "fit-content" }} href={compra.payment_url}><MenuCuentaCheckoutLock />Continuar en Mercado Pago</a>
                     </div>}
                     {error && <p role="alert" className="tn-checkout-message error">{error}</p>}
