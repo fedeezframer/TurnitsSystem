@@ -12,7 +12,7 @@ import { applyAccountAppearance, fetchAccountPreferences, saveAccountPreference,
 type Identity = NonNullable<SessionVerification["data"]>
 type Settings = { nombre_persona: string; apellido: string; telefono: string; business_name: string; mp_status?: string; acepta_transferencia?: boolean; acepta_efectivo?: boolean }
 type Renewal = { estado: string; siguiente_cobro: string | null; ultimo_estado_pago: string | null }
-type Account = { plan: "gratis" | "basico" | "premium"; estado: string; fecha_vencimiento: string | null; vencida: boolean; compra?: { id: string } | null }
+type Account = { plan: "gratis" | "basico" | "premium"; estado: string; fecha_vencimiento: string | null; vencida: boolean; compra?: { id: string } | null; cancelacion_programada?: { plan: string; fecha_fin: string } | null }
 type CatalogPlan = { id: string; precio_mensual: number; miembros_adicionales: number | null; clientes_visibles: number | null; temas: boolean; promociones: boolean; pagos_directos: boolean; sin_cobro: boolean; sucursales: boolean; comision_tasa: number }
 type PlanUsage = { miembros: number; clientes: number; tema_personalizado: boolean; medios: { mercadopago: boolean; transferencia: boolean; efectivo: boolean } }
 type Section = "datos" | "facturacion" | "plan" | "notificaciones" | "apariencia" | "seguridad" | "conexiones"
@@ -190,14 +190,15 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
 function PlanSection({ session, identity }: { session: StoredSession; identity: Identity }) {
   const [account, setAccount] = useState<Account | null>(null)
   const [planDetails, setPlanDetails] = useState<CatalogPlan | null>(null)
-  const [plans, setPlans] = useState<CatalogPlan[]>([])
   const [usage, setUsage] = useState<PlanUsage | null>(null)
   const [usageError, setUsageError] = useState(false)
   const [renewal, setRenewal] = useState<Renewal | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [catalog, setCatalog] = useState(false)
-  const [manage, setManage] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState("")
+  const reducedMotion = useReducedMotion()
   const returned = new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_")
   useEffect(() => {
     const controller = new AbortController()
@@ -210,7 +211,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     ]).then(([plan, automatic]) => { if (!controller.signal.aborted) { setAccount(plan); setRenewal(automatic?.success ? automatic.suscripcion : null) } })
       .catch(() => { if (!controller.signal.aborted) setFailed(true) })
     fetch(`${appConfig.apiUrl}/planes`, { cache: "no-store", signal: controller.signal })
-      .then(response => response.json()).then(body => { if (!controller.signal.aborted) { setPlans(body.planes || []); setPlanDetails(body.planes?.find((item: CatalogPlan) => item.id === identity.plan) || null) } }).catch(() => {})
+      .then(response => response.json()).then(body => { if (!controller.signal.aborted) setPlanDetails(body.planes?.find((item: CatalogPlan) => item.id === identity.plan) || null) }).catch(() => {})
     fetch(`${appConfig.apiUrl}/cuenta/${encodeURIComponent(session.slug)}/uso-plan`, { headers, cache: "no-store", signal: controller.signal })
       .then(async response => { const body = await response.json(); if (!response.ok || !body.success) throw new Error(); return body.uso as PlanUsage })
       .then(value => { if (!controller.signal.aborted) setUsage(value) }).catch(() => { if (!controller.signal.aborted) setUsageError(true) })
@@ -222,7 +223,20 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
   const expiration = account.fecha_vencimiento ? Date.parse(account.fecha_vencimiento.slice(0, 10) + "T12:00:00-03:00")
     : typeof identity.suscripcion?.vencimiento_en === "number" ? identity.suscripcion.vencimiento_en : NaN
   const daysLeft = Number.isFinite(expiration) ? Math.ceil((expiration - Date.now()) / 86400000) : null
-  const recurring = Boolean(renewal && ["authorized", "paused"].includes(renewal.estado))
+  const catalog = account.vencida
+  async function scheduleCancellation() {
+    if (cancelling) return
+    setCancelling(true); setCancelError("")
+    try {
+      const response = await fetch(`${appConfig.apiUrl}/suscripcion/${encodeURIComponent(session.slug)}/cancelar-al-vencimiento`, { method: "POST", headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(30000) })
+      const result = await response.json()
+      if (!response.ok || !result.success || !result.cancelacion_programada) throw new Error(result.error || "No pudimos programar la baja.")
+      setAccount(current => current && { ...current, cancelacion_programada: result.cancelacion_programada })
+      setRenewal(null)
+      setConfirmCancel(false)
+    } catch (error) { setCancelError(error instanceof Error ? error.message : "No pudimos programar la baja.") }
+    finally { setCancelling(false) }
+  }
   return <>
     <p style={{ fontSize: 16, fontWeight: 700, marginTop: 72 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
     <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", borderBottom: "1px solid var(--account-border)", padding: "8px 0 14px" }}>
@@ -230,9 +244,9 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
       {Number.isFinite(expiration) && <strong style={{ fontSize: 22 }}>{account.vencida ? "Venció" : "Vence"} el {dateFormat.format(expiration)}{!account.vencida && daysLeft !== null && daysLeft <= 7 && <small style={{ display: "block", fontSize: 14, color: "var(--account-warning)" }}>{daysLeft <= 0 ? "Vence hoy" : `Faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`}</small>}</strong>}
     </div>
     <div className="account-plan-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
-      <button type="button" style={button} onClick={() => { setManage(false); setCatalog(value => !value) }}>{catalog ? "Cerrar planes" : account.vencida ? "Renovar o pasar a Gratis" : "Renovar"}</button>
-      {account.plan !== "gratis" && <button type="button" style={{ ...button, color: "var(--account-muted)", background: "var(--account-surface)", border: "1px solid var(--account-border-strong)" }} onClick={() => { setManage(true); setCatalog(true) }}>Cancelar suscripción</button>}
+      {account.plan !== "gratis" && !account.vencida && !account.cancelacion_programada && account.fecha_vencimiento && Number.isFinite(expiration) && <button type="button" style={{ ...button, color: "var(--account-muted)", background: "var(--account-surface)", border: "1px solid var(--account-border-strong)" }} onClick={() => { setCancelError(""); setConfirmCancel(true) }}>Cancelar suscripción</button>}
     </div>
+    {account.cancelacion_programada && <div style={{ color: "var(--account-primary)", marginTop: 16 }}>Baja programada. Tu plan pasa a Gratis después del {dateFormat.format(Date.parse(account.cancelacion_programada.fecha_fin + "T12:00:00-03:00"))}. No se iniciarán más cobros.</div>}
     {renewal && ["authorized", "paused"].includes(renewal.estado) && <div style={{ padding: "20px 0", lineHeight: 1.6 }}>
       <strong>Débito automático: {renewal.estado === "paused" ? "Pausado" : "Activo"}</strong>
       {Number.isFinite(next) && renewal.estado === "authorized" && <p style={muted}>Próximo cobro: {dateFormat.format(next)}</p>}
@@ -254,23 +268,12 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
         </div> : <p style={muted}>{usageError ? "No pudimos consultar el uso actual. Reintentá al volver a abrir Tu plan." : "Consultando el uso actual…"}</p>}
       </div>
     </div>
-    {usage && plans.length > 1 && <div style={{ borderTop: "1px solid var(--account-border)", paddingTop: 20 }}><strong style={{ fontSize: 16 }}>Si cambiás de plan</strong><div style={{ display: "grid", gap: 12, marginTop: 12 }}>
-      {plans.filter(plan => plan.id !== account.plan).map(plan => {
-        const changes = [
-          plan.miembros_adicionales !== null && usage.miembros > plan.miembros_adicionales && `${usage.miembros - plan.miembros_adicionales} miembros exceden el límite`,
-          plan.clientes_visibles !== null && usage.clientes > plan.clientes_visibles && `${usage.clientes - plan.clientes_visibles} clientes dejarían de estar visibles`,
-          usage.tema_personalizado && !plan.temas && "el tema personalizado dejaría de aplicarse",
-          (usage.medios.transferencia || usage.medios.efectivo) && !plan.pagos_directos && "transferencia y efectivo dejarían de estar disponibles",
-        ].filter(Boolean)
-        return <p key={plan.id} style={{ ...muted, lineHeight: 1.5 }}><strong>Plan {planNames[plan.id] || plan.id}:</strong> {changes.length ? changes.join("; ") : "mantendrías estas configuraciones y usos"}.</p>
-      })}
-    </div></div>}
     {catalog && <div style={{ marginTop: 24 }}>
-      {manage && !recurring && <div style={{ ...muted, marginBottom: 16 }}>Este plan no tiene débito automático. Para dejar el plan pago, elegí «Pasar a Gratis». Antes de confirmar verás qué funciones y configuraciones cambiarán.</div>}
-      <MenuCuentaPlanesModal key={manage ? "manage" : "plans"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl} initialManage={manage && recurring} onAutomaticChange={() => setAttempt(value => value + 1)} inlineCatalog={{ slug: session.slug, token: session.token, account }} />
+      <MenuCuentaPlanesModal api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl} onAutomaticChange={() => setAttempt(value => value + 1)} inlineCatalog={{ slug: session.slug, token: session.token, account }} />
     </div>}
-    {!catalog && <p style={{ ...muted, marginTop: 24 }}>Desde acá podés cambiar de plan, renovar o gestionar una suscripción activa o pausada. El plan anual se paga una sola vez.</p>}
+    {!catalog && !account.cancelacion_programada && <p style={{ ...muted, marginTop: 24 }}>Tu plan y sus funciones siguen activos hasta la fecha indicada.</p>}
     {identity.suscripcion?.vencida && <div style={{ color: "var(--account-danger)" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</div>}
+    {createPortal(<AnimatePresence>{confirmCancel && <motion.div className="turnits-account-cancel-overlay" initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reducedMotion ? 0 : .2 }}><div className="turnits-account-cancel-dialog" onKeyDown={event => { if (event.key === "Escape" && !cancelling) setConfirmCancel(false) }} role="alertdialog" aria-modal="true" aria-labelledby="cancel-plan-title" aria-describedby="cancel-plan-description"><h2 id="cancel-plan-title">Cancelar suscripción</h2><p id="cancel-plan-description">Tu Plan {planNames[account.plan]} seguirá activo hasta el {Number.isFinite(expiration) ? dateFormat.format(expiration) : "fin del período contratado"}. Al finalizar ese período, pasará automáticamente a Gratis y no se harán más cobros. Las funciones exclusivas de tu plan dejarán de estar disponibles.</p>{cancelError && <p role="alert" style={{ color: "var(--account-danger)" }}>{cancelError}</p>}<div className="turnits-account-cancel-actions"><button type="button" autoFocus style={button} onClick={scheduleCancellation} disabled={cancelling}>{cancelling ? "Confirmando…" : "Confirmar cancelación"}</button><button type="button" style={action} onClick={() => setConfirmCancel(false)} disabled={cancelling}>Volver</button></div></div></motion.div>}</AnimatePresence>, document.body)}
   </>
 }
 

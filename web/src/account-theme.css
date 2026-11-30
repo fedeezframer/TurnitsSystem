@@ -77,6 +77,11 @@ html[data-turnits-ui-font="serif"] { font-family: Georgia, serif; }
 .turnits-account-switch:disabled { cursor: default; }
 .turnits-account-switch[data-muted="true"] { opacity: .58; }
 .turnits-account-switch:focus-visible { outline: 2px solid var(--account-primary); outline-offset: 3px; }
+.turnits-account-cancel-overlay { position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center; padding: 20px; box-sizing: border-box; background: rgba(0, 0, 0, .55); }
+.turnits-account-cancel-dialog { width: min(100%, 480px); padding: 28px; box-sizing: border-box; border: 1px solid var(--account-border); border-radius: 18px; background: var(--account-surface); color: var(--account-text); box-shadow: 0 20px 60px rgba(0, 0, 0, .22); }
+.turnits-account-cancel-dialog h2 { margin: 0 0 12px; font-size: 26px; }
+.turnits-account-cancel-dialog p { margin: 0 0 22px; color: var(--account-muted); line-height: 1.55; }
+.turnits-account-cancel-actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .turnits-account-editor { position: fixed; inset: 0; z-index: 10000; min-height: 100dvh; overflow-y: auto; background: var(--account-surface); color: var(--account-text); font-family: Arial, Helvetica, sans-serif; }
 button.turnits-back-button.turnits-account-editor-back { position: absolute; right: 16px; top: 10px; width: 26px; height: 26px; padding: 4px; border: 1px solid var(--account-border-strong); border-radius: 50%; background: var(--account-surface); color: var(--account-text); }
 .turnits-account-editor-back svg { width: 16px; height: 16px; }
