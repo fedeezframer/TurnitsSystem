@@ -2077,7 +2077,7 @@ function ServiciosManager(props: any) {
                 const data = await res.json()
                 if (!res.ok || data.success === false) throw new Error(data.error || "Error al cargar servicios")
                 const accountPlan = await TurnitsResolveAccountPlan(api, slug, token, data, employeeMode)
-                setPuedePromociones(["basico", "premium"].includes(accountPlan))
+                setPuedePromociones(["gratis", "basico", "premium"].includes(accountPlan))
                 const parsed: ServiciosManager_Servicio[] = (
                     Array.isArray(data.servicios) ? data.servicios : []
                 ).filter((s: any) => s && typeof s === "object").map((s: any) => {
