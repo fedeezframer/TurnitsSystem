@@ -2262,8 +2262,6 @@ function RendimientoEquipo_Spinner() {
 }
 
 function RendimientoEquipo_EmptyState({
-    imagen,
-    texto = "Aun no tienes equipo",
     isMobile,
     grow = true,
 }: {
@@ -2276,30 +2274,16 @@ function RendimientoEquipo_EmptyState({
         <div
             style={{
                 flex: grow ? 1 : "0 0 auto",
-                minHeight: imagen ? (isMobile ? 240 : 300) : undefined,
+                minHeight: isMobile ? 240 : 300,
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
                 textAlign: "center",
                 gap: 10,
-                padding: imagen ? "10px 6px" : 0,
+                padding: "10px 6px",
             }}
         >
-            {imagen && (
-                <img
-                    src={imagen}
-                    alt=""
-                    style={{
-                        maxWidth: isMobile ? 240 : 300,
-                        maxHeight: isMobile ? 240 : 300,
-                        width: "100%",
-                        height: "auto",
-                        objectFit: "contain",
-                        opacity: 0.9,
-                    }}
-                />
-            )}
             <span
                 style={{
                     fontSize: isMobile ? 12 : 13,
@@ -2308,7 +2292,7 @@ function RendimientoEquipo_EmptyState({
                     maxWidth: 260,
                 }}
             >
-                {texto}
+                Aún no hay suficientes datos
             </span>
         </div>
     )

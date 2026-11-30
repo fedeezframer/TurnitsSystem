@@ -2242,7 +2242,7 @@ function TeamManager(props: any) {
                 )}
 
                 {!error && miembros.length === 0 && !mostrarForm && !editando && (
-                    <PanelEmptyState fullPage>Todavía no sumaste colaboradores.</PanelEmptyState>
+                    <PanelEmptyState fullPage illustrated>Todavía no sumaste colaboradores.</PanelEmptyState>
                 )}
 
                 <AnimatePresence mode="popLayout">

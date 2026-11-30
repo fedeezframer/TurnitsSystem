@@ -485,7 +485,6 @@ function TurnitsDashboard_Upcoming({
     stats,
     accentColor,
     onNavigate,
-    ilustracionVacia,
 }: any) {
     const hoy = new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/Argentina/Buenos_Aires",
@@ -641,6 +640,7 @@ function TurnitsDashboard_Upcoming({
                     <div
                         style={{
                             padding: "20px 8px",
+                            minHeight: 290,
                             display: "flex",
                             flexDirection: "column",
                             alignItems: "center",
@@ -649,22 +649,8 @@ function TurnitsDashboard_Upcoming({
                             gap: 10,
                         }}
                     >
-                        {ilustracionVacia && (
-                            <img
-                                src={ilustracionVacia}
-                                alt=""
-                                style={{
-                                    maxWidth: 250,
-                                    maxHeight: 250,
-                                    width: "100%",
-                                    height: "auto",
-                                    objectFit: "contain",
-                                    opacity: 0.9,
-                                }}
-                            />
-                        )}
                         <span style={{ color: "#94a3b8", fontSize: 12.5 }}>
-                            No tenés turnos para hoy.
+                            Aún no hay suficientes datos
                         </span>
                     </div>
                 )}
