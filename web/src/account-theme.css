@@ -9,40 +9,74 @@ html {
   --account-warning: #925300;
 }
 html[data-turnits-ui-theme="dark"] {
-  --account-surface: #222;
-  --account-text: #f7f7f7;
-  --account-muted: #ccc;
-  --account-primary: #81e089;
-  --account-border: #666;
-  --account-border-strong: #aaa;
+  --account-surface: #1b211e;
+  --account-text: #f1f5f1;
+  --account-muted: #b9c9bd;
+  --account-primary: #8bde91;
+  --account-border: #405248;
+  --account-border-strong: #81988a;
   --account-danger: #ff7a7a;
   --account-warning: #ffcb71;
   color-scheme: dark;
 }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root {
-  --turnits-canvas: #222;
-  --turnits-surface: #2b2b2b;
-  --turnits-ink: #f7f7f7;
-  --turnits-muted: #c9c9c9;
-  --turnits-line: #666;
-  --turnits-soft: #344034;
-  --turnits-green: #81e089;
+  --turnits-canvas: #171f1a;
+  --turnits-surface: #233027;
+  --turnits-surface-subtle: #29392f;
+  --turnits-ink: #f1f5f1;
+  --turnits-muted: #b9c9bd;
+  --turnits-line: #405448;
+  --turnits-soft: #2c4232;
+  --turnits-green: #8bde91;
+  --turnits-forest: #a9e7ad;
 }
-html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] :is(body, #root) { background: #222; color: #f7f7f7; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] :is(body, #root) { background: #171f1a; color: #f1f5f1; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-panel-content { background: var(--turnits-canvas) !important; color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(input, textarea, select) { background: var(--turnits-surface); color: var(--turnits-ink); border-color: var(--turnits-line); }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-sidebar, .turnits-mobile-topbar, .turnits-mobile-menu-sheet) { background: var(--turnits-surface) !important; border-color: var(--turnits-line) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-mobile-bottom-nav-items { background: rgba(35, 48, 39, .96) !important; border-color: var(--turnits-line) !important; box-shadow: 0 10px 30px rgba(0,0,0,.32) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-panel-nav-button, .turnits-bottom-nav-button) { color: var(--turnits-ink) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-panel-nav-button, .turnits-bottom-nav-button):hover,
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-panel-nav-button, .turnits-bottom-nav-button)[aria-current="page"] { background: var(--turnits-soft) !important; color: var(--turnits-green) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-dashboard-metric:hover { border-color: #6a9473 !important; box-shadow: 0 10px 26px rgba(0,0,0,.2) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-dashboard-revenue-value, .turnits-dashboard-revenue-label) { color: var(--turnits-ink) !important; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-dashboard-chart-tooltip { background: #2c3b31; border-color: var(--turnits-line); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-dashboard-revenue-trend { background: var(--turnits-soft); color: var(--turnits-green); }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-dashboard-revenue-trend-baja { background: #4d302c; color: #ffb4aa; }
+html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-dashboard-revenue-trend-igual { background: #354239; color: var(--turnits-muted); }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .turnits-panel-nav-button:hover { background: var(--turnits-soft) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.turnits-dashboard-metric, .turnits-dashboard-chart, .turnits-dashboard-upcoming, .turnits-dashboard-services, .turnits-dashboard-business, .turnits-dashboard-clients, .turnits-dashboard-weekly) { background: var(--turnits-surface) !important; border-color: var(--turnits-line) !important; box-shadow: none !important; }
 html[data-turnits-ui-high-contrast="true"] {
   --account-muted: var(--account-text);
   --account-border: var(--account-border-strong);
 }
+html[data-turnits-ui-page="panel"][data-turnits-ui-high-contrast="true"] .turnits-root {
+  --turnits-muted: var(--turnits-ink);
+  --turnits-line: var(--turnits-ink);
+}
 html[data-turnits-ui-large-text="true"] { font-size: 125%; }
+html[data-turnits-ui-large-text="true"] :is(.turnits-account-page, .turnits-account-editor, .turnits-root) { font-size: 19px !important; }
+html[data-turnits-ui-large-text="true"] .turnits-account-page [data-account-row] { font-size: 20px !important; line-height: 1.45; }
+html[data-turnits-ui-large-text="true"] .turnits-account-page [data-account-row] :is(strong, p, button, a) { font-size: 19px !important; line-height: 1.45; }
+html[data-turnits-ui-large-text="true"] .turnits-account-page .turnits-account-nav button { font-size: 21px !important; }
+html[data-turnits-ui-large-text="true"] .turnits-account-page .turnits-account-content > p { font-size: 20px !important; }
+html[data-turnits-ui-large-text="true"] .turnits-account-editor :is(p, input, button, label) { font-size: 20px !important; line-height: 1.45; }
+html[data-turnits-ui-large-text="true"] .turnits-root .turnits-panel-content { font-size: 19px !important; }
+html[data-turnits-ui-large-text="true"] .turnits-root :is(.turnits-panel-nav-button, .turnits-section-heading-subtitle, .turnits-dashboard-copy-link, .turnits-dashboard-revenue-label, .turnits-dashboard-revenue-trend, .turnits-dashboard-chart-range button) { font-size: 19px !important; line-height: 1.45; }
+html[data-turnits-ui-large-text="true"] .turnits-root :is(input, textarea, select) { font-size: 19px !important; }
+html[data-turnits-ui-large-text="true"] .turnits-root :is(.turnits-section-heading-title, .turnits-home-dashboard > div:first-child h1) { font-size: clamp(36px, 4vw, 46px) !important; }
+html[data-turnits-ui-large-text="true"] .turnits-account-page h1 { font-size: clamp(40px, 4vw, 56px) !important; }
 html[data-turnits-ui-font="sans"] { font-family: Arial, Helvetica, sans-serif; }
 html[data-turnits-ui-font="serif"] { font-family: Georgia, serif; }
 .turnits-account-page { background: var(--account-surface) !important; color: var(--account-text) !important; }
 .turnits-account-page { position: relative; }
+.turnits-account-switch { box-sizing: border-box; width: 72px; height: 26px; padding: 3px; border: 1.5px solid var(--account-border-strong); border-radius: 30px; background: var(--account-surface); color: var(--account-text); cursor: pointer; transition: background-color .22s ease, border-color .22s ease, box-shadow .22s ease; }
+.turnits-account-switch-thumb { display: block; width: 17px; height: 17px; border-radius: 50%; background: var(--account-muted); transform: translateX(0); transition: transform .22s cubic-bezier(.2,.8,.2,1), background-color .22s ease; }
+.turnits-account-switch[aria-checked="true"] { background: var(--account-primary); border-color: var(--account-primary); }
+.turnits-account-switch[aria-checked="true"] .turnits-account-switch-thumb { background: var(--account-surface); transform: translateX(46px); }
+.turnits-account-switch:disabled { cursor: default; }
+.turnits-account-switch[data-muted="true"] { opacity: .58; }
+.turnits-account-switch:focus-visible { outline: 2px solid var(--account-primary); outline-offset: 3px; }
 .turnits-account-editor { position: fixed; inset: 0; z-index: 10000; min-height: 100dvh; overflow-y: auto; background: var(--account-surface); color: var(--account-text); font-family: Arial, Helvetica, sans-serif; }
 button.turnits-back-button.turnits-account-editor-back { position: absolute; right: 16px; top: 10px; width: 26px; height: 26px; padding: 4px; border: 1px solid var(--account-border-strong); border-radius: 50%; background: var(--account-surface); color: var(--account-text); }
 .turnits-account-editor-back svg { width: 16px; height: 16px; }
@@ -77,6 +111,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-logo-dark { display: block; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-light { display: none; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-dark { display: block; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-dark { filter: brightness(0) invert(1); }
+html[data-turnits-ui-theme="dark"] button.turnits-back-button.turnits-account-global-back { background: var(--account-surface); color: var(--account-text); border-color: var(--account-border-strong); }
 .turnits-account-sidebar { border-color: var(--account-border) !important; }
 .turnits-account-page [data-account-row] { border-color: var(--account-border) !important; }
 .turnits-account-connections > div + div { border-left: 1px solid var(--account-border-strong); }
@@ -115,3 +150,4 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
   .turnits-account-page .turnits-account-sidebar,
   .turnits-account-page .turnits-account-content { transition: none !important; animation: none !important; }
 }
+@media (prefers-reduced-motion: reduce) { .turnits-account-switch, .turnits-account-switch-thumb { transition: none; } }

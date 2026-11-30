@@ -419,13 +419,14 @@ function TurnitsPanel_Inner(props: any) {
                   al girar el celular. */}
             <style>{`
 .turnits-root{-webkit-text-size-adjust:100%;text-size-adjust:100%;max-width:100%;min-width:0}
-.turnits-panel-content{background-color:#fff!important;background-image:radial-gradient(ellipse 420px 210px at 55% -7%,rgba(231,246,234,.5),transparent 72%),radial-gradient(ellipse 430px 240px at 100% 3%,rgba(241,249,243,.72),transparent 72%),radial-gradient(ellipse 430px 250px at 100% 100%,rgba(232,247,235,.55),transparent 72%)!important}
+.turnits-panel-content{background-color:var(--turnits-canvas)!important;background-image:radial-gradient(ellipse 420px 210px at 55% -7%,rgba(231,246,234,.5),transparent 72%),radial-gradient(ellipse 430px 240px at 100% 3%,rgba(241,249,243,.72),transparent 72%),radial-gradient(ellipse 430px 250px at 100% 100%,rgba(232,247,235,.55),transparent 72%)!important}
+html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radial-gradient(ellipse 520px 290px at 65% -5%,rgba(51,91,61,.16),transparent 72%),radial-gradient(ellipse 460px 300px at 100% 100%,rgba(37,66,48,.12),transparent 72%)!important}
 @media(max-width:860px){.turnits-panel-content{background-image:radial-gradient(ellipse 300px 140px at 72% 0,rgba(235,247,237,.55),transparent 72%)!important}}
 @keyframes panel-section-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .turnits-root *{min-width:0}
 @media(max-width:860px){.turnits-root{width:100%;max-width:100%;overflow-x:clip!important}.turnits-root img,.turnits-root video,.turnits-root canvas{max-width:100%}.turnits-root input,.turnits-root textarea,.turnits-root select{max-width:100%;box-sizing:border-box}}
 @media(prefers-reduced-motion:reduce){.turnits-panel-content{animation:none!important}}
-.turnits-image-action{padding:8px 13px!important;border:1px solid #dce7df!important;border-radius:10px!important;background:#f5fbf5!important;color:#1B6B1A!important;font-size:12px!important;font-weight:700!important;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:background .15s,border-color .15s,transform .15s}
+.turnits-image-action{padding:8px 13px!important;border:1px solid var(--turnits-line)!important;border-radius:10px!important;background:var(--turnits-soft)!important;color:var(--turnits-green)!important;font-size:12px!important;font-weight:700!important;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:background .15s,border-color .15s,transform .15s}
 .turnits-image-action:hover{background:#edf7ed!important;border-color:#a8c9a8!important}
 .turnits-root button,.turnits-root a,.turnits-root [role="button"],.turnits-root input,.turnits-root select,.turnits-root textarea{touch-action:manipulation}
 @media (pointer:coarse){

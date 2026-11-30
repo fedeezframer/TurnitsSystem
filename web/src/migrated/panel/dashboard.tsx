@@ -29,7 +29,7 @@ function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle, valueSize
             whileHover={{ y: -2 }}
             transition={{ duration: 0.16 }}
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "18px 18px 16px",
@@ -68,7 +68,7 @@ function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle, valueSize
                                 lineHeight: 1.05,
                                 fontWeight: 350,
                                 letterSpacing: "-1.5px",
-                                color: "#18221a",
+                                color: "var(--turnits-ink)",
                                 fontVariantNumeric: "tabular-nums",
                                 whiteSpace: "nowrap",
                                 overflow: "hidden",
@@ -499,7 +499,7 @@ function TurnitsDashboard_Upcoming({
     return (
         <div className="turnits-dashboard-upcoming"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "18px",
@@ -519,7 +519,7 @@ function TurnitsDashboard_Upcoming({
                         style={{
                             fontSize: 16,
                             fontWeight: 750,
-                            color: "#111827",
+                            color: "var(--turnits-ink)",
                         }}
                     >
                         Próximos turnos
@@ -562,14 +562,14 @@ function TurnitsDashboard_Upcoming({
                                 gap: 10,
                                 alignItems: "center",
                                 padding: "11px 0",
-                                borderTop: i ? "1px solid #f1f5f9" : "none",
+                                borderTop: i ? "1px solid var(--turnits-line)" : "none",
                             }}
                         >
                             <div
                                 style={{
                                     fontSize: 12.5,
                                     fontWeight: 750,
-                                    color: "#111827",
+                                    color: "var(--turnits-ink)",
                                 }}
                             >
                                 {t.hora || "—"}
@@ -607,7 +607,7 @@ function TurnitsDashboard_Upcoming({
                                     style={{
                                         fontSize: 12.5,
                                         fontWeight: 700,
-                                        color: "#111827",
+                                        color: "var(--turnits-ink)",
                                     }}
                                 >
                                     {TurnitsDashboard_money(t.precio_cobrado)}
@@ -686,7 +686,7 @@ function TurnitsDashboard_ServicesMostRequested({
     return (
         <div className="turnits-dashboard-services"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: 18,
@@ -706,7 +706,7 @@ function TurnitsDashboard_ServicesMostRequested({
                         style={{
                             fontSize: 15,
                             fontWeight: 750,
-                            color: "#111827",
+                            color: "var(--turnits-ink)",
                         }}
                     >
                         Servicios más pedidos
@@ -810,7 +810,7 @@ function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
     return (
         <div className="turnits-dashboard-business"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: 18,
@@ -819,7 +819,7 @@ function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
         >
             <div>
                 <div
-                    style={{ fontSize: 16, fontWeight: 750, color: "#111827" }}
+                    style={{ fontSize: 16, fontWeight: 750, color: "var(--turnits-ink)" }}
                 >
                     Días con más turnos
                 </div>
@@ -858,7 +858,7 @@ function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
                             style={{
                                 fontSize: 20,
                                 fontWeight: 800,
-                                color: "#111827",
+                                color: "var(--turnits-ink)",
                             }}
                         >
                             {top.nombre}
@@ -1052,7 +1052,7 @@ function TurnitsDashboard_ReferralPromo({
                         padding: "0 14px",
                         borderRadius: 9,
                         border: "none",
-                        background: "#fff",
+                        background: "var(--turnits-surface)",
                         color: "#0f3d16",
                         fontSize: 11.5,
                         fontWeight: 750,
@@ -1081,7 +1081,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
     return (
         <div className="turnits-dashboard-clients"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "18px",
@@ -1100,7 +1100,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                         style={{
                             fontSize: 16,
                             fontWeight: 750,
-                            color: "#111827",
+                            color: "var(--turnits-ink)",
                         }}
                     >
                         Clientes recientes
@@ -1132,7 +1132,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                                     alignItems: "center",
                                     gap: 10,
                                     padding: "10px 0",
-                                    borderTop: i ? "1px solid #f1f5f9" : "none",
+                                    borderTop: i ? "1px solid var(--turnits-line)" : "none",
                                 }}
                             >
                                 <div
@@ -1265,7 +1265,7 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
     return (
         <div className="turnits-dashboard-weekly"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "16px 18px 18px",
@@ -1300,7 +1300,7 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
                 style={{
                     display: "inline-flex",
                     gap: 4,
-                    background: "#f6f8fa",
+                    background: "var(--turnits-surface-subtle)",
                     padding: 3,
                     borderRadius: 9,
                 }}
@@ -1369,7 +1369,7 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
                                 key={m.label}
                                 style={{
                                     padding: "12px 14px",
-                                    background: "#f8fafb",
+                                    background: "var(--turnits-surface-subtle)",
                                     borderRadius: 11,
                                     minWidth: 0,
                                 }}
@@ -1435,7 +1435,7 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
                                         style={{
                                             fontSize: 12.5,
                                             fontWeight: 780,
-                                            color: "#111827",
+                                            color: "var(--turnits-ink)",
                                             textAlign: "right",
                                             fontVariantNumeric: "tabular-nums",
                                         }}
@@ -1573,7 +1573,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                 marginTop: 10,
                 padding: 11,
                 borderRadius: 10,
-                background: "#ffffff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf0",
             }}
         >
@@ -1589,7 +1589,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                     style={{
                         fontSize: 11.5,
                         fontWeight: 750,
-                        color: "#111827",
+                        color: "var(--turnits-ink)",
                     }}
                 >
                     {titulo}
@@ -1757,7 +1757,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                         style={{
                             fontSize: 13,
                             fontWeight: 750,
-                            color: "#111827",
+                            color: "var(--turnits-ink)",
                         }}
                     >
                         Programa de referidos
@@ -1804,7 +1804,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                             marginTop: 12,
                             padding: "9px 11px",
                             borderRadius: 10,
-                            background: "#ffffff",
+                            background: "var(--turnits-surface)",
                             border: `1px dashed ${accentColor}55`,
                             display: "flex",
                             alignItems: "center",
@@ -1819,7 +1819,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                 fontSize: 14,
                                 fontWeight: 800,
                                 letterSpacing: 1.5,
-                                color: "#111827",
+                                color: "var(--turnits-ink)",
                                 fontFamily: "monospace",
                             }}
                         >
@@ -1836,7 +1836,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                 marginTop: 10,
                                 padding: "9px 11px",
                                 borderRadius: 10,
-                                background: "#ffffff",
+                                background: "var(--turnits-surface)",
                                 border: "1px solid #e8edf0",
                                 display: "flex",
                                 justifyContent: "space-around",
@@ -1856,7 +1856,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                         style={{
                                             fontSize: 16,
                                             fontWeight: 800,
-                                            color: "#111827",
+                                            color: "var(--turnits-ink)",
                                         }}
                                     >
                                         {n}
@@ -2023,11 +2023,11 @@ function TurnitsDashboard_Achievements({
             style={{
                 padding: 15,
                 borderRadius: 13,
-                background: "#f8fafb",
+                background: "var(--turnits-surface-subtle)",
                 border: "1px solid #eef2f4",
             }}
         >
-            <div style={{ fontSize: 13, fontWeight: 750, color: "#111827" }}>
+            <div style={{ fontSize: 13, fontWeight: 750, color: "var(--turnits-ink)" }}>
                 Tus logros
             </div>
             <div
@@ -2210,7 +2210,7 @@ function TurnitsDashboardSidePanel({
                     zIndex: 1001,
                     width,
                     maxWidth: "100vw",
-                    background: "#fff",
+                    background: "var(--turnits-surface)",
                     borderLeft: "1px solid #e7ecef",
                     boxShadow: "-20px 0 50px rgba(15,23,42,.12)",
                     display: "flex",
@@ -2245,7 +2245,7 @@ function TurnitsDashboardSidePanel({
                             style={{
                                 fontSize: 21,
                                 fontWeight: 780,
-                                color: "#111827",
+                                color: "var(--turnits-ink)",
                                 marginTop: 4,
                             }}
                         >
@@ -2300,7 +2300,7 @@ function TurnitsDashboardSidePanel({
                                         style={{
                                             fontSize: 13,
                                             fontWeight: 750,
-                                            color: "#111827",
+                                            color: "var(--turnits-ink)",
                                         }}
                                     >
                                         Estado de tu plan
@@ -2353,7 +2353,7 @@ function TurnitsDashboardSidePanel({
                                     style={{
                                         fontSize: 15,
                                         fontWeight: 760,
-                                        color: "#111827",
+                                        color: "var(--turnits-ink)",
                                     }}
                                 >
                                     Un panel que crece con tu negocio
@@ -2559,7 +2559,7 @@ function TurnitsDashboard_Error({ error }: any) {
         >
             <div>
                 <div
-                    style={{ fontSize: 16, fontWeight: 750, color: "#111827" }}
+                    style={{ fontSize: 16, fontWeight: 750, color: "var(--turnits-ink)" }}
                 >
                     No pudimos cargar el resumen
                 </div>

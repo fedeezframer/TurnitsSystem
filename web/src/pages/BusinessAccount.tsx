@@ -98,10 +98,10 @@ function AccountOptions({ session, section }: { session: StoredSession; section:
     finally { setBusy("") }
   }
   const toggle = (label: string, group: keyof AccountPreferences, key: string, checked: boolean, disabled = false) =>
-    <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled || Boolean(busy)}
+    <button type="button" className="turnits-account-switch" role="switch" aria-label={label} aria-checked={checked} disabled={disabled || Boolean(busy)} data-muted={disabled || undefined}
       onClick={() => update(group, key, key === "theme" ? checked ? "light" : "dark" : !checked)}
-      style={{ width: 72, height: 25, padding: 3, borderRadius: 30, border: `1.5px solid ${checked ? "var(--account-primary)" : "var(--account-muted)"}`, background: "transparent", cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1 }}>
-      <span style={{ display: "block", width: 17, height: 17, borderRadius: "50%", background: checked ? "var(--account-primary)" : "var(--account-muted)", marginLeft: checked ? "auto" : 0 }} />
+      >
+      <span className="turnits-account-switch-thumb" />
     </button>
   if (!preferences) return error ? <p role="alert">{error} <button type="button" style={action} onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p> : <AccountSkeleton />
   const n = preferences.notifications, a = preferences.appearance
