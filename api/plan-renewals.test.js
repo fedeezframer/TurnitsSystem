@@ -6,15 +6,15 @@ const checkoutId = "b2a7d2c5-72ba-4564-914f-ca29622e7547";
 const providerId = "testpreapproval";
 const reason = "Turnits — Plan Premium mensual";
 
-function fixture({ state = "pending", remoteState = "pending", chargedAfterCancel = false, rejectedSpelling, stateAfterRejection, partialResponse = false } = {}) {
-  let row = { id: checkoutId, proveedor_id: providerId, estado: state, plan: "premium", importe: 49900 };
+function fixture({ state = "pending", remoteState = "pending", chargedAfterCancel = false, rejectedSpelling, stateAfterRejection, partialResponse = false, createdAt } = {}) {
+  let row = { id: checkoutId, proveedor_id: providerId, estado: state, plan: "premium", importe: 49900, creada_at: createdAt };
   const calls = [];
   const statuses = [];
   const endpoints = new Map();
   registerPlanRenewals({
     app: {
-      get() {},
-      post(path, ...handlers) { endpoints.set(path, handlers.at(-1)); },
+      get(path, ...handlers) { endpoints.set("GET " + path, handlers.at(-1)); },
+      post(path, ...handlers) { endpoints.set("POST " + path, handlers.at(-1)); },
     },
     db: {
       from() {
@@ -22,6 +22,9 @@ function fixture({ state = "pending", remoteState = "pending", chargedAfterCance
         const query = {
           eq: () => query,
           neq: () => query,
+          lt: () => query,
+          limit: () => query,
+          then(resolve) { return resolve({ data: [] }); },
           select: () => query,
           update: values => { changes = values; return query; },
           async maybeSingle() {
@@ -33,7 +36,9 @@ function fixture({ state = "pending", remoteState = "pending", chargedAfterCance
       },
     },
     userBySlug: async () => ({ id: "owner" }),
-    env: { MP_SUBSCRIPTIONS_ACCESS_TOKEN: "fixture", MP_SUBSCRIPTIONS_WEBHOOK_SECRET: "fixture" },
+    planPrice: () => 49900,
+    clock: () => Date.parse("2026-11-30T12:00:00.000Z"),
+    env: { MP_SUBSCRIPTIONS_ACCESS_TOKEN: "fixture", MP_SUBSCRIPTIONS_WEBHOOK_SECRET: "fixture", MP_SUBSCRIPTIONS_ENABLED: "true" },
     async fetch(url, options) {
       assert.equal(url, "https://api.mercadopago.com/preapproval/" + providerId);
       calls.push(options.method);
@@ -65,15 +70,39 @@ function fixture({ state = "pending", remoteState = "pending", chargedAfterCance
     async cancel(body = { checkout_id: checkoutId, solo_pendiente: true }) {
       let status = 200;
       let result;
-      await endpoints.get("/suscripcion/:slug/automatica/cancelar")({ body, params: { slug: "turnits" } }, {
+      await endpoints.get("POST /suscripcion/:slug/automatica/cancelar")({ body, params: { slug: "turnits" } }, {
         set() {},
         status(value) { status = value; return this; },
         json(value) { result = value; },
       });
       return { status, result };
     },
+    async read() {
+      let status = 200; let result;
+      await endpoints.get("GET /suscripcion/:slug/automatica")({ params: { slug: "turnits" } }, {
+        set() {}, status(value) { status = value; return this; }, json(value) { result = value; },
+      });
+      return { status, result };
+    },
   };
 }
+
+test("a pending checkout older than ten minutes is cancelled before it is shown again", async () => {
+  const pending = fixture({ createdAt: "2026-11-30T11:49:00.000Z" });
+  const { status, result } = await pending.read();
+  assert.equal(status, 200, JSON.stringify(result));
+  assert.equal(result.suscripcion, null);
+  assert.equal(pending.state(), "cancelled");
+  assert.deepEqual(pending.calls, ["GET", "GET", "PUT"]);
+});
+
+test("a confirmed subscription is preserved when its original link is older than ten minutes", async () => {
+  const pending = fixture({ createdAt: "2026-11-30T11:49:00.000Z", remoteState: "authorized" });
+  const { result } = await pending.read();
+  assert.equal(result.suscripcion?.estado, "authorized", JSON.stringify(result));
+  assert.equal(pending.state(), "authorized");
+  assert.deepEqual(pending.calls, ["GET"]);
+});
 
 test("replacing checkout verifies the pending state and closes that checkout", async () => {
   const pending = fixture({ rejectedSpelling: "canceled" });

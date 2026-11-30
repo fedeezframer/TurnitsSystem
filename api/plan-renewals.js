@@ -7,6 +7,7 @@ const localId = (value) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test
 const read = ({ data, error }) => { if (error) throw error; return data; };
 const conflict = (message) => Object.assign(new Error(message), { publicMessage: message, status: 409 });
 const subscriptionReason = plan => `Turnits — Plan ${plan === "basico" ? "Básico" : "Premium"} mensual`;
+const PENDING_CHECKOUT_MS = 10 * 60 * 1000;
 
 function checkoutLink(value) {
   try {
@@ -37,6 +38,8 @@ export function registerPlanRenewals({
     siguiente_cobro: row.siguiente_cobro, ultimo_estado_pago: row.ultimo_estado_pago,
     enlace: row.estado === "pending" ? checkoutLink(row.enlace) : null,
   });
+  const expiredCheckout = row => row?.estado === "pending" &&
+    Number.isFinite(Date.parse(row.creada_at)) && clock() - Date.parse(row.creada_at) >= PENDING_CHECKOUT_MS;
 
   async function provider(path, body, method = "POST") {
     const response = await fetch("https://api.mercadopago.com" + path, {
@@ -125,6 +128,7 @@ export function registerPlanRenewals({
       try { row = await sync(row, await provider("/preapproval/" + row.proveedor_id)); }
       catch { /* Keep the last verified status if Mercado Pago is temporarily unavailable. */ }
     }
+    row = await expireCheckout(user, row);
     return {
       disponible: enabled, suscripcion: row?.estado === "cancelled" ? null : panelData(row),
       precios: enabled ? { basico: planPrice("basico"), premium: planPrice("premium") } : undefined,
@@ -136,6 +140,7 @@ export function registerPlanRenewals({
     const user = await userBySlug(req.params.slug);
     const plan = req.body?.plan;
     if (!["basico", "premium"].includes(plan) || req.body?.autorizacion !== true) throw conflict("Elegí un plan y confirmá el cobro mensual.");
+    await expireCheckout(user, await current(user.id));
     const { fila, creada } = read(await db.rpc("preparar_renovacion_automatica", {
       p_usuario: user.id, p_plan: plan, p_importe: planPrice(plan),
       p_acepta_reduccion: req.body?.acepta_reduccion === true,
@@ -199,6 +204,33 @@ export function registerPlanRenewals({
     if (updated.estado !== "cancelled") throw new Error("Cancelación no confirmada");
     if (onlyPending && (updated.ultimo_estado_pago || chargeDuringCancel || hasPayments(remote))) throw conflict("Mercado Pago registró un cobro. Revisá tu plan antes de volver a pagar.");
     return { suscripcion: null };
+  }
+
+  async function expireCheckout(user, row) {
+    if (!expiredCheckout(row)) return row;
+    if (!row.proveedor_id) throw new Error("No pudimos verificar el enlace anterior. Volvé a intentar.");
+    try { await cancelAutomatic(user, row.id, true); }
+    catch (error) {
+      const latest = await current(user.id);
+      if (latest?.estado !== "pending") return latest;
+      throw error;
+    }
+    return null;
+  }
+
+  if (enabled) {
+    const expireOldLinks = async () => {
+      const stale = read(await table().select("*").eq("estado", "pending")
+        .lt("creada_at", new Date(clock() - PENDING_CHECKOUT_MS).toISOString()).limit(100));
+      for (const row of stale || []) {
+        try {
+          const user = read(await db.from("usuarios").select("id,slug").eq("id", row.usuario_id).single());
+          await expireCheckout(user, row);
+        } catch (error) { console.error("Turnits / enlace de suscripción vencido:", error.code || error.providerStatus || error.name); }
+      }
+    };
+    setInterval(() => { void expireOldLinks().catch(error => console.error("Turnits / limpieza de suscripciones:", error.code || error.name)); }, 60_000).unref();
+    void expireOldLinks().catch(error => console.error("Turnits / limpieza de suscripciones:", error.code || error.name));
   }
 
   app.post("/suscripcion/:slug/automatica/cancelar", limiter, requireAuth, respond(async (req) => {
