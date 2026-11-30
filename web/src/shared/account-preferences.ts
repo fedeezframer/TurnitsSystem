@@ -18,7 +18,7 @@ export function storedAccountAppearance(): Appearance {
 
 export function applyAccountAppearance(appearance: Appearance, page: "account" | "panel" | "" = "") {
   const root = document.documentElement
-  root.dataset.turnitsUiTheme = appearance.theme
+  root.dataset.turnitsUiTheme = page === "panel" || page === "account" ? "light" : appearance.theme
   root.dataset.turnitsUiFont = appearance.font
   root.dataset.turnitsUiLargeText = String(appearance.large_text)
   root.dataset.turnitsUiHighContrast = String(appearance.high_contrast)

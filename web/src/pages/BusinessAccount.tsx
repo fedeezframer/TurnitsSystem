@@ -116,7 +116,6 @@ function AccountOptions({ session, section }: { session: StoredSession; section:
       <Row title="Notificaciones de sistema" description="Alertas sobre cobros y funcionamiento" last>{toggle("Notificaciones de sistema", "notifications", "system", n.system, !n.enabled)}</Row>
       <p style={{ ...muted, marginTop: 18 }}>Estas opciones controlan los avisos push del titular. Los movimientos y avisos importantes siguen registrados en el panel.</p>
     </> : <>
-      <Row title="Cambiar tema del panel" description="Elegí entre modo claro y oscuro">{toggle("Modo oscuro", "appearance", "theme", a.theme === "dark")}</Row>
       <Row title="Aumento de letras" description="Aumenta el tamaño de lectura">{toggle("Aumento de letras", "appearance", "large_text", a.large_text)}</Row>
       <Row title="Fuente" description="Cambiá la fuente de las letras"><select aria-label="Fuente" value={a.font} disabled={Boolean(busy)} onChange={event => update("appearance", "font", event.target.value)} style={{ ...input, width: "auto", padding: "4px 10px", fontSize: 13 }}><option value="system">Sistema</option><option value="sans">Sans serif</option><option value="serif">Serif</option></select></Row>
       <Row title="Contraste alto" description="Diferencia más los colores entre letras y fondo" last>{toggle("Contraste alto", "appearance", "high_contrast", a.high_contrast)}</Row>
@@ -449,7 +448,7 @@ export default function BusinessAccount() {
       </nav>
     </aside>
     <div className="turnits-account-content" style={content}>
-      <AnimatePresence mode="wait" initial={false}>{<motion.div key={section} initial={reducedSectionMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reducedSectionMotion ? undefined : { opacity: 0, y: -12 }} transition={{ duration: reducedSectionMotion ? 0 : .18, ease: "easeInOut" }} className="turnits-account-section-body">
+      <AnimatePresence mode="wait">{<motion.div key={`${section}-${mobileView}`} initial={reducedSectionMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reducedSectionMotion ? undefined : { opacity: 0, y: -12 }} transition={{ duration: reducedSectionMotion ? 0 : .18, ease: "easeInOut" }} className="turnits-account-section-body">
       <h1 style={{ fontSize: "clamp(34px, 3vw, 48px)", lineHeight: 1.1, margin: "0 0 4px", fontWeight: 700 }}>{active.label}</h1>
       <p style={{ ...muted, fontSize: 16 }}>{active.subtitle}</p>
       {settingsFailure && section === "datos" && <p role="alert" style={{ color: "var(--account-danger)", marginTop: 24 }}>No pudimos cargar tus datos. <button type="button" style={action} onClick={() => setSettingsAttempt(value => value + 1)}>Reintentar</button></p>}
