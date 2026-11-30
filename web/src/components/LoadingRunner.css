@@ -197,3 +197,20 @@ button .turnits-inline-loading { --runner-size: 28px; display: inline-grid; vert
   57%, 79% { transform: rotate(9deg); }
 }
 @media(prefers-reduced-motion:reduce){.turnits-runner-animation *{animation:none!important}}
+
+/* Both loader poses use the same outlined Agendita silhouette. */
+.agendita-character { transform-origin: 96px 118px; }
+.is-running .agendita-character { animation: agendita-hop .7s ease-in-out infinite; }
+.is-running .agendita-front-foot { transform-origin: 142px 111px; animation: agendita-step .7s ease-in-out infinite; }
+.is-running .agendita-back-foot { transform-origin: 101px 117px; animation: agendita-step .7s ease-in-out -.35s infinite; }
+.is-running .agendita-front-arm { transform-origin: 122px 70px; animation: agendita-swing .7s ease-in-out infinite; }
+.is-running .agendita-back-arm { transform-origin: 51px 69px; animation: agendita-swing .7s ease-in-out -.35s infinite; }
+.is-sipping .agendita-sip-arm { transform-origin: 122px 70px; animation: agendita-drink 2.6s ease-in-out infinite; }
+.is-sipping .agendita-character { animation: agendita-breathe 2.6s ease-in-out infinite; }
+.is-waiting .agendita-character { animation: agendita-breathe 2.6s ease-in-out infinite; }
+@keyframes agendita-hop { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
+@keyframes agendita-step { 0%,100% { transform: rotate(-23deg); } 50% { transform: rotate(23deg); } }
+@keyframes agendita-swing { 0%,100% { transform: rotate(12deg); } 50% { transform: rotate(-14deg); } }
+@keyframes agendita-drink { 0%,25%,100% { transform: rotate(0); } 50%,70% { transform: rotate(-17deg); } }
+@keyframes agendita-breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .turnits-runner-animation .agendita-character, .turnits-runner-animation .agendita-character * { animation: none !important; } }

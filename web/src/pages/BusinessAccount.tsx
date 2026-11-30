@@ -17,16 +17,19 @@ type CatalogPlan = { id: string; precio_mensual: number; miembros_adicionales: n
 type PlanUsage = { miembros: number; clientes: number; tema_personalizado: boolean; medios: { mercadopago: boolean; transferencia: boolean; efectivo: boolean } }
 type Section = "datos" | "facturacion" | "plan" | "notificaciones" | "apariencia" | "seguridad" | "conexiones"
 const sections: { id: Section; label: string; icon: string; subtitle: string }[] = [
-  { id: "datos", label: "Tus datos", icon: "i-id-card", subtitle: "La información guardada" },
-  { id: "facturacion", label: "Facturación", icon: "i-coins", subtitle: "Mirá tus datos de facturación" },
-  { id: "plan", label: "Tu plan", icon: "i-crown", subtitle: "Gestioná tus suscripciones" },
+  { id: "plan", label: "Mi plan", icon: "i-crown", subtitle: "Estado y pagos de tu plan de Turnits" },
+  { id: "datos", label: "Mis datos", icon: "i-id-card", subtitle: "Datos del titular y del negocio" },
+  { id: "facturacion", label: "Cobros de reservas", icon: "i-coins", subtitle: "Ingresos y medios con los que cobrás reservas" },
   { id: "notificaciones", label: "Notificaciones", icon: "i-megaphone", subtitle: "Configurá las notificaciones que recibís" },
   { id: "apariencia", label: "Apariencia", icon: "i-sun", subtitle: "Personalizá cómo ves Turnits" },
-  { id: "seguridad", label: "Seguridad", icon: "i-shield", subtitle: "Administrá tu privacidad" },
+  { id: "seguridad", label: "Seguridad", icon: "i-shield", subtitle: "Contraseña y privacidad" },
   { id: "conexiones", label: "Conexiones", icon: "i-plug", subtitle: "Se muestran las plataformas externas a Turnits" },
 ]
 function AccountIcon({ name, size = 21 }: { name: string; size?: number }) {
   return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><use href={`/assets/account/icons.svg#${name}`} /></svg>
+}
+function AccountMark({ name, children }: { name: "i-check" | "i-x" | "i-arrow-up-right"; children: ReactNode }) {
+  return <span className="account-icon-label"><AccountIcon name={name} size={17} /><span>{children}</span></span>
 }
 const planNames: Record<string, string> = { gratis: "Gratis", basico: "Básico", premium: "Premium" }
 function PlanMark({ plan, size = 32 }: { plan: string; size?: number }) {
@@ -180,7 +183,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
         {(editing === "name" ? [["nombre_persona", "Nombre"], ["apellido", "Apellido"]] : editing === "business" ? [["business_name", "Nombre del negocio"]] : editing === "email" ? [["email", "Nuevo correo"]] : [["telefono", "Teléfono"]]).map(([key, title]) => <label key={key}><span className="sr-only">{title}</span><input autoFocus={key === (editing === "name" ? "nombre_persona" : editing === "business" ? "business_name" : editing === "email" ? "email" : "telefono")} type={key === "email" ? "email" : key === "telefono" ? "tel" : "text"} value={draft[key as keyof typeof draft]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} placeholder={title} required={key !== "apellido"} maxLength={key === "telefono" ? 24 : key === "email" ? 254 : 80} /></label>)}
         {editing === "email" && <p>El correo actual seguirá activo hasta que confirmes el nuevo.</p>}
         {fieldError && <p role="alert" className="turnits-account-editor-error">{fieldError}</p>}
-        <div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={busy}>{busy ? "Guardando…" : editing === "email" ? "Enviar enlace" : "Guardar"}</button></div>
+        <div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={busy} aria-busy={busy}>{editing === "email" ? "Enviar enlace" : "Guardar"}</button></div>
       </form>
     </AccountEditor>}</AnimatePresence>
     {new URLSearchParams(window.location.search).get("email") === "error" && <p role="alert">El enlace venció o no se pudo confirmar. Solicitá uno nuevo.</p>}
@@ -193,6 +196,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
   const [usage, setUsage] = useState<PlanUsage | null>(null)
   const [usageError, setUsageError] = useState(false)
   const [renewal, setRenewal] = useState<Renewal | null>(null)
+  const [renewalAvailable, setRenewalAvailable] = useState(false)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -208,7 +212,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     Promise.all([
       fetch(base + (returned ? "?retorno=1" : ""), { headers, cache: "no-store", signal: controller.signal }).then(async response => { const body = await response.json(); if (!response.ok || !body.success) throw new Error(); return body }),
       fetch(base + "/automatica", { headers, cache: "no-store", signal: controller.signal }).then(async response => response.status === 404 ? null : response.json()).catch(() => null),
-    ]).then(([plan, automatic]) => { if (!controller.signal.aborted) { setAccount(plan); setRenewal(automatic?.success ? automatic.suscripcion : null) } })
+    ]).then(([plan, automatic]) => { if (!controller.signal.aborted) { setAccount(plan); setRenewalAvailable(Boolean(automatic?.success)); setRenewal(automatic?.success ? automatic.suscripcion : null) } })
       .catch(() => { if (!controller.signal.aborted) setFailed(true) })
     fetch(`${appConfig.apiUrl}/planes`, { cache: "no-store", signal: controller.signal })
       .then(response => response.json()).then(body => { if (!controller.signal.aborted) setPlanDetails(body.planes?.find((item: CatalogPlan) => item.id === identity.plan) || null) }).catch(() => {})
@@ -224,6 +228,17 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     : typeof identity.suscripcion?.vencimiento_en === "number" ? identity.suscripcion.vencimiento_en : NaN
   const daysLeft = Number.isFinite(expiration) ? Math.ceil((expiration - Date.now()) / 86400000) : null
   const catalog = account.vencida
+  const rejected = renewal?.ultimo_estado_pago === "rejected"
+  const automatic = renewal?.estado === "authorized" || renewal?.estado === "paused"
+  const trial = account.estado === "trial"
+  const needsAction = account.vencida || rejected
+  const statusMessage = account.vencida
+    ? "Tu plan venció. Renová o pasá a Gratis para volver a usar la agenda."
+    : rejected ? "El último débito de tu plan fue rechazado. Revisá cómo pagás Turnits y regularizá el plan."
+    : account.cancelacion_programada ? "La baja está programada. Tu plan sigue activo hasta la fecha indicada."
+    : trial ? "Tu prueba está activa. Elegí un plan antes de que termine si querés conservar estas funciones."
+    : account.plan === "gratis" ? "Tu plan Gratis está activo. No tenés pagos pendientes de Turnits."
+    : "Tu plan está activo. No tenés que hacer nada por ahora."
   async function scheduleCancellation() {
     if (cancelling) return
     setCancelling(true); setCancelError("")
@@ -238,32 +253,37 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     finally { setCancelling(false) }
   }
   return <>
-    <p style={{ fontSize: 16, fontWeight: 700, marginTop: 72 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
+    <div className={`account-plan-status${needsAction ? " needs-action" : ""}`} role={needsAction ? "alert" : "status"}>
+      <strong>{needsAction ? "Tenés una acción pendiente" : "Estado de tu cuenta"}</strong>
+      <p>{statusMessage}</p>
+      <Link className="account-plan-primary" to="/renovar">{account.vencida ? "Renovar o pasar a Gratis" : rejected ? "Regularizar mi plan" : account.plan === "gratis" ? "Conocer los planes" : "Gestionar mi plan"}</Link>
+    </div>
+    <p style={{ fontSize: 16, fontWeight: 700, marginTop: 32 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
     <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", borderBottom: "1px solid var(--account-border)", padding: "8px 0 14px" }}>
       <strong style={{ fontSize: "clamp(25px, 3vw, 38px)" }}><PlanMark plan={account.plan} size={34} /></strong>
-      {Number.isFinite(expiration) && <strong style={{ fontSize: 22 }}>{account.vencida ? "Venció" : "Vence"} el {dateFormat.format(expiration)}{!account.vencida && daysLeft !== null && daysLeft <= 7 && <small style={{ display: "block", fontSize: 14, color: "var(--account-warning)" }}>{daysLeft <= 0 ? "Vence hoy" : `Faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`}</small>}</strong>}
+      {Number.isFinite(expiration) && <strong style={{ fontSize: 22 }}>{account.vencida ? "Venció" : trial ? "La prueba termina" : "El plan vence"} el {dateFormat.format(expiration)}{!account.vencida && daysLeft !== null && daysLeft <= 7 && <small style={{ display: "block", fontSize: 14, color: "var(--account-warning)" }}>{daysLeft <= 0 ? "Vence hoy" : `Faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`}</small>}</strong>}
     </div>
     <div className="account-plan-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
       {account.plan !== "gratis" && !account.vencida && !account.cancelacion_programada && account.fecha_vencimiento && Number.isFinite(expiration) && <button type="button" style={{ ...button, color: "var(--account-muted)", background: "var(--account-surface)", border: "1px solid var(--account-border-strong)" }} onClick={() => { setCancelError(""); setConfirmCancel(true) }}>Cancelar suscripción</button>}
     </div>
     {account.cancelacion_programada && <div style={{ color: "var(--account-primary)", marginTop: 16 }}>Baja programada. Tu plan pasa a Gratis después del {dateFormat.format(Date.parse(account.cancelacion_programada.fecha_fin + "T12:00:00-03:00"))}. No se iniciarán más cobros.</div>}
-    {renewal && ["authorized", "paused"].includes(renewal.estado) && <div style={{ padding: "20px 0", lineHeight: 1.6 }}>
-      <strong>Débito automático: {renewal.estado === "paused" ? "Pausado" : "Activo"}</strong>
-      {Number.isFinite(next) && renewal.estado === "authorized" && <p style={muted}>Próximo cobro: {dateFormat.format(next)}</p>}
-      {renewal.ultimo_estado_pago === "rejected" && <p role="alert" style={{ color: "var(--account-danger)" }}>Mercado Pago rechazó el último cobro. Revisá el medio de pago en Mercado Pago y gestioná tu suscripción acá.</p>}
-    </div>}
+    <div style={{ padding: "20px 0", lineHeight: 1.6 }}>
+      <strong>{automatic ? `Pago del plan de Turnits: débito mensual ${renewal?.estado === "paused" ? "pausado" : "activo"}` : account.plan === "gratis" || trial ? "Pago del plan de Turnits: sin débito programado" : renewalAvailable ? "Pago del plan de Turnits: sin débito automático activo" : "Modalidad de pago: no disponible por ahora"}</strong>
+      {Number.isFinite(next) && renewal?.estado === "authorized" && <p style={muted}>Próximo débito: {dateFormat.format(next)}. Es distinto de la fecha de vencimiento del plan.</p>}
+      {rejected && <p role="alert" style={{ color: "var(--account-danger)" }}>El último débito fue rechazado. Revisá el medio con el que pagás Turnits y regularizá el plan desde «Gestionar mi plan».</p>}
+    </div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 42, margin: "28px 0" }}>
       <div>{planDetails && <strong style={{ fontSize: 23 }}>{planDetails.precio_mensual ? `$${planDetails.precio_mensual.toLocaleString("es-AR")} /mes` : "Gratis"}</strong>}
-        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0", display: "grid", gap: 12 }}>{(planFeatures[account.plan] || []).map(feature => <li key={feature} style={{ color: "var(--account-muted)", fontSize: 14 }}>✓ {feature}</li>)}</ul>
+        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0", display: "grid", gap: 12 }}>{(planFeatures[account.plan] || []).map(feature => <li key={feature} style={{ color: "var(--account-muted)", fontSize: 14 }}><AccountMark name="i-check">{feature}</AccountMark></li>)}</ul>
       </div>
       <div><strong style={{ fontSize: 21 }}>Funcionalidades de tu plan que usás hoy</strong>
         {usage ? <div style={{ display: "grid", gap: 10, marginTop: 14, color: "var(--account-muted)", fontSize: 14 }}>
-          {usage.miembros > 0 && <span>✓ Equipo: {usage.miembros} {usage.miembros === 1 ? "miembro activo" : "miembros activos"} además del titular</span>}
-          {usage.clientes > 0 && <div>✓ Clientes visibles: {planDetails?.clientes_visibles != null ? Math.min(usage.clientes, planDetails.clientes_visibles) : usage.clientes}{planDetails?.clientes_visibles != null ? ` de ${planDetails.clientes_visibles} permitidos` : ""}{planDetails?.clientes_visibles != null && <><progress aria-label="Uso del límite de clientes visibles" value={Math.min(usage.clientes, planDetails.clientes_visibles)} max={planDetails.clientes_visibles} style={{ display: "block", width: "100%", marginTop: 5 }} />{usage.clientes >= planDetails.clientes_visibles * .8 && <span style={{ display: "block", color: "var(--account-warning)" }}>{usage.clientes >= planDetails.clientes_visibles ? "Alcanzaste el límite de clientes visibles." : "Te estás acercando al límite de clientes visibles."}</span>}</>}</div>}
-          {usage.tema_personalizado && <span>✓ Tema personalizado activo</span>}
-          {usage.medios.mercadopago && <span>✓ Cobros con Mercado Pago activos</span>}
-          {usage.medios.transferencia && <span>✓ Transferencias activas</span>}
-          {usage.medios.efectivo && <span>✓ Cobros en efectivo activos</span>}
+          {usage.miembros > 0 && <AccountMark name="i-check">Equipo: {usage.miembros} {usage.miembros === 1 ? "miembro activo" : "miembros activos"} además del titular</AccountMark>}
+          {usage.clientes > 0 && <div><AccountMark name="i-check">Clientes visibles: {planDetails?.clientes_visibles != null ? Math.min(usage.clientes, planDetails.clientes_visibles) : usage.clientes}{planDetails?.clientes_visibles != null ? ` de ${planDetails.clientes_visibles} permitidos` : ""}</AccountMark>{planDetails?.clientes_visibles != null && <><progress aria-label="Uso del límite de clientes visibles" value={Math.min(usage.clientes, planDetails.clientes_visibles)} max={planDetails.clientes_visibles} style={{ display: "block", width: "100%", marginTop: 5 }} />{usage.clientes >= planDetails.clientes_visibles * .8 && <span style={{ display: "block", color: "var(--account-warning)" }}>{usage.clientes >= planDetails.clientes_visibles ? "Alcanzaste el límite de clientes visibles." : "Te estás acercando al límite de clientes visibles."}</span>}</>}</div>}
+          {usage.tema_personalizado && <AccountMark name="i-check">Tema personalizado activo</AccountMark>}
+          {usage.medios.mercadopago && <AccountMark name="i-check">Cobros con Mercado Pago activos</AccountMark>}
+          {usage.medios.transferencia && <AccountMark name="i-check">Transferencias activas</AccountMark>}
+          {usage.medios.efectivo && <AccountMark name="i-check">Cobros en efectivo activos</AccountMark>}
           {!usage.miembros && !usage.clientes && !usage.tema_personalizado && !Object.values(usage.medios).some(Boolean) && <span>Todavía no hay funciones configuradas en uso.</span>}
         </div> : <p style={muted}>{usageError ? "No pudimos consultar el uso actual. Reintentá al volver a abrir Tu plan." : "Consultando el uso actual…"}</p>}
       </div>
@@ -273,7 +293,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     </div>}
     {!catalog && !account.cancelacion_programada && <p style={{ ...muted, marginTop: 24 }}>Tu plan y sus funciones siguen activos hasta la fecha indicada.</p>}
     {identity.suscripcion?.vencida && <div style={{ color: "var(--account-danger)" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</div>}
-    {createPortal(<AnimatePresence>{confirmCancel && <motion.div className="turnits-account-cancel-overlay" initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reducedMotion ? 0 : .2 }}><div className="turnits-account-cancel-dialog" onKeyDown={event => { if (event.key === "Escape" && !cancelling) setConfirmCancel(false) }} role="alertdialog" aria-modal="true" aria-labelledby="cancel-plan-title" aria-describedby="cancel-plan-description"><h2 id="cancel-plan-title">Cancelar suscripción</h2><p id="cancel-plan-description">Tu Plan {planNames[account.plan]} seguirá activo hasta el {Number.isFinite(expiration) ? dateFormat.format(expiration) : "fin del período contratado"}. Al finalizar ese período, pasará automáticamente a Gratis y no se harán más cobros. Las funciones exclusivas de tu plan dejarán de estar disponibles.</p>{cancelError && <p role="alert" style={{ color: "var(--account-danger)" }}>{cancelError}</p>}<div className="turnits-account-cancel-actions"><button type="button" autoFocus style={button} onClick={scheduleCancellation} disabled={cancelling}>{cancelling ? "Confirmando…" : "Confirmar cancelación"}</button><button type="button" style={action} onClick={() => setConfirmCancel(false)} disabled={cancelling}>Volver</button></div></div></motion.div>}</AnimatePresence>, document.body)}
+    {createPortal(<AnimatePresence>{confirmCancel && <motion.div className="turnits-account-cancel-overlay" initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reducedMotion ? 0 : .2 }}><div className="turnits-account-cancel-dialog" onKeyDown={event => { if (event.key === "Escape" && !cancelling) setConfirmCancel(false) }} role="alertdialog" aria-modal="true" aria-labelledby="cancel-plan-title" aria-describedby="cancel-plan-description"><h2 id="cancel-plan-title">Cancelar suscripción</h2><p id="cancel-plan-description">Tu Plan {planNames[account.plan]} seguirá activo hasta el {Number.isFinite(expiration) ? dateFormat.format(expiration) : "fin del período contratado"}. Al finalizar ese período, pasará automáticamente a Gratis y no se harán más cobros. Las funciones exclusivas de tu plan dejarán de estar disponibles.</p>{cancelError && <p role="alert" style={{ color: "var(--account-danger)" }}>{cancelError}</p>}<div className="turnits-account-cancel-actions"><button type="button" autoFocus style={button} onClick={scheduleCancellation} disabled={cancelling}>Confirmar cancelación</button><button type="button" style={action} onClick={() => setConfirmCancel(false)} disabled={cancelling}>Volver</button></div></div></motion.div>}</AnimatePresence>, document.body)}
   </>
 }
 
@@ -304,7 +324,7 @@ function BillingSection({ session, settings, panel }: { session: StoredSession; 
     {summary && <Row title="Comisión de la plataforma" description="Total registrado este mes"><strong>{money(summary.comisionesTurnits)}</strong></Row>}
     <p style={{ ...muted, marginTop: 28 }}>Estos importes corresponden a servicios registrados. El historial de facturas y el desglose de productos o membresías todavía no están disponibles.</p>
     {settings && <p style={{ ...muted, marginTop: 14 }}>Medios configurados: Mercado Pago {settings.mp_status === "Conectado" ? "vinculado" : "sin vincular"}; transferencia {settings.acepta_transferencia ? "activa" : "inactiva"}; efectivo {settings.acepta_efectivo ? "activo" : "inactivo"}.</p>}
-    <Link style={action} to={`${panel}?seccion=pagos&vista=metodos`}>Configurar medios de cobro ↗</Link>
+    <Link style={action} to={`${panel}?seccion=pagos&vista=metodos`}><AccountMark name="i-arrow-up-right">Configurar medios de cobro</AccountMark></Link>
   </>
 }
 
@@ -323,12 +343,12 @@ function ConnectionsSection({ session }: { session: StoredSession }) {
   if (failed) return <p role="alert">No pudimos consultar las conexiones. <button type="button" style={action} onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>
   if (!data) return <AccountSkeleton rows={3} />
   const items = [
-    ["Mercado Pago", "/assets/account/thesvg-color_mercado-pago.svg", data.mercadopago ? "✓ Vinculado" : "× Sin vincular", data.mercadopago],
-    ["WhatsApp", "/assets/account/akar-icons_whatsapp-fill.svg", data.whatsapp ? "✓ Vinculado" : "× Sin vincular", data.whatsapp],
-    ["Google", "/assets/account/akar-icons_google-fill.svg", data.google ? "✓ Vinculado" : "× Sin vincular", data.google],
+    ["Mercado Pago", "/assets/account/thesvg-color_mercado-pago.svg", data.mercadopago],
+    ["WhatsApp", "/assets/account/akar-icons_whatsapp-fill.svg", data.whatsapp],
+    ["Google", "/assets/account/akar-icons_google-fill.svg", data.google],
   ] as const
   return <><div className="turnits-account-connections" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", border: "1px solid var(--account-border-strong)", marginTop: 35 }}>
-    {items.map(([name, icon, label, connected]) => <div key={name} style={{ minHeight: 150, padding: 22, textAlign: "center" }}><div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 6 }}><img src={icon} width={34} height={29} alt="" /><strong style={{ fontSize: 24 }}>{name}</strong></div><p style={{ color: connected ? "var(--account-primary)" : "var(--account-muted)", fontSize: 25, margin: "25px 0 0" }}>{label}</p></div>)}
+    {items.map(([name, icon, connected]) => <div key={name} style={{ minHeight: 150, padding: 22, textAlign: "center" }}><div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 6 }}><img src={icon} width={34} height={29} alt="" /><strong style={{ fontSize: 24 }}>{name}</strong></div><p style={{ color: connected ? "var(--account-primary)" : "var(--account-muted)", fontSize: 25, margin: "25px 0 0" }}><AccountMark name={connected ? "i-check" : "i-x"}>{connected ? "Vinculado" : "Sin vincular"}</AccountMark></p></div>)}
   </div></>
 }
 
@@ -341,7 +361,7 @@ export default function BusinessAccount() {
   const [attempt, setAttempt] = useState(0)
   const [settingsAttempt, setSettingsAttempt] = useState(0)
   const [deleting, setDeleting] = useState(false)
-  const [mobileView, setMobileView] = useState<"menu" | "section">(() => new URLSearchParams(window.location.search).has("seccion") ? "section" : "menu")
+  const [mobileView, setMobileView] = useState<"menu" | "section">("section")
   const [leavingMenu, setLeavingMenu] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [resetMessage, setResetMessage] = useState("")
@@ -352,7 +372,7 @@ export default function BusinessAccount() {
   const [passwordError, setPasswordError] = useState("")
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const section = sections.find(item => item.id === params.get("seccion"))?.id || "datos"
+  const section = sections.find(item => item.id === params.get("seccion"))?.id || "plan"
   const owner = Boolean(session?.slug && (!session.role || session.role === "owner"))
   const closeDelete = useCallback(() => setDeleting(false), [])
 
@@ -425,6 +445,11 @@ export default function BusinessAccount() {
     <aside className="turnits-account-sidebar" style={sidebar}>
       <img className="turnits-account-logo-light" src="/assets/turnits-logo-completo.png" alt="Turnits" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <img className="turnits-account-logo-dark" src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
+      <div className="turnits-account-menu-summary">
+        <strong>{identity?.plan ? `Plan ${planNames[identity.plan] || identity.plan}` : "Cargando tu plan…"}</strong>
+        <p>{identity?.suscripcion?.vencida ? "Tu plan venció. Tenés que elegir cómo seguir." : identity ? "Entrá a Mi plan para ver si tenés algo pendiente." : "Consultando el estado de tu cuenta…"}</p>
+        <button type="button" onClick={() => chooseSection("plan")}>{identity?.suscripcion?.vencida ? "Renovar o pasar a Gratis" : "Ver mi plan"}</button>
+      </div>
       <nav id="turnits-account-sections" className="turnits-account-nav" aria-label="Configuración de cuenta" style={{ display: "grid", gap: 4, paddingTop: 30 }}>
         {sections.map(item => <button key={item.id} type="button" onClick={() => chooseSection(item.id)} aria-current={section === item.id ? "page" : undefined} style={{ display: "flex", gap: 9, alignItems: "center", padding: "9px 4px", border: 0, background: "transparent", color: section === item.id ? "var(--account-primary)" : "inherit", font: "inherit", fontSize: 18, fontWeight: section === item.id ? 600 : 400, textAlign: "left", cursor: "pointer" }}><AccountIcon name={item.icon} />{item.label}</button>)}
       </nav>
@@ -439,7 +464,7 @@ export default function BusinessAccount() {
         {section === "facturacion" && <BillingSection session={session} settings={settings} panel={panel} />}
         {section === "notificaciones" && <AccountOptions session={session} section="notificaciones" />}
         {section === "apariencia" && <AccountOptions session={session} section="apariencia" />}
-        {section === "seguridad" && <><Row title="Contraseña" description="Te enviaremos un correo para cambiarla"><span aria-label="Contraseña oculta">••••••••••••</span><button type="button" style={{ ...action, color: "var(--account-text)" }} aria-label="Cambiar contraseña" onClick={resetPassword} disabled={resetting}>{resetting ? "Enviando…" : <AccountIcon name="i-pencil" size={19} />}</button></Row><Row title="Política de privacidad" description="Cómo cuidamos y usamos tus datos" last><Link to="/privacidad" target="_blank" rel="noopener noreferrer" aria-label="Política de privacidad, se abre en una pestaña nueva" style={action}>Ir al documento ↗</Link></Row><Row title="Términos y condiciones" description="Condiciones de uso de Turnits" last><Link to="/terminos" target="_blank" rel="noopener noreferrer" aria-label="Términos y condiciones, se abre en una pestaña nueva" style={action}>Ir al documento ↗</Link></Row>{resetMessage && <p role="alert">{resetMessage}</p>}<AnimatePresence>{passwordStep && <AccountEditor key="password" title={passwordStep === "code" ? "Cambiar contraseña" : "Nueva contraseña"} subtitle={passwordStep === "code" ? "Se envió un correo al correo asociado" : "Elegí una contraseña segura para tu cuenta"} onClose={() => { if (!resetting) { setPasswordStep(null); setPasswordError("") } }}><form className="turnits-account-editor-form" onSubmit={submitPassword}>{passwordStep === "code" ? <><label className="turnits-account-code"><span className="sr-only">Código de seis dígitos</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={passwordCode} onChange={event => setPasswordCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /><span className="turnits-account-code-boxes" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index}>{passwordCode[index] || ""}</span>)}</span></label><button type="button" style={action} onClick={resetPassword} disabled={resetting}>Reenviar código</button></> : <><label><span>Contraseña nueva</span><input autoFocus type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={event => setNewPassword(event.target.value)} required /></label><label><span>Confirmar contraseña</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required /></label></>}{passwordError && <p role="alert" className="turnits-account-editor-error">{passwordError}</p>}<div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={resetting}>{resetting ? "Procesando…" : passwordStep === "code" ? "Continuar" : "Guardar contraseña"}</button></div></form></AccountEditor>}</AnimatePresence></>}
+        {section === "seguridad" && <><Row title="Contraseña" description="Te enviaremos un correo para cambiarla"><span aria-label="Contraseña oculta">••••••••••••</span><button type="button" style={{ ...action, color: "var(--account-text)" }} aria-label="Cambiar contraseña" onClick={resetPassword} disabled={resetting}><AccountIcon name="i-pencil" size={19} /></button></Row><Row title="Política de privacidad" description="Cómo cuidamos y usamos tus datos" last><Link to="/privacidad" target="_blank" rel="noopener noreferrer" aria-label="Política de privacidad, se abre en una pestaña nueva" style={action}><AccountMark name="i-arrow-up-right">Ir al documento</AccountMark></Link></Row><Row title="Términos y condiciones" description="Condiciones de uso de Turnits" last><Link to="/terminos" target="_blank" rel="noopener noreferrer" aria-label="Términos y condiciones, se abre en una pestaña nueva" style={action}><AccountMark name="i-arrow-up-right">Ir al documento</AccountMark></Link></Row>{resetMessage && <p role="alert">{resetMessage}</p>}<AnimatePresence>{passwordStep && <AccountEditor key="password" title={passwordStep === "code" ? "Cambiar contraseña" : "Nueva contraseña"} subtitle={passwordStep === "code" ? "Se envió un correo al correo asociado" : "Elegí una contraseña segura para tu cuenta"} onClose={() => { if (!resetting) { setPasswordStep(null); setPasswordError("") } }}><form className="turnits-account-editor-form" onSubmit={submitPassword}>{passwordStep === "code" ? <><label className="turnits-account-code"><span className="sr-only">Código de seis dígitos</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={passwordCode} onChange={event => setPasswordCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /><span className="turnits-account-code-boxes" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index}>{passwordCode[index] || ""}</span>)}</span></label><button type="button" style={action} onClick={resetPassword} disabled={resetting}>Reenviar código</button></> : <><label><span>Contraseña nueva</span><input autoFocus type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={event => setNewPassword(event.target.value)} required /></label><label><span>Confirmar contraseña</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required /></label></>}{passwordError && <p role="alert" className="turnits-account-editor-error">{passwordError}</p>}<div className="turnits-account-editor-actions"><button type="submit" style={button} disabled={resetting}>{passwordStep === "code" ? "Continuar" : "Guardar contraseña"}</button></div></form></AccountEditor>}</AnimatePresence></>}
         {section === "conexiones" && <ConnectionsSection session={session} />}
         {createPortal(<AnimatePresence>{deleting && <MenuCuentaEliminarModal api={appConfig.apiUrl} email={identity.email || ""} plan={identity.plan || ""} logoutUrl="/login" onClose={closeDelete} session={session} />}</AnimatePresence>, document.body)}
       </div>}
