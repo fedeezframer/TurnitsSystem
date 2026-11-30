@@ -60,10 +60,10 @@ html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .svc-row-menu b
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root .tm-card { background: var(--turnits-surface) !important; border-color: var(--turnits-line) !important; color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.svc-row-menu button, .svc-sort-menu button, .svc-filter-button, .svc-row-price, .svc-more-button, .svc-search input) { color: var(--turnits-ink) !important; }
 html[data-turnits-ui-page="panel"][data-turnits-ui-theme="dark"] .turnits-root :is(.svc-row-menu button, .svc-sort-menu button, .svc-filter-button, .svc-more-button):hover { background: var(--turnits-soft) !important; }
-.turnits-load-planet { mix-blend-mode: multiply; }
-.tn-reduction-art img { mix-blend-mode: multiply; }
+.turnits-load-planet { filter: brightness(1.12); mix-blend-mode: multiply; }
+.tn-reduction-art img { filter: brightness(1.12); mix-blend-mode: multiply; }
 html[data-turnits-ui-theme="dark"] .turnits-load-planet,
-html[data-turnits-ui-theme="dark"] .tn-reduction-art img { filter: grayscale(1) invert(1); mix-blend-mode: screen; }
+html[data-turnits-ui-theme="dark"] .tn-reduction-art img { filter: grayscale(1) brightness(1.12) invert(1); mix-blend-mode: screen; }
 html[data-turnits-ui-theme="dark"] .turnits-brand-preloader { background: #171f1a; }
 html[data-turnits-ui-page="account"][data-turnits-ui-high-contrast="true"],
 html[data-turnits-ui-page="panel"][data-turnits-ui-high-contrast="true"] {
