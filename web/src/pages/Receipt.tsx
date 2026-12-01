@@ -47,6 +47,7 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
         latest = data.turno; misses = 0;
         setSnapshot({ key: requestKey, turno: latest, turnos: data.turnos, puedeResenar: data.puede_resenar === true }); setError(""); setLoading(false);
         if ((reservationState(latest) === "pending" || latest.pago_estado === "pendiente") && ++polls < 60) timer = window.setTimeout(load, 5000);
+        else if (Number.isFinite(data.resena_en_ms) && data.resena_en_ms > 0) timer = window.setTimeout(load, Math.min(data.resena_en_ms, 2_147_483_647));
       } catch {
         if (controller.signal.aborted) return;
         if (++misses < 10) timer = window.setTimeout(load, 5000);
