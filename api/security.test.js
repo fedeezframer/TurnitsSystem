@@ -15,11 +15,11 @@ const groupFirst = "44444444-4444-4444-8444-444444444444";
 const groupSecond = "55555555-5555-4555-8555-555555555555";
 const tables = {
   turnos: [
-    { id: first, slug: "test-a", consumidor_id: "alice", payment_id: "100", nombre: "Test", email: "fixture@example.invalid", telefono: "123456789", precio_cobrado: 100, monto_pagado: 25, estado: "confirmado" },
+    { id: first, slug: "test-a", consumidor_id: "alice", payment_id: "100", nombre: "Test", email: "fixture@example.invalid", telefono: "123456789", precio_cobrado: 100, monto_pagado: 25, estado: "confirmado", fecha: "2026-12-01", hora: "10:00:00", servicio_id: "legacy-service" },
     { id: second, slug: "test-a", consumidor_id: "bob", payment_id: "200", precio_cobrado: 200, monto_pagado: 200, estado: "pendiente" },
     { id: other, slug: "test-b", consumidor_id: "bob", payment_id: "300" },
-    { id: groupFirst, slug: "test-a", consumidor_id: "alice", payment_id: "400", grupo_reserva_id: "group-a", grupo_reserva_orden: 0, servicio_nombre: "Corte", precio_cobrado: 100, monto_pagado: 100, estado: "confirmado" },
-    { id: groupSecond, slug: "test-a", consumidor_id: "alice", payment_id: null, grupo_reserva_id: "group-a", grupo_reserva_orden: 1, servicio_nombre: "Barba", precio_cobrado: 50, monto_pagado: 50, estado: "confirmado" },
+    { id: groupFirst, slug: "test-a", consumidor_id: "alice", payment_id: "400", grupo_reserva_id: "group-a", grupo_reserva_orden: 0, servicio_nombre: "Corte", precio_cobrado: 100, monto_pagado: 100, estado: "confirmado", fecha: "2026-12-01", hora: "10:00", duracion_reservada: 30 },
+    { id: groupSecond, slug: "test-a", consumidor_id: "alice", payment_id: null, grupo_reserva_id: "group-a", grupo_reserva_orden: 1, servicio_nombre: "Barba", precio_cobrado: 50, monto_pagado: 50, estado: "confirmado", fecha: "2026-12-01", hora: "10:30", duracion_reservada: 30 },
   ],
   pagos_pendientes: [
     { id: "pending-a", slug: "test-a", payment_id: "100" },
@@ -28,14 +28,17 @@ const tables = {
     { id: "pending-group", slug: "test-a", payment_id: "400" },
   ],
   usuarios: [{ id: "owner-a", slug: "test-a", activo: true }, { id: "disabled-owner", slug: "disabled", activo: false }],
+  servicios: [{ id: "legacy-service", slug: "test-a", duracion: 45 }],
 };
 let queryCount = 0;
+let reviewNow = Date.parse("2026-12-01T10:30:00-03:00");
 const reviews = new Map();
 const supabase = { from(table) {
   const filters = []; let columns;
   return {
     select(value) { columns = value.split(","); return this; },
-    eq(key, value) { filters.push([key, value]); return this; },
+    eq(key, value) { filters.push(item => item[key] === value); return this; },
+    in(key, values) { filters.push(item => values.includes(item[key])); return this; },
     order() { return this; },
     async upsert(row, { onConflict, ignoreDuplicates }) {
       assert.equal(table, "resenas");
@@ -44,17 +47,17 @@ const supabase = { from(table) {
     },
     then(resolve, reject) {
       queryCount++;
-      return Promise.resolve({ data: tables[table].filter(item => filters.every(([key, value]) => item[key] === value))
+      return Promise.resolve({ data: tables[table].filter(item => filters.every(filter => filter(item)))
         .map(item => Object.fromEntries(columns.filter(key => key in item).map(key => [key, item[key]]))), error: null }).then(resolve, reject);
     },
     async maybeSingle() {
       queryCount++;
-      const row = tables[table].find(item => filters.every(([key, value]) => item[key] === value));
+      const row = tables[table].find(item => filters.every(filter => filter(item)));
       return { data: row ? Object.fromEntries(columns.filter(key => key in row).map(key => [key, row[key]])) : null, error: null };
     },
   };
 } };
-const receipt = createReceiptAccess({ secret, supabase, consumerAccounts: {
+const receipt = createReceiptAccess({ secret, supabase, now: () => reviewNow, consumerAccounts: {
   async findById(id) { return { id, activo: id !== "disabled", email_verificado: true }; },
 } });
 const session = claims => jwt.sign(claims, secret, { algorithm: "HS256", expiresIn: "1h" });
@@ -80,7 +83,7 @@ before(async () => {
 after(async () => { await new Promise(resolve => server.close(resolve)); });
 const request = (url, token, extra = {}) => fetch(base + url, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra } });
 
-test("only a valid customer receipt can publish for a confirmed booking, once even for groups", async () => {
+test("a valid customer receipt can publish once, only after the last confirmed appointment ends", async () => {
   const review = (id, credentials, puntuacion = 5) => fetch(`${base}/turnos/publico/${id}/resena?slug=test-a`, {
     method: "POST", headers: { "Content-Type": "application/json", ...credentials }, body: JSON.stringify({ puntuacion, comentario: " Buen servicio " }),
   });
@@ -89,8 +92,16 @@ test("only a valid customer receipt can publish for a confirmed booking, once ev
   assert.equal((await review(first, { Authorization: `Bearer ${owner}` })).status, 403);
   assert.equal((await review(second, signed(first))).status, 404);
   assert.equal((await review(second, signed(second))).status, 403);
+  const beforeEnd = await (await request(path(first), null, signed(first))).json();
+  assert.equal(beforeEnd.puede_resenar, false);
+  assert.equal(beforeEnd.resena_en_ms, 15 * 60_000);
+  assert.equal((await review(first, signed(first))).status, 403);
+  reviewNow = Date.parse("2026-12-01T10:45:00-03:00");
+  assert.equal((await (await request(path(first), null, signed(first))).json()).puede_resenar, true);
   assert.equal((await review(first, signed(first), 6)).status, 400);
   assert.equal((await review(first, signed(first))).status, 200);
+  assert.equal((await review(groupFirst, signed(groupFirst))).status, 403);
+  reviewNow = Date.parse("2026-12-01T11:00:00-03:00");
   assert.equal((await review(groupFirst, signed(groupFirst))).status, 200);
   assert.equal((await review(groupSecond, signed(groupSecond), 1)).status, 200);
   assert.equal(reviews.size, 2);
