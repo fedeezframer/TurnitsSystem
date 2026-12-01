@@ -3,6 +3,7 @@ import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
 import PublicOverlay from "../components/PublicOverlay"
 import BackButton from "../components/BackButton"
+import TicketIcon from "../components/TicketIcon"
 import { fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
 import BookingLogin, { readBookingToken, saveBookingToken } from "../components/BookingLogin"
 import { appConfig } from "../config"
@@ -1620,7 +1621,7 @@ export default function BookingFlow(props: any) {
         return out
     }, [negocio, tarjetaDisponible, browseOfferId, groupMode])
     const checkoutMethods = candidate ? [
-        { key: "tickets", emoji: "🎟️", label: "Tickets", detalle: "Usa los tickets de tu suscripción" },
+        { key: "tickets", icon: <TicketIcon />, label: "Tickets", detalle: "Usa los tickets de tu suscripción" },
         ...metodosDisponibles,
         ...(!metodosDisponibles.length ? [{ key: "sin_pago", emoji: "💵", label: "Pagar en el local", detalle: "Confirmá la reserva y pagá en el local" }] : []),
     ] : metodosDisponibles
@@ -5394,7 +5395,7 @@ export function PagoBlock({
                                     flexShrink: 0,
                                 }}
                             >
-                                {logos[m.key] ? (
+                                {m.icon ?? (logos[m.key] ? (
                                     <img
                                         src={logos[m.key]}
                                         alt={m.label}
@@ -5408,7 +5409,7 @@ export function PagoBlock({
                                     <span style={{ fontSize: 17 }}>
                                         {m.emoji}
                                     </span>
-                                )}
+                                ))}
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <div
