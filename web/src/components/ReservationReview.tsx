@@ -1,5 +1,6 @@
 import React from "react";
 import { appConfig } from "../config";
+import reviewCalendar from "./review-calendar.webp";
 
 export default function ReservationReview({ turnoId, slug, receiptToken, sessionToken }: {
   turnoId: string;
@@ -41,9 +42,9 @@ export default function ReservationReview({ turnoId, slug, receiptToken, session
     }
   }
 
-  if (submitted) return <div className="receipt-review" role="status">
+  if (submitted) return <div className="receipt-review receipt-review-thanks" role="status">
+    <img src={reviewCalendar} width="560" height="560" alt="" />
     <h2>Gracias por dejar tu reseña</h2>
-    <a href={`/${encodeURIComponent(slug)}#bl-reviews`}>Ver reseñas del prestador</a>
   </div>;
 
   return <form className="receipt-review" onSubmit={submit}>
