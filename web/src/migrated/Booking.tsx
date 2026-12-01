@@ -151,6 +151,7 @@ interface ExtraSeleccionado {
     imagen_url?: string | null
 }
 type MetodoKey = "mercadopago" | "tarjeta" | "transferencia" | "efectivo"
+type CheckoutMethod = MetodoKey | "tickets" | "sin_pago"
 type FranjaId = "todos" | "manana" | "tarde" | "noche"
 
 interface ExcepcionInfo {
@@ -1618,6 +1619,12 @@ export default function BookingFlow(props: any) {
         }
         return out
     }, [negocio, tarjetaDisponible, browseOfferId, groupMode])
+    const checkoutMethods = candidate ? [
+        { key: "tickets", emoji: "🎟️", label: "Tickets", detalle: "Usa los tickets de tu suscripción" },
+        ...metodosDisponibles,
+        ...(!metodosDisponibles.length ? [{ key: "sin_pago", emoji: "💵", label: "Pagar en el local", detalle: "Confirmá la reserva y pagá en el local" }] : []),
+    ] : metodosDisponibles
+    const checkoutMethod = activeTicketPlan ? "tickets" : candidate && !metodosDisponibles.length ? "sin_pago" : metodo
     const pagoGrupoDisponible = !!negocio?.agenda_sin_pagos || negocio?.metodo_pago === "none" || !!negocio?.metodos_pago_disponibles?.includes("mercadopago")
 
     React.useEffect(() => {
@@ -2958,10 +2965,6 @@ export default function BookingFlow(props: any) {
                             />
 
                             {groupMode && ticketPlans.length > 0 && <p style={{ fontSize: 12, margin: 0 }}>Los tickets se canjean confirmando un turno por vez.</p>}
-                            {candidate && <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 650, color: "var(--bf-text)" }}>
-                                <input type="checkbox" checked={usarTickets} onChange={event => setUsarTickets(event.target.checked)} />
-                                Usar tickets de {candidate.nombre}
-                            </label>}
                             {ticketTotal > 0 && <FilaResumen label={serviceTicket ? (ticketTotal === 1 ? "Ticket aplicado al servicio" : "Tickets aplicados al servicio y productos") : "Tickets aplicados a productos"}
                                 valor={ticketLabel} />}
                             {ticketTotal > 0 && ticketCharge > 0 && <p style={{ fontSize: 12, margin: 0 }}>El saldo se paga con Mercado Pago.</p>}
@@ -3012,7 +3015,7 @@ export default function BookingFlow(props: any) {
                             )}
                         </BookingCheckoutSummary>
 
-                        {!ticketTotal && metodosDisponibles.length > 0 && (
+                        {checkoutMethods.length > 0 && (
                             <>
                                 <div
                                     style={{
@@ -3026,12 +3029,15 @@ export default function BookingFlow(props: any) {
                                 </div>
 
                                 <PagoBlock
-                                    metodos={metodosDisponibles}
-                                    seleccionado={metodo}
-                                    onSelect={(k: MetodoKey) => {
-                                        setMetodo((prev) =>
-                                            prev === k ? "" : k
-                                        )
+                                    metodos={checkoutMethods}
+                                    seleccionado={checkoutMethod}
+                                    onSelect={(k: CheckoutMethod) => {
+                                        if (k === "tickets") {
+                                            setUsarTickets(true)
+                                        } else {
+                                            setUsarTickets(false)
+                                            setMetodo(k === "sin_pago" || checkoutMethod === k ? "" : k)
+                                        }
                                         if (k !== "transferencia") {
                                             setComprobante(null)
                                             setErrorArchivo("")
@@ -5321,7 +5327,7 @@ export function PagoBlock({
     const [avisoCbu, setAvisoCbu] = React.useState("")
     if (metodos.length === 0) return null
     const transferenciaActiva = seleccionado === "transferencia"
-    const visibles = transferenciaActiva
+    const visibles = transferenciaActiva && !metodos.some((m: any) => m.key === "tickets")
         ? metodos.filter((m: any) => m.key === "transferencia")
         : metodos
     const hayDatosBancarios =
