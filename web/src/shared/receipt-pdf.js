@@ -9,7 +9,7 @@ export async function createReceiptPdf(turno, logo = null) {
   const clean = value => String(value).replace(/[\u0000-\u001f\u007f]/g, " ");
   const heading = () => {
     doc.setTextColor(27, 107, 26); doc.setFont("helvetica", "bold"); doc.setFontSize(26);
-    if (logo) doc.addImage(logo, "PNG", 19, cursor - 15, 49, 19.2);
+    if (logo) doc.addImage(logo, "JPEG", 19, cursor - 15, 49, 20.5);
     else doc.text("turnits", 22, cursor);
     cursor += 10;
     doc.setTextColor(25, 39, 25); doc.setFontSize(13);
