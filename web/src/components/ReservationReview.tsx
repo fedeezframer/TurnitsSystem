@@ -69,6 +69,7 @@ function ReviewForm({ turnoId, slug, receiptToken, sessionToken, service }: Revi
   if (submitted || alreadyReviewed || service?.resenado) return <div className="receipt-review receipt-review-thanks" role="status">
     <img src={reviewCalendar} width="560" height="560" alt="" />
     <h2>{submitted ? "Gracias por dejar tu reseña" : "Ya reseñaste este servicio"}</h2>
+    {!submitted && <p>Tu reseña anterior sigue publicada en la página del prestador.</p>}
   </div>;
 
   return <form className="receipt-review" onSubmit={submit}>
