@@ -3,6 +3,7 @@ import React from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { appConfig } from "../config";
 import BookingReceipt from "../components/BookingReceipt";
+import ReservationReview from "../components/ReservationReview";
 import { receiptHome } from "../shared/booking-receipt.js";
 import "./Receipt.css";
 
@@ -44,7 +45,7 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
         if (!response.ok || !data.success || !data.turno || (id && data.turno.id !== id)) throw new Error("Reserva no disponible");
         if (controller.signal.aborted) return;
         latest = data.turno; misses = 0;
-        setSnapshot({ key: requestKey, turno: latest, turnos: data.turnos }); setError(""); setLoading(false);
+        setSnapshot({ key: requestKey, turno: latest, turnos: data.turnos, puedeResenar: data.puede_resenar === true }); setError(""); setLoading(false);
         if ((reservationState(latest) === "pending" || latest.pago_estado === "pendiente") && ++polls < 60) timer = window.setTimeout(load, 5000);
       } catch {
         if (controller.signal.aborted) return;
@@ -68,12 +69,8 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
     else if (paymentId) params.set("payment_id", paymentId);
     navigate(`${destination}?${params}`, { replace: true });
   }, [state, turno?.id, slug, paymentId, receiptToken, location.pathname, navigate]);
-  return <div className="receipt-page">
-    <header className="receipt-header"><Link to={home} aria-label="Turnits, volver al inicio"><img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" /></Link></header>
-    <main className="receipt-main"><section className="receipt-content" aria-labelledby="receipt-title">
-      <h1 id="receipt-title">Tu Comprobante</h1>
-      {loading && <p role="status" className="receipt-loading">Estamos consultando la información de tu reserva.</p>}
-      {error && <p role="alert" className="receipt-error">{error}</p>}
+  const showReview = state === "confirmed" && snapshot?.puedeResenar && ["/success", "/sucess"].includes(location.pathname);
+  const receipt = <>
       {Array.isArray(snapshot?.turnos) && snapshot.turnos.length > 1 && <div style={{marginBottom:20,padding:18,background:"#fff",border:"1px solid #e5e7eb",borderRadius:16}}>
         <h2 style={{fontSize:18,margin:"0 0 12px"}}>Tus {snapshot.turnos.length} turnos</h2>
         {snapshot.turnos.map((item:any)=><div key={item.id} style={{padding:"10px 0",borderTop:"1px solid #e5e7eb"}}>
@@ -84,6 +81,17 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
       {turno && (Array.isArray(snapshot?.turnos) && snapshot.turnos.length > 1
         ? snapshot.turnos.map((item:any)=><div key={item.id} style={{marginBottom:20}}><BookingReceipt turno={{...item,slug:item.slug || slug}} /></div>)
         : <BookingReceipt turno={{ ...turno, slug: turno.slug || slug }} />)}
+  </>;
+  return <div className="receipt-page">
+    <header className="receipt-header"><Link to={home} aria-label="Turnits, volver al inicio"><img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" /></Link></header>
+    <main className="receipt-main"><section className="receipt-content" aria-labelledby="receipt-title">
+      <h1 id="receipt-title">{showReview ? "Reserva confirmada" : "Tu comprobante"}</h1>
+      {loading && <p role="status" className="receipt-loading">Estamos consultando la información de tu reserva.</p>}
+      {error && <p role="alert" className="receipt-error">{error}</p>}
+      {showReview ? <>
+        <ReservationReview key={requestKey} turnoId={turno.id} slug={slug} receiptToken={receiptToken} sessionToken={selectStoredSession()?.token} />
+        <details className="receipt-details"><summary>Ver comprobante</summary>{receipt}</details>
+      </> : receipt}
     </section></main>
   </div>;
 }
