@@ -4,6 +4,8 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { appConfig } from "../config";
 import BookingReceipt from "../components/BookingReceipt";
 import ReservationReview from "../components/ReservationReview";
+import receiptIcon from "../components/review-receipt-outline.svg";
+import reviewIcon from "../components/review-star-outline.svg";
 import { receiptHome } from "../shared/booking-receipt.js";
 import "./Receipt.css";
 
@@ -23,6 +25,7 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
   const receiptToken = query.get("receipt_token") || "";
   const requestKey = `${slug}/${id}/${paymentId}/${receiptToken}`;
   const [snapshot, setSnapshot] = React.useState<any>(null);
+  const [receiptViewKey, setReceiptViewKey] = React.useState<string | null>(null);
   const turno = snapshot?.key === requestKey ? snapshot.turno : null;
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -33,8 +36,18 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
       setLoading(false); setError("No se encontró la información de la reserva. Revisá el enlace que recibiste."); return;
     }
     const controller = new AbortController();
-    let timer: number | undefined, misses = 0, polls = 0, latest: any = null;
+    let timer: number | undefined, nextCheck = Infinity, loadingSnapshot = false;
+    let misses = 0, polls = 0, latest: any = null;
+    const schedule = (wait: number) => {
+      const delay = Math.min(wait, 2_147_483_647);
+      nextCheck = Date.now() + delay;
+      timer = window.setTimeout(load, delay);
+    };
     const load = async () => {
+      if (loadingSnapshot || controller.signal.aborted) return;
+      loadingSnapshot = true;
+      window.clearTimeout(timer);
+      nextCheck = Infinity;
       try {
         const path = id ? `/turnos/publico/${encodeURIComponent(id)}?slug=${encodeURIComponent(slug)}` : `/turnos/by-payment?payment_id=${encodeURIComponent(paymentId)}&slug=${encodeURIComponent(slug)}`;
         const token = selectStoredSession()?.token;
@@ -46,16 +59,29 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
         if (controller.signal.aborted) return;
         latest = data.turno; misses = 0;
         setSnapshot({ key: requestKey, turno: latest, turnos: data.turnos, puedeResenar: data.puede_resenar === true }); setError(""); setLoading(false);
-        if ((reservationState(latest) === "pending" || latest.pago_estado === "pendiente") && ++polls < 60) timer = window.setTimeout(load, 5000);
-        else if (Number.isFinite(data.resena_en_ms) && data.resena_en_ms > 0) timer = window.setTimeout(load, Math.min(data.resena_en_ms, 2_147_483_647));
+        const reviewWait = Number.isFinite(data.resena_en_ms) && data.resena_en_ms > 0 ? data.resena_en_ms : Infinity;
+        const pendingWait = (reservationState(latest) === "pending" || latest.pago_estado === "pendiente") && ++polls < 60 ? 5000 : Infinity;
+        const wait = Math.min(reviewWait, pendingWait);
+        if (Number.isFinite(wait)) schedule(wait);
       } catch {
         if (controller.signal.aborted) return;
-        if (++misses < 10) timer = window.setTimeout(load, 5000);
+        if (++misses < 10) schedule(5000);
         else { setLoading(false); setError(latest ? "No pudimos actualizar el estado. Consultá al negocio." : "Todavía no pudimos verificar la reserva. Si pagaste, conservá el comprobante del pago y contactá al negocio."); }
+      } finally {
+        loadingSnapshot = false;
       }
     };
+    const refreshWhenVisible = () => {
+      if (!document.hidden && Date.now() >= nextCheck) void load();
+    };
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    window.addEventListener("focus", refreshWhenVisible);
     load();
-    return () => { controller.abort(); window.clearTimeout(timer); };
+    return () => {
+      controller.abort(); window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.removeEventListener("focus", refreshWhenVisible);
+    };
   }, [slug, id, paymentId, receiptToken, requestKey]);
   const state = turno ? (Array.isArray(snapshot?.turnos) && snapshot.turnos.length > 1
     ? snapshot.turnos.some((item:any)=>reservationState(item)==="confirmed") ? "confirmed" : reservationState(turno)
@@ -70,7 +96,8 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
     else if (paymentId) params.set("payment_id", paymentId);
     navigate(`${destination}?${params}`, { replace: true });
   }, [state, turno?.id, slug, paymentId, receiptToken, location.pathname, navigate]);
-  const showReview = state === "confirmed" && snapshot?.puedeResenar && ["/success", "/sucess"].includes(location.pathname);
+  const canReview = state === "confirmed" && snapshot?.puedeResenar && ["/success", "/sucess"].includes(location.pathname);
+  const showReview = canReview && receiptViewKey !== requestKey;
   const receipt = <>
       {Array.isArray(snapshot?.turnos) && snapshot.turnos.length > 1 && <div style={{marginBottom:20,padding:18,background:"#fff",border:"1px solid #e5e7eb",borderRadius:16}}>
         <h2 style={{fontSize:18,margin:"0 0 12px"}}>Tus {snapshot.turnos.length} turnos</h2>
@@ -84,15 +111,21 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
         : <BookingReceipt turno={{ ...turno, slug: turno.slug || slug }} />)}
   </>;
   return <div className="receipt-page">
+    {canReview && <div className="receipt-switcher">
+      <button type="button" aria-label={showReview ? "Ver comprobante" : "Ver reseña"} title={showReview ? "Ver comprobante" : "Ver reseña"}
+        onClick={() => setReceiptViewKey(showReview ? requestKey : null)}>
+        <img src={showReview ? receiptIcon : reviewIcon} width="24" height="24" alt="" />
+      </button>
+    </div>}
     <header className="receipt-header"><Link to={home} aria-label="Turnits, volver al inicio"><img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" /></Link></header>
     <main className="receipt-main"><section className="receipt-content" aria-labelledby="receipt-title">
       <h1 id="receipt-title">{showReview ? "Reserva confirmada" : "Tu comprobante"}</h1>
       {loading && <p role="status" className="receipt-loading">Estamos consultando la información de tu reserva.</p>}
       {error && <p role="alert" className="receipt-error">{error}</p>}
-      {showReview ? <>
+      {canReview && <div hidden={!showReview}>
         <ReservationReview key={requestKey} turnoId={turno.id} slug={slug} receiptToken={receiptToken} sessionToken={selectStoredSession()?.token} />
-        <details className="receipt-details"><summary>Ver comprobante</summary>{receipt}</details>
-      </> : receipt}
+      </div>}
+      {!showReview && receipt}
     </section></main>
   </div>;
 }
