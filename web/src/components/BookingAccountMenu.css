@@ -19,11 +19,8 @@ html:has(.booking-account-menu[open]) { overflow: hidden; scrollbar-gutter: stab
 .bam-identity p { color:#505550; }
 .bam-body { margin:0 24px; padding:10px 0 24px; display:grid; gap:28px; border-top:1px solid #d1d5d1; }
 .bam-subscriptions { display:grid; gap:14px; }
-.bam-plan { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
 .bam-tickets { margin-top:16px; border-radius:15px; background:var(--bam-accent); color:white; padding:6px 12px; width:min(150px,100%); font-size:16px; font-weight:650; }
 .bam-tickets strong { display:block; font-size:24px; }
-.bam-usage { text-align:right; overflow-wrap:anywhere; }
-.bam-usage p { margin-top:8px; font-weight:650; }
 .bam-ticket-icon { display:inline-block; vertical-align:middle; width:1em; height:auto; }
 .bam-title { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
 .bam-text-button { border:0; padding:3px 0; background:none; color:#4b504b; font-weight:700!important; cursor:pointer; }
