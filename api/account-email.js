@@ -4,7 +4,9 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 }
 
-export function accountEmailHtml({ name, subject, intro, action, url, code, expiry }) {
+const securityNote = "Si no pediste este cambio, ignorá este correo. Tu cuenta sigue protegida.";
+
+export function accountEmailHtml({ name, subject, intro, action, url, code, expiry, section = "SEGURIDAD DE TU CUENTA", note = securityNote }) {
   const greeting = name ? `Hola, ${name}.` : "Hola.";
   const detail = code
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#176c20" style="padding:22px 12px;border-radius:10px"><p style="margin:0 0 7px;color:#dcefdc;font-size:11px;font-weight:700;letter-spacing:2px">TU CÓDIGO</p><p style="margin:0;color:#ffffff;font-size:36px;line-height:1.2;font-weight:800;letter-spacing:7px">${escapeHtml(code)}</p></td></tr></table>`
@@ -17,13 +19,13 @@ export function accountEmailHtml({ name, subject, intro, action, url, code, expi
     <table role="presentation" width="520" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:520px;border:1px solid #e5e7e5;border-radius:12px;overflow:hidden">
       <tr><td align="center" style="padding:25px 24px;border-bottom:1px solid #e5e7e5"><img src="https://turnits.com/apple-touch-icon.png" width="48" height="48" alt="Turnits" style="display:block;width:48px;height:48px;border:0"></td></tr>
       <tr><td style="padding:32px 40px 38px">
-        <p style="margin:0 0 9px;color:#176c20;font-size:10px;font-weight:700;letter-spacing:2px">SEGURIDAD DE TU CUENTA</p>
+        <p style="margin:0 0 9px;color:#176c20;font-size:10px;font-weight:700;letter-spacing:2px">${escapeHtml(section)}</p>
         <h1 style="margin:0 0 22px;color:#172017;font-size:22px;line-height:1.3">${escapeHtml(subject)}</h1>
         <p style="margin:0 0 10px;color:#4d574f;font-size:14px;line-height:1.6">${escapeHtml(greeting)}</p>
         <p style="margin:0 0 26px;color:#4d574f;font-size:14px;line-height:1.6">${escapeHtml(intro)}</p>
         ${detail}
         <p style="margin:20px 0 0;color:#68716a;font-size:12px;line-height:1.6;text-align:center">${escapeHtml(expiry)}</p>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td bgcolor="#fff9e8" style="padding:14px 16px;border:1px solid #f4dfa1;border-radius:8px;color:#74521a;font-size:12px;line-height:1.6">Si no pediste este cambio, ignorá este correo. Tu cuenta sigue protegida.</td></tr></table>
+        ${note ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td bgcolor="#fff9e8" style="padding:14px 16px;border:1px solid #f4dfa1;border-radius:8px;color:#74521a;font-size:12px;line-height:1.6">${escapeHtml(note)}</td></tr></table>` : ""}
       </td></tr>
       <tr><td align="center" bgcolor="#f8f9f8" style="padding:20px 24px;border-top:1px solid #e5e7e5;color:#7b827c;font-size:11px;line-height:1.6">¿Tenés dudas? <a href="https://turnits.com" style="color:#176c20;text-decoration:none;font-weight:700">Visitá Turnits</a><br>© ${new Date().getFullYear()} Turnits</td></tr>
     </table>
@@ -31,12 +33,12 @@ export function accountEmailHtml({ name, subject, intro, action, url, code, expi
 </body></html>`;
 }
 
-export async function sendAccountEmail({ to, name, subject, intro, action, url, code, expiry, idempotencyKey, apiKey = process.env.RESEND_API_KEY, fetchImpl = fetch }) {
+export async function sendAccountEmail({ to, name, subject, intro, action, url, code, expiry, section, note = securityNote, idempotencyKey, apiKey = process.env.RESEND_API_KEY, fetchImpl = fetch }) {
   if (!apiKey) throw new Error("Resend is not configured");
   const greeting = name ? `Hola, ${name}.` : "Hola.";
   const detail = code ? `Código: ${code}` : `${action}: ${url}`;
-  const text = `${greeting}\n\n${intro}\n\n${detail}\n\n${expiry}\nSi no pediste este cambio, ignorá este correo.`;
-  const html = accountEmailHtml({ name, subject, intro, action, url, code, expiry });
+  const text = [greeting, intro, detail, expiry, note && (note === securityNote ? "Si no pediste este cambio, ignorá este correo." : note)].filter(Boolean).join("\n\n");
+  const html = accountEmailHtml({ name, subject, intro, action, url, code, expiry, section, note });
   const response = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },

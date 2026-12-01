@@ -26,6 +26,7 @@ import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
 import { registerAccountPreferences } from "./account-preferences.js";
 import { sendAccountEmail } from "./account-email.js";
+import { createBookingReminders } from "./booking-reminders.js";
 import { registerAccountPasswordCode } from "./account-password-code.js";
 import { diasHastaVencer, permiteRecuperarPlan, planTieneFuncionesPremium, planVencido, vencimientoPlanMs } from "./plan-access.js";
 import { createReferenceCleanup } from "./quote-references.js";
@@ -10016,52 +10017,15 @@ app.get("/cron/check-vencimientos", requireAdminKey, async (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════
-// CRON — Recordatorios de turno por WhatsApp (turnos de mañana)
-// Pensado para llamarse 1 vez por día (ej: 18:00hs ARG) desde un
-// cron job externo (Render Cron Job / cron-job.org) apuntando acá
-// con el header/query de admin key. Manda el recordatorio a los
-// turnos confirmados o pendientes del día siguiente que todavía
-// no lo recibieron (columna recordatorio_enviado).
+// Recordatorios por email para los turnos confirmados de mañana.
 // ══════════════════════════════════════════════════════════════
-app.get("/cron/recordatorios-turno", requireAdminKey, async (req, res) => {
-  try {
-    const hoyArg = new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" });
-    const mañana = new Date(hoyArg);
-    mañana.setDate(mañana.getDate() + 1);
-    const fechaObjetivo = mañana.toISOString().split("T")[0];
-
-    const { data: turnos, error } = await supabase.from("turnos")
-      .select("id, slug, nombre, telefono, fecha, hora, servicio_nombre")
-      .eq("fecha", fechaObjetivo)
-      .in("estado", ["confirmado", "pendiente"])
-      .eq("recordatorio_enviado", false)
-      .not("telefono", "is", null)
-      .neq("telefono", "");
-    if (error) throw error;
-
-    if (!turnos?.length) {
-      return res.json({ success: true, fecha: fechaObjetivo, enviados: 0 });
-    }
-
-    const slugsUnicos = [...new Set(turnos.map((t) => t.slug))];
-    const { data: negocios } = await supabase.from("usuarios")
-      .select("slug, business_name").in("slug", slugsUnicos);
-    const nombreNegocio = Object.fromEntries((negocios || []).map((n) => [n.slug, n.business_name]));
-
-    let enviados = 0;
-    for (const t of turnos) {
-      await enviarWhatsapp(t.telefono, WHATSAPP_TEMPLATES.TURNO_RECORDATORIO, [
-        t.nombre || "Cliente", t.fecha, t.hora?.slice(0, 5) || "",
-        nombreNegocio[t.slug] || t.slug, t.servicio_nombre || "turno",
-      ]);
-      await supabase.from("turnos").update({ recordatorio_enviado: true }).eq("id", t.id);
-      enviados++;
-    }
-
-    res.json({ success: true, fecha: fechaObjetivo, enviados });
-  } catch (e) {
-    console.error("Error en /cron/recordatorios-turno:", e.message);
-    res.status(500).json({ success: false, error: e.message });
+const remindersEnabled = process.env.RENDER === "true" && process.env.IS_PULL_REQUEST !== "true" && process.env.APP_ENV !== "staging" && !!process.env.RESEND_API_KEY;
+const bookingReminders = createBookingReminders({ supabase, webUrl: WEB_URL, rescheduleUrl: armarReprogramarUrl, enabled: remindersEnabled });
+app.get("/cron/recordatorios-turno", requireAdminKey, async (_req, res) => {
+  try { res.json(await bookingReminders()); }
+  catch {
+    console.error("No se pudo ejecutar el recordatorio de turnos.");
+    res.status(500).json({ success: false, error: "No se pudieron procesar los recordatorios." });
   }
 });
 
@@ -10296,6 +10260,14 @@ const PORT = process.env.PORT || 10000;
 const whatsappOk = !!(WHATSAPP_TOKEN && WHATSAPP_PHONE_NUMBER_ID);
 const webpushOk  = !!(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
 app.listen(PORT, () => {
+  if (remindersEnabled) {
+    console.info("Recordatorios de turnos por email programados desde las 18:00 (Argentina).");
+    const runReminders = () => bookingReminders().then(result => {
+      if (result.enviados || result.fallidos) console.info("Recordatorios de turno por email:", result);
+    }).catch(() => console.error("No se pudieron procesar los recordatorios de turno por email."));
+    setInterval(runReminders, 5 * 60_000).unref();
+    void runReminders();
+  }
   console.log(`
   ╔═══════════════════════════════════════════════╗
   ║   Turnits API v13.12                           ║
