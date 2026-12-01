@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from "react"
+import { Browser } from "@capacitor/browser"
 import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-router"
 import { appConfig } from "./config"
 import Receipt from "./pages/Receipt"
@@ -125,6 +126,19 @@ function BusinessRegisterRedirect() {
   return <Navigate to={`/registro/negocio${query.size ? `?${query}` : ""}`} replace />
 }
 function NativeBusinessRoutes() {
+  React.useEffect(() => {
+    const openExternal = (event: MouseEvent) => {
+      const target = event.target
+      const link = target instanceof Element ? target.closest("a[href]") : null
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return
+      const url = new URL(link.href, window.location.href)
+      if (!["http:", "https:"].includes(url.protocol) || url.origin === window.location.origin) return
+      event.preventDefault()
+      void Browser.open({ url: url.href }).catch(() => window.open(url.href, "_blank", "noopener,noreferrer"))
+    }
+    document.addEventListener("click", openExternal, true)
+    return () => document.removeEventListener("click", openExternal, true)
+  }, [])
   return <Routes>
     <Route path="/" element={<Navigate to="/app" replace />} />
     <Route path="/app" element={<AppGateway />} />
@@ -134,6 +148,8 @@ function NativeBusinessRoutes() {
     <Route path="/app/cuenta" element={<BusinessAccount />} />
     <Route path="/cambiar-contraseña" element={<ResetPassword />} />
     <Route path="/cambiar-contrasena" element={<ResetPassword />} />
+    <Route path="/terminos" element={<Legal document="terms" />} />
+    <Route path="/privacidad" element={<Legal document="privacy" />} />
     <Route path="*" element={<Navigate to="/app" replace />} />
   </Routes>
 }
