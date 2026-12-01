@@ -10017,7 +10017,7 @@ app.get("/cron/check-vencimientos", requireAdminKey, async (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════
-// Recordatorios por email para los turnos confirmados de mañana.
+// Recordatorios por email cuatro horas antes de los turnos confirmados.
 // ══════════════════════════════════════════════════════════════
 const remindersEnabled = process.env.RENDER === "true" && process.env.IS_PULL_REQUEST !== "true" && process.env.APP_ENV !== "staging" && !!process.env.RESEND_API_KEY;
 const bookingReminders = createBookingReminders({ supabase, webUrl: WEB_URL, rescheduleUrl: armarReprogramarUrl, enabled: remindersEnabled });
@@ -10261,11 +10261,11 @@ const whatsappOk = !!(WHATSAPP_TOKEN && WHATSAPP_PHONE_NUMBER_ID);
 const webpushOk  = !!(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
 app.listen(PORT, () => {
   if (remindersEnabled) {
-    console.info("Recordatorios de turnos por email programados desde las 18:00 (Argentina).");
+    console.info("Recordatorios de turnos por email programados cuatro horas antes del horario.");
     const runReminders = () => bookingReminders().then(result => {
       if (result.enviados || result.fallidos) console.info("Recordatorios de turno por email:", result);
     }).catch(() => console.error("No se pudieron procesar los recordatorios de turno por email."));
-    setInterval(runReminders, 5 * 60_000).unref();
+    setInterval(runReminders, 60_000).unref();
     void runReminders();
   }
   console.log(`
