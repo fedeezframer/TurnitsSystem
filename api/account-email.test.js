@@ -23,6 +23,8 @@ test("account mail uses Resend and waits for an accepted message", async () => {
   assert.deepEqual(body.to, [message.to]);
   assert.match(body.text, /Confirmar correo: https:\/\/turnits.com/);
   assert.match(body.html, /Confirmar correo/);
+  assert.match(body.html, /turnits\.com\/apple-touch-icon\.png/);
+  assert.match(body.html, /SEGURIDAD DE TU CUENTA/);
 });
 
 test("account mail rejects missing configuration and unconfirmed responses", async () => {
@@ -40,4 +42,16 @@ test("password code mail shows six digits without a reset link", async () => {
   assert.match(body.text, /Código: 004219/);
   assert.match(body.html, /004219/);
   assert.doesNotMatch(body.text, /undefined/);
+  assert.doesNotMatch(body.html, /undefined/);
+  assert.doesNotMatch(body.html, /href="undefined"/);
+});
+
+test("account mail escapes user-controlled text and action URLs", async () => {
+  let body;
+  await sendAccountEmail({ ...message, name: '<Ana & Co>', url: 'https://turnits.com/?a=1&b="2"', fetchImpl: async (_url, options) => {
+    body = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ id: "escaped-mail" }) };
+  } });
+  assert.match(body.html, /Hola, &lt;Ana &amp; Co&gt;\./);
+  assert.match(body.html, /href="https:\/\/turnits\.com\/\?a=1&amp;b=&quot;2&quot;"/);
 });
