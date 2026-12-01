@@ -1,8 +1,20 @@
 import jwt from "jsonwebtoken";
+import { createHash } from "node:crypto";
 
 const audience = "turnits-receipt";
 const fields = "id,slug,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,duracion_reservada,equipo_nombre,precio_cobrado,monto_pagado,porcentaje_sena,tipo_cobro,metodo_pago,pago_estado,estado,fecha_pago,extras,monto_extras,tc_gastados,grupo_reserva_id,grupo_reserva_orden";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function reviewClientKey({ slug, email, telefono }) {
+  const address = email?.trim().toLowerCase();
+  const phone = telefono?.replace(/[^0-9]/g, "");
+  const contact = address ? `email:${address}` : phone?.length >= 8 ? `tel:${phone}` : null;
+  return contact && createHash("sha256").update(`${slug}:${contact}`).digest("hex");
+}
+
+function publicReceipt({ email, telefono, ...turno }) {
+  return { ...turno, monto_pendiente_local: Math.max(Number(turno.precio_cobrado || 0) - Number(turno.monto_pagado || 0), 0) };
+}
 
 // Separate signing context: a receipt capability can never become a session.
 export function createReceiptAccess({ secret, supabase, consumerAccounts, now = Date.now }) {
@@ -86,7 +98,8 @@ export function createReceiptAccess({ secret, supabase, consumerAccounts, now = 
         return res.status(403).json({ success: false, error: "Abrí el enlace de la reserva para dejar una reseña." });
       }
       try {
-        let query = supabase.from("turnos").select(fields).eq("slug", slug).eq(byPayment ? "payment_id" : "id", id);
+        const reviewFields = `${fields},email,telefono`;
+        let query = supabase.from("turnos").select(reviewFields).eq("slug", slug).eq(byPayment ? "payment_id" : "id", id);
         if (access.kind === "consumer") query = query.eq("consumidor_id", access.consumerId);
         if (access.kind === "receipt") {
           if (access.turnoId) query = query.eq("id", access.turnoId);
@@ -103,35 +116,51 @@ export function createReceiptAccess({ secret, supabase, consumerAccounts, now = 
         if (!turno) return res.status(404).json({ success: false, error: "Comprobante no disponible." });
         let group = null;
         if(turno.grupo_reserva_id) {
-          let groupQuery=supabase.from("turnos").select(fields).eq("slug",slug).eq("grupo_reserva_id",turno.grupo_reserva_id).order("grupo_reserva_orden");
+          let groupQuery=supabase.from("turnos").select(reviewFields).eq("slug",slug).eq("grupo_reserva_id",turno.grupo_reserva_id).order("grupo_reserva_orden");
           if(access.kind === "consumer")groupQuery=groupQuery.eq("consumidor_id",access.consumerId);
           const {data,error:groupError}=await groupQuery;
           if(groupError)throw groupError;
-          group=(data || []).map(item=>({...item,monto_pendiente_local:Math.max(Number(item.precio_cobrado || 0)-Number(item.monto_pagado || 0),0)}));
+          group=data || [];
         }
         const reviewTurns = (group?.length ? group : [turno]).filter(item =>
           ["confirmado", "completado"].includes(item.estado) && item.pago_estado !== "rechazado");
-        const reviewAt = access.kind !== "owner" && reviewTurns.length
+        const clientKey = access.kind !== "owner" && reviewClientKey(turno);
+        const services = new Map();
+        if (clientKey) for (const item of reviewTurns) {
+          if (item.servicio_id && !services.has(item.servicio_id)) services.set(item.servicio_id, item);
+        }
+        const reviewAt = services.size
           ? await reviewAvailableAt(reviewTurns, slug).catch(error => { if (submittingReview) throw error; return NaN; })
           : NaN;
         const reviewWait = reviewAt - now();
         const puedeResenar = Number.isFinite(reviewWait) && reviewWait <= 0;
         if (submittingReview) {
           if (!puedeResenar) return res.status(403).json({ success: false, error: "Podés dejar una reseña cuando haya terminado tu turno." });
-          const { puntuacion, comentario: rawComment = "" } = req.body || {};
+          const { puntuacion, comentario: rawComment = "", servicio_id = services.keys().next().value } = req.body || {};
+          const service = services.get(servicio_id);
+          if (!service) return res.status(400).json({ success: false, error: "Elegí un servicio de esta reserva." });
           if (!Number.isInteger(puntuacion) || puntuacion < 1 || puntuacion > 5 || typeof rawComment !== "string" || rawComment.trim().length > 1000) {
             return res.status(400).json({ success: false, error: "Elegí de 1 a 5 estrellas y escribí un comentario de hasta 1000 caracteres." });
           }
-          const { error: reviewError } = await supabase.from("resenas").upsert({
-            slug, turno_id: reviewTurns[0].id, reserva_resena_id: turno.grupo_reserva_id || turno.id,
-            puntuacion, comentario: rawComment.trim(),
-          }, { onConflict: "reserva_resena_id", ignoreDuplicates: true });
+          const { data: saved, error: reviewError } = await supabase.from("resenas").upsert({
+            slug, turno_id: service.id, reserva_resena_id: service.id, servicio_resena_id: servicio_id,
+            cliente_resena_clave: clientKey, puntuacion, comentario: rawComment.trim(),
+          }, { onConflict: "slug,servicio_resena_id,cliente_resena_clave", ignoreDuplicates: true }).select("id");
           if (reviewError) throw reviewError;
-          return res.json({ success: true });
+          return res.json({ success: true, ya_resenado: !saved?.length });
+        }
+        let reviewServices;
+        if (puedeResenar) {
+          const { data, error } = await supabase.from("resenas").select("servicio_resena_id")
+            .eq("slug", slug).eq("cliente_resena_clave", clientKey).in("servicio_resena_id", [...services.keys()]);
+          if (error) throw error;
+          const reviewed = new Set((data || []).map(row => row.servicio_resena_id));
+          reviewServices = [...services].map(([id, item]) => ({ id, nombre: item.servicio_nombre || "Servicio", resenado: reviewed.has(id) }));
         }
         return res.json({ success: true, puede_resenar: puedeResenar,
+          ...(reviewServices ? { servicios_resena: reviewServices } : {}),
           ...(Number.isFinite(reviewWait) && reviewWait > 0 ? { resena_en_ms: reviewWait } : {}),
-          turno: { ...turno, monto_pendiente_local: Math.max(Number(turno.precio_cobrado || 0) - Number(turno.monto_pagado || 0), 0) }, ...(group ? {turnos:group} : {}) });
+          turno: publicReceipt(turno), ...(group ? {turnos:group.map(publicReceipt)} : {}) });
       } catch {
         return res.status(500).json({ success: false, error: submittingReview ? "No pudimos publicar la reseña. Volvé a intentar." : "No se pudo consultar el comprobante." });
       }
