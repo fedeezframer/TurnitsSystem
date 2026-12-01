@@ -1,5 +1,6 @@
 import React from "react";
 import { bookingReceipt, receiptMoney } from "../shared/booking-receipt.js";
+import receiptLogo from "./turnits-receipt-logo.jpg";
 import "./BookingReceipt.css";
 
 export default function BookingReceipt({ turno }: { turno: any }) {
@@ -10,7 +11,7 @@ export default function BookingReceipt({ turno }: { turno: any }) {
     setDownloading(true); setError("");
     try {
       const { createReceiptPdf } = await import("../shared/receipt-pdf.js");
-      const logoResponse = await fetch("/assets/browse/LogoTurnitsCompletoB.png");
+      const logoResponse = await fetch(receiptLogo);
       if (!logoResponse.ok) throw new Error("Logo no disponible");
       const logo = new Uint8Array(await logoResponse.arrayBuffer());
       const doc = await createReceiptPdf(turno, logo);
