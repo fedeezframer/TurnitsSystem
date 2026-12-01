@@ -4173,6 +4173,7 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
 // GET /turnos/publico/:id
 // ══════════════════════════════════════════════════════════════
 app.get("/turnos/publico/:id", receiptAccess.handler());
+app.post("/turnos/publico/:id/resena", limiterBooking, receiptAccess.handler());
 app.get("/turnos/by-payment", receiptAccess.handler(true));
 
 app.get("/admin/turnos-pendientes/:slug", requireAuth, async (req, res) => {
