@@ -58,7 +58,7 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
         if (!response.ok || !data.success || !data.turno || (id && data.turno.id !== id)) throw new Error("Reserva no disponible");
         if (controller.signal.aborted) return;
         latest = data.turno; misses = 0;
-        setSnapshot({ key: requestKey, turno: latest, turnos: data.turnos, puedeResenar: data.puede_resenar === true }); setError(""); setLoading(false);
+        setSnapshot({ key: requestKey, turno: latest, turnos: data.turnos, puedeResenar: data.puede_resenar === true, serviciosResena: data.servicios_resena }); setError(""); setLoading(false);
         const reviewWait = Number.isFinite(data.resena_en_ms) && data.resena_en_ms > 0 ? data.resena_en_ms : Infinity;
         const pendingWait = (reservationState(latest) === "pending" || latest.pago_estado === "pendiente") && ++polls < 60 ? 5000 : Infinity;
         const wait = Math.min(reviewWait, pendingWait);
@@ -122,10 +122,10 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
       <h1 id="receipt-title">{showReview ? "Reserva confirmada" : "Tu comprobante"}</h1>
       {loading && <p role="status" className="receipt-loading">Estamos consultando la información de tu reserva.</p>}
       {error && <p role="alert" className="receipt-error">{error}</p>}
-      {canReview && <div hidden={!showReview}>
-        <ReservationReview key={requestKey} turnoId={turno.id} slug={slug} receiptToken={receiptToken} sessionToken={selectStoredSession()?.token} />
+      {canReview && <div className="receipt-view" hidden={!showReview}>
+        <ReservationReview key={requestKey} turnoId={turno.id} slug={slug} receiptToken={receiptToken} sessionToken={selectStoredSession()?.token} services={snapshot.serviciosResena} />
       </div>}
-      {!showReview && receipt}
+      {!showReview && <div className="receipt-view">{receipt}</div>}
     </section></main>
   </div>;
 }
