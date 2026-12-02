@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, t
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router"
-import { BackButton } from "../components/BackButton"
+import { BackButton, BackLink } from "../components/BackButton"
 import { appConfig } from "../config"
 import { MenuCuentaEliminarModal, MenuCuentaPlanesModal } from "../migrated/panel/cuenta"
 import { TurnitsPlanIcon } from "../migrated/panel/shared"
@@ -124,9 +124,14 @@ function AccountOptions({ session, section }: { session: StoredSession; section:
   </>
 }
 
+function iosAccountOrigin(params: URLSearchParams) {
+  const origin = params.get("origen")
+  return origin === "ios" || origin === "ios-universal" ? origin : null
+}
+
 function DataSection({ session, identity, settings, reload, onDelete }: { session: StoredSession; identity: Identity; settings: Settings | null; reload: () => void; onDelete: () => void }) {
   const [params] = useSearchParams()
-  const returnToApp = params.get("origen") === "ios"
+  const iosOrigin = iosAccountOrigin(params)
   const [editing, setEditing] = useState<"name" | "business" | "email" | "phone" | null>(null)
   const [draft, setDraft] = useState({ nombre_persona: "", apellido: "", business_name: "", email: "", telefono: "" })
   const [busy, setBusy] = useState(false)
@@ -175,7 +180,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
     <Row title="Nombre del negocio" description="Cómo se muestra tu negocio a tus clientes">{editable("business", "nombre del negocio", settings?.business_name || identity.business_name || "Sin completar")}</Row>
     <Row title="Correo electrónico" description="Dirección vinculada a la cuenta">{editable("email", "correo electrónico", identity.email || "Sin correo")}</Row>
     <Row title="Número de teléfono" description="Número de contacto">{editable("phone", "teléfono", settings?.telefono || "Sin completar")}</Row>
-    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to={`/app/cuenta?seccion=plan${returnToApp ? "&origen=ios" : ""}`}>{identity.plan ? <PlanMark plan={identity.plan} size={18} /> : "Ver plan"}</Link></Row>
+    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to={`/app/cuenta?seccion=plan${iosOrigin ? `&origen=${iosOrigin}` : ""}`}>{identity.plan ? <PlanMark plan={identity.plan} size={18} /> : "Ver plan"}</Link></Row>
     <Row title="Borrar todos los datos" description="Tus datos serán eliminados" last><button type="button" style={{ ...action, color: "var(--account-danger)" }} onClick={onDelete}>Eliminar cuenta</button></Row>
     <AnimatePresence>{editing && <AccountEditor key={editing} title={{ name: "Nombre personal", business: "Nombre del negocio", email: "Correo electrónico", phone: "Número de teléfono" }[editing]}
       subtitle={{ name: "Nombre personal de la cuenta", business: "Nombre que ven tus clientes", email: "Dirección vinculada a la cuenta", phone: "Este número sirve de contacto" }[editing]}
@@ -371,7 +376,7 @@ export default function BusinessAccount() {
   const [confirmPassword, setConfirmPassword] = useState("")
   const [passwordError, setPasswordError] = useState("")
   const [params, setParams] = useSearchParams()
-  const returnToApp = params.get("origen") === "ios"
+  const iosOrigin = iosAccountOrigin(params)
   const navigate = useNavigate()
   const section = sections.find(item => item.id === params.get("seccion"))?.id || "datos"
   const owner = Boolean(session?.slug && (!session.role || session.role === "owner"))
@@ -427,15 +432,16 @@ export default function BusinessAccount() {
     } catch (error) { setPasswordError(error instanceof Error ? error.message : "No pudimos completar el cambio.") }
     finally { setResetting(false) }
   }
-  const accountReturn = returnToApp ? "/app/cuenta?origen=ios" : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
+  const accountReturn = iosOrigin ? `/app/cuenta?origen=${iosOrigin}` : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
   if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(accountReturn)}`} replace />
   if (!owner) return <Navigate to="/app" replace />
   const active = sections.find(item => item.id === section)!
-  const chooseSection = (next: Section) => { setParams(returnToApp ? { origen: "ios", seccion: next } : { seccion: next }); setMobileView("section") }
+  const chooseSection = (next: Section) => { setParams(iosOrigin ? { origen: iosOrigin, seccion: next } : { seccion: next }); setMobileView("section") }
   const panel = `/panel/${encodeURIComponent(session.slug)}`
+  const showMobileSection = window.matchMedia("(max-width:720px)").matches && mobileView === "section"
   const back = () => {
-    if (window.matchMedia("(max-width:720px)").matches && mobileView === "section") { setMobileView("menu"); setParams(returnToApp ? { origen: "ios" } : {}); return }
-    if (returnToApp) {
+    if (showMobileSection) { setMobileView("menu"); setParams(iosOrigin ? { origen: iosOrigin } : {}); return }
+    if (iosOrigin === "ios") {
       window.location.assign("com.turnits.business://cuenta/volver")
       return
     }
@@ -447,7 +453,9 @@ export default function BusinessAccount() {
     navigate(panel)
   }
   return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}`}>
-    <BackButton className="turnits-account-global-back" onClick={back} aria-label={window.matchMedia("(max-width:720px)").matches && mobileView === "section" ? "Volver al menú de Cuenta" : returnToApp ? "Volver a Turnits Negocios" : "Volver al panel"} />
+    {iosOrigin === "ios-universal" && !showMobileSection
+      ? <BackLink className="turnits-account-global-back" href="https://app.turnits.com/volver" label="Volver a Turnits Negocios" />
+      : <BackButton className="turnits-account-global-back" onClick={back} aria-label={showMobileSection ? "Volver al menú de Cuenta" : iosOrigin ? "Volver a Turnits Negocios" : "Volver al panel"} />}
     <aside className="turnits-account-sidebar" style={sidebar}>
       <img className="turnits-account-logo-light" src="/assets/turnits-logo-completo.png" alt="Turnits" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <img className="turnits-account-logo-dark" src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
