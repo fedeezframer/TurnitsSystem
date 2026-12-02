@@ -4,7 +4,7 @@ import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-rou
 import { appConfig } from "./config"
 import Receipt from "./pages/Receipt"
 import ResetPassword from "./pages/ResetPassword"
-import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
+import BrandPreloader, { NativePanelPreloaderOnResume, PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
 import { loadBrowse, loadPanel } from "./shared/session-routes"
@@ -169,7 +169,7 @@ export default function App() {
       .catch(() => { if (!controller.signal.aborted) applyAccountAppearance(storedAccountAppearance(), view) })
     return () => controller.abort()
   }, [location.pathname])
-  if (appConfig.nativeBusinessApp) return <Suspense fallback={<BrandPreloader />}><NativeBusinessRoutes /><StartupRouteReady /></Suspense>
+  if (appConfig.nativeBusinessApp) return <Suspense fallback={<BrandPreloader />}><NativeBusinessRoutes /><StartupRouteReady /><NativePanelPreloaderOnResume /></Suspense>
   return <Suspense fallback={<BrandPreloader />}>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
     <Route path="/" element={<Home />} />
     <Route path="/login" element={!appConfig.consumerAccountsEnabled && loginType === "usuario" ? <Navigate to="/" replace /> : <Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />

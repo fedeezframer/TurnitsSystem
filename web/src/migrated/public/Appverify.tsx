@@ -1,7 +1,7 @@
 import { appConfig } from "../../config"
 import { useEffect, useRef } from "react"
 import { useNavigate } from "react-router"
-import { prepareAppDestinationPreloader } from "../../components/BrandPreloader"
+import { prepareAppDestinationPreloader, prepareNativeSessionPreloader } from "../../components/BrandPreloader"
 import { preloadSessionDestination } from "../../shared/session-routes"
 import { clearStartupVerification, planRecoveryPath, selectStoredSession, takeStartupVerification, type StoredSession, type SessionVerification } from "../../shared/session-startup"
 
@@ -67,6 +67,7 @@ export function useAppSessionRedirect() {
             }
 
             try {
+                if (appConfig.nativeBusinessApp) prepareNativeSessionPreloader()
                 preloadSessionDestination(session.role)
                 // Reuse only this mount's initial HTML request, including a
                 // StrictMode effect replay. Later visits always validate again.

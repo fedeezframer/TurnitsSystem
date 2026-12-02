@@ -380,7 +380,7 @@ export default function Register({
     );
   }
   return (
-    <div className={`registration registration-step-${step}`}>
+    <div className={`registration registration-step-${step}${appConfig.nativeBusinessApp ? " turnits-native-auth-enter" : ""}`}>
       <header className="registration-header">
         <Link to="/" aria-label="Turnits, inicio">
           <img src="/assets/turnits-logo-completo.png" alt="Turnits" />

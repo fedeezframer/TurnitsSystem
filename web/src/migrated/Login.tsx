@@ -587,7 +587,7 @@ export default function LoginApp(props: Props) {
             <main className="tt-login-v2" style={themedStyle}>
                 <style>{css}</style>
                 <section className="tt-login-v2-side" aria-labelledby={`${id}-welcome`}>
-                    <div className="tt-login-v2-welcome">
+                    <div className="tt-login-v2-welcome turnits-native-auth-enter">
                         {logoUrl && <div className="tt-login-v2-brand"><img src={logoUrl} alt="Turnits" /></div>}
                         <h1 id={`${id}-welcome`}>Sumá tu negocio a Turnits</h1>
                         <p className="tt-login-v2-intro">Creá tu cuenta gratis para organizar tu agenda y recibir reservas.</p>
@@ -607,7 +607,7 @@ export default function LoginApp(props: Props) {
                 className="tt-login-v2-side"
                 aria-labelledby={`${id}-title`}
             >
-                <form noValidate onSubmit={submit} aria-busy={loading}>
+                <form className={appConfig.nativeBusinessApp ? "turnits-native-auth-enter" : undefined} noValidate onSubmit={submit} aria-busy={loading}>
                     <Link to="/" className="tt-login-v2-brand" aria-label="Turnits, ir al inicio">
                         {logoUrl ? (
                             <img src={logoUrl} alt="Turnits" />

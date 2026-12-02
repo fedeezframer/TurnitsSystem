@@ -24,10 +24,11 @@ let startFrame = 0;
 
 function finishStartup() {
   if (finished || !startup) return;
+  const leaving = startup;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   finished = true;
-  startup.classList.add("is-leaving");
-  setTimeout(() => startup.remove(), reduced ? 0 : 190);
+  leaving.classList.add("is-leaving");
+  setTimeout(() => leaving.remove(), reduced ? 0 : 190);
 }
 
 function readyToWrite() {
@@ -47,15 +48,16 @@ function startWhenReady() {
     startFrame = requestAnimationFrame(() => {
       startFrame = 0;
       if (!readyToWrite() || !startup) return;
+      const writing = startup;
       writingStarted = true;
-      startup.classList.add("is-writing");
+      writing.classList.add("is-writing");
       const reduced = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
-      const elapsed = performance.now() - Number(startup.dataset.startedAt || performance.now());
+      const elapsed = performance.now() - Number(writing.dataset.startedAt || performance.now());
       setTimeout(
-        finishStartup,
-        reduced || startup.classList.contains("is-art-error")
+        () => { if (startup === writing) finishStartup(); },
+        reduced || writing.classList.contains("is-art-error")
           ? 0
           : Math.max(0, BRAND_WRITING_DURATION - elapsed),
       );
@@ -64,12 +66,11 @@ function startWhenReady() {
 }
 startup?.addEventListener("turnits-brand-ready", startWhenReady);
 
-// /app has no startup loader. Its first destination gets the same cycle.
-export function prepareAppDestinationPreloader(path: string) {
-  if (!appDestinationPending) return;
-  if (!isBrandPreloaderPath(path)) { appDestinationPending=false;return; }
-  appDestinationPending = false;
-  routeReady = false;
+function mountStartupPreloader(ready: boolean) {
+  if (!finished) return;
+  startup?.remove();
+  writingStarted = false;
+  routeReady = ready;
   finished = false;
   startup = document.createElement("div");
   startup.id = "turnits-startup-preloader";
@@ -80,6 +81,29 @@ export function prepareAppDestinationPreloader(path: string) {
   startup.addEventListener("turnits-brand-ready", startWhenReady);
   document.body.appendChild(startup);
   prepareBrandArtwork(startup);
+}
+
+export function prepareNativeSessionPreloader() {
+  if (appDestinationPending) mountStartupPreloader(false);
+}
+
+export function prepareAppDestinationPreloader(path: string) {
+  if (!appDestinationPending) return;
+  appDestinationPending = false;
+  if (isBrandPreloaderPath(path)) mountStartupPreloader(false);
+}
+
+export function NativePanelPreloaderOnResume() {
+  const { pathname } = useLocation();
+  React.useEffect(() => {
+    if (!isBrandPreloaderPath(pathname)) return;
+    const resume = () => {
+      if (document.visibilityState === "visible") mountStartupPreloader(true);
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, [pathname]);
+  return null;
 }
 
 export function useStartupLoading(loading: boolean) {
