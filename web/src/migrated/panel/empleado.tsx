@@ -1,3 +1,4 @@
+import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
 import { confirmAction, confirmDeletion } from "../../components/confirmDeletion"
@@ -1789,7 +1790,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     </div>
                     <AnimatePresence>
                         {menuMobileAbierto && (
-                            <motion.div
+                            <OverlayFade transition={undefined}
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
@@ -1881,7 +1882,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </div>
                                     <FooterEmpleado mobile />
                                 </motion.div>
-                            </motion.div>
+                            </OverlayFade>
                         )}
                     </AnimatePresence>
                 </>
