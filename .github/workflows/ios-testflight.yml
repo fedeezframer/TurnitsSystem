@@ -13,13 +13,13 @@ concurrency:
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     environment: ios-testflight
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 977fd552e23afcae5c687ffdf909bf6b535baef3
+          ref: 7919c726ad5c794eb3c79025a05cfd58f27a0bec
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
