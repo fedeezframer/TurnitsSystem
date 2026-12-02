@@ -168,8 +168,6 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
   .turnits-account-page { display: block !important; width: 100%; min-height: 100dvh; }
   :is(button, a).turnits-back-button.turnits-account-global-back { right: 20px; top: 20px; }
   a.turnits-back-button.turnits-account-global-back {
-    --button-size: 44px;
-    --icon-size: 21px;
     border-color: var(--account-border-strong);
     background: var(--account-surface);
     color: var(--account-text);
