@@ -1409,7 +1409,7 @@ function MenuCuenta({
                                             cerrar()
                                             if (appConfig.nativeBusinessApp) {
                                                 const url = new URL("/app/cuenta", appConfig.siteUrl)
-                                                if (Capacitor.getPlatform() === "ios") url.searchParams.set("origen", "ios")
+                                                if (Capacitor.getPlatform() === "ios") url.searchParams.set("origen", "ios-universal")
                                                 void InAppBrowser.openInExternalBrowser({ url: url.href })
                                                     .catch(() => Browser.open({ url: url.href }))
                                                     .catch(() => navigate("/app/cuenta"))
