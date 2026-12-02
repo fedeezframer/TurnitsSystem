@@ -1,3 +1,4 @@
+import { useOverlayScrollLock } from "../../components/useOverlayScrollLock"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
@@ -2164,6 +2165,8 @@ function TurnitsDashboardSidePanel({
     // más abajo — antes este panel repetía su propio fetch de
     // settings + equipo + resumen, calculado por separado del widget
     // de Inicio.
+    const sidePanel = React.useRef<HTMLElement>(null)
+    useOverlayScrollLock(Boolean(panel), sidePanel)
     const isPremiumPanel = panel === "basico"
     const width = isMobile ? "100%" : 430
 
@@ -2186,6 +2189,7 @@ function TurnitsDashboardSidePanel({
             />}
             {panel && <motion.aside
                 key="turnits-side-panel"
+                ref={sidePanel}
                 initial={{ x: "100%" }}
                 animate={{ x: 0 }}
                 exit={{ x: "100%" }}
