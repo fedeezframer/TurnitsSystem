@@ -1,6 +1,8 @@
 import SwiftUI
 import Capacitor
 import UserNotifications
+import Photos
+import AVFoundation
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -12,25 +14,31 @@ public struct CapacitorView: UIViewControllerRepresentable {
 
 private final class TurnitsBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(NotificationPermissionPlugin())
+        bridge?.registerPluginInstance(FirstSessionPermissionsPlugin())
     }
 }
 
-@objc(NotificationPermissionPlugin)
-final class NotificationPermissionPlugin: CAPPlugin, CAPBridgedPlugin {
-    let identifier = "NotificationPermissionPlugin"
-    let jsName = "NotificationPermission"
+@objc(FirstSessionPermissionsPlugin)
+final class FirstSessionPermissionsPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "FirstSessionPermissionsPlugin"
+    let jsName = "FirstSessionPermissions"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func request(_ call: CAPPluginCall) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
-            if let error {
-                call.reject(error.localizedDescription)
-                return
+        Task { @MainActor in
+            let notifications = UNUserNotificationCenter.current()
+            if await notifications.notificationSettings().authorizationStatus == .notDetermined {
+                _ = try? await notifications.requestAuthorization(options: [.alert, .sound, .badge])
             }
-            call.resolve(["granted": granted])
+            if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+                _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+            }
+            if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+            }
+            call.resolve()
         }
     }
 }
