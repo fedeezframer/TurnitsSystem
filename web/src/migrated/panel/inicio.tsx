@@ -364,6 +364,7 @@ function UserGreeting(props) {
         baseUrl = appConfig.apiUrl,
         fontSize = 16,
         color = "#000000",
+        onReady,
     } = props
 
     const [nombre, setNombre] = React.useState("")
@@ -371,27 +372,30 @@ function UserGreeting(props) {
     React.useEffect(() => {
         if (false) return
 
+        let active = true
         const fetchNombre = async () => {
-            const token = safeLocalStorage("access_token")
-            const slug = safeLocalStorage("user_slug")
-            if (!token || !slug) return
-
             try {
+                const token = safeLocalStorage("access_token")
+                const slug = safeLocalStorage("user_slug")
+                if (!token || !slug) return
                 const res = await fetchPanelRead(
                     `${baseUrl.replace(/\/+$/, "")}/settings/${slug}`,
                     { headers: { Authorization: `Bearer ${token}` } }
                 )
                 const data = await res.json()
-                if (data.success && data.settings?.nombre_persona) {
+                if (active && data.success && data.settings?.nombre_persona) {
                     setNombre(data.settings.nombre_persona)
                 }
             } catch (e) {
                 console.warn("[UserGreeting] Error:", e)
+            } finally {
+                if (active) onReady?.(true)
             }
         }
 
         fetchNombre()
-    }, [baseUrl])
+        return () => { active = false }
+    }, [baseUrl, onReady])
 
     if (false) {
         return (
@@ -416,10 +420,14 @@ function PlanEstado(props: any) {
         mutedColor = "#64748b",
         warningColor = "#dc2626",
         menuStyle = false,
+        onReady,
         style,
     } = props
 
     const [loading, setLoading] = React.useState(true)
+    React.useEffect(() => {
+        if (!loading) onReady?.(true)
+    }, [loading, onReady])
     const [info, setInfo] = React.useState<any>(null)
     const [redirigiendo, setRedirigiendo] = React.useState(false)
     const [checkoutError, setCheckoutError] = React.useState("")
