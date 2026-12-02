@@ -35,6 +35,10 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Turnits usa la cámara cuando elegís tomar una foto para tu negocio.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Turnits usa las fotos que elegís para tu negocio.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
