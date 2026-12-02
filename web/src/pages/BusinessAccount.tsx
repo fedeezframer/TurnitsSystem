@@ -371,7 +371,7 @@ export default function BusinessAccount() {
   const [confirmPassword, setConfirmPassword] = useState("")
   const [passwordError, setPasswordError] = useState("")
   const [params, setParams] = useSearchParams()
-  const returnToApp = !appConfig.nativeBusinessApp && params.get("origen") === "ios"
+  const returnToApp = params.get("origen") === "ios"
   const navigate = useNavigate()
   const section = sections.find(item => item.id === params.get("seccion"))?.id || "datos"
   const owner = Boolean(session?.slug && (!session.role || session.role === "owner"))
