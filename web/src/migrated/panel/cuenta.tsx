@@ -1777,8 +1777,8 @@ function MenuFooter({
 
     return (
         <motion.div
-            initial={mobile && !reducedMotion ? { opacity: 0 } : false}
-            animate={mobile && !reducedMotion ? { opacity: ready ? 1 : 0 } : undefined}
+            initial={mobile && !reducedMotion ? { y: 14 } : false}
+            animate={mobile && !reducedMotion ? { y: ready ? 0 : 14 } : undefined}
             transition={{ duration: 0.22, ease: "easeOut" }}
             style={{
                 visibility: ready ? undefined : "hidden",
