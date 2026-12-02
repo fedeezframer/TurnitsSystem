@@ -1407,7 +1407,7 @@ function MenuCuenta({
                                         onClick={() => {
                                             cerrar()
                                             if (appConfig.nativeBusinessApp) {
-                                                const url = `${appConfig.siteUrl}/app/cuenta?seccion=datos`
+                                                const url = `${appConfig.siteUrl}/app/cuenta`
                                                 void InAppBrowser.openInExternalBrowser({ url })
                                                     .catch(() => Browser.open({ url }))
                                                     .catch(() => navigate("/app/cuenta"))
