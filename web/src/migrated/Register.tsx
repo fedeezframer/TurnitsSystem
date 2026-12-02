@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import "./Register.css";
 import { appConfig } from "../config";
+import { requestFirstSessionPermissions } from "../shared/native-session-permissions";
 import { readQuoteBookingDraft } from "../shared/quote-booking-draft";
 import { safeMessagesReturn } from "../shared/consultation-session.js";
 import arrowUpRightIcon from "../components/akar-icons-arrow-up-right.svg";
@@ -209,7 +210,7 @@ export default function Register({
       if (mounted.current) setBusy(false);
     }
   }
-  function saveSession(result: any) {
+  async function saveSession(result: any) {
     const consumer =
       result.rol === "consumidor" && result.tipo_cuenta === "usuario";
     if (
@@ -248,6 +249,7 @@ export default function Register({
     setFields((values) => ({ ...values, password: "" }));
     const requestedReturn = new URLSearchParams(window.location.search).get("volver") || "";
     const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin);
+    if (appConfig.nativeBusinessApp) await requestFirstSessionPermissions();
     window.location.replace(
       consumer ? messagesReturn || "/browse" : `/panel/${encodeURIComponent(result.slug)}`,
     );
@@ -269,7 +271,7 @@ export default function Register({
           ...(type === "usuario" ? { registro_id: registrationId } : {}),
         },
       );
-      if (mounted.current) saveSession(result);
+      if (mounted.current) await saveSession(result);
     } catch (e) {
       if (mounted.current)
         setError(
