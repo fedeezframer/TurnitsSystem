@@ -1,0 +1,129 @@
+name: Turnits Negocios - TestFlight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 30
+    environment: ios-testflight
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6ff2ada38f5ae5358b9e05def10f8012be8e7adc
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build and synchronize Capacitor
+        working-directory: web
+        run: |
+          npm ci
+          npm run native:sync:ios
+      - name: Install distribution signing assets
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.IOS_APP_STORE_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${CERTIFICATE_BASE64:?Missing distribution certificate}"
+          : "${CERTIFICATE_PASSWORD:?Missing distribution certificate password}"
+          : "${PROFILE_BASE64:?Missing App Store provisioning profile}"
+          signing="$RUNNER_TEMP/turnits-signing"
+          mkdir -m 700 "$signing"
+          printf '%s' "$CERTIFICATE_BASE64" | base64 -D > "$signing/distribution.p12"
+          printf '%s' "$PROFILE_BASE64" | base64 -D > "$signing/app.mobileprovision"
+          password="$(openssl rand -hex 32)"
+          keychain="$signing/build.keychain-db"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 1800 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$signing/distribution.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security cms -D -i "$signing/app.mobileprovision" > "$signing/profile.plist"
+          profile_id="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$signing/profile.plist")"
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          cp "$signing/app.mobileprovision" "$profiles/$profile_id.mobileprovision"
+          echo "profile_path=$profiles/$profile_id.mobileprovision" >> "$GITHUB_ENV"
+      - name: Archive and export the signed build
+        working-directory: web
+        run: |
+          set -euo pipefail
+          signing="$RUNNER_TEMP/turnits-signing"
+          python3 - "$signing" <<'PY'
+          import os, pathlib, plistlib, re, sys
+
+          signing = pathlib.Path(sys.argv[1])
+          with (signing / 'profile.plist').open('rb') as file:
+              profile = plistlib.load(file)
+          team = profile['TeamIdentifier'][0]
+          bundle = 'com.turnits.business'
+          if profile['Entitlements']['application-identifier'] != f'{team}.{bundle}':
+              raise SystemExit('The profile does not match Turnits Negocios')
+          if profile['Entitlements'].get('get-task-allow') or profile.get('ProvisionedDevices') or profile.get('ProvisionsAllDevices'):
+              raise SystemExit('Use an App Store Connect distribution profile')
+
+          project = pathlib.Path('ios/App/App.xcodeproj/project.pbxproj')
+          settings = project.read_text()
+          anchor = 'CODE_SIGN_STYLE = Automatic;'
+          if settings.count(anchor) != 2 or not re.fullmatch(r'[A-Z0-9]{10}', team):
+              raise SystemExit('Unexpected signing settings in the Xcode project')
+          settings = settings.replace(anchor, '\n\t\t\t\t'.join([
+              'CODE_SIGN_STYLE = Manual;', f'DEVELOPMENT_TEAM = {team};',
+              'CODE_SIGN_IDENTITY = "Apple Distribution";',
+              f'PROVISIONING_PROFILE = "{profile["UUID"]}";',
+          ]))
+          project.write_text(settings)
+          with (signing / 'ExportOptions.plist').open('wb') as file:
+              plistlib.dump({'method': 'app-store-connect', 'destination': 'export', 'signingStyle': 'manual',
+                              'teamID': team, 'provisioningProfiles': {bundle: profile['UUID']}}, file)
+          PY
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$signing/Turnits.xcarchive" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" archive
+          xcodebuild -exportArchive -archivePath "$signing/Turnits.xcarchive" \
+            -exportPath "$signing/export" -exportOptionsPlist "$signing/ExportOptions.plist"
+      - name: Upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${ASC_KEY_ID:?Missing App Store Connect key ID}"
+          : "${ASC_ISSUER_ID:?Missing App Store Connect issuer ID}"
+          : "${ASC_KEY_BASE64:?Missing App Store Connect API key}"
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]+$ ]]
+          signing="$RUNNER_TEMP/turnits-signing"
+          cd "$signing"
+          mkdir -m 700 private_keys
+          printf '%s' "$ASC_KEY_BASE64" | base64 -D > "private_keys/AuthKey_$ASC_KEY_ID.p8"
+          chmod 600 "private_keys/AuthKey_$ASC_KEY_ID.p8"
+          shopt -s nullglob
+          packages=(export/*.ipa)
+          [[ "${#packages[@]}" -eq 1 ]]
+          xcrun altool --upload-app --type ios --file "${packages[0]}" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+      - name: Remove temporary signing files
+        if: always()
+        run: |
+          signing="$RUNNER_TEMP/turnits-signing"
+          if [[ -d "$signing" ]]; then
+            security delete-keychain "$signing/build.keychain-db" 2>/dev/null || true
+            if [[ -n "${profile_path:-}" ]]; then rm -f "$profile_path"; fi
+            rm -rf "$signing"
+          fi
+
