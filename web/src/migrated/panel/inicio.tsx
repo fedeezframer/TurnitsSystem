@@ -1,6 +1,7 @@
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
+import { Capacitor, registerPlugin } from "@capacitor/core"
 import * as React from "react"
 import {
     useState,
@@ -13,6 +14,10 @@ import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { safeLocalStorage, UserGreeting_textStyle, PlanEstado_getSlug, PlanEstado_esperar, PlanEstado_getStatusPago, PlanEstado_limpiarStatusPago, PlanEstado_DIAS_PARA_RENOVAR, PlanEstado_MOCK, BotonNotificaciones_Props, BotonNotificaciones_useNoLeidas, BotonNotificaciones_scrollToTop, BotonNotificaciones_API_BASE_URL_DEFAULT, NotificacionesPanel_Props, NotificacionesPanel_Notificacion, NotificacionesPanel_EstadoPush, NotificacionesPanel_getSlugFromUrl, NotificacionesPanel_decodeJWT, NotificacionesPanel_observarVisibles, NotificacionesPanel_normalizarTipo, NotificacionesPanel_SECCION_POR_TIPO, NotificacionesPanel_esIOS, NotificacionesPanel_esStandalone, NotificacionesPanel_urlBase64ToUint8Array, NotificacionesPanel_TIPO_CONFIG, NotificacionesPanel_tiempoRelativo, TurnosHoy_getSlug, TurnosHoy_getToken, TurnosHoy_MOCK, TurnosHoy_useBreakpoint, TurnosHoy_makeCardBase, TurnosHoy_shimmerCSS, TurnosHoy_makeTitleStyle, TurnosHoy_getMinutosArg, TurnosHoy_makeSectionTitle, TurnosHoy_makeBtnAgenda, RendimientoEquipo_useBreakpoint, RendimientoEquipo_getSlug, RendimientoEquipo_getToken, RendimientoEquipo_MOCK, RendimientoEquipo_makeCardBase, RendimientoEquipo_shimmerCSS, RendimientoEquipo_makeTitleStyle, RendimientoEquipo_PERIODOS, TurnitsDashboard_money, IngresosEstimados_getSlug, IngresosEstimados_getToken, IngresosEstimados_MOCK_STATS, IngresosEstimados_useBreakpoint, IngresosEstimados_makeCardBase, IngresosEstimados_shimmerCSS, IngresosEstimados_makeTitleStyle, IngresosEstimados_calcularIngresos, IngresosEstimados_calcularIngresosHoy, IngresosEstimados_buildUltimos7, IngresosEstimados_formatCurrency, IngresosEstimados_formatFull, IngresosEstimados_makeSectionTitle, TurnosMes_getSlug, TurnosMes_getToken, TurnosMes_MOCK_STATS, TurnosMes_useBreakpoint, TurnosMes_makeCardBase, TurnosMes_shimmerCSS, TurnosMes_makeTitleStyle, ClientesCard_getSlug, ClientesCard_getToken, ClientesCard_MOCK_STATS, ClientesCard_useBreakpoint, ClientesCard_makeCardBase, ClientesCard_shimmerCSS, ClientesCard_makeTitleStyle, MejoresDias_getSlug, MejoresDias_getToken, MejoresDias_MOCK_STATS, MejoresDias_useBreakpoint, MejoresDias_makeCardBase, MejoresDias_shimmerCSS, MejoresDias_makeTitleStyle, MejoresDias_calcularRanking, MejoresDias_DIAS_LABEL, TopServicios_ServicioData, TopServicios_procesarTurnos, TopServicios_MOCK_TURNOS, TopServicios_getSlug, TopServicios_getToken, TopServicios_useBreakpoint, TopServicios_makeCardBase, TopServicios_shimmerCSS, TopServicios_makeTitleStyle, HorasTrabajadas_getSlug, HorasTrabajadas_getToken, HorasTrabajadas_MOCK_STATS, HorasTrabajadas_useBreakpoint, HorasTrabajadas_makeCardBase, HorasTrabajadas_shimmerCSS, HorasTrabajadas_makeTitleStyle, HorasTrabajadas_diasUnicos, HorasTrabajadas_minutosATexto, HorasTrabajadas_makeSectionTitle } from "./common"
 import { TurnitsPlanIcon, TurnitsPlanRequirement } from "./shared"
+
+const NotificationPermission = registerPlugin<{
+    request(): Promise<{ granted: boolean }>
+}>("NotificationPermission")
 
 function UploadPlaceholderIcon({ size = 24 }: { size?: number }) {
     return (
@@ -1219,9 +1224,12 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
         }
     }
 
+    const nativeIOS = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios"
+    const [permisoIOS, setPermisoIOS] = useState<string | null>(null)
+
     // ── Web Push: chequeo inicial (¿ya está suscripto este navegador?) ──
     useEffect(() => {
-        if (!mostrarBotonPush) return
+        if (!mostrarBotonPush || appConfig.nativeBusinessApp) return
         let cancelado = false
 
         async function chequear() {
@@ -1392,14 +1400,27 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
     const requierePwaIOS = estadoPush === "requiere_pwa_ios"
     const mostrarPush =
         mostrarBotonPush &&
-        estadoPush !== "cargando" &&
-        estadoPush !== "no_soportado"
+        (nativeIOS || (!appConfig.nativeBusinessApp &&
+            estadoPush !== "cargando" && estadoPush !== "no_soportado"))
 
     // En iPhone, tocar el botón sin haber agregado el sitio a la pantalla
     // de inicio no debe intentar activarPush(): `Notification` directamente
     // no existe en ese contexto y explota con un ReferenceError críptico.
     // Acá lo frenamos antes y le mostramos la instrucción real.
-    const onClickPush = () => {
+    const onClickPush = async () => {
+        if (nativeIOS) {
+            setEstadoPush("activando")
+            setPermisoIOS(null)
+            try {
+                const { granted } = await NotificationPermission.request()
+                setPermisoIOS(granted ? "Permiso de iOS concedido." : "Podés permitir las notificaciones desde Configuración de iOS.")
+            } catch {
+                setPermisoIOS("No pudimos consultar el permiso de notificaciones.")
+            } finally {
+                setEstadoPush("sin_activar")
+            }
+            return
+        }
         if (requierePwaIOS) {
             setErrorPush(
                 'En iPhone, las notificaciones solo funcionan si primero agregás este panel a tu pantalla de inicio: tocá el botón de Compartir (□↑) en Safari y elegí "Agregar a pantalla de inicio". Después abrilo desde ahí (no desde Safari) y volvé a intentar. Necesitás iOS 16.4 o superior.'
@@ -1478,12 +1499,15 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
                         >
                             {pushEnCurso
                                 ? "Un momento..."
-                                : requierePwaIOS
-                                  ? "Cómo activar en iPhone"
+                                : nativeIOS
+                                  ? "Permiso de notificaciones"
+                                  : requierePwaIOS
+                                    ? "Cómo activar en iPhone"
                                   : pushActivo
                                     ? textoPushActivo
                                     : textoActivarPush}
                         </button>
+                        {permisoIOS && <small role="status">{permisoIOS}</small>}
                         {errorPush && (
                             <div
                                 style={{
