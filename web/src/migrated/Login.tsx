@@ -1,5 +1,6 @@
 import { InlineLoading } from "../components/LoadingRunner"
 import { appConfig } from "../config"
+import { requestFirstSessionPermissions } from "../shared/native-session-permissions"
 import * as React from "react"
 import { Link } from "react-router"
 import { safeMessagesReturn } from "../shared/consultation-session.js"
@@ -373,7 +374,7 @@ export default function LoginApp(props: Props) {
         setSuccess(false)
         setPassword("")
     }
-    function finishLogin(result: any) {
+    async function finishLogin(result: any) {
         const consumer = result.rol === "consumidor" && result.tipo_cuenta === "usuario"
         const slug = String(result.slug || "")
             .trim()
@@ -419,6 +420,7 @@ export default function LoginApp(props: Props) {
         const billingReturn = !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
             : !consumer && result.redirect === "renovar" ? planRecoveryPath()
                 : !consumer && requestedReturn === "/renovar" ? "/app/cuenta?seccion=plan" : ""
+        if (appConfig.nativeBusinessApp) await requestFirstSessionPermissions()
         window.location.replace(
             `${window.location.origin}${result.es_admin ? "/internal" : billingReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )
@@ -452,7 +454,7 @@ export default function LoginApp(props: Props) {
                 throw new Error(
                     result?.error || "No pudimos iniciar sesión con Google."
                 )
-            finishLogin(result)
+            await finishLogin(result)
         } catch (error) {
             setMessage(
                 controller.signal.aborted
@@ -541,7 +543,7 @@ export default function LoginApp(props: Props) {
                 )
                 return
             }
-            finishLogin(result)
+            await finishLogin(result)
         } catch (error) {
             setMessage(
                 controller.signal.aborted
