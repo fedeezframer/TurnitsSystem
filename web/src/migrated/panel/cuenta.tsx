@@ -1,4 +1,6 @@
 import { OverlayFade } from "../../components/OverlayFade"
+import { InAppBrowser } from "@capacitor/inappbrowser"
+import { Browser } from "@capacitor/browser"
 import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { PaymentSpinner } from "../../components/PaymentSpinner"
@@ -1404,6 +1406,13 @@ function MenuCuenta({
                                         label="Mi cuenta"
                                         onClick={() => {
                                             cerrar()
+                                            if (appConfig.nativeBusinessApp) {
+                                                const url = `${appConfig.siteUrl}/app/cuenta?seccion=datos`
+                                                void InAppBrowser.openInExternalBrowser({ url })
+                                                    .catch(() => Browser.open({ url }))
+                                                    .catch(() => navigate("/app/cuenta"))
+                                                return
+                                            }
                                             navigate("/app/cuenta")
                                         }}
                                     />

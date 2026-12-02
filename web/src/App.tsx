@@ -142,7 +142,8 @@ function NativeBusinessRoutes() {
   return <Routes>
     <Route path="/" element={<Navigate to="/app" replace />} />
     <Route path="/app" element={<AppGateway />} />
-    <Route path="/login" element={<Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/login" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
+    <Route path="/login" element={<Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro/negocio" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
+    <Route path="/registro/negocio" element={<RegisterPage accountType="negocio" />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/app/cuenta" element={<BusinessAccount />} />

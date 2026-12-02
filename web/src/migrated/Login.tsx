@@ -132,6 +132,10 @@ const css = `
 .tt-login-v2{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;overflow:hidden;background:white;color:#191b19;display:block;font-family:Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased;isolation:isolate}
 .tt-login-v2-side{position:absolute;inset:0 auto 0 0;width:50%;height:100%;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;padding:32px;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom))}
 .tt-login-v2 form{width:100%;max-width:340px;margin:0}
+.tt-login-v2-welcome{width:100%;max-width:340px;margin:auto}
+.tt-login-v2-welcome .tt-login-v2-intro{display:block}
+.tt-login-v2-welcome .tt-login-v2-actions{flex-direction:column}
+.tt-login-v2-welcome .tt-login-v2-primary{flex:none;height:48px}
 .tt-login-v2-brand{display:flex;justify-content:center;margin-bottom:20px;color:inherit;text-decoration:none}.tt-login-v2-brand img{width:66px;height:54px;object-fit:contain}
 .tt-login-v2 h1{font-size:28px;font-weight:500;letter-spacing:-1px;line-height:1.2;text-align:center;margin:0}
 .tt-login-v2-intro{font-size:13px;line-height:1.5;text-align:center;color:#787e78;margin:10px 0 25px}
@@ -210,6 +214,9 @@ export default function LoginApp(props: Props) {
     const [visible, setVisible] = React.useState(false)
     const [loading, setLoading] = React.useState(false)
     const [recover, setRecover] = React.useState(false)
+    const [showSignIn, setShowSignIn] = React.useState(() =>
+        new URLSearchParams(window.location.search).get("ingresar") === "1"
+    )
     const [message, setMessage] = React.useState("")
     const [success, setSuccess] = React.useState(false)
     const [fieldErrors, setFieldErrors] = React.useState({ email: false, password: false })
@@ -575,6 +582,24 @@ export default function LoginApp(props: Props) {
     const themedStyle = Object.assign({}, rootStyle, {
         "--accent": accentColor,
     })
+    if (appConfig.nativeBusinessApp && !showSignIn) {
+        return (
+            <main className="tt-login-v2" style={themedStyle}>
+                <style>{css}</style>
+                <section className="tt-login-v2-side" aria-labelledby={`${id}-welcome`}>
+                    <div className="tt-login-v2-welcome">
+                        {logoUrl && <div className="tt-login-v2-brand"><img src={logoUrl} alt="Turnits" /></div>}
+                        <h1 id={`${id}-welcome`}>Sumá tu negocio a Turnits</h1>
+                        <p className="tt-login-v2-intro">Creá tu cuenta gratis para organizar tu agenda y recibir reservas.</p>
+                        <div className="tt-login-v2-actions">
+                            <Link className="tt-login-v2-primary" to={registrationHref}>Crear cuenta gratis</Link>
+                            <button className="tt-login-v2-secondary" type="button" onClick={() => setShowSignIn(true)}>Ya tengo cuenta</button>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        )
+    }
     return (
         <main className="tt-login-v2" style={themedStyle}>
             <style style={{ display: "none" }}>{css}</style>
@@ -795,7 +820,11 @@ export default function LoginApp(props: Props) {
                             >
                                 Registrarme
                             </a>
-                        ) : null}
+                        ) : (
+                            <button className="tt-login-v2-secondary" type="button" disabled={loading} onClick={() => setShowSignIn(false)}>
+                                Volver
+                            </button>
+                        )}
                     </div>
                     {!recover && !appConfig.nativeBusinessApp && (
                         <div className="tt-login-v2-google-area">

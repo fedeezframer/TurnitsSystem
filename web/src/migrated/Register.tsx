@@ -90,7 +90,7 @@ export default function Register({
   const phone = internationalPhone(fields.telefono, selectedCountry);
   const detailsComplete = !detailsError(fields, type, phone);
   const [plan] = useState(() => {
-    const value = new URLSearchParams(window.location.search).get("plan");
+    const value = appConfig.nativeBusinessApp ? null : new URLSearchParams(window.location.search).get("plan");
     return ["gratis", "basico", "premium"].includes(value || "")
       ? value
       : "gratis";
@@ -385,7 +385,7 @@ export default function Register({
         <Link to="/" aria-label="Turnits, inicio">
           <img src="/assets/turnits-logo-completo.png" alt="Turnits" />
         </Link>
-        <Link className="registration-login" to="/login">Ya tengo cuenta <img className="registration-login-arrow" src={arrowUpRightIcon} alt="" aria-hidden="true" /></Link>
+        <Link className="registration-login" to={appConfig.nativeBusinessApp ? "/login?ingresar=1" : "/login"}>Ya tengo cuenta <img className="registration-login-arrow" src={arrowUpRightIcon} alt="" aria-hidden="true" /></Link>
       </header>
       <div className="registration-shell">
       <div className="registration-content">
