@@ -1,6 +1,7 @@
 import { OverlayFade } from "../../components/OverlayFade"
 import { InAppBrowser } from "@capacitor/inappbrowser"
 import { Browser } from "@capacitor/browser"
+import { Capacitor } from "@capacitor/core"
 import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { PaymentSpinner } from "../../components/PaymentSpinner"
@@ -1407,9 +1408,10 @@ function MenuCuenta({
                                         onClick={() => {
                                             cerrar()
                                             if (appConfig.nativeBusinessApp) {
-                                                const url = `${appConfig.siteUrl}/app/cuenta`
-                                                void InAppBrowser.openInExternalBrowser({ url })
-                                                    .catch(() => Browser.open({ url }))
+                                                const url = new URL("/app/cuenta", appConfig.siteUrl)
+                                                if (Capacitor.getPlatform() === "ios") url.searchParams.set("origen", "ios")
+                                                void InAppBrowser.openInExternalBrowser({ url: url.href })
+                                                    .catch(() => Browser.open({ url: url.href }))
                                                     .catch(() => navigate("/app/cuenta"))
                                                 return
                                             }
