@@ -3962,12 +3962,17 @@ const NAV_ITEMS: { id: SeccionId; label: string }[] = [
 function MenuUserAvatar({
     logoImage,
     size = 34,
+    onReady,
 }: {
     logoImage?: string | null
     size?: number
+    onReady?: (ready: boolean) => void
 }) {
     const [imgError, setImgError] = React.useState(false)
     const mostrarImagen = !!logoImage && !imgError
+    React.useEffect(() => {
+        if (!mostrarImagen) onReady?.(true)
+    }, [mostrarImagen, onReady])
 
     return (
         <div
@@ -3987,6 +3992,7 @@ function MenuUserAvatar({
                 <img
                     src={logoImage!}
                     alt="Perfil"
+                    onLoad={onReady ? () => onReady(true) : undefined}
                     onError={() => setImgError(true)}
                     style={{
                         width: "100%",
@@ -4035,12 +4041,13 @@ function MenuFooter_getToken(): string {
     )
 }
 
-function MenuFooter_useLogoNegocio(baseUrl: string): string | null {
+function MenuFooter_useLogoNegocio(baseUrl: string) {
     const [logoUrl, setLogoUrl] = React.useState<string | null>(null)
+    const [logoLoaded, setLogoLoaded] = React.useState(false)
     React.useEffect(() => {
         const slug = MenuFooter_getSlug()
         const token = MenuFooter_getToken()
-        if (!slug || !token) return
+        if (!slug || !token) { setLogoLoaded(true); return }
         let alive = true
         const load = () => fetch(`${baseUrl.replace(/\/+$/, "")}/admin/perfil/${slug}`, {
             headers: { Authorization: `Bearer ${token}` },
@@ -4051,12 +4058,13 @@ function MenuFooter_useLogoNegocio(baseUrl: string): string | null {
                 if (alive && d.success) setLogoUrl(d.imagenes_habilitadas ? d.perfil?.foto_perfil_url || null : d.logo_url || null)
             })
             .catch(() => {})
+            .finally(() => { if (alive) setLogoLoaded(true) })
         load()
         const onChanged = (e: any) => { if (e.detail?.slug === slug) load() }
         window.addEventListener("turnits_business_photo_changed", onChanged)
         return () => { alive = false; window.removeEventListener("turnits_business_photo_changed", onChanged) }
     }, [baseUrl])
-    return logoUrl
+    return { logoUrl, logoLoaded }
 }
 
 function MenuFooter_limpiarDatosDeCuenta(slug: string) {
