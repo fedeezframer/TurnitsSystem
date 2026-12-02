@@ -10,7 +10,7 @@ import {
     useCallback,
     useLayoutEffect,
 } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
 import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaLoadMpSdk, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
@@ -1135,11 +1135,15 @@ function MenuCuenta({
     logoutUrl,
     logoImage,
     checkoutLogo,
+    onAvatarReady,
+    onNameReady,
 }: {
     baseUrl: string
     logoutUrl: string
     logoImage: string | null
     checkoutLogo?: string
+    onAvatarReady?: (ready: boolean) => void
+    onNameReady?: (ready: boolean) => void
 }) {
     const api = String(baseUrl).replace(/\/+$/, "")
     const navigate = useNavigate()
@@ -1336,13 +1340,14 @@ function MenuCuenta({
                     transition: "background 0.15s ease",
                 }}
             >
-                <MenuUserAvatar logoImage={logoImage} size={38} />
+                <MenuUserAvatar key={onAvatarReady ? logoImage : undefined} logoImage={logoImage} size={38} onReady={onAvatarReady} />
                 <div
                     className="tn-cuenta-name"
                     style={{ minWidth: 0, overflow: "hidden" }}
                 >
                     <UserGreeting
                         baseUrl={baseUrl}
+                        onReady={onNameReady}
                         fontSize={16}
                         color="#0f172a"
                     />
@@ -1733,6 +1738,7 @@ function MenuFooter({
     referidosCardBgDesde,
     referidosCardBgHasta,
     referidosCardIcono,
+    mobile = false,
 }: {
     baseUrl: string
     checkoutLogo?: string
@@ -1745,13 +1751,23 @@ function MenuFooter({
     referidosCardBgDesde?: string
     referidosCardBgHasta?: string
     referidosCardIcono?: string
+    mobile?: boolean
 }) {
-    const logoNegocio = MenuFooter_useLogoNegocio(baseUrl)
+    const { logoUrl: logoNegocio, logoLoaded } = MenuFooter_useLogoNegocio(baseUrl)
+    const [avatarReady, setAvatarReady] = React.useState(false)
+    const [nameReady, setNameReady] = React.useState(false)
+    const [planReady, setPlanReady] = React.useState(false)
+    const reducedMotion = useReducedMotion()
+    const ready = !mobile || (avatarReady && nameReady && planReady)
     const soporte = MenuFooter_useSoporte(baseUrl, soporteUrl)
 
     return (
-        <div
+        <motion.div
+            initial={mobile && !reducedMotion ? { opacity: 0 } : false}
+            animate={mobile && !reducedMotion ? { opacity: ready ? 1 : 0 } : undefined}
+            transition={{ duration: 0.22, ease: "easeOut" }}
             style={{
+                visibility: ready ? undefined : "hidden",
                 position: "relative",
                 display: "flex",
                 flexDirection: "column",
@@ -1762,7 +1778,7 @@ function MenuFooter({
         >
             {/* Plan: gratis → "Mejorar"; premium → días restantes (26d) y,
                 con 3 días o menos, botón "Renovar". */}
-            <PlanEstado baseUrl={baseUrl} accentColor={accentColor} textColor="#176b24" menuStyle />
+            <PlanEstado baseUrl={baseUrl} accentColor={accentColor} textColor="#176b24" menuStyle onReady={mobile ? setPlanReady : undefined} />
             <div
                 style={{
                     position: "relative",
@@ -1780,6 +1796,8 @@ function MenuFooter({
                     logoutUrl={logoutUrl}
                     logoImage={logoNegocio}
                     checkoutLogo={checkoutLogo}
+                    onAvatarReady={mobile && logoLoaded ? setAvatarReady : undefined}
+                    onNameReady={mobile ? setNameReady : undefined}
                 />
                 <div
                     style={{
@@ -1805,7 +1823,7 @@ function MenuFooter({
                     />
                 </div>
             </div>
-        </div>
+        </motion.div>
     )
 }
 
