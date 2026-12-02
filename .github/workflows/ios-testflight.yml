@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6edc80e6f92ecf7e7133d3647ed9a4970a37a8e3
+          ref: 0c38f742fb5b883af93751729868410abdaf4f2f
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -76,6 +76,10 @@ jobs:
               raise SystemExit('The profile does not match Turnits Negocios')
           if profile['Entitlements'].get('get-task-allow') or profile.get('ProvisionedDevices') or profile.get('ProvisionsAllDevices'):
               raise SystemExit('Use an App Store Connect distribution profile')
+
+          domains = profile['Entitlements'].get('com.apple.developer.associated-domains') or []
+          if not any(domain in domains for domain in ('*', 'applinks:app.turnits.com')):
+              raise SystemExit('Regenerate the App Store distribution profile with Associated Domains enabled for com.turnits.business.')
 
           project = pathlib.Path('ios/App/App.xcodeproj/project.pbxproj')
           settings = project.read_text()
