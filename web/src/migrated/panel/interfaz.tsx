@@ -1,3 +1,4 @@
+import { OverlayFade } from "../../components/OverlayFade"
 import { BackButton } from "../../components/BackButton"
 import * as React from "react"
 import { appConfig } from "../../config"
@@ -1102,7 +1103,7 @@ function TurnitsBetaInstallPrompt({
 
     return createPortal(
         <AnimatePresence>
-            <motion.div
+            <OverlayFade transition={undefined}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -1647,7 +1648,7 @@ function TurnitsBetaInstallPrompt({
                         </div>
                     )}
                 </motion.section>
-            </motion.div>
+            </OverlayFade>
         </AnimatePresence>,
         document.body
     )
