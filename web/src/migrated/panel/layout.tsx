@@ -1,3 +1,4 @@
+import { OverlayFade } from "../../components/OverlayFade"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
@@ -562,7 +563,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
             {/* Menú completo mobile: hoja inferior, como el "más" de Instagram */}
             <AnimatePresence>
                 {isMobile && menuMobileAbierto && (
-                    <motion.div
+                    <OverlayFade transition={undefined}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
@@ -648,7 +649,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                                 />
                             </div>
                         </motion.div>
-                    </motion.div>
+                    </OverlayFade>
                 )}
             </AnimatePresence>
 
