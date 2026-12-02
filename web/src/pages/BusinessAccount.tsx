@@ -125,6 +125,8 @@ function AccountOptions({ session, section }: { session: StoredSession; section:
 }
 
 function DataSection({ session, identity, settings, reload, onDelete }: { session: StoredSession; identity: Identity; settings: Settings | null; reload: () => void; onDelete: () => void }) {
+  const [params] = useSearchParams()
+  const returnToApp = params.get("origen") === "ios"
   const [editing, setEditing] = useState<"name" | "business" | "email" | "phone" | null>(null)
   const [draft, setDraft] = useState({ nombre_persona: "", apellido: "", business_name: "", email: "", telefono: "" })
   const [busy, setBusy] = useState(false)
@@ -173,7 +175,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
     <Row title="Nombre del negocio" description="Cómo se muestra tu negocio a tus clientes">{editable("business", "nombre del negocio", settings?.business_name || identity.business_name || "Sin completar")}</Row>
     <Row title="Correo electrónico" description="Dirección vinculada a la cuenta">{editable("email", "correo electrónico", identity.email || "Sin correo")}</Row>
     <Row title="Número de teléfono" description="Número de contacto">{editable("phone", "teléfono", settings?.telefono || "Sin completar")}</Row>
-    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to="/app/cuenta?seccion=plan">{identity.plan ? <PlanMark plan={identity.plan} size={18} /> : "Ver plan"}</Link></Row>
+    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to={`/app/cuenta?seccion=plan${returnToApp ? "&origen=ios" : ""}`}>{identity.plan ? <PlanMark plan={identity.plan} size={18} /> : "Ver plan"}</Link></Row>
     <Row title="Borrar todos los datos" description="Tus datos serán eliminados" last><button type="button" style={{ ...action, color: "var(--account-danger)" }} onClick={onDelete}>Eliminar cuenta</button></Row>
     <AnimatePresence>{editing && <AccountEditor key={editing} title={{ name: "Nombre personal", business: "Nombre del negocio", email: "Correo electrónico", phone: "Número de teléfono" }[editing]}
       subtitle={{ name: "Nombre personal de la cuenta", business: "Nombre que ven tus clientes", email: "Dirección vinculada a la cuenta", phone: "Este número sirve de contacto" }[editing]}
@@ -369,6 +371,7 @@ export default function BusinessAccount() {
   const [confirmPassword, setConfirmPassword] = useState("")
   const [passwordError, setPasswordError] = useState("")
   const [params, setParams] = useSearchParams()
+  const returnToApp = !appConfig.nativeBusinessApp && params.get("origen") === "ios"
   const navigate = useNavigate()
   const section = sections.find(item => item.id === params.get("seccion"))?.id || "datos"
   const owner = Boolean(session?.slug && (!session.role || session.role === "owner"))
@@ -424,13 +427,18 @@ export default function BusinessAccount() {
     } catch (error) { setPasswordError(error instanceof Error ? error.message : "No pudimos completar el cambio.") }
     finally { setResetting(false) }
   }
-  if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(params.get("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta")}`} replace />
+  const accountReturn = returnToApp ? "/app/cuenta?origen=ios" : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
+  if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(accountReturn)}`} replace />
   if (!owner) return <Navigate to="/app" replace />
   const active = sections.find(item => item.id === section)!
-  const chooseSection = (next: Section) => { setParams({ seccion: next }); setMobileView("section") }
+  const chooseSection = (next: Section) => { setParams(returnToApp ? { origen: "ios", seccion: next } : { seccion: next }); setMobileView("section") }
   const panel = `/panel/${encodeURIComponent(session.slug)}`
   const back = () => {
-    if (window.matchMedia("(max-width:720px)").matches && mobileView === "section") { setMobileView("menu"); setParams({}); return }
+    if (window.matchMedia("(max-width:720px)").matches && mobileView === "section") { setMobileView("menu"); setParams(returnToApp ? { origen: "ios" } : {}); return }
+    if (returnToApp) {
+      window.location.assign("com.turnits.business://cuenta/volver")
+      return
+    }
     if (window.matchMedia("(max-width:720px)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setLeavingMenu(true)
       window.setTimeout(() => navigate(panel), 260)
@@ -439,7 +447,7 @@ export default function BusinessAccount() {
     navigate(panel)
   }
   return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}`}>
-    <BackButton className="turnits-account-global-back" onClick={back} aria-label={window.matchMedia("(max-width:720px)").matches && mobileView === "section" ? "Volver al menú de Cuenta" : "Volver al panel"} />
+    <BackButton className="turnits-account-global-back" onClick={back} aria-label={window.matchMedia("(max-width:720px)").matches && mobileView === "section" ? "Volver al menú de Cuenta" : returnToApp ? "Volver a Turnits Negocios" : "Volver al panel"} />
     <aside className="turnits-account-sidebar" style={sidebar}>
       <img className="turnits-account-logo-light" src="/assets/turnits-logo-completo.png" alt="Turnits" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <img className="turnits-account-logo-dark" src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
