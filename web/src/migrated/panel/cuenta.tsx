@@ -1,3 +1,4 @@
+import { useOverlayScrollLock } from "../../components/useOverlayScrollLock"
 import { OverlayFade } from "../../components/OverlayFade"
 import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
@@ -1168,6 +1169,7 @@ function MenuCuenta({
     const triggerRef = React.useRef<HTMLButtonElement>(null)
     const menuRef = React.useRef<HTMLDivElement>(null)
     const flyRef = React.useRef<HTMLDivElement>(null)
+    useOverlayScrollLock(abierto && Boolean(pos), menuRef, flyRef)
     const subRowRef = React.useRef<HTMLButtonElement>(null)
 
     const cargarDatos = React.useCallback(async () => {
@@ -1887,7 +1889,7 @@ function NotificacionesFlotantes({
             </div>
             <AnimatePresence>
                 {abierto && (
-                    <motion.div
+                    <OverlayFade transition={undefined}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
@@ -2103,7 +2105,7 @@ function NotificacionesFlotantes({
                                 />
                             </div>
                         </motion.div>
-                    </motion.div>
+                    </OverlayFade>
                 )}
             </AnimatePresence>
         </>
