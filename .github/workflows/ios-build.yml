@@ -3,6 +3,9 @@ name: Turnits Negocios - iOS build
 on:
   push:
     branches: [codex/ios-testflight-prep, codex/business-android-app]
+  pull_request:
+    branches: [codex/business-android-app]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
