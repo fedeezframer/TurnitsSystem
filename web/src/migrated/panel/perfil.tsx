@@ -111,7 +111,7 @@ function PublicationEditor({ url, post, services, onApply, onClose }: {
           </div>
           <div className="publicacion-dialog-fields">
             <label>Servicio<select value={draft.servicio_id} onChange={(event) => { const selected = services.find((service) => service.id === event.target.value); setDraft((current) => ({ ...current, servicio_id: selected?.id || "", servicio_nombre: selected?.nombre || "" })); }}><option value="">Elegí un servicio</option>{services.map((service) => <option key={service.id} value={service.id}>{service.nombre}</option>)}</select></label>
-            <label>Descripción<textarea maxLength={1500} rows={6} placeholder="Contá qué se ve en esta foto…" value={draft.descripcion} onChange={(event) => setDraft((current) => ({ ...current, descripcion: event.target.value }))} /></label>
+            <label>Descripción<textarea maxLength={1500} rows={3} placeholder="Contá qué se ve en esta foto…" value={draft.descripcion} onChange={(event) => setDraft((current) => ({ ...current, descripcion: event.target.value }))} /></label>
             <small>{draft.descripcion.length}/1500</small>
           </div>
         </div>
