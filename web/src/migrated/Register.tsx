@@ -59,7 +59,7 @@ function detailsError(fields: Fields, type: AccountType, phone: string) {
     (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(fields.usuario) ||
       fields.usuario.endsWith("-"))
   )
-    return "El usuario del enlace debe tener entre 2 y 60 letras minúsculas, números o guiones.";
+    return "El nombre de usuario debe tener entre 2 y 60 letras minúsculas, números o guiones.";
   return "";
 }
 function maskEmail(email: string) {
@@ -528,7 +528,7 @@ export default function Register({
             </div>
             {field("email", "Correo Electrónico", "email", "email")}
             {type === "negocio" &&
-              field("usuario", "Usuario", "text", "username")}
+              field("usuario", "Nombre de usuario", "text", "username")}
             {field("password", "Contraseña", "password", "new-password")}
             <div
               className="registration-actions registration-reveal"

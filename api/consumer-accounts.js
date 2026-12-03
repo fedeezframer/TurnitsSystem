@@ -1,3 +1,4 @@
+import { sendRegistrationCode } from "./account-email.js";
 import { validNewPassword, PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
 import { validInternationalPhone } from "../web/src/shared/phone-policy.js";
 import crypto from "node:crypto";
@@ -91,7 +92,7 @@ export function createConsumerAccounts({
       }),
     };
   }
-  async function mail(body, confirmDeliveryRequest = false) {
+  async function mail(body) {
     if (!mailUrl || !secret) throw new Error("Missing mail configuration");
     const response = await fetch(mailUrl, {
       method: "POST",
@@ -102,20 +103,8 @@ export function createConsumerAccounts({
     if (!response.ok) {
       throw Object.assign(new Error("Mail unavailable"), { code: `mail_http_${response.status}` });
     }
-    if (confirmDeliveryRequest) {
-      const outcome = await response.json().catch(() => null);
-      if (outcome?.status !== "success") {
-        const knownErrors = ["mail_quota_or_limit", "mail_send_failed", "invalid_recipient", "invalid_code"];
-        const code = knownErrors.includes(outcome?.message) ? outcome.message : "mail_response_unconfirmed";
-        throw Object.assign(new Error("Mail unavailable"), { code });
-      }
-    }
   }
   async function sendBookingCode(email, name, codigo, challenge) {
-    if (!resendApiKey) {
-      return mail({ action: "verificarCodigo", email, nombre: name, codigo, expiraEnMinutos: 10 }, true);
-    }
-
     const expiration = "El código vence en 10 minutos.";
     const warning = "No compartas este código. Si no lo solicitaste, ignorá este correo.";
     const font = "'Inter Display', Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif";
@@ -220,7 +209,7 @@ export function createConsumerAccounts({
     if (!emailValid(email)) return res.status(400).json({ success: false, error: "Ingresá un correo válido." });
 
     try {
-      if (!secret || (!mailUrl && !resendApiKey)) throw new Error("Missing booking login configuration");
+      if (!secret || !resendApiKey) throw new Error("Missing booking login configuration");
       const signup = req.body?.registro === true;
       const consumer = signup ? null : await findByEmail(email);
       if (!signup && !consumer) {
@@ -300,7 +289,7 @@ export function createConsumerAccounts({
 
   app.post("/consumidores/registro/iniciar", limiterAuth, async (req, res) => {
     try {
-      if (!secret || !mailUrl)
+      if (!secret || !resendApiKey)
         return res.status(503).json({
           success: false,
           error: "El registro no está disponible en este momento.",
@@ -368,7 +357,11 @@ export function createConsumerAccounts({
           { onConflict: "email" },
         ),
       );
-      await mail({ action: "verificarCodigo", email, nombre, codigo });
+      await sendRegistrationCode({
+        to: email, name: nombre, code: codigo,
+        idempotencyKey: `consumer-registration/${registro_id}`,
+        apiKey: resendApiKey, fetchImpl: fetch,
+      });
       return res.json({
         success: true,
         registro_id,
@@ -467,11 +460,10 @@ export function createConsumerAccounts({
             success: false,
             error: "Ya se solicitó otro código. Esperá un minuto.",
           });
-        await mail({
-          action: "verificarCodigo",
-          email,
-          nombre: pending.nombre_persona,
-          codigo,
+        await sendRegistrationCode({
+          to: email, name: pending.nombre_persona, code: codigo,
+          idempotencyKey: `consumer-registration/${crypto.randomUUID()}`,
+          apiKey: resendApiKey, fetchImpl: fetch,
         });
         return res.json({ success: true, message: "Código reenviado." });
       } catch (error) {

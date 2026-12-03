@@ -26,7 +26,7 @@ import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
 import { registerAccountPreferences } from "./account-preferences.js";
-import { sendAccountEmail } from "./account-email.js";
+import { sendAccountEmail, sendRegistrationCode } from "./account-email.js";
 import { createBookingReminders } from "./booking-reminders.js";
 import { registerAccountPasswordCode } from "./account-password-code.js";
 import { diasHastaVencer, permiteRecuperarPlan, planTieneFuncionesPremium, planVencido, vencimientoPlanMs } from "./plan-access.js";
@@ -1584,6 +1584,8 @@ app.get("/planes", (_req,res) => res.json({success:true, moneda:"ARS", dias_prue
 
 app.post("/registro/iniciar", limiterAuth, async (req, res) => {
   try {
+    if (!process.env.RESEND_API_KEY)
+      return res.status(503).json({ success: false, error: "El correo de verificación no está disponible ahora." });
     const { nombre_persona, apellido, email, telefono, business_name, password, horarios, duracion_turno, plan, ref } = req.body;
     const modoAgenda = req.body.modo_agenda || "normal";
     if (!["normal", "presupuesto"].includes(modoAgenda) || (modoAgenda === "presupuesto" && !quoteBookingEnabled)) return res.status(400).json({success:false,error:"Este tipo de agenda todavía no está habilitado."});
@@ -1663,19 +1665,10 @@ app.post("/registro/iniciar", limiterAuth, async (req, res) => {
 
     if (error) throw error;
 
-    if (APPS_SCRIPT_URL) {
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST", headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action: "verificarCodigo",
-          email:  emailClean,
-          nombre: nombre_persona.trim(),
-          codigo,
-        }),
-      }).catch((e) => console.error("Error mail código:", e.message));
-    }
-
-    console.log(`📧 Código enviado a ${emailClean}`);
+    await sendRegistrationCode({
+      to: emailClean, name: nombre_persona.trim(), code: codigo,
+      idempotencyKey: `business-registration/${crypto.randomUUID()}`,
+    });
     res.json({ success: true, message: "Código enviado. Revisá tu email." });
 
   } catch (e) {
@@ -1836,6 +1829,8 @@ app.post("/registro/verificar", limiterAuth, limiterCodigo, async (req, res) => 
 // ══════════════════════════════════════════════════════════════
 app.post("/registro/reenviar-codigo", limiterAuth, async (req, res) => {
   try {
+    if (!process.env.RESEND_API_KEY)
+      return res.status(503).json({ success: false, error: "El correo de verificación no está disponible ahora." });
     const { email } = req.body;
     if (!email) return res.status(400).json({ success: false, error: "Email requerido." });
 
@@ -1852,22 +1847,15 @@ app.post("/registro/reenviar-codigo", limiterAuth, async (req, res) => {
     const codigo        = crypto.randomInt(100000, 1000000).toString();
     const codigo_expiry = new Date(Date.now() + 1000 * 60 * 15).toISOString();
 
-    await supabase.from("registros_pendientes")
+    const { error: updateError } = await supabase.from("registros_pendientes")
       .update({ codigo, codigo_expiry })
       .eq("email", emailClean);
+    if (updateError) throw updateError;
 
-    if (APPS_SCRIPT_URL) {
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST", headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action: "verificarCodigo",
-          email:  emailClean,
-          nombre: pendiente.nombre_persona,
-          codigo,
-        }),
-      }).catch((e) => console.error("Error reenvío código:", e.message));
-    }
-
+    await sendRegistrationCode({
+      to: emailClean, name: pendiente.nombre_persona, code: codigo,
+      idempotencyKey: `business-registration/${crypto.randomUUID()}`,
+    });
     res.json({ success: true, message: "Código reenviado." });
 
   } catch (e) {

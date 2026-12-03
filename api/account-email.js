@@ -50,3 +50,13 @@ export async function sendAccountEmail({ to, name, subject, intro, action, url, 
   if (!receipt?.id) throw new Error("Resend did not confirm account email");
   return receipt.id;
 }
+
+export function sendRegistrationCode({ to, name, code, idempotencyKey, apiKey, fetchImpl }) {
+  return sendAccountEmail({
+    to, name, code, idempotencyKey, apiKey, fetchImpl,
+    subject: "Verificá tu registro en Turnits",
+    intro: "Ingresá este código para completar tu registro.",
+    expiry: "El código vence en 15 minutos.",
+    note: "No compartas este código. Si no solicitaste el registro, ignorá este correo.",
+  });
+}
