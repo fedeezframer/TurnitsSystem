@@ -1,3 +1,4 @@
+import { PublicationDialog, usePublicationBlock, type Publication, type PublicationReview } from "../components/PublicationDialog"
 import BusinessLocations from "../components/BusinessLocations"
 import { MembershipCatalog, type Membership } from "./MembershipCatalog"
 import BookingLogin from "../components/BookingLogin"
@@ -53,7 +54,7 @@ interface Promo {
 }
 interface Service { id: string; nombre: string; precio: number; duracion: number; descripcion?: string; imagen_url?: string | null; reservas_90d?: number; orden?: number }
 interface Member { id: string; nombre: string; apellido?: string; color?: string; foto_url?: string | null }
-interface Review { id: string; nombre: string; comentario?: string; puntuacion: number; created_at?: string }
+type Review = PublicationReview & { created_at?: string }
 interface Branch { id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
 function LoopingWorkList({ children, active, duration }: { children: (group: number) => React.ReactNode; active: boolean; duration: number }) {
@@ -143,6 +144,8 @@ export default function BusinessLanding() {
   const [negocio, setNegocio] = React.useState<any>(null)
   const [perfil, setPerfil] = React.useState<any>(null)
   const [reviews, setReviews] = React.useState({ promedio: 0, cantidad: 0 })
+  const [selectedPublication, setSelectedPublication] = React.useState<{ slug: string; item: Publication } | null>(null)
+  const { blocked: publicationsBlocked, setBlocked: setPublicationsBlocked } = usePublicationBlock(slug)
   const [reviewItems, setReviewItems] = React.useState<Review[]>([])
   const [memberships, setMemberships] = React.useState<Membership[]>([])
   const [promos, setPromos] = React.useState<Promo[]>([])
@@ -338,7 +341,7 @@ export default function BusinessLanding() {
   const locality = [perfil?.ciudad, perfil?.provincia].filter(Boolean).join(", ")
   const address = [branchAddress || perfil?.direccion, locality && (!branchAddress || !perfil?.ciudad || !branchAddress.toLocaleLowerCase("es-AR").includes(String(perfil.ciudad).toLocaleLowerCase("es-AR"))) ? locality : ""].filter(Boolean)
   const socials = perfil ? enlacesPublicos(perfil) : []
-  const works = (Array.isArray(perfil?.fotos) ? perfil.fotos : []).filter((url: unknown): url is string => typeof url === "string" && !!url).map((url: string) => ({ url, post: perfil?.publicaciones?.[url], description: perfil?.publicaciones?.[url]?.descripcion || perfil?.titulos_fotos?.[url] || "" }))
+  const works = publicationsBlocked ? [] : (Array.isArray(perfil?.fotos) ? perfil.fotos : []).filter((url: unknown): url is string => typeof url === "string" && !!url).map((url: string) => ({ url, post: perfil?.publicaciones?.[url], description: perfil?.publicaciones?.[url]?.descripcion || perfil?.titulos_fotos?.[url] || "" }))
   const rankedMembers = [...members].sort((a, b) => {
     const left = availability[a.id], right = availability[b.id]
     return (left ? `${left.date}T${left.time}` : "9999").localeCompare(right ? `${right.date}T${right.time}` : "9999")
@@ -509,10 +512,11 @@ export default function BusinessLanding() {
           </article>
         })}</div></section>}
 
+        {publicationsBlocked && <section className="bl-section"><p>Bloqueaste las publicaciones de este negocio.</p><button type="button" onClick={() => setPublicationsBlocked(false)}>Desbloquear autor</button></section>}
         {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList active={works.length > 1} duration={Math.ceil(4 / works.length) * works.length * 12}>{group => Array.from({ length: works.length > 1 ? Math.ceil(4 / works.length) : 1 }, () => works).flat().map(({ url, post, description }, index) => {
           const linked = services.find(service => service.id === post?.servicio_id)
           const duplicate = group !== 1 || index >= works.length
-          return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><div className="bl-work-photo"><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></div><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
+          return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={() => setSelectedPublication({ slug, item: { url, post, description } })}><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></button><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
         })}</LoopingWorkList></section>}
 
         {rankedPromos.length > 0 && <section id="bl-promos" className="bl-section bl-promotions"><div className="bl-section-heading"><div><h2>Más para vos, por menos</h2><p>Combos y beneficios para tu próxima visita.</p></div></div><div className="bl-promo-grid">{rankedPromos.map(promoCard)}</div></section>}
@@ -533,6 +537,16 @@ export default function BusinessLanding() {
 
         <footer className="bl-footer"><img src="/assets/turnits-logo-completo.png" alt="Turnits" /></footer>
       </div>
+      {selectedPublication?.slug === slug && !publicationsBlocked && <PublicationDialog
+        key={selectedPublication.item.url}
+        publication={selectedPublication.item}
+        author={name}
+        serviceName={services.find(service => service.id === selectedPublication.item.post?.servicio_id)?.nombre || selectedPublication.item.post?.servicio_nombre}
+        api={appConfig.apiUrl}
+        slug={slug}
+        onBlock={() => { setPublicationsBlocked(true); setSelectedPublication(null) }}
+        onClose={() => setSelectedPublication(null)}
+      />}
     </main>
   )
 }
