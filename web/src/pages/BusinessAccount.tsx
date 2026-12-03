@@ -196,8 +196,9 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
   </>
 }
 
-function PlanSection({ session, identity }: { session: StoredSession; identity: Identity }) {
-  const [plansOpen, setPlansOpen] = useState(false)
+function PlanSection({ session, identity, openPlans }: { session: StoredSession; identity: Identity; openPlans: boolean }) {
+  const [plansOpen, setPlansOpen] = useState(openPlans)
+  useEffect(() => { if (openPlans) setPlansOpen(true) }, [openPlans])
   const [account, setAccount] = useState<Account | null>(null)
   const [planDetails, setPlanDetails] = useState<CatalogPlan | null>(null)
   const [usage, setUsage] = useState<PlanUsage | null>(null)
@@ -432,7 +433,8 @@ export default function BusinessAccount() {
     } catch (error) { setPasswordError(error instanceof Error ? error.message : "No pudimos completar el cambio.") }
     finally { setResetting(false) }
   }
-  const accountReturn = iosOrigin ? `/app/cuenta?origen=${iosOrigin}` : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
+  const openPlans = section === "plan" && params.get("planes") === "1"
+  const accountReturn = openPlans ? "/renovar" : iosOrigin ? `/app/cuenta?origen=${iosOrigin}` : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
   if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(accountReturn)}`} replace />
   if (!owner) return <Navigate to="/app" replace />
   const active = sections.find(item => item.id === section)!
@@ -470,7 +472,7 @@ export default function BusinessAccount() {
       {settingsFailure && section === "datos" && <p role="alert" style={{ color: "var(--account-danger)", marginTop: 24 }}>No pudimos cargar tus datos. <button type="button" style={action} onClick={() => setSettingsAttempt(value => value + 1)}>Reintentar</button></p>}
       {failure === "load" ? <div style={{ marginTop: 70 }}><p role="alert">No pudimos cargar tu cuenta.</p><button style={button} onClick={() => setAttempt(value => value + 1)}>Reintentar</button></div> : !identity ? <div style={{ marginTop: 70 }}><AccountSkeleton rows={section === "datos" ? 6 : 4} /></div> : <div style={{ marginTop: section === "plan" ? 0 : section === "conexiones" ? 40 : 60 }}>
         {section === "datos" && <DataSection session={session} identity={identity} settings={settings} reload={() => setSettingsAttempt(value => value + 1)} onDelete={() => setDeleting(true)} />}
-        {section === "plan" && <PlanSection session={session} identity={identity} />}
+        {section === "plan" && <PlanSection session={session} identity={identity} openPlans={openPlans} />}
         {section === "facturacion" && <BillingSection session={session} />}
         {section === "notificaciones" && <AccountOptions session={session} section="notificaciones" />}
         {section === "apariencia" && <AccountOptions session={session} section="apariencia" />}

@@ -20,6 +20,7 @@ const Home = lazy(() => import("./pages/Home"))
 const Legal = lazy(() => import("./pages/Legal"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
 const Store = lazy(() => import("./pages/Store"))
+const ExpiredPlan = lazy(() => import("./pages/ExpiredPlan"))
 const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
 const AnimationTest = lazy(() => import("./pages/AnimationTest"))
@@ -34,6 +35,7 @@ function LegacyRenewalRedirect() {
   const status = new URLSearchParams(search).get("status")
   const query = new URLSearchParams({ seccion: "plan" })
   if (status?.startsWith("renovacion_")) query.set("status", status)
+  else query.set("planes", "1")
   return <Navigate to={`/app/cuenta?${query}`} replace />
 }
 
@@ -151,6 +153,7 @@ export default function App() {
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/app/cuenta" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
+    <Route path="/plan-vencido" element={<ExpiredPlan />} />
     <Route path="/renovar" element={<LegacyRenewalRedirect />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
