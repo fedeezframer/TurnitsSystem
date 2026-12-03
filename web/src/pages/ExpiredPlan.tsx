@@ -36,7 +36,7 @@ export default function ExpiredPlan() {
       </div>
       <h1 ref={heading} tabIndex={-1} id="expired-plan-title">Tu plan venció</h1>
       <p>Tu agenda se encuentra deshabilitada temporalmente</p>
-      <a className="expired-plan-primary" href={new URL("/renovar", appConfig.siteUrl).href}
+      <a className="expired-plan-primary" href={new URL("/planes", appConfig.siteUrl).href}
         onClickCapture={() => { checking.current = true }}>
         Ver planes <img src="/assets/account/expired-plan-arrow.svg" alt="" width="18" height="18" />
       </a>
