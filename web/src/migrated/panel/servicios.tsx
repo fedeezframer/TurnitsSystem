@@ -1558,121 +1558,121 @@ function ServiciosManager_ExtraForm({
                     gap: isMobile ? 18 : 20,
                 }}
             >
-                <div>
-                    <small className="catalog-hint">Elegí una foto donde se distinga el producto.</small>
-                    <div style={{ position: "relative", maxWidth: 450 }}>
-                        <ServiciosManager_ImageUploader
-                            onUploadingChange={setUploadingImage}
-                            value={form.imagen_url}
-                            onChange={set("imagen_url")}
-                            accentColor={accentColor}
-                            apiUrl={apiUrl}
-                            iconoFormUrl={iconoFormUrl}
-                            size={isMobile ? 300 : 450}
-                            uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
-                        />
-                        {form.imagen_url && !uploadingImage && (
-                            <button
-                                type="button"
-                                aria-label="Quitar imagen del producto"
-                                title="Quitar imagen"
-                                className="svc-product-image-remove"
-                                onClick={() => set("imagen_url")("")}
-                            >
-                                <span aria-hidden="true">×</span>
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Nombre + Descripción lado a lado, con íconos en el label,
-                    igual que en el formulario de servicios. */}
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
-                        gap: isMobile ? 18 : 20,
-                        alignItems: "start",
-                    }}
+                <ServiciosManager_Field
+                    label="Nombre del producto" hint="Así lo van a ver tus clientes al reservar."
+                    icon="tag"
                 >
-                    <ServiciosManager_Field
-                        label="Nombre del producto" hint="Así lo van a ver tus clientes al reservar."
-                        icon="tag"
-                    >
-                        <ServiciosManager_Input
-                            value={form.nombre}
-                            onChange={set("nombre")}
-                            placeholder="Ej: Cera para peinar"
-                        />
-                    </ServiciosManager_Field>
+                    <ServiciosManager_Input
+                        value={form.nombre}
+                        onChange={set("nombre")}
+                        placeholder="Ej: Cera para peinar"
+                    />
+                </ServiciosManager_Field>
 
-                    <ServiciosManager_Field
-                        label="Descripción" hint="Indicá la presentación, el tamaño o el uso."
-                        icon="align-left"
-                    >
-                        <ServiciosManager_AutoTextarea
-                            value={form.descripcion}
-                            onChange={set("descripcion")}
-                            placeholder="Ej. Cera mate de 100 g, fijación media."
-                        />
-                    </ServiciosManager_Field>
-                </div>
-
-                {/* Precio y orden en una fila, mismo criterio que precio /
-                    capacidad / orden en servicios. */}
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr",
-                        gap: isMobile ? 14 : 20,
-                    }}
-                >
-                    <ServiciosManager_Field
-                        label="Precio"
-                        icon="dollar"
-                        hint={`Precio de una unidad. Mínimo $${ServiciosManager_PRECIO_MINIMO_EXTRA.toLocaleString("es-AR")}`}
-                    >
-                        <ServiciosManager_PrecioInput
-                            value={form.precio}
-                            onChange={(val: string) => {
-                                set("precio")(val)
-                                if (
-                                    Number(val) >=
-                                    ServiciosManager_PRECIO_MINIMO_EXTRA
-                                )
-                                    setPrecioError("")
-                            }}
-                            placeholder={String(
-                                ServiciosManager_PRECIO_MINIMO_EXTRA
-                            )}
-                            accentColor={accentColor}
-                        />
-                        {precioError && (
-                            <span
-                                style={{
-                                    fontSize: 11,
-                                    color: "#ef4444",
-                                    fontWeight: 500,
-                                    marginTop: 2,
-                                }}
-                            >
-                                {precioError}
+                <div style={{
+                    display: "grid",
+                    gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(200px, 320px) minmax(0, 1fr)",
+                    gap: isMobile ? 16 : 24,
+                    alignItems: "start",
+                }}>
+                    <div>
+                        <div style={{ display: "grid", gap: 4, marginBottom: 7 }}>
+                            <span style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 700 }}>
+                                <ServiciosManager_FieldIcon name="image" color="#64748b" />
+                                Imagen del producto
                             </span>
-                        )}
-                    </ServiciosManager_Field>
+                            <small className="catalog-hint">Elegí una foto donde se distinga el producto.</small>
+                        </div>
+                        <div style={{ position: "relative", maxWidth: 450 }}>
+                            <ServiciosManager_ImageUploader
+                                onUploadingChange={setUploadingImage}
+                                value={form.imagen_url}
+                                onChange={set("imagen_url")}
+                                accentColor={accentColor}
+                                apiUrl={apiUrl}
+                                iconoFormUrl={iconoFormUrl}
+                                size={isMobile ? 300 : 450}
+                                uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
+                            />
+                            {form.imagen_url && !uploadingImage && (
+                                <button
+                                    type="button"
+                                    aria-label="Quitar imagen del producto"
+                                    title="Quitar imagen"
+                                    className="svc-product-image-remove"
+                                    onClick={() => set("imagen_url")("")}
+                                >
+                                    <span aria-hidden="true">×</span>
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <div style={{ display: "grid", gap: isMobile ? 14 : 16, minWidth: 0 }}>
+                        <ServiciosManager_Field
+                            label="Descripción" hint="Indicá la presentación, el tamaño o el uso."
+                            icon="align-left"
+                        >
+                            <ServiciosManager_AutoTextarea
+                                value={form.descripcion}
+                                onChange={set("descripcion")}
+                                placeholder="Ej. Cera mate de 100 g, fijación media."
+                            />
+                        </ServiciosManager_Field>
 
-                    <ServiciosManager_Field
-                        label="Orden"
-                        icon="list"
-                        hint="Los números más bajos aparecen primero."
-                    >
-                        <ServiciosManager_Input
-                            value={form.orden}
-                            onChange={set("orden")}
-                            type="number"
-                            placeholder="0"
-                        />
-                    </ServiciosManager_Field>
+                        <div style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                            gap: isMobile ? 14 : 20,
+                            alignItems: "start",
+                        }}>
+                            <ServiciosManager_Field
+                                label="Precio"
+                                icon="dollar"
+                                hint={`Precio de una unidad. Mínimo $${ServiciosManager_PRECIO_MINIMO_EXTRA.toLocaleString("es-AR")}`}
+                            >
+                                <ServiciosManager_PrecioInput
+                                    value={form.precio}
+                                    onChange={(val: string) => {
+                                        set("precio")(val)
+                                        if (
+                                            Number(val) >=
+                                            ServiciosManager_PRECIO_MINIMO_EXTRA
+                                        )
+                                            setPrecioError("")
+                                    }}
+                                    placeholder={String(
+                                        ServiciosManager_PRECIO_MINIMO_EXTRA
+                                    )}
+                                    accentColor={accentColor}
+                                />
+                                {precioError && (
+                                    <span
+                                        style={{
+                                            fontSize: 11,
+                                            color: "#ef4444",
+                                            fontWeight: 500,
+                                            marginTop: 2,
+                                        }}
+                                    >
+                                        {precioError}
+                                    </span>
+                                )}
+                            </ServiciosManager_Field>
+
+                            <ServiciosManager_Field
+                                label="Orden"
+                                icon="list"
+                                hint="Los números más bajos aparecen primero."
+                            >
+                                <ServiciosManager_Input
+                                    value={form.orden}
+                                    onChange={set("orden")}
+                                    type="number"
+                                    placeholder="0"
+                                />
+                            </ServiciosManager_Field>
+                        </div>
+                    </div>
                 </div>
 
                 {error && (
