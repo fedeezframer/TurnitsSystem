@@ -13,8 +13,9 @@ export default function ExpiredPlan() {
     <section className="expired-plan-card" aria-labelledby="expired-plan-title">
       <img src={appConfig.logoUrl} alt="Turnits" />
       <h1 ref={heading} tabIndex={-1} id="expired-plan-title">Tu plan venció</h1>
-      <p>Tu agenda está pausada. Si ya regularizaste tu plan en la web, comprobá el estado para volver al panel.</p>
-      <Link className="expired-plan-primary" to="/app" replace>Ya renové, comprobar estado</Link>
+      <p>Tu agenda está pausada. Elegí un plan en la web de Turnits para volver a activarla.</p>
+      <a className="expired-plan-primary" href={new URL("/renovar", appConfig.siteUrl).href}>Ver planes</a>
+      <Link className="expired-plan-secondary" to="/app" replace>Ya renové, comprobar estado</Link>
     </section>
   </main>
 }

@@ -32,3 +32,12 @@
   .expired-plan { background: #161c16; color: #f0f4ef; }
   .expired-plan-card { background: #222c22; border-color: #3b4c3b; }
 }
+
+.expired-plan-secondary {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  margin-top: 8px;
+  text-align: center;
+  color: inherit;
+}
