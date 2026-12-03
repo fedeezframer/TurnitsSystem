@@ -21,7 +21,8 @@ export type SessionVerification = {
   } | null;
 };
 
-export function planRecoveryPath(search = "") {
+export function planRecoveryPath(search = "", native = false) {
+  if (native) return "/plan-vencido";
   const status = new URLSearchParams(search).get("status");
   const query = new URLSearchParams({ seccion: "plan", motivo: "vencido" });
   if (status?.startsWith("renovacion_")) query.set("status", status);

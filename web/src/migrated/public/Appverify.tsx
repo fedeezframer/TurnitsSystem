@@ -108,7 +108,7 @@ export function useAppSessionRedirect() {
                 }
 
                 guardarSesionCanonica(session, slug)
-                enter(data.suscripcion?.vencida ? planRecoveryPath() : `/panel/${encodeURIComponent(slug)}`)
+                enter(data.suscripcion?.vencida ? planRecoveryPath("", appConfig.nativeBusinessApp) : `/panel/${encodeURIComponent(slug)}`)
             } catch (error) {
                 // Si la API está temporalmente fuera de línea pero el JWT aún
                 // es válido, no borramos la sesión ni expulsamos al usuario.

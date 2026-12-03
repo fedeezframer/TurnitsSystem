@@ -477,7 +477,7 @@ export default function Register({
             </div>
             {field("email", "Correo Electrónico", "email", "email")}
             {type === "negocio" &&
-              field("usuario", "Tu enlace", "text", "username")}
+              field("usuario", "Nombre de usuario", "text", "username")}
             {field("password", "Contraseña", "password", "new-password")}
             <div
               className="registration-actions"

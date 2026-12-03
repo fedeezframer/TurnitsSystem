@@ -83,7 +83,7 @@ function TurnitsPanel_SessionRouter(props: any) {
                         if (response.data.slug) {
                             try { localStorage.setItem("user_slug", response.data.slug) } catch {}
                         }
-                        void navigate(planRecoveryPath(window.location.search), { replace: true })
+                        void navigate(planRecoveryPath(window.location.search, appConfig.nativeBusinessApp), { replace: true })
                         return
                     }
                     deadline = response.data.suscripcion?.vencimiento_en ?? null

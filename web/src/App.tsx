@@ -29,6 +29,7 @@ const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
 const BusinessAccount = lazy(() => import("./pages/BusinessAccount"))
+const ExpiredPlan = lazy(() => import("./pages/ExpiredPlan"))
 
 function LegacyRenewalRedirect() {
   const { search } = useLocation()
@@ -126,6 +127,7 @@ function BusinessRegisterRedirect() {
   return <Navigate to={`/registro/negocio${query.size ? `?${query}` : ""}`} replace />
 }
 function NativeBusinessRoutes() {
+  const { search } = useLocation()
   React.useEffect(() => {
     const openExternal = (event: MouseEvent) => {
       const target = event.target
@@ -146,7 +148,8 @@ function NativeBusinessRoutes() {
     <Route path="/registro/negocio" element={<RegisterPage accountType="negocio" />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
-    <Route path="/app/cuenta" element={<BusinessAccount />} />
+    <Route path="/app/cuenta" element={new URLSearchParams(search).get("motivo") === "vencido" ? <Navigate to="/plan-vencido" replace /> : <BusinessAccount />} />
+    <Route path="/plan-vencido" element={<ExpiredPlan />} />
     <Route path="/cambiar-contraseña" element={<ResetPassword />} />
     <Route path="/cambiar-contrasena" element={<ResetPassword />} />
     <Route path="/terminos" element={<Legal document="terms" />} />

@@ -417,8 +417,9 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
-        const billingReturn = !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
-            : !consumer && result.redirect === "renovar" ? planRecoveryPath()
+        const billingReturn = !consumer && appConfig.nativeBusinessApp && result.redirect === "renovar" ? planRecoveryPath("", true)
+            : !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
+            : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp)
                 : !consumer && requestedReturn === "/renovar" ? "/app/cuenta?seccion=plan" : ""
         if (appConfig.nativeBusinessApp) await requestFirstSessionPermissions()
         window.location.replace(
