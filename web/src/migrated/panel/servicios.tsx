@@ -1558,17 +1558,32 @@ function ServiciosManager_ExtraForm({
                     gap: isMobile ? 18 : 20,
                 }}
             >
-                {/* Foto del producto: igual tratamiento que la foto de
-                    servicio, arriba de la grilla. */}
-                <small className="catalog-hint">Elegí una foto donde se distinga el producto.</small>
-                <ServiciosManager_ImageUploader onUploadingChange={setUploadingImage}
-                    value={form.imagen_url}
-                    onChange={set("imagen_url")}
-                    accentColor={accentColor}
-                    apiUrl={apiUrl}
-                    iconoFormUrl={iconoFormUrl}
-                    uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
-                />
+                <div>
+                    <small className="catalog-hint">Elegí una foto donde se distinga el producto.</small>
+                    <div style={{ position: "relative", maxWidth: 450 }}>
+                        <ServiciosManager_ImageUploader
+                            onUploadingChange={setUploadingImage}
+                            value={form.imagen_url}
+                            onChange={set("imagen_url")}
+                            accentColor={accentColor}
+                            apiUrl={apiUrl}
+                            iconoFormUrl={iconoFormUrl}
+                            size={isMobile ? 300 : 450}
+                            uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
+                        />
+                        {form.imagen_url && !uploadingImage && (
+                            <button
+                                type="button"
+                                aria-label="Quitar imagen del producto"
+                                title="Quitar imagen"
+                                className="svc-product-image-remove"
+                                onClick={() => set("imagen_url")("")}
+                            >
+                                <span aria-hidden="true">×</span>
+                            </button>
+                        )}
+                    </div>
+                </div>
 
                 {/* Nombre + Descripción lado a lado, con íconos en el label,
                     igual que en el formulario de servicios. */}
