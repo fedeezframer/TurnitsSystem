@@ -387,13 +387,35 @@ export function createBrowse({
   app.get("/perfil/:slug/resenas", limiterRead, route(async (req, res) => {
     const slug = req.params.slug;
     if (!/^[a-z0-9_-]{1,100}$/.test(slug || "")) fail("Negocio inválido.");
+    const serviceId = req.query.servicio_id;
+    if (serviceId !== undefined && (typeof serviceId !== "string" || !UUID.test(serviceId)))
+      fail("Servicio inválido.");
     await visibleBusiness(slug);
-    const rows = result(await supabase.from("resenas").select("id,consumidor_id,puntuacion,comentario,created_at,updated_at").eq("slug", slug).order("created_at", { ascending: false }).limit(200)) || [];
+    let reviews = supabase.from("resenas").select("id,consumidor_id,puntuacion,comentario,created_at,updated_at").eq("slug", slug);
+    if (serviceId) reviews = reviews.eq("servicio_resena_id", serviceId);
+    const rows = result(await reviews.order("created_at", { ascending: false }).limit(200)) || [];
     const ids = [...new Set(rows.map(row => row.consumidor_id).filter(Boolean))];
     const people = ids.length ? result(await supabase.from("consumidores").select("id,nombre_persona,apellido").in("id", ids)) || [] : [];
     const names = new Map(people.map(person => [person.id, `${person.nombre_persona || "Usuario"}${person.apellido ? ` ${person.apellido.trim().slice(0, 1)}.` : ""}`]));
     const ratings = rows.map(row => Number(row.puntuacion));
     res.json({ success: true, cantidad: rows.length, promedio: ratings.length ? Math.round(ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length * 10) / 10 : 0, resenas: rows.map(({ consumidor_id, ...row }) => ({ ...row, nombre: consumidor_id ? names.get(consumidor_id) || "Usuario" : "Cliente verificado" })) });
+  }));
+  app.post("/perfil/:slug/publicaciones/reportes", limiterBooking, route(async (req, res) => {
+    const { slug } = req.params;
+    const { foto, motivo } = req.body || {};
+    if (!/^[a-z0-9_-]{1,100}$/.test(slug || "") ||
+        typeof foto !== "string" || foto.length === 0 || foto.length > 2048 ||
+        !["inapropiado", "privacidad", "enganoso", "otro"].includes(motivo))
+      fail("Revisá los datos del reporte.");
+    await visibleBusiness(slug);
+    const profile = result(await supabase.from("negocio_perfiles")
+      .select("fotos").eq("slug", slug).eq("publicado", true).maybeSingle());
+    if (!Array.isArray(profile?.fotos) || !profile.fotos.includes(foto))
+      fail("La publicación no está disponible.", 404);
+    result(await supabase.from("publication_reports").insert({
+      business_slug: slug, photo_url: foto, reason: motivo,
+    }));
+    res.status(201).json({ success: true });
   }));
   app.get("/browse/perfil/:slug/resena", auth, limiterRead, route(async (req, res) => {
     const slug = req.params.slug;
