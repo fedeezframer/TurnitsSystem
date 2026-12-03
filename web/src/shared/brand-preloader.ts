@@ -95,8 +95,8 @@ export function brandWritingSvg(id: string) {
   </svg>`;
 }
 
-export function startupPreloaderHtml() {
+export function startupPreloaderHtml(native = false) {
   const markup = `<div id="turnits-startup-preloader" class="turnits-brand-preloader" role="status" aria-label="Cargando Turnits">${brandWritingSvg("turnits-startup-writing")}</div>`;
   // Check the URL before inserting any artwork, including while JS downloads.
-  return `<script>if((${isBrandPreloaderPath.toString()})(location.pathname)){document.currentScript.insertAdjacentHTML('beforebegin',${JSON.stringify(markup)});(${prepareBrandArtwork.toString()})(document.getElementById('turnits-startup-preloader'))}</script>`;
+  return `<script>if(${native}||(${isBrandPreloaderPath.toString()})(location.pathname)){document.currentScript.insertAdjacentHTML('beforebegin',${JSON.stringify(markup)});(${prepareBrandArtwork.toString()})(document.getElementById('turnits-startup-preloader'))}</script>`;
 }

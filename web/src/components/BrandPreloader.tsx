@@ -1,3 +1,4 @@
+import { appConfig } from "../config";
 import * as React from "react";
 import { useLocation } from "react-router";
 import "./LoadingRunner.css";
@@ -20,6 +21,7 @@ let pending = 0;
 let routeReady = false;
 let finished = !startup;
 let writingStarted = false;
+let writingComplete = false;
 let startFrame = 0;
 
 function finishStartup() {
@@ -35,13 +37,13 @@ function readyToWrite() {
   return (
     !finished &&
     !writingStarted &&
-    routeReady &&
-    pending === 0 &&
+    (appConfig.nativeBusinessApp || (routeReady && pending === 0)) &&
     startup?.classList.contains("is-art-ready")
   );
 }
 
 function startWhenReady() {
+  if (writingComplete && routeReady && pending === 0) { finishStartup(); return; }
   if (!readyToWrite() || startFrame) return;
   // Let the last ready state commit and paint before starting the one timeline.
   startFrame = requestAnimationFrame(() => {
@@ -54,12 +56,15 @@ function startWhenReady() {
       const reduced = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
-      const elapsed = performance.now() - Number(writing.dataset.startedAt || performance.now());
       setTimeout(
-        () => { if (startup === writing) finishStartup(); },
+        () => {
+          if (startup !== writing) return;
+          writingComplete = true;
+          startWhenReady();
+        },
         reduced || writing.classList.contains("is-art-error")
           ? 0
-          : Math.max(0, BRAND_WRITING_DURATION - elapsed),
+          : BRAND_WRITING_DURATION,
       );
     });
   });
@@ -70,6 +75,7 @@ function mountStartupPreloader(ready: boolean) {
   if (!finished) return;
   startup?.remove();
   writingStarted = false;
+  writingComplete = false;
   routeReady = ready;
   finished = false;
   startup = document.createElement("div");
@@ -84,7 +90,8 @@ function mountStartupPreloader(ready: boolean) {
 }
 
 export function prepareNativeSessionPreloader() {
-  if (appDestinationPending) mountStartupPreloader(false);
+  mountStartupPreloader(false);
+  startWhenReady();
 }
 
 export function prepareAppDestinationPreloader(path: string) {
@@ -108,7 +115,7 @@ export function NativePanelPreloaderOnResume() {
 
 export function useStartupLoading(loading: boolean) {
   React.useLayoutEffect(() => {
-    if (!isBrandPreloaderPath(window.location.pathname) || !loading || finished || writingStarted) return;
+    if (!isBrandPreloaderPath(window.location.pathname) || !loading || finished || (!appConfig.nativeBusinessApp && writingStarted)) return;
     pending++;
     cancelAnimationFrame(startFrame);
     startFrame = 0;
@@ -122,12 +129,12 @@ export function useStartupLoading(loading: boolean) {
 export function StartupRouteReady() {
   const { pathname } = useLocation();
   React.useEffect(() => {
-    if(!isBrandPreloaderPath(pathname) && !isAppGateway(pathname)){
+    if (!appConfig.nativeBusinessApp && !isBrandPreloaderPath(pathname) && !isAppGateway(pathname)) {
       cancelAnimationFrame(startFrame);startFrame=0;
       startup?.remove();finished=true;routeReady=false;
       return;
     }
-    routeReady = !isAppGateway(pathname);
+    routeReady = !isAppGateway(pathname) && !(appConfig.nativeBusinessApp && pathname === "/");
     startWhenReady();
     return () => {
       routeReady = false;

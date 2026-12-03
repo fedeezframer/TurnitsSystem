@@ -92,9 +92,9 @@ export function takeStartupVerification(session: StoredSession, apiUrl: string) 
     : verifyStoredSession(apiUrl, session.token);
 }
 
-export function sessionStartupHtml(apiUrl: string) {
+export function sessionStartupHtml(apiUrl: string, native = false) {
   const api = JSON.stringify(apiUrl).replace(/</g, "\\u003c");
-  return `<script>(()=>{if(!/^\\/app\\/?$/i.test(location.pathname))return;const select=${selectStoredSession.toString()};const verify=${verifyStoredSession.toString()};const session=select();if(!session)return;const apiUrl=${api};const request=verify(apiUrl,session.token);void request.catch(()=>{});window.__turnitsSessionStartup={token:session.token,role:session.role,apiUrl,request};})()</script>`;
+  return `<script>(()=>{if(!/^\\/app\\/?$/i.test(location.pathname)&&!(${native}&&location.pathname==="/"))return;const select=${selectStoredSession.toString()};const verify=${verifyStoredSession.toString()};const session=select();if(!session)return;const apiUrl=${api};const request=verify(apiUrl,session.token);void request.catch(()=>{});window.__turnitsSessionStartup={token:session.token,role:session.role,apiUrl,request};})()</script>`;
 }
 
 export function sessionPreloadHtml(assets: { panel: string[]; browse: string[] }) {
