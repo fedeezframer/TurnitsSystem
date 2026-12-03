@@ -1,0 +1,42 @@
+.publication-dialog {
+  width: min(960px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(90dvh, 760px);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: #19251c;
+  overflow: auto;
+}
+.publication-dialog::backdrop { background: rgb(11 16 12 / 72%); }
+.publication-dialog-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.publication-dialog-image { display: grid; place-items: center; background: #181c19; min-height: 360px; }
+.publication-dialog-image img { display: block; width: 100%; max-height: min(90dvh, 760px); object-fit: contain; }
+.publication-dialog-details { min-width: 0; max-height: min(90dvh, 760px); padding: 20px; overflow: auto; overscroll-behavior: contain; }
+.publication-dialog-header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.publication-dialog-header h2 { margin: 0 0 4px; font-size: 19px; overflow-wrap: anywhere; }
+.publication-dialog-header span { color: #526355; font-size: 14px; }
+.publication-dialog-actions { display: flex; align-items: center; gap: 6px; }
+.publication-dialog button, .publication-dialog select { font: inherit; }
+.publication-dialog-actions > button:first-child { min-width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: #edf3ed; color: inherit; font-size: 24px; cursor: pointer; }
+.publication-dialog-options { display: grid; gap: 8px; padding: 12px; margin-block: 12px; border: 1px solid #dce7dc; border-radius: 12px; }
+.publication-dialog-options label { display: grid; gap: 6px; }
+.publication-dialog-options button, .publication-dialog-options select { min-height: 44px; padding: 8px; border-radius: 8px; border: 1px solid #b9c7ba; background: #fff; color: #19251c; }
+.publication-dialog-options button { cursor: pointer; }
+.publication-dialog-options button:disabled { cursor: default; opacity: .6; }
+.publication-dialog-options p { margin: 0; }
+.publication-dialog-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.publication-dialog-reviews { margin-top: 18px; padding-top: 14px; border-top: 1px solid #dce7dc; }
+.publication-dialog-reviews h3 { margin: 0; font-size: 16px; }
+.publication-dialog-reviews article { padding-block: 12px; border-bottom: 1px solid #e5ece5; }
+.publication-dialog-reviews article div { color: #286837; }
+.publication-dialog-reviews p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.bl-work button.bl-work-photo { display: block; width: 100%; border: 0; padding: 0; cursor: pointer; }
+.bl-work button.bl-work-photo:focus-visible { outline: 3px solid #267739; outline-offset: 3px; }
+@media (max-width: 650px) {
+  .publication-dialog-layout { grid-template-columns: minmax(0, 1fr); }
+  .publication-dialog-image { min-height: 0; }
+  .publication-dialog-image img { max-height: 45dvh; }
+  .publication-dialog-details { max-height: none; overflow: visible; padding: 16px; }
+}
