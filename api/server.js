@@ -1,3 +1,4 @@
+import { loadInternalMetrics } from "./internal-metrics.js";
 import express        from "express";
 import cors           from "cors";
 import { createClient } from "@supabase/supabase-js";
@@ -7485,7 +7486,51 @@ app.post("/superadmin/admins", requireAdminKey, async (req, res) => {
 // "admins") o x-api-key.
 // ══════════════════════════════════════════════════════════════
 
-// GET /internal/resumen — números generales para el dashboard
+const legacyPlanPayments = new Map();
+
+async function lookupLegacyPlanPayment({ payment_id, slug }) {
+  if (!MP_PLATFORM_TOKEN || !/^\d+$/.test(payment_id)) return null;
+  const cached = legacyPlanPayments.get(payment_id);
+  if (cached && cached.slug === slug && cached.until > Date.now()) return cached.payment;
+
+  let payment = null;
+  try {
+    const response = await fetch("https://api.mercadopago.com/v1/payments/" + payment_id, {
+      headers: { Authorization: "Bearer " + MP_PLATFORM_TOKEN },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.ok) {
+      const remote = await response.json();
+      const metadata = remote.metadata || {};
+      const amount = Number(remote.transaction_amount);
+      const plan = metadata.plan || "basico";
+      if (String(remote.id) === payment_id && remote.status === "approved" && remote.currency_id === "ARS"
+          && metadata.tipo === "renovacion_associe" && cleanSlug(metadata.slug || "") === slug
+          && ["basico", "premium"].includes(plan) && Number.isFinite(amount) && amount > 0) {
+        payment = { importe: amount, plan };
+      }
+    }
+  } catch {
+    // Legacy reconciliation can be retried without blocking the dashboard.
+  }
+  if (legacyPlanPayments.size >= 100) legacyPlanPayments.delete(legacyPlanPayments.keys().next().value);
+  legacyPlanPayments.set(payment_id, { slug, payment, until: Date.now() + 300000 });
+  return payment;
+}
+
+app.get("/internal/metricas", requireSuperadmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const days = Number(req.query.days ?? 30);
+  if (![7, 30, 90].includes(days))
+    return res.status(400).json({ success: false, error: "Período inválido." });
+  try {
+    res.json({ success: true, metrics: await loadInternalMetrics(supabase, days, new Date(), lookupLegacyPlanPayment) });
+  } catch (error) {
+    console.error("Turnits / métricas internas:", error.code || error.name);
+    res.status(503).json({ success: false, error: "No se pudieron cargar las métricas internas." });
+  }
+});
+
 app.get("/internal/resumen", requireSuperadmin, async (req, res) => {
   try {
     const hoyISO = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" })).toISOString().split("T")[0];
