@@ -5,3 +5,7 @@
 .published-planes .turnits-coming-soon{font:12px/1.3 Inter,sans-serif;color:#64748b;margin:0;text-align:center}
 @media(max-width:480px){.published-planes .turnits-coming-soon{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.published-home *, .published-planes *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.published-planes #turnits-plan-catalog { flex: none; width: 100%; min-width: 0; }
+.turnits-public-plan-catalog { width: min(100%, 1120px); box-sizing: border-box; margin: 0 auto; padding: 12px clamp(16px, 3vw, 26px) 32px; font-family: Inter, system-ui, sans-serif; }
+.turnits-plan-owner-note { text-align: center; font-size: 14px; }

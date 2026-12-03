@@ -650,10 +650,11 @@ const planOrder = { gratis: 0, basico: 1, premium: 2 }
 const mobilePlanOrder = { basico: 1, premium: 2, gratis: 3 }
 const compactPlanLayout = "(max-width: 760px)"
 
-function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog, sessionCatalog, initialManage = false, onAutomaticChange }: {
-    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog; sessionCatalog?: Pick<InlinePlanCatalog, "slug" | "token">; initialManage?: boolean; onAutomaticChange?: () => void
+function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog, sessionCatalog, initialManage = false, onAutomaticChange, publicPage = false, onGuestSelect }: {
+    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog; sessionCatalog?: Pick<InlinePlanCatalog, "slug" | "token">; initialManage?: boolean; onAutomaticChange?: () => void; publicPage?: boolean; onGuestSelect?: () => void
 }) {
-    const inline = Boolean(inlineCatalog)
+    const inline = Boolean(inlineCatalog) || publicPage
+    const guest = publicPage && !sessionCatalog
     const inlineAccount = inlineCatalog?.account
     const [compact, setCompact] = React.useState(() =>
         inline && typeof window !== "undefined" && window.matchMedia(compactPlanLayout).matches
@@ -689,9 +690,9 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const money = (n: number) => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 })
     async function request(path: string, body?: any) {
         const token = inlineCatalog?.token ?? sessionCatalog?.token ?? MenuFooter_getToken()
-        if (!slug || !token) throw new Error("Tu sesión expiró. Volvé a iniciar sesión.")
+        if (path !== "/planes" && (!slug || !token)) throw new Error("Tu sesión expiró. Volvé a iniciar sesión.")
         const response = await fetch(api + path, { method: body === undefined ? "GET" : "POST", cache: "no-store",
-            headers: { Authorization: "Bearer " + token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+            headers: { ...(path !== "/planes" ? { Authorization: "Bearer " + token } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         })
         const data = await response.json().catch(() => ({}))
@@ -726,8 +727,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         mounted.current = true
         let active = true
         const retorno = new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_")
-        const accountRequest = inlineAccount ?? request("/suscripcion/" + encodeURIComponent(slug) + (retorno ? "?retorno=1" : ""))
-        const billingRequest = request(automaticPath)
+        const accountRequest = guest ? null : inlineAccount ?? request("/suscripcion/" + encodeURIComponent(slug) + (retorno ? "?retorno=1" : ""))
+        const billingRequest = guest ? Promise.resolve(null) : request(automaticPath)
         billingInFlight.current = billingRequest
         const initialBilling = billingRequest.then(billing => {
             if (active) setAutomatica(billing)
@@ -737,14 +738,14 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         })
         Promise.all([request("/planes"), accountRequest, inline || planInicial === "gratis" ? initialBilling : null]).then(([planes, account, billing]) => {
             if (!active) return
-            setCatalogo(planes.planes); setCuenta(account); setCompra(account.compra)
-            if (account.compra?.periodo) setPeriodo(account.compra.periodo)
-            if (planInicial === "gratis" && !account.compra && account.plan !== "gratis" && !billing?.suscripcion) {
+            setCatalogo(planes.planes); setCuenta(account); setCompra(account?.compra)
+            if (account?.compra?.periodo) setPeriodo(account.compra.periodo)
+            if (planInicial === "gratis" && account && !account.compra && account.plan !== "gratis" && !billing?.suscripcion) {
                 setAvisoPlan(planes.planes.find((plan: any) => plan.id === "gratis"))
             }
         }).catch(e => { if (active) setError(e.message) }).finally(() => { if (active) setLoading(false) })
         return () => { active = false; mounted.current = false }
-    }, [api, slug, planInicial, inline, inlineAccount])
+    }, [api, slug, planInicial, inline, inlineAccount, guest])
     async function action(fn: () => Promise<void>) {
         if (busyRef.current) return
         busyRef.current = true; setBusy(true); setError("")
@@ -797,6 +798,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         if (mounted.current) window.location.assign(data.compra.payment_url)
     }
     function revisarOferta(plan: any) {
+        if (guest) { onGuestSelect?.(); return }
         if (busyRef.current) return
         setPlanEnCurso(plan.id)
         void action(async () => {
@@ -816,7 +818,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             }
             const checkout = billing.suscripcion
             if (checkout?.estado === "authorized" || checkout?.estado === "paused") {
-                if (periodo === "mensual" && checkout.plan === plan.id && checkout.estado === "authorized") {
+                if (periodo === "mensual" && checkout.plan === plan.id && checkout.estado === "authorized" && !account.vencida) {
                     throw new Error("Ya tenés este plan mensual activo en Mercado Pago.")
                 }
                 setGestionRenovacion(true)
@@ -1040,8 +1042,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     const deferred = Boolean(cuenta?.cancelacion_programada) || (cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[p.id] < planOrder[cuenta.plan])
                     const current = inline && actual
                     const planColor = current ? "#263b52" : featured ? "#196b1f" : "#111827"
-                    const label = gratis ? actual ? "Plan actual" : cuenta?.cancelacion_programada ? "Baja programada" : "Pasar a Gratis"
-                        : "Comprar"
+                    const label = guest ? "Elegir plan" : gratis ? actual ? "Plan actual" : cuenta?.cancelacion_programada ? "Baja programada" : "Pasar a Gratis"
+                        : publicPage && actual ? "Renovar" : publicPage && cuenta && planOrder[p.id] < planOrder[cuenta.plan] ? "Cambiar a " + p.nombre : "Comprar"
                     return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
                         {(current || featured) && <span className={current ? "tn-plan-badge current" : "tn-plan-badge"}>
                             {current && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}

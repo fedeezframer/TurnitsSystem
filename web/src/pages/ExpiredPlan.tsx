@@ -15,7 +15,7 @@ export default function ExpiredPlan() {
       </div>
       <h1 ref={heading} tabIndex={-1} id="expired-plan-title">Tu plan venció</h1>
       <p>Tu agenda se encuentra deshabilitada temporalmente</p>
-      <Link className="expired-plan-primary" to="/renovar">
+      <Link className="expired-plan-primary" to="/planes">
         Ver planes <img src="/assets/account/expired-plan-arrow.svg" alt="" width="18" height="18" />
       </Link>
     </section>

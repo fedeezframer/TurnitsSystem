@@ -35,7 +35,7 @@ function LegacyRenewalRedirect() {
   const status = new URLSearchParams(search).get("status")
   const query = new URLSearchParams({ seccion: "plan" })
   if (status?.startsWith("renovacion_")) query.set("status", status)
-  else query.set("planes", "1")
+  else return <Navigate to="/planes" replace />
   return <Navigate to={`/app/cuenta?${query}`} replace />
 }
 
