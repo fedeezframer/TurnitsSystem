@@ -1,3 +1,4 @@
+import { publicLinkPages } from "./public-link-pages.js";
 import crypto from "node:crypto";
 import {
   SOCIAL_LINKS,
@@ -187,6 +188,17 @@ export function crearSucursales({
     }
     return { ...result, redes_habilitadas, imagenes_habilitadas };
   };
+  app.get("/public-link/:kind/:slug", publicLinkPages({
+    async loadPublicBusiness(slug, kind) {
+      const user = await negocio(slug);
+      if (!isActivo(user.activo)) return null;
+      const { data: profile, error } = await leerPerfil(slug, true);
+      if (error && !faltaSchemaSucursales(error)) throw error;
+      if (!profile && kind === "perfil") return null;
+      return { profile, businessName: user.business_name };
+    },
+  }));
+
   const rows = async (slug) => {
     let [{ data: sucursales, error }, { data: equipo, error: ee }] =
       await Promise.all([
