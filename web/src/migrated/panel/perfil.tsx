@@ -1,3 +1,4 @@
+import { appConfig } from "../../config";
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { AnimatePresence } from "framer-motion";
 import { OverlayFade } from "../../components/OverlayFade";
@@ -489,7 +490,7 @@ export function PerfilNegocio({
               <div className="negocio-row">
                 {form.publicado && (
                   <a
-                    href={`/${slug}`}
+                    href={`${appConfig.siteUrl}/${encodeURIComponent(slug)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="negocio-button secondary"
