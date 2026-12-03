@@ -2634,24 +2634,6 @@ const ServiciosManager_shimmerCSS = `
 .svc-btn-icon:hover { opacity: 0.7; }
 .svc-dur:hover { border-color: var(--accent-30) !important; }
 .svc-dur.active { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; box-shadow: 0 2px 8px var(--accent-30); }
-.svc-product-image-remove {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: #fff;
-    color: #25362a;
-    box-shadow: 0 1px 4px #0004;
-    font-size: 22px;
-    line-height: 1;
-    cursor: pointer;
-}
 .svc-upload-zone:hover { border-color: var(--accent) !important; background: var(--accent-05) !important; }
 .svc-save-btn:hover { filter: brightness(1.06); }
 .svc-tab { padding: 7px 14px; border-radius: 9px; border: none; background: transparent; font-size: 12.5px; font-weight: 700; color: #94a3b8; cursor: pointer; font-family: 'Inter Display', -apple-system, sans-serif; transition: all 0.15s; white-space: nowrap; }
