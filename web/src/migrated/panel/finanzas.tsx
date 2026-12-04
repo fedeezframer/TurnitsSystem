@@ -658,7 +658,8 @@ function FinanzasPanel({
                                         marginTop: 3,
                                     }}
                                 >
-                                    El neto parte de los cobros registrados y descuenta las comisiones de Mercado Pago y Turnits. Cuando falta la comisión de Mercado Pago, se estima al 6,6 % del importe cobrado, incluida la seña cuando corresponde.
+                                    El neto descuenta las comisiones registradas de Mercado Pago y Turnits.
+                                    {summary.turnosSinComisionMp > 0 && <span> Falta la comisión de Mercado Pago en {summary.turnosSinComisionMp} {summary.turnosSinComisionMp === 1 ? "turno; ese cargo aún no está descontado." : "turnos; esos cargos aún no están descontados."}</span>}
                                 </div>
                             </div>
                         </div>
