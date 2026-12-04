@@ -682,9 +682,12 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const busyRef = React.useRef(false)
     const billingInFlight = React.useRef<Promise<CheckoutAutomatic> | null>(null)
     const dialog = React.useRef<HTMLDivElement>(null)
+    const artFilter = React.useId()
+    const reductionOverlay = inline && Boolean(avisoPlan)
+    function closeReduction() { setAvisoPlan(null); setError("") }
     const mounted = React.useRef(true)
     const closeRef = React.useRef(onClose)
-    closeRef.current = () => { if (compra?.status === "approved") { const url = new URL(window.location.href); url.searchParams.delete("status"); window.history.replaceState(window.history.state, "", url.toString()); window.location.reload() } else onClose?.() }
+    closeRef.current = () => { if (compra?.status === "approved") { const url = new URL(window.location.href); url.searchParams.delete("status"); window.history.replaceState(window.history.state, "", url.toString()); window.location.reload() } else if (reductionOverlay) closeReduction(); else onClose?.() }
     const slug = inlineCatalog?.slug ?? sessionCatalog?.slug ?? MenuFooter_getSlug()
     const automaticPath = `/suscripcion/${encodeURIComponent(slug)}/automatica`
     const money = (n: number) => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 })
@@ -706,7 +709,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         return data
     }
     React.useEffect(() => {
-        if (inline) return
+        if (inline && !reductionOverlay) return
         const previous = document.activeElement as HTMLElement
         const overflow = document.body.style.overflow
         document.body.style.overflow = "hidden"
@@ -722,7 +725,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         }
         document.addEventListener("keydown", onKey)
         return () => { document.body.style.overflow = overflow; document.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus() }
-    }, [inline])
+    }, [inline, reductionOverlay])
     React.useEffect(() => {
         mounted.current = true
         let active = true
@@ -904,7 +907,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             else if (dialog.current) dialog.current.scrollTop = 0
             return
         }
-        if (!inline) {
+        if (!inline || reductionOverlay) {
             if (dialog.current) dialog.current.scrollTop = 0
             return
         }
@@ -914,7 +917,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             heading?.focus({ preventScroll: true })
             heading?.scrollIntoView({ block: "start" })
         }
-    }, [inline, isCheckout, isSuccess, metodoActual, avisoPlan, gestionRenovacion])
+    }, [inline, reductionOverlay, isCheckout, isSuccess, metodoActual, avisoPlan, gestionRenovacion])
     const planCards = <>
                 <div style={{ display: "flex", justifyContent: "center" }}><div role="group" aria-label="Período del plan" style={{ display: "inline-flex", gap: 4, background: "#f1f5f9", borderRadius: 12, padding: 4 }}>
                     {["mensual", "anual"].map(v => <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} style={{ border: 0, borderRadius: 9, padding: "10px 15px", fontFamily: "inherit", background: periodo === v ? "#fff" : "transparent", boxShadow: periodo === v ? "0 2px 5px #0f172a0c" : "none", color: periodo === v ? "#196b1f" : "#64748b", fontWeight: 650, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>{v === "anual" ? "Anual" : "Mensual"}{v === "anual" && <span style={{ fontSize: 10, background: "#e8f4e9", padding: "3px 6px", borderRadius: 5 }}>33% OFF</span>}</button>)}
@@ -1037,13 +1040,13 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-reduction-title{margin:0;color:#000;font-size:34px;line-height:42px;font-weight:700;letter-spacing:-.6px}
           .tn-reduction-description{max-width:570px;margin:8px auto 0;font-size:16px;line-height:20px;color:#111}
           .tn-reduction-art{position:relative;overflow:hidden;width:330px;aspect-ratio:330/295;max-width:100%;margin:20px auto 0}
-          .tn-reduction-art img{position:absolute;left:50%;top:-44.068%;transform:translateX(-50%);width:205.76%;height:auto;max-width:none;filter:contrast(1.45);mix-blend-mode:multiply}
+          .tn-reduction-art svg{display:block;width:100%;height:100%}
           .tn-reduction-details{margin:8px auto 0;max-width:600px;font-size:13px;line-height:20px;color:#475569}
           .tn-reduction-details p{margin:8px 0}
           .tn-reduction-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:22px}
           @media(max-width:760px){.tn-reduction-dialog{padding:64px 22px 28px}.tn-reduction-title{font-size:27px;line-height:34px}.tn-reduction-description{font-size:14px;line-height:20px}.tn-reduction-art{margin-top:16px}.tn-reduction-details{font-size:12px;line-height:18px}}
         `}</style>
-        <div ref={dialog} tabIndex={inline ? undefined : -1} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={inline ? undefined : "tn-planes-title"} className={"tn-planes-dialog" + (gestionRenovacion ? " tn-renewal-dialog" : avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")}>
+        <div ref={dialog} tabIndex={inline && !reductionOverlay ? undefined : -1} role={inline && !reductionOverlay ? undefined : "dialog"} aria-modal={inline && !reductionOverlay ? undefined : true} aria-labelledby={inline && !reductionOverlay ? undefined : "tn-planes-title"} className={"tn-planes-dialog" + (gestionRenovacion ? " tn-renewal-dialog" : avisoPlan ? " tn-reduction-dialog" : isCheckout ? " tn-checkout-dialog" : isSuccess ? " tn-thanks-dialog" : "")}>
             {gestionRenovacion ? <>
                 <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volverDeRenovacion} aria-label="Volver a los planes" /></div>
                 <h2 id="tn-planes-title" tabIndex={-1} style={{ margin: 0, fontSize: 24 }}>Suscripción de Mercado Pago</h2>
@@ -1055,7 +1058,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 </div>}
                 {error && <p role="alert" className="tn-checkout-message error">{error}</p>}
             </> : <>
-            {avisoPlan ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={inline ? () => { setAvisoPlan(null); setError("") } : onClose} aria-label="Cerrar aviso" /></div> : <>
+            {avisoPlan ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={inline ? closeReduction : onClose} aria-label="Cerrar aviso" /></div> : <>
             {isSuccess ? <div className="tn-checkout-controls"><BackButton onClick={() => closeRef.current()} aria-label="Cerrar confirmación" /></div> : isCheckout ? <div className="tn-checkout-controls"><BackButton disabled={busy} onClick={volver} aria-label={terminal ? "Volver a los planes" : "Cancelar pago y volver a los planes"} /></div> : !inline && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
                 <h2 id="tn-planes-title" style={{ margin: 0, fontSize: 25, fontWeight: 650 }}>{oferta ? `Plan ${oferta.nombre}` : "Un plan para cada etapa"}</h2>
                 <BackButton disabled={busy} onClick={onClose} aria-label="Cerrar planes" />
@@ -1066,7 +1069,17 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             {loading ? <div style={{ display: "grid", placeItems: "center", minHeight: 100 }}><PaymentSpinner label="Cargando planes…" /></div> : avisoPlan ? <>
                 <h2 id="tn-planes-title" className="tn-reduction-title">{cuenta?.cancelacion_programada && avisoPlan.id !== "gratis" ? "Cambiar el plan al vencimiento" : "Aviso de reducción"}</h2>
                 <p className="tn-reduction-description">{cuenta?.cancelacion_programada && avisoPlan.id !== "gratis" ? "Ya tenés una baja programada. Si pagás este plan y el pago se aprueba, reemplazará la baja y comenzará cuando termine la vigencia actual." : "Estás por pasar tu cuenta a un plan con menos funcionalidades, por lo que perderás acceso y configuraciones."}</p>
-                {(!cuenta?.cancelacion_programada || planOrder[avisoPlan.id] < planOrder[cuenta.plan]) && <div className="tn-reduction-art"><img src={MenuCuentaReduccionImagen} alt="Calendario con una señal de advertencia" /></div>}
+                {(!cuenta?.cancelacion_programada || planOrder[avisoPlan.id] < planOrder[cuenta.plan]) && <div className="tn-reduction-art"><svg viewBox="174.5 130 330 295" role="img" aria-label="Calendario con una señal de advertencia">
+                    <defs><filter id={artFilter} colorInterpolationFilters="sRGB">
+                        <feComponentTransfer>
+                            <feFuncR type="linear" slope="1.45" intercept="-.225" />
+                            <feFuncG type="linear" slope="1.45" intercept="-.225" />
+                            <feFuncB type="linear" slope="1.45" intercept="-.225" />
+                        </feComponentTransfer>
+                        <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.2126 -.7152 -.0722 0 1" />
+                    </filter></defs>
+                    <image href={MenuCuentaReduccionImagen} width="679" height="437" filter={`url(#${artFilter})`} />
+                </svg></div>}
                 <div className="tn-reduction-details">
                     {miembrosReducidos.length > 0 && <p>Cuando comience el Plan {avisoPlan.nombre}, se eliminarán los últimos {miembrosReducidos.length} empleados agregados que excedan el límite y su catálogo propio. Actualmente: <strong>{miembrosReducidos.map((m: any) => m.nombre).join(", ")}</strong>. Esta eliminación es permanente.</p>}
                     {(avisoPlan.id === "gratis" || planOrder[avisoPlan.id] < planOrder[cuenta?.plan]) && <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular; para recibir reservas tendrás que tener Mercado Pago conectado. Se restablecerá el tema y se deshabilitarán transferencia, efectivo y reservas sin cobro. Podrás crear hasta 5 servicios, 5 productos, 3 promociones y 1 suscripción de servicios." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago. Podrás crear hasta 10 servicios, 10 productos, 10 promociones y 5 suscripciones de servicios."} Lo que ya hayas creado seguirá disponible; el listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>}
@@ -1095,8 +1108,14 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             </div>}
             </>}
         </div>
-        {publicPage && !loading && (avisoPlan || gestionRenovacion) && <div className="tn-planes-dialog">{planCards}</div>}
+        {publicPage && !loading && gestionRenovacion && <div className="tn-planes-dialog">{planCards}</div>}
     </>
+    if (reductionOverlay) return <div className="tn-planes-inline">
+        <div className="tn-planes-dialog">{planCards}</div>
+        {createPortal(<OverlayFade className="tn-planes-overlay" onMouseDown={event => {
+            if (event.target === event.currentTarget && !busyRef.current) closeReduction()
+        }}>{content}</OverlayFade>, document.body)}
+    </div>
     return inline ? <div className="tn-planes-inline">{content}</div>
         : <OverlayFade className="tn-planes-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busyRef.current) closeRef.current() }}>{content}</OverlayFade>
 }
