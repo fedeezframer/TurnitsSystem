@@ -1,11 +1,11 @@
 import "./AgendaClosed.css"
 
 export default function AgendaClosed() {
-  return <AgendaStatus image="agenda-cerrada.png" title="Cerrado temporalmente" description="Esta agenda está pausada" />
+  return <AgendaStatus image="agenda-cerrada-transparente.png" title="Cerrado temporalmente" description="Esta agenda está pausada" />
 }
 
 export function MissingPage() {
-  return <AgendaStatus image="agenda-no-encontrada.png" title="No se encontró" description="Intentá de nuevo o buscá otro negocio." />
+  return <AgendaStatus image="agenda-no-encontrada-transparente.png" title="No se encontró" description="Intentá de nuevo o buscá otro negocio." />
 }
 
 function AgendaStatus({ image, title, description }: { image: string; title: string; description: string }) {
