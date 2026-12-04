@@ -709,6 +709,10 @@ function ahoraArgentinaEnMinutos() {
   );
 }
 
+function horarioDeReprogramacionVigente(fecha, hora) {
+  return fechaHoraArgentinaEnMinutos(fecha, hora) > ahoraArgentinaEnMinutos();
+}
+
 function cumpleAnticipacionReserva(fecha, hora, anticipacionMinutos) {
   const valor = Number(anticipacionMinutos);
   const limite = Number.isInteger(valor) && valor >= 1
@@ -4867,6 +4871,11 @@ app.post("/reprogramar/solicitar", limiterBooking, async (req, res) => {
       return res.status(400).json({ success: false, error: "Este turno ya no se puede reprogramar." });
     }
  
+    if (!horarioDeReprogramacionVigente(turno.fecha, turno.hora) ||
+        !horarioDeReprogramacionVigente(fecha_nueva, hora_nueva)) {
+      return res.status(409).json({ success: false, error: "El turno original o el horario propuesto ya pasó." });
+    }
+
     const horaActualFmt = turno.hora.slice(0, 5);
     if (fecha_nueva === turno.fecha && hora_nueva === horaActualFmt) {
       return res.status(400).json({ success: false, error: "Elegí una fecha u horario distinto al actual." });
@@ -4984,7 +4993,7 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     }
  
     const { data: solicitud, error: fetchError } = await branchPanel.from(req, "reprogramaciones")
-      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id)")
+      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id, fecha, hora, estado)")
       .eq("id", id).eq("slug", slugClean).eq("estado", "pendiente").maybeSingle();
     if (fetchError) throw fetchError;
     if (!solicitud) return res.status(404).json({ success: false, error: "Solicitud no encontrada o ya resuelta." });
@@ -5018,6 +5027,16 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
       return res.json({ success: true, estado: "rechazada" });
     }
  
+    const sigueVigente = () =>
+      ["confirmado", "pendiente"].includes(turno.estado) &&
+      horarioDeReprogramacionVigente(turno.fecha, turno.hora) &&
+      horarioDeReprogramacionVigente(solicitud.fecha_propuesta, solicitud.hora_propuesta);
+    const vencida = () => res.status(409).json({
+      success: false, codigo: "reprogramacion_vencida",
+      error: "El turno o el horario propuesto ya no está vigente.",
+    });
+    if (!sigueVigente()) return vencida();
+
     let capacidad = 1;
     const { data: userCap } = await supabase.from("usuarios").select("capacidad_por_turno").eq("slug", slugClean).maybeSingle();
     capacidad = userCap?.capacidad_por_turno || 1;
@@ -5035,9 +5054,13 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
       });
     }
  
-    await branchPanel.from(req, "turnos")
+    if (!sigueVigente()) return vencida();
+    const { data: turnoActualizado, error: turnoError } = await branchPanel.from(req, "turnos")
       .update({ fecha: solicitud.fecha_propuesta, hora: solicitud.hora_propuesta })
-      .eq("id", turno.id);
+      .eq("id", turno.id).eq("slug", slugClean).eq("fecha", turno.fecha).eq("hora", turno.hora)
+      .eq("estado", turno.estado).select("id").maybeSingle();
+    if (turnoError) throw turnoError;
+    if (!turnoActualizado) return vencida();
  
     await branchPanel.from(req, "reprogramaciones")
       .update({ estado: "aprobada", resuelto_at: new Date().toISOString() })

@@ -105,7 +105,7 @@
 .browse-calendar-turn-info>p {font-size: 11px; color: #8a9580; margin: 0}
 .browse-user-calendar-turnos button {display: inline-flex; align-items: center; gap: 7px; border: 1px solid #dce6d5; border-radius: 9px; background: #f9fbf7; color: #52733d; padding: 8px 11px; margin-top: 13px; font-size: 11px}
 .browse-user-calendar-turnos button:hover {background: #edf5e7; border-color: #bfcfb4}
-.browse-user-calendar-turnos button svg {height: 12px; width: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round}
+.browse-calendar-details-arrow {height: 18px; width: 18px; background: currentColor; mask: url("/assets/boxicons_arrow-down-right-stroke-filled.svg") center / contain no-repeat}
 .browse-calendar-empty-day {display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 0 8px}
 .browse-calendar-empty-day>svg {width: 60px; height: 60px; fill: #f4f8ef; stroke: #9aaf8a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round}
 .browse-calendar-empty-day>p {font-size: 16px; color: #596b4d; margin: 14px 0 4px}
