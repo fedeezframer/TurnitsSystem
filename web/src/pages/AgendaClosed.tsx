@@ -1,13 +1,21 @@
 import "./AgendaClosed.css"
 
 export default function AgendaClosed() {
-  return <main className="agenda-closed" aria-labelledby="agenda-closed-title">
+  return <AgendaStatus image="agenda-cerrada.png" title="Cerrado temporalmente" description="Esta agenda está pausada" />
+}
+
+export function MissingPage() {
+  return <AgendaStatus image="agenda-no-encontrada.png" title="No se encontró" description="Intentá de nuevo o buscá otro negocio." />
+}
+
+function AgendaStatus({ image, title, description }: { image: string; title: string; description: string }) {
+  return <main className="agenda-closed" aria-labelledby="agenda-status-title">
     <div>
       <div className="agenda-closed-art">
-        <img src="/assets/agenda-cerrada.png" alt="" width="1536" height="1024" />
+        <img src={`/assets/${image}`} alt="" width="1536" height="1024" />
       </div>
-      <h1 id="agenda-closed-title">Cerrado temporalmente</h1>
-      <p>Esta agenda está pausada</p>
+      <h1 id="agenda-status-title">{title}</h1>
+      <p>{description}</p>
     </div>
   </main>
 }

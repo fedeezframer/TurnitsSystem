@@ -6,7 +6,7 @@ import ResetPassword from "./pages/ResetPassword"
 import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
-import AgendaClosed from "./pages/AgendaClosed"
+import AgendaClosed, { MissingPage } from "./pages/AgendaClosed"
 import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
@@ -85,11 +85,16 @@ function BookingRoute() {
   const [loadedBusiness, setLoadedBusiness] = React.useState<{ slug: string; data: any } | null>(null)
   const business = loadedBusiness?.slug === slug ? loadedBusiness.data : null
   const [error, setError] = React.useState(false)
+  const [missingSlug, setMissingSlug] = React.useState("")
   const [retry, setRetry] = React.useState(0)
   React.useEffect(() => {
     if (!slug) return
-    const controller = new AbortController(); setLoadedBusiness(null); setError(false)
+    const controller = new AbortController(); setLoadedBusiness(null); setError(false); setMissingSlug("")
     fetch(`${appConfig.apiUrl}/negocio/${encodeURIComponent(slug)}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+      if (response.status === 404) {
+        if (!controller.signal.aborted) setMissingSlug(slug)
+        return
+      }
       if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error("Negocio no disponible")
       const data = await response.json()
       if (!response.ok || !data.success || !data.negocio) throw Error("Negocio no disponible")
@@ -98,6 +103,7 @@ function BookingRoute() {
     return () => controller.abort()
   }, [slug, retry])
   if (slug) {
+    if (missingSlug === slug) return <MissingPage />
     if (error) return <main className="app-page"><section className="app-card"><h1>No pudimos abrir la agenda</h1><button onClick={() => setRetry(value => value + 1)}>Reintentar</button></section></main>
     if (!business) return <BrandPreloader />
     if (business.suspendido) return <AgendaClosed />
@@ -108,9 +114,6 @@ function BookingRoute() {
     }
   }
   return <Booking {...appConfig.booking} baseUrl={appConfig.apiUrl} manualSlug={slug || ""} initialBusiness={business} useNegocioTheme={true} />
-}
-function MissingPage() {
-  return <div className="app-page"><section className="app-card"><img className="app-brand" src={appConfig.logoUrl} alt="Turnits" /><h1>Página no encontrada</h1><p>Revisá el enlace o volvé a iniciar sesión.</p><Link className="app-button" to="/login">Ir al login</Link></section></div>
 }
 function CustomerExperiencePaused() {
   return <main className="app-page"><section className="app-card" aria-labelledby="customer-experience-title"><img className="app-brand" src={appConfig.logoUrl} alt="Turnits" /><p style={{ margin: "0 0 8px", color: "#1b6b1a", fontSize: 12, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase" }}>Turnits para clientes</p><h1 id="customer-experience-title">Estamos sumando negocios</h1><p>Primero estamos armando una buena oferta de agendas. Muy pronto vas a poder descubrir negocios y gestionar tus turnos desde acá.</p><Link className="app-button" to="/registro/negocio">Sumá tu negocio a Turnits</Link><p style={{ marginTop: 16 }}><Link to="/">Volver al inicio</Link></p></section></main>

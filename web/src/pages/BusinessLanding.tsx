@@ -4,7 +4,7 @@ import { MembershipCatalog, type Membership } from "./MembershipCatalog"
 import BookingLogin from "../components/BookingLogin"
 import * as React from "react"
 import { Link, useParams } from "react-router"
-import AgendaClosed from "./AgendaClosed"
+import AgendaClosed, { MissingPage } from "./AgendaClosed"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { appConfig } from "../config"
 import BrandPreloader from "../components/BrandPreloader"
@@ -124,19 +124,6 @@ function offerLink(slug: string, offer: Offer) {
     ...(offer.sucursal_id ? { sucursal_id: offer.sucursal_id } : {}),
   })
   return `/agenda/${encodeURIComponent(slug)}?${params}`
-}
-
-function NotFound({ message, detail }: { message: string; detail: string }) {
-  return (
-    <main className="app-page">
-      <section className="app-card">
-        <img className="app-brand" src={appConfig.logoUrl} alt="Turnits" />
-        <h1>{message}</h1>
-        <p>{detail}</p>
-        <Link className="app-button" to="/">Ir a Turnits</Link>
-      </section>
-    </main>
-  )
 }
 
 export default function BusinessLanding() {
@@ -328,7 +315,7 @@ export default function BusinessLanding() {
     if (offers.length && offers.some(o => Date.parse(o.cierre) <= serverNow)) loadOffers()
   }, [serverNow > 0 && offers.some(o => Date.parse(o.cierre) <= serverNow), loadOffers])
 
-  if (!slug || state === "missing") return <NotFound message="No encontramos este negocio" detail="Revisá el enlace o buscá el negocio desde Turnits." />
+  if (!slug || state === "missing") return <MissingPage />
   if (state === "paused") return <AgendaClosed />
   if (state === "loading") return <BrandPreloader />
 
