@@ -1,5 +1,6 @@
 import type { SubscriptionDraft } from "./suscripciones"
 import { fetchPanelRead } from "../../shared/panel-requests"
+import { removeNativePush } from "../../shared/native-push"
 import { appConfig } from "../../config"
 import { loadQuoteMode } from "../../shared/agenda-mode"
 import { DEFAULT_APPEARANCE, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
@@ -4091,6 +4092,7 @@ function MenuFooter_cerrarSesion(
     logoutUrl: string,
     cuentaEliminada: boolean = false
 ) {
+    const pushRemoval = removeNativePush()
     // Si la cuenta se eliminó, también se borra lo que el navegador guardó
     // POR SLUG (ej. onboarding_omitido_<slug>, cambios pendientes de
     // sessionStorage). Los slugs se reutilizan: si se vuelve a crear una
@@ -4118,7 +4120,9 @@ function MenuFooter_cerrarSesion(
         } catch (e) {}
     })
     if (typeof window !== "undefined") {
-        window.location.href = logoutUrl
+        if (pushRemoval) {
+            void pushRemoval.catch(() => {}).finally(() => { window.location.href = logoutUrl })
+        } else window.location.href = logoutUrl
     }
 }
 

@@ -17,6 +17,48 @@ private final class TurnitsBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(FirstSessionPermissionsPlugin())
         bridge?.registerPluginInstance(PlanBrowserPlugin())
+        bridge?.registerPluginInstance(TurnitsPushPlugin())
+    }
+}
+
+@objc(TurnitsPushPlugin)
+final class TurnitsPushPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "TurnitsPushPlugin"
+    let jsName = "TurnitsPush"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "register", returnType: CAPPluginReturnPromise)]
+
+    @objc func register(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            let status = await center.notificationSettings().authorizationStatus
+            let authorized = status == .notDetermined
+                ? (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true
+                : status == .authorized || status == .provisional || status == .ephemeral
+            guard authorized else {
+                call.resolve(["authorized": false])
+                return
+            }
+            guard AppDelegate.pushRegistration == nil else {
+                call.reject("Ya se está registrando este dispositivo.")
+                return
+            }
+            let timeout = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 8_000_000_000)
+                    AppDelegate.pushRegistration = nil
+                    call.reject("El registro de notificaciones no respondió.")
+                } catch {}
+            }
+            AppDelegate.pushRegistration = { result in
+                timeout.cancel()
+                AppDelegate.pushRegistration = nil
+                switch result {
+                case .success(let token): call.resolve(["authorized": true, "token": token])
+                case .failure(let error): call.reject(error.localizedDescription)
+                }
+            }
+            UIApplication.shared.registerForRemoteNotifications()
+        }
     }
 }
 
