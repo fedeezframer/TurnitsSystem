@@ -1175,8 +1175,9 @@ function TeamManager_MiembroForm({
                     </div>
                     <TeamManager_Field
                         label="% por servicio"
-                        hint="Se aplica a los cobros netos de cada servicio. El integrante ve su comisión en Ingresos."
+                        hint="Es un valor administrativo para calcular la comisión sobre los cobros netos. Con medios de pago propios habilitados, al integrante le corresponde el 100% del servicio y los cargos del medio de pago se descuentan del cobro."
                     >
+                        <div style={{ position: "relative", width: 152 }}>
                         <input
                             className="tm-input"
                             aria-label="% por servicio"
@@ -1185,8 +1186,10 @@ function TeamManager_MiembroForm({
                             min="0"
                             max="100"
                             step="0.01"
-                            placeholder="Sin configurar"
-                            value={form.comision_por_servicio}
+                            placeholder="Sin definir"
+                            disabled={form.puede_recibir_pagos_personales}
+                            value={form.puede_recibir_pagos_personales ? "100" : form.comision_por_servicio}
+                            style={{ width: "100%", height: 42, padding: "0 34px 0 12px", borderRadius: 10, border: "1px solid var(--turnits-line, #e2e8f0)", background: "var(--turnits-surface, #fff)", color: "var(--turnits-ink, #172033)", fontVariantNumeric: "tabular-nums" }}
                             onChange={event => {
                                 const value = event.target.value
                                 if (value === "" || (Number(value) >= 0 && Number(value) <= 100)) {
@@ -1194,6 +1197,8 @@ function TeamManager_MiembroForm({
                                 }
                             }}
                         />
+                        <span aria-hidden="true" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", borderRadius: 6, background: "var(--turnits-soft, #edf4e9)", color: "var(--turnits-green, #196b1f)", padding: "3px 6px", fontSize: 12, fontWeight: 700, pointerEvents: "none" }}>%</span>
+                        </div>
                     </TeamManager_Field>
                 </>
             )}
