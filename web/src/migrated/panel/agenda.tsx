@@ -221,10 +221,6 @@ function AgendaPanel(props: any) {
     }, [baseUrl, calendario])
 
     React.useEffect(() => {
-        if (accion === "aprobar" && reprogramacionVencida(modal)) {
-            setReprogramacionExpirada(true)
-            return
-        }
         const refrescar = () => {
             if (document.visibilityState !== "hidden") fetchAgenda()
         }
@@ -505,7 +501,10 @@ function AgendaPanel(props: any) {
     // agenda — es la forma más simple de no desincronizarnos.
     const handleReprogramacion = async (accion: "aprobar" | "rechazar") => {
         if (!modal?.turno?.reprogramacion_pendiente) return
-        if (false) return
+        if (accion === "aprobar" && reprogramacionVencida(modal)) {
+            setReprogramacionExpirada(true)
+            return
+        }
         if (reprogramandoRef.current) return
         reprogramandoRef.current = true
         setReprogramando(true)
