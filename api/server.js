@@ -1,3 +1,4 @@
+import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration } from "./plan-checkout.js";
 import { loadInternalMetrics } from "./internal-metrics.js";
 import express        from "express";
 import cors           from "cors";
@@ -8515,7 +8516,7 @@ async function solicitarPreferenciaPlan(body, id) {
 }
 function compraParaPanel(c, email) {
   return {id:c.id,plan:c.plan,periodo:c.periodo,dias:c.dias,monto:c.importe,medio:c.medio,status:c.estado,email,
-    public_key:c.medio==="tarjeta" ? process.env.MP_TURNERO_PUBLIC_KEY : undefined,payment_url:c.payment_url,
+    public_key:c.medio==="tarjeta" ? process.env.MP_TURNERO_PUBLIC_KEY : undefined,payment_url:c.medio==="mercadopago" && !isFreshPlanCheckout(c) ? null : c.payment_url,
     programada:c.estado==="approved" && !!c.fecha_inicio_programada && !c.fecha_activada,
     fecha_inicio:c.fecha_inicio_programada || null};
 }
@@ -8538,6 +8539,7 @@ async function leerPagoCompra(c) {
   return results.find(p=>p.status==="approved") || results.find(p=>["pending","in_process","authorized"].includes(p.status)) || results[0] || null;
 }
 async function resultadoCompraPlan(c, pay) {
+  if (!pay && c.estado === "cancelled") return {success:true,status:"cancelled"};
   if(!pay) {
     if(c.medio==="mercadopago") {
       const {error}=await supabase.from("compras_planes").update({estado:"nuevo"}).eq("id",c.id).in("estado",["nuevo","pending","unknown"]).is("fecha_activada",null);
@@ -8560,6 +8562,27 @@ async function resultadoCompraPlan(c, pay) {
   if(error)throw error;
   return {success:true,status,message:status==="pending"?"Mercado Pago está revisando el pago. Tu plan se activará cuando se apruebe.":"El pago no se aprobó. Podés volver a elegir un medio de pago."};
 }
+async function cerrarCheckoutPlanSinPago(compra) {
+  return expireUnusedPlanCheckout(compra, {
+    readPayment: leerPagoCompra,
+    reconcilePayment: resultadoCompraPlan,
+    async expirePreference(preferenceId) {
+      const now = Date.now();
+      await solicitarPreferenciaPlan({
+        expires:true,
+        expiration_date_from:new Date(now - 86400000).toISOString(),
+        expiration_date_to:new Date(now - 1000).toISOString(),
+      }, preferenceId);
+    },
+    async markCancelled(purchase) {
+      const {data,error}=await supabase.from("compras_planes").update({estado:"cancelled"})
+        .eq("id",purchase.id).in("estado",["nuevo","pending","unknown"]).is("fecha_activada",null).select("id");
+      if(error)throw error;
+      return Boolean(data?.length);
+    },
+  });
+}
+
 app.get("/suscripcion/:slug", requireAuth, async(req,res)=>{
   try {
     const u=await usuarioCompraPlan(cleanSlug(req.params.slug));
@@ -8597,7 +8620,24 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
     if(medio==="tarjeta" && !process.env.MP_TURNERO_PUBLIC_KEY)throw new Error("El pago con tarjeta no está configurado.");
     const {data:abierta,error:openError}=await supabase.from("compras_planes").select("*").eq("usuario_id",u.id).in("estado",["nuevo","procesando","pending","unknown"]).maybeSingle();
     if(openError)throw openError;
-    if(abierta)return res.status(409).json({success:false,error:"Ya hay una compra abierta. Consultá su estado antes de crear otra.",compra:compraParaPanel(abierta,u.email)});
+    if(abierta) {
+      const fresh = isFreshPlanCheckout(abierta);
+      const canClose = abierta.medio === "mercadopago" && ["nuevo","pending","unknown"].includes(abierta.estado);
+      const sameOffer = abierta.plan === oferta.plan && abierta.periodo === oferta.periodo && abierta.medio === medio;
+      if (canClose && fresh && sameOffer && abierta.estado === "nuevo" && !abierta.payment_id && abierta.payment_url) {
+        const payment = await leerPagoCompra(abierta);
+        if (!payment && isFreshPlanCheckout(abierta)) return res.json({success:true,compra:compraParaPanel(abierta,u.email)});
+        if (["approved","pending","in_process","authorized"].includes(payment?.status)) {
+          await resultadoCompraPlan(abierta,payment);
+          return res.status(409).json({success:false,error:"Ya se inició un pago para este plan. Consultá su estado antes de continuar."});
+        }
+        if (!await cerrarCheckoutPlanSinPago(abierta)) {
+          return res.status(409).json({success:false,error:"El pago anterior cambió de estado. Volvé a intentar."});
+        }
+      } else if (!canClose || (fresh && !abierta.preference_id) || !await cerrarCheckoutPlanSinPago(abierta)) {
+        return res.status(409).json({success:false,error:"Hay un pago anterior en curso o en preparación. Revisá su estado antes de continuar."});
+      }
+    }
     const {data:programada,error:scheduledError}=await supabase.from("compras_planes").select("id")
       .eq("usuario_id",u.id).eq("estado","approved").is("fecha_activada",null)
       .not("fecha_inicio_programada","is",null).maybeSingle();
@@ -8613,6 +8653,7 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
         const response=await solicitarPreferenciaPlan({
           items:[{title:`Turnits — Plan ${nombrePlan(c.plan)} ${c.periodo}`,unit_price:importe,quantity:1,currency_id:"ARS"}],
           payer:{email:u.email},external_reference:c.id,
+          expires:true,expiration_date_from:new Date(c.created_at).toISOString(),expiration_date_to:new Date(planCheckoutExpiration(c.created_at)).toISOString(),
           metadata:{tipo:"renovacion_associe",compra_id:c.id,user_id:u.id,slug,plan:c.plan,periodo:c.periodo,precio_ars:importe},
           notification_url:`${API_URL}/webhook/renovacion`,
           back_urls:{success:`${PANEL_URL}/${slug}?status=renovacion_ok`,failure:`${PANEL_URL}/${slug}?status=renovacion_cancel`,pending:`${PANEL_URL}/${slug}?status=renovacion_pending`},auto_return:"approved"
@@ -8629,23 +8670,9 @@ app.post("/suscripcion/:slug/compra/:id/cancelar", requireAuth, async(req,res)=>
   try {
     const {compra}=await compraDelTitular(req);
     if(compra.medio==="mercadopago" && ["nuevo","pending","unknown"].includes(compra.estado)) {
-      const previo=await leerPagoCompra(compra);
-      if(previo && ["approved","pending","in_process","authorized"].includes(previo.status)) {
-        const resultado=await resultadoCompraPlan(compra,previo);
-        return res.status(409).json({...resultado,success:false,error:"Esta operación ya tiene un pago en curso. Consultá su estado antes de cambiar de medio."});
+      if(!await cerrarCheckoutPlanSinPago(compra)) {
+        return res.status(409).json({success:false,error:"El pago se inició o cambió de estado. Consultá su estado antes de continuar."});
       }
-      if(compra.preference_id) {
-        const ahora=new Date();
-        await solicitarPreferenciaPlan({expires:true,expiration_date_from:new Date(ahora.getTime()-86400000).toISOString(),expiration_date_to:ahora.toISOString()},compra.preference_id);
-      }
-      const posterior=await leerPagoCompra(compra);
-      if(posterior && ["approved","pending","in_process","authorized"].includes(posterior.status)) {
-        await resultadoCompraPlan(compra,posterior);
-        return res.status(409).json({success:false,error:"El pago se inició mientras cambiabas de medio. Consultá su estado."});
-      }
-      const {data,error}=await supabase.from("compras_planes").update({estado:"cancelled"}).eq("id",compra.id).in("estado",["nuevo","pending","unknown"]).is("fecha_activada",null).select("id");
-      if(error)throw error;
-      if(!data?.length)return res.status(409).json({success:false,error:"La compra cambió de estado. Consultá el pago."});
       return res.json({success:true});
     }
     const {data,error}=await supabase.from("compras_planes").update({estado:"cancelled"}).eq("id",compra.id).eq("estado","nuevo").select("id");
