@@ -3812,6 +3812,7 @@ interface TeamManager_Miembro {
     puede_configurar_horarios?: boolean
     puede_recibir_pagos_personales?: boolean
     puede_crear_servicios?: boolean
+    comision_por_servicio?: number | null
     created_at: string
 }
 
@@ -3830,6 +3831,7 @@ interface TeamManager_FormData {
     puede_configurar_horarios: boolean
     puede_recibir_pagos_personales: boolean
     puede_crear_servicios: boolean
+    comision_por_servicio: string
 }
 
 interface TeamManager_ServicioAsignable {
@@ -3871,6 +3873,7 @@ const TeamManager_FORM_EMPTY: TeamManager_FormData = {
     puede_configurar_horarios: false,
     puede_recibir_pagos_personales: false,
     puede_crear_servicios: false,
+    comision_por_servicio: "",
 }
 
 const TeamManager_cardBase: React.CSSProperties = {
