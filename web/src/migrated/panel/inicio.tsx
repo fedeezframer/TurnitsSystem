@@ -3031,15 +3031,13 @@ function RendimientoEquipo(props: any) {
             >
                 {[
                     {
-                        label: "Ingresos Brutos",
+                        label: "Ingresos netos",
                         value:
                             cargandoDatos || cargandoResumen
                                 ? "…"
-                                : TurnitsDashboard_money(
-                                      integranteResumen?.facturacion ??
-                                          dataParaMostrar?.facturacion ??
-                                          0
-                                  ),
+                                : (integranteResumen?.ingresoNeto ?? dataParaMostrar?.ingresoNeto) == null
+                                  ? "—"
+                                  : TurnitsDashboard_money(integranteResumen?.ingresoNeto ?? dataParaMostrar?.ingresoNeto),
                     },
                     {
                         label: "Horas Trabajadas",
@@ -3072,7 +3070,7 @@ function RendimientoEquipo(props: any) {
                                 letterSpacing: "-0.5px",
                             }}
                         >
-                            {(metric.label === "Ingresos Brutos" &&
+                            {(metric.label === "Ingresos netos" &&
                                 (cargandoDatos || cargandoResumen)) ||
                             (metric.label === "Horas Trabajadas" &&
                                 cargandoDatos) ? (
@@ -3085,6 +3083,9 @@ function RendimientoEquipo(props: any) {
                 ))}
             </div>
 
+            <p style={{ fontSize: 11, color: "var(--turnits-muted, #64748b)", margin: "0 0 8px" }}>
+                Cobros registrados menos comisiones del pago. Si falta la comisión de Mercado Pago, se estima al 6,6 % del importe cobrado.
+            </p>
             {/* Detalle: para poder "llevar la cuenta" turno por turno */}
             {!!dataParaMostrar?.detalle?.length && (
                 <div

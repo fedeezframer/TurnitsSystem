@@ -1146,7 +1146,7 @@ function TeamManager_MiembroForm({
                                             [key]: e.target.checked,
                                         }))
                                     }
-                                    style={{ marginTop: 2, accentColor }}
+                                    style={{ width: 16, height: 16, flex: "0 0 16px", margin: "2px 0 0", accentColor }}
                                 />
                                 <span>
                                     <span

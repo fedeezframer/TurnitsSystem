@@ -15,3 +15,14 @@
 .fin-expenses > div:not(:first-child) { border-color:#e5ebe3!important; }
 .fin-panel :is(button,input,select):focus-visible { outline:2px solid #78a962; outline-offset:2px; }
 @media(max-width:600px){.fin-toolbar{align-items:stretch!important}.fin-toolbar > div{width:100%}.fin-kpi{min-height:110px}}
+
+.fin-colaboradores { margin: 16px 0; padding: 16px; border: 1px solid var(--turnits-line, #e3e9e1); border-radius: 16px; }
+.fin-colaboradores h3 { margin: 0 0 6px; }
+.fin-colaboradores p { margin: 6px 0 12px; font-size: 13px; color: var(--turnits-muted, #536459); }
+.fin-colaboradores details { padding: 10px 0; border-top: 1px solid var(--turnits-line, #e3e9e1); }
+.fin-colaboradores summary { cursor: pointer; font-size: 14px; }
+.fin-colaboradores summary strong { margin-inline-start: 6px; }
+.fin-colaborador-color { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline: 4px; }
+.fin-colaborador-servicio { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 10px 0; font-size: 13px; }
+.fin-colaborador-servicio small { display: block; color: var(--turnits-muted, #536459); }
+.fin-colaborador-servicio input { width: 68px; margin-inline-start: 4px; padding: 4px 6px; border: 1px solid var(--turnits-line, #e3e9e1); border-radius: 6px; font: inherit; }
