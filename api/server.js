@@ -1,3 +1,4 @@
+import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration } from "./plan-checkout.js";
 import { loadInternalMetrics } from "./internal-metrics.js";
 import express        from "express";
@@ -197,9 +198,13 @@ const PUSH_ICONOS_POR_TIPO = {
 // ══════════════════════════════════════════════════════════════
 let allowsAccountPush = async () => true;
 async function enviarPush(slug, { titulo, mensaje, tipo = "sistema", url = null, equipoId = null }) {
-  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return;
   try {
     if (!(await allowsAccountPush(slug, tipo))) return;
+    if (apnsConfigured()) {
+      enviarPushIos(slug, equipoId, { title: titulo, body: mensaje })
+        .catch(error => console.error("Error enviando aviso iOS:", error.message));
+    }
+    if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return;
     let consultaSubs = supabase.from("push_subscriptions")
       .select("id, endpoint, p256dh, auth").eq("slug", slug);
     // Las notificaciones del negocio siguen llegando a los dispositivos del
@@ -234,6 +239,21 @@ async function enviarPush(slug, { titulo, mensaje, tipo = "sistema", url = null,
   } catch (e) {
     console.error("❌ Error en enviarPush:", e.message);
   }
+}
+
+async function enviarPushIos(slug, equipoId, alert) {
+  const query = supabase.from("ios_push_devices").select("token, updated_at").eq("slug", slug);
+  const { data, error } = await (equipoId
+    ? query.or(`equipo_id.is.null,equipo_id.eq.${equipoId}`)
+    : query.is("equipo_id", null));
+  if (error) throw error;
+  const devices = new Map((data || []).map(device => [device.token, device.updated_at]));
+  const expired = await sendIosPush([...devices.keys()], alert);
+  await Promise.all(expired.map(async token => {
+    const { error } = await supabase.from("ios_push_devices").delete()
+      .eq("token", token).eq("updated_at", devices.get(token));
+    if (error) console.error("Error limpiando registro APNs:", error.message);
+  }));
 }
 
 // Nombres de las plantillas aprobadas en Meta (WhatsApp Manager).
@@ -977,7 +997,7 @@ async function requireAuth(req, res, next) {
     if (payload.rol === "empleado") {
       // Las sesiones de empleado sólo entran a su panel privado y a la
       // aprobación acotada de pagos pendientes de sus propios turnos.
-      const puedeGestionarPush = req.path === "/push/subscribe" && ["POST", "DELETE"].includes(req.method);
+      const puedeGestionarPush = ["/push/subscribe", "/push/ios-device"].includes(req.path) && ["POST", "DELETE"].includes(req.method);
       const puedeAprobarTurnoPropio = req.path === `/turnos/${req.params.id}` && req.method === "PUT" && !!req.params.id;
       const puedeCrearTurnoManualPropio = req.path === "/admin/turnos/manual" && req.method === "POST";
       if (!payload.equipoId) {
@@ -10167,6 +10187,31 @@ app.get("/cron/recordatorios-turno", requireAdminKey, async (_req, res) => {
 
 // El panel pide la clave pública para poder suscribirse (PushManager.subscribe
 // necesita la applicationServerKey en formato Uint8Array derivado de esto).
+app.all("/push/ios-device", requireAuth, async (req, res) => {
+  if (!["POST", "DELETE"].includes(req.method)) return res.sendStatus(405);
+  const { slug, rol } = req.auth;
+  if (!slug) return res.sendStatus(403);
+  const token = req.body?.token;
+  if (typeof token !== "string" || !/^(?:[a-f0-9]{2}){16,128}$/.test(token)) {
+    return res.status(400).json({ success: false, error: "Registro iOS inválido." });
+  }
+
+  const equipoId = rol === "empleado" ? req.empleado.id : null;
+  const table = supabase.from("ios_push_devices");
+  const deletion = () => {
+    const query = table.delete().eq("token", token).eq("slug", slug);
+    return equipoId ? query.eq("equipo_id", equipoId) : query.is("equipo_id", null);
+  };
+  const { error } = await (req.method === "DELETE" ? deletion() : table.upsert({
+    token, slug, equipo_id: equipoId, updated_at: new Date().toISOString(),
+  }, { onConflict: "token" }));
+  if (error) {
+    console.error("Error guardando registro APNs:", error.message);
+    return res.status(500).json({ success: false, error: "No se pudo actualizar el registro iOS." });
+  }
+  res.json({ success: true });
+});
+
 app.get("/push/vapid-public-key", (req, res) => {
   if (!VAPID_PUBLIC_KEY) return res.status(503).json({ success: false, error: "Web Push no configurado." });
   res.json({ success: true, publicKey: VAPID_PUBLIC_KEY });
@@ -10405,6 +10450,7 @@ app.listen(PORT, () => {
   ║   Turnits API v13.12                           ║
   ║   WhatsApp:  ${whatsappOk ? "✅ configurado" : "❌ sin configurar"}           ║
   ║   Web Push:  ${webpushOk  ? "✅ configurado" : "❌ sin configurar"}           ║
+  ║   APNs:      ${apnsConfigured() ? "✅ configurado" : "❌ sin configurar"}           ║
   ║   Puerto: ${PORT}                              ║
   ╚═══════════════════════════════════════════════╝
   `);

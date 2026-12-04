@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f61183c2eadf1c6ef708a22325a0adc38b9fb9d9
+          ref: 2f50911fa70778078690ae612586c64cfd949fc4
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -59,6 +59,16 @@ jobs:
           mkdir -p "$profiles"
           cp "$signing/app.mobileprovision" "$profiles/$profile_id.mobileprovision"
           echo "profile_path=$profiles/$profile_id.mobileprovision" >> "$GITHUB_ENV"
+      - name: Verify push entitlement in the signing profile
+        working-directory: web
+        run: |
+          set -euo pipefail
+          profile="$RUNNER_TEMP/turnits-signing/profile.plist"
+          if [ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:aps-environment' "$profile" 2>/dev/null || true)" != "production" ]; then
+            xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
+            echo "::error::Regenerate the Turnits App Store distribution profile with Push Notifications enabled (aps-environment: production)."
+            exit 1
+          fi
       - name: Archive and export the signed build
         working-directory: web
         run: |
