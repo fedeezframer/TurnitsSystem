@@ -195,3 +195,26 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
   .turnits-account-page .turnits-account-content { transition: none !important; animation: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .turnits-account-switch, .turnits-account-switch-thumb { transition: none; } }
+
+.account-plan-usage {
+  --account-usage-fill: var(--account-primary);
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 100%;
+  block-size: 8px;
+  margin-block-start: 7px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--account-border);
+  color: var(--account-usage-fill);
+}
+.account-plan-usage[data-near-limit="true"] { --account-usage-fill: var(--account-warning); }
+.account-plan-usage::-webkit-progress-bar { background: var(--account-border); border-radius: inherit; }
+.account-plan-usage::-webkit-progress-value { background: var(--account-usage-fill); border-radius: 999px; }
+.account-plan-usage::-moz-progress-bar { background: var(--account-usage-fill); border-radius: 999px; }
+@media (forced-colors: active) {
+  .account-plan-usage { forced-color-adjust: none; --account-border: ButtonFace; --account-usage-fill: Highlight; outline: 1px solid ButtonText; }
+  .account-plan-usage[data-near-limit="true"] { --account-usage-fill: Highlight; }
+}
