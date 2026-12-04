@@ -19,6 +19,14 @@ import { createPortal } from "react-dom"
 import './perfil.css'
 import { AgendaPanel_useContainerWidth, AgendaPanel_getSlug, AgendaPanel_getToken, AgendaPanel_filtrarPasados, AgendaPanel_esPendienteAprobacion, AgendaPanel_hoyISO, AgendaPanel_cleanTel, AgendaPanel_formatFecha, AgendaPanel_wrapperBase, AgendaPanel_mockDias, AgendaPanel_globalCSS, AgendaPanel_FONT_BODY, AgendaPanel_SURFACE, AgendaPanel_HAIRLINE, AgendaPanel_INK, AgendaPanel_FONT_DISPLAY, AgendaPanel_SLATE, AgendaPanel_tieneExtras, AgendaPanel_GHOST, AgendaPanel_extrasLabel, AgendaPanel_metodoPagoLabel, AgendaPanel_formatMonto, AgendaPanel_estadoPagoLabel, AgendaPanel_labelStyle, AgendaPanel_inputStyle, AgendaPanel_tieneReprogramacionPendiente, AgendaPanel_faltaProfesional, AgendaPanel_formatFechaParts } from "./common"
 
+function reprogramacionVencida(modal: any, ahora = Date.now()) {
+    const propuesta = modal?.turno?.reprogramacion_pendiente
+    if (!propuesta) return false
+    const instante = (fecha: string, hora: string) => Date.parse(`${fecha}T${String(hora || "").slice(0, 5)}:00-03:00`)
+    return instante(modal.fecha, modal.turno.hora) <= ahora
+        || instante(propuesta.fecha_propuesta, propuesta.hora_propuesta) <= ahora
+}
+
 function AgendaPanel(props: any) {
     const branchAdmin = useBranchAdmin()
     const {
@@ -61,6 +69,14 @@ function AgendaPanel(props: any) {
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
     const [modal, setModal] = React.useState<any>(null)
+    const [reprogramacionExpirada, setReprogramacionExpirada] = React.useState(false)
+    React.useEffect(() => {
+        if (!modal?.turno?.reprogramacion_pendiente) return
+        const actualizar = () => setReprogramacionExpirada(reprogramacionVencida(modal))
+        actualizar()
+        const timer = window.setInterval(actualizar, 1000)
+        return () => window.clearInterval(timer)
+    }, [modal])
     const [cancelando, setCancelando] = React.useState(false)
     const [cancelOk, setCancelOk] = React.useState(false)
     const [cancelError, setCancelError] = React.useState("")
@@ -205,7 +221,10 @@ function AgendaPanel(props: any) {
     }, [baseUrl, calendario])
 
     React.useEffect(() => {
-        if (false) return
+        if (accion === "aprobar" && reprogramacionVencida(modal)) {
+            setReprogramacionExpirada(true)
+            return
+        }
         const refrescar = () => {
             if (document.visibilityState !== "hidden") fetchAgenda()
         }
@@ -699,6 +718,7 @@ function AgendaPanel(props: any) {
     const modalReprogramacion = modal
         ? modal.turno.reprogramacion_pendiente
         : null
+    const cambioVencido = reprogramacionExpirada || reprogramacionVencida(modal)
 
     const modalEquipoNombre = modal?.turno?.equipo_nombre || ""
     // El selector de "asignar profesional" solo se muestra para turnos
@@ -1235,7 +1255,7 @@ function AgendaPanel(props: any) {
                                                     marginBottom: 6,
                                                 }}
                                             >
-                                                Pide reprogramar
+                                                {cambioVencido ? "Solicitud vencida" : "Pide reprogramar"}
                                             </div>
                                             <div
                                                 style={{
@@ -1259,6 +1279,7 @@ function AgendaPanel(props: any) {
                                                 </strong>
                                             </div>
 
+                                            {cambioVencido && !reprogramarOk && <p style={{ fontSize: 12, margin: "0 0 10px", color: AgendaPanel_SLATE }}>El turno original o el horario propuesto ya pasó.</p>}
                                             {reprogramarOk ? (
                                                 <div
                                                     style={{
@@ -1289,13 +1310,13 @@ function AgendaPanel(props: any) {
                                                                 "aprobar"
                                                             )
                                                         }
-                                                        disabled={reprogramando}
+                                                        disabled={reprogramando || cambioVencido}
                                                         style={{
                                                             flex: 1,
                                                             padding: "9px 10px",
                                                             borderRadius: 10,
                                                             border: "none",
-                                                            cursor: reprogramando
+                                                            cursor: cambioVencido ? "not-allowed" : reprogramando
                                                                 ? "wait"
                                                                 : "pointer",
                                                             background:
@@ -1306,9 +1327,9 @@ function AgendaPanel(props: any) {
                                                             fontFamily:
                                                                 AgendaPanel_FONT_BODY,
                                                             opacity:
-                                                                reprogramando &&
+                                                                cambioVencido || (reprogramando &&
                                                                 reprogramandoAccion !==
-                                                                    "aprobar"
+                                                                    "aprobar")
                                                                     ? 0.35
                                                                     : 1,
                                                         }}
