@@ -18,6 +18,43 @@ import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { FINANZAS_GASTO_GUIAS, FINANZAS_PICKER_CSS, finanzasFechaParse, finanzasFechaISO, FINANZAS_FECHA_CSS, finanzasHoyLocal, MenuFooter_getSlug, MenuFooter_getToken, FinanzasGasto, finanzasMetricasNegocio, FINANZAS_CATEGORIAS, FINANZAS_CATEGORIAS_MANUALES, FINANZAS_GASTO_TIPOS } from "./common"
 
+type Colaborador = {
+    id: string
+    nombre: string
+    neto: number
+    servicios: { nombre: string; turnos: number; cobrado: number; neto: number }[]
+}
+
+function ColaboradoresFinanzas({ miembros, money }: { miembros: Colaborador[]; money: (n: number) => string }) {
+    const [porcentajes, setPorcentajes] = useState<Record<string, string>>({})
+    if (!miembros.length) return null
+    const colores = ["#7951a8", "#176980", "#a74927", "#366c42", "#a13467"]
+    return <section className="fin-colaboradores" aria-labelledby="fin-colaboradores-title">
+        <h3 id="fin-colaboradores-title">Colaboradores</h3>
+        <p>Los importes usan los cobros registrados después de comisiones. Ingresá el porcentaje acordado por servicio para estimar la liquidación del período.</p>
+        {miembros.map((miembro, index) => {
+            const pagar = miembro.servicios.reduce((total, servicio) => {
+                const porcentaje = Number(porcentajes[JSON.stringify([miembro.id, servicio.nombre])] || 0)
+                return total + Math.round(Math.max(0, servicio.neto) * porcentaje) / 100
+            }, 0)
+            return <details key={miembro.id}>
+                <summary><span className="fin-colaborador-color" style={{ background: colores[index % colores.length] }} /> {miembro.nombre} <strong>{money(miembro.neto)} netos</strong></summary>
+                {miembro.servicios.map(servicio => {
+                    const key = JSON.stringify([miembro.id, servicio.nombre])
+                    return <div key={key} className="fin-colaborador-servicio">
+                        <div><strong>{servicio.nombre}</strong><small>{servicio.turnos} turnos · {money(servicio.cobrado)} cobrados · {money(servicio.neto)} netos</small></div>
+                        <label>Participación (%) <input type="number" min="0" max="100" step="0.5" inputMode="decimal" value={porcentajes[key] ?? ""} onChange={event => {
+                            const valor = event.target.value
+                            if (valor === "" || (Number(valor) >= 0 && Number(valor) <= 100)) setPorcentajes(prev => ({ ...prev, [key]: valor }))
+                        }} /></label>
+                    </div>
+                })}
+                <p><strong>A liquidar estimado: {miembro.servicios.some(servicio => porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== undefined && porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== "") ? money(pagar) : "Ingresá los porcentajes"}</strong></p>
+            </details>
+        })}
+    </section>
+}
+
 function FinanzasGastoIcon({ kind, size = 20 }: { kind: string; size?: number }) {
     const paths: Record<string, React.ReactNode> = {
         productos: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5" /></>,
@@ -394,6 +431,11 @@ function FinanzasPanel({
                                 "#172033",
                             ],
                             [
+                                "Ingresos netos cobrados",
+                                summary.ingresosNetos ?? null,
+                                "#18732a",
+                            ],
+                            [
                                 "Gastos totales",
                                 summary.gastosTotales,
                                 "#b73535",
@@ -616,12 +658,11 @@ function FinanzasPanel({
                                         marginTop: 3,
                                     }}
                                 >
-                                    Las comisiones de Mercado Pago y Turnits se
-                                    calculan automáticamente y aparecen en el
-                                    gráfico.
+                                    El neto parte de los cobros registrados y descuenta las comisiones de Mercado Pago y Turnits. Cuando falta la comisión de Mercado Pago, se estima al 6,6 % del importe cobrado, incluida la seña cuando corresponde.
                                 </div>
                             </div>
                         </div>
+                        <ColaboradoresFinanzas miembros={summary.colaboradores || []} money={money} />
                         {gastos.length === 0 ? (
                             !error && <PanelEmptyState>Todavía no cargaste gastos para este mes.</PanelEmptyState>
                         ) : (

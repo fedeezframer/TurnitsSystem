@@ -22,6 +22,7 @@ import { MenuFooterMiembro, NotificacionesFlotantes } from "./cuenta"
 import { TurnitsBetaInstallPrompt, TurnitsGlobalSaveBar, QrFlotante } from "./interfaz"
 import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
 import { TurnitsDashboard_MetricCard, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming } from "./dashboard"
+import "./design-refresh.css"
 
 function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const discardRevision = useGlobalDiscardRevision()
@@ -532,9 +533,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         })
     }
     const card: React.CSSProperties = {
-        background: "#fff",
-        border: "1px solid #e6ebf0",
-        borderRadius: 16,
+        background: "var(--turnits-surface)",
+        border: "1px solid var(--turnits-line)",
+        borderRadius: 18,
         padding: 16,
         boxShadow: "0 2px 8px rgba(15,23,42,.04)",
     }
@@ -590,19 +591,19 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             />
             {!isMobile && (
                 <aside
+                    className="turnits-sidebar"
                     style={
                         {
                             position: "relative",
-                            width: 252,
-                            flex: "0 0 252px",
+                            width: "min(400px, 32vw)",
+                            flexShrink: 0,
                             height: "100vh",
                             overflow: "hidden",
-                            background:
-                                "linear-gradient(180deg,#fbfcff 0%,#f6f7fb 100%)",
-                            borderRight: "1px solid #eef1f6",
+                            background: "#fcfffc",
+                            borderRight: "1px solid var(--turnits-line)",
                             display: "flex",
                             flexDirection: "column",
-                            padding: "26px 18px",
+                            padding: "26px 24px 22px",
                             boxSizing: "border-box",
                             "--accent": accentColor,
                         } as React.CSSProperties
@@ -614,7 +615,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             position: "relative",
                             marginBottom: 30,
                             display: "flex",
-                            justifyContent: "center",
+                            justifyContent: "flex-start",
                         }}
                     >
                         <BrandMark
@@ -648,6 +649,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             )}
             <main
                 key={discardRevision}
+                className="turnits-panel-content"
                 style={{
                     flex: 1,
                     minWidth: 0,
@@ -659,6 +661,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             >
                 {isMobile && (
                     <div
+                        className="turnits-mobile-topbar"
                         style={{
                             position: "sticky",
                             top: 0,
@@ -667,7 +670,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             display: "flex",
                             alignItems: "center",
                             padding: "6px 16px",
-                            background: "rgba(248,250,252,.94)",
+                            background: "var(--turnits-surface)",
                             backdropFilter: "blur(14px)",
                             WebkitBackdropFilter: "blur(14px)",
                             borderBottom: "1px solid #eef1f6",
@@ -689,7 +692,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         padding: isMobile ? "16px 16px 112px" : 0,
                     }}
                 >
-                    <div style={{ margin: "6px 0 20px" }}>
+                    <div className="turnits-section-heading" style={{ margin: "6px 0 20px" }}>
                         <div
                             style={{
                                 color: "#64748b",
@@ -700,6 +703,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             Mi espacio de trabajo
                         </div>
                         <h1
+                            className="turnits-section-heading-title"
                             style={{
                                 fontSize: 28,
                                 letterSpacing: "-.03em",
@@ -710,6 +714,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             {titulo}
                         </h1>
                         <div
+                            className="turnits-section-heading-subtitle"
                             style={{
                                 color: "#8491a3",
                                 fontSize: 13,
