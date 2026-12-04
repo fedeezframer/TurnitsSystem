@@ -1037,7 +1037,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-reduction-title{margin:0;color:#000;font-size:34px;line-height:42px;font-weight:700;letter-spacing:-.6px}
           .tn-reduction-description{max-width:570px;margin:8px auto 0;font-size:16px;line-height:20px;color:#111}
           .tn-reduction-art{position:relative;overflow:hidden;width:330px;aspect-ratio:330/295;max-width:100%;margin:20px auto 0}
-          .tn-reduction-art img{position:absolute;left:50%;top:-44.068%;transform:translateX(-50%);width:205.76%;height:auto;max-width:none}
+          .tn-reduction-art img{position:absolute;left:50%;top:-44.068%;transform:translateX(-50%);width:205.76%;height:auto;max-width:none;filter:contrast(1.45);mix-blend-mode:multiply}
           .tn-reduction-details{margin:8px auto 0;max-width:600px;font-size:13px;line-height:20px;color:#475569}
           .tn-reduction-details p{margin:8px 0}
           .tn-reduction-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:22px}
