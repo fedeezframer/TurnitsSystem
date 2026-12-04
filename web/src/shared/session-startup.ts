@@ -59,11 +59,11 @@ export function clearStoredBusinessSession() {
   }
 }
 
-export function isVerifiedExpiredPlan(session: StoredSession, response: SessionVerification) {
+export function isVerifiedBusinessPlanState(session: StoredSession, response: SessionVerification, expired: boolean) {
   const data = response.data;
   return response.ok && data?.active === true && data.slug === session.slug &&
     (!session.role || session.role === "owner") && (!data.rol || data.rol === "owner") &&
-    data.suscripcion?.vencida === true;
+    data.suscripcion?.vencida === expired;
 }
 
 export async function verifyStoredSession(apiUrl: string, token: string): Promise<SessionVerification> {

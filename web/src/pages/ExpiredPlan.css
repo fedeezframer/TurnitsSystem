@@ -47,7 +47,10 @@
   min-height: 42px;
   box-sizing: border-box;
   padding: 8px 10px;
+  border: 0;
   border-radius: 11px;
+  font-family: inherit;
+  cursor: pointer;
   color: #fff;
   background: #1b6b1a;
   font-size: 18px;

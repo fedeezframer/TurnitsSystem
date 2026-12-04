@@ -2,7 +2,7 @@ import { Browser } from "@capacitor/browser"
 import { useEffect, useRef, useState } from "react"
 import { Navigate, useNavigate } from "react-router"
 import { appConfig } from "../config"
-import { clearStoredBusinessSession, isVerifiedExpiredPlan, selectStoredSession, verifyStoredSession } from "../shared/session-startup"
+import { clearStoredBusinessSession, isVerifiedBusinessPlanState, selectStoredSession, verifyStoredSession } from "../shared/session-startup"
 import "./ExpiredPlan.css"
 
 export default function ExpiredPlan() {
@@ -15,6 +15,7 @@ export default function ExpiredPlan() {
   const role = session?.role
   const [confirmedToken, setConfirmedToken] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [browserError, setBrowserError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const confirmed = Boolean(token && confirmedToken === token)
   const changeAccount = () => {
@@ -34,29 +35,56 @@ export default function ExpiredPlan() {
         return
       }
       if (!response.ok) throw new Error("Session verification failed")
-      if (isVerifiedExpiredPlan(session, response)) setConfirmedToken(token)
+      if (isVerifiedBusinessPlanState(session, response, true)) setConfirmedToken(token)
       else void navigate("/app", { replace: true })
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [token, slug, role, navigate, attempt])
   useEffect(() => { if (confirmed) heading.current?.focus({ preventScroll: true }) }, [confirmed])
   useEffect(() => {
-    if (!appConfig.nativeBusinessApp) return
+    if (!appConfig.nativeBusinessApp || !token || !session) return
     let active = true
-    const check = () => {
+    let requestInFlight = false
+    const finish = () => {
       if (!active || !checking.current) return
       checking.current = false
       void navigate("/app", { replace: true })
     }
-    const listener = Browser.addListener("browserFinished", check).catch(() => null)
-    const visible = () => { if (!document.hidden) check() }
+    const check = async () => {
+      if (!active || !checking.current || requestInFlight) return
+      requestInFlight = true
+      try {
+        const response = await verifyStoredSession(appConfig.apiUrl, token)
+        if (!active || !checking.current || selectStoredSession()?.token !== token ||
+            !isVerifiedBusinessPlanState(session, response, false)) return
+        await Browser.close()
+        finish()
+      } catch {
+        // Keep checking while the browser is still open.
+      } finally { requestInFlight = false }
+    }
+    const listener = Browser.addListener("browserFinished", finish).catch(() => null)
+    const timer = window.setInterval(check, 3000)
+    const visible = () => { if (!document.hidden) void check() }
     document.addEventListener("visibilitychange", visible)
     return () => {
       active = false
+      window.clearInterval(timer)
       document.removeEventListener("visibilitychange", visible)
       void listener.then(handle => handle?.remove()).catch(() => {})
     }
-  }, [navigate])
+  }, [token, slug, role, navigate])
+  async function openPlans() {
+    if (checking.current) return
+    setBrowserError(false)
+    checking.current = true
+    try {
+      await Browser.open({ url: new URL("/planes", appConfig.siteUrl).href })
+    } catch {
+      checking.current = false
+      setBrowserError(true)
+    }
+  }
   if (!slug) return <Navigate to="/login" replace />
   if (!confirmed) return <main className="expired-plan">
     <section className="expired-plan-content">
@@ -72,10 +100,10 @@ export default function ExpiredPlan() {
       </div>
       <h1 ref={heading} tabIndex={-1} id="expired-plan-title">Tu plan venció</h1>
       <p>Tu agenda se encuentra deshabilitada temporalmente</p>
-      <a className="expired-plan-primary" href={new URL("/planes", appConfig.siteUrl).href}
-        onClickCapture={() => { checking.current = true }}>
+      <button type="button" className="expired-plan-primary" onClick={openPlans}>
         Ver planes <img src="/assets/account/expired-plan-arrow.svg" alt="" width="18" height="18" />
-      </a>
+      </button>
+      {browserError && <p role="alert">No pudimos abrir los planes. Volvé a intentar.</p>}
       <button type="button" className="expired-plan-switch" onClick={changeAccount}>Cambiar de cuenta</button>
     </section>
   </main>
