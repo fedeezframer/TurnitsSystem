@@ -12,7 +12,7 @@ import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloade
 import { consumerHeaders } from "../shared/consumer-session"
 import { bookingSteps, resolveBookingStep } from "../shared/booking-flow"
 import * as React from "react"
-import { cardRadius, iconRadius, type BusinessAppearance } from "../shared/appearance.js"
+import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, type BusinessAppearance } from "../shared/appearance.js"
 import { promoAppliesOn, promoAppliesAt, promoDaysLabel } from "../shared/promotions.js"
 import type {MapBranch} from "../components/BranchMap"
 const BranchSelection=React.lazy(()=>import("../components/BranchMap").then(m=>({default:m.BranchSelection})))
@@ -30,13 +30,7 @@ const MAX_BYTES = 3 * 1024 * 1024 // 3MB
 const GRID_GAP = 10
 const CUALQUIER_PROFESIONAL = "cualquiera"
 
-export const DEFAULT_TEMA = {
-    primario: "#1F2937",
-    secundario: "#6B7280",
-    fondo: "#FFFFFF",
-    texto: "#111827",
-    acento: "#9CA3AF",
-}
+export const DEFAULT_TEMA = DEFAULT_BOOKING_THEME
 
 // Máximo de días que se muestran en el paso de elegir día (2 filas de 4)
 const MAX_DIAS_VISIBLES = 8

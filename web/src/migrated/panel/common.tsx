@@ -2,7 +2,7 @@ import type { SubscriptionDraft } from "./suscripciones"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { appConfig } from "../../config"
 import { loadQuoteMode } from "../../shared/agenda-mode"
-import { DEFAULT_APPEARANCE, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
+import { DEFAULT_APPEARANCE, DEFAULT_BOOKING_THEME, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
 import type { BusinessAppearance } from "../../shared/appearance.js"
 import { perfilDraft, perfilPayload } from "../../shared/profile-draft"
 import * as React from "react"
@@ -3647,11 +3647,7 @@ interface ThemeEditor_Tema extends BusinessAppearance {
 
 const ThemeEditor_TEMA_DEFAULT: ThemeEditor_Tema = {
     ...DEFAULT_APPEARANCE,
-    primario: "#1F2937",
-    secundario: "#6B7280",
-    fondo: "#FFFFFF",
-    texto: "#111827",
-    acento: "#9CA3AF",
+    ...DEFAULT_BOOKING_THEME,
 }
 
 const ThemeEditor_COLOR_KEYS: Array<keyof ThemeEditor_Tema> = [

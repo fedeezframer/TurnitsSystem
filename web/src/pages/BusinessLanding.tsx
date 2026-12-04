@@ -12,6 +12,7 @@ import { SocialIcon } from "../components/SocialIcon"
 import whatsappLogo from "../components/whatsapp-icon.svg"
 import arrowUpRightIcon from "../components/bi_arrow-up-short.svg"
 import { enlacesPublicos } from "../shared/socials.js"
+import { bookingTheme } from "../shared/appearance.js"
 import { promoAppliesOn, promoDaysLabel } from "../shared/promotions.js"
 import "./BusinessLanding.css"
 
@@ -19,7 +20,6 @@ import "./BusinessLanding.css"
 // Reúne lo que más impacta en la reserva (Offer por subasta, combos y
 // promociones) con datos que el negocio ya configura desde el panel.
 
-const DEFAULT_COLOR = "#196b1f"
 const money = (value: number) => `$${Number(value || 0).toLocaleString("es-AR")}`
 const maskedIcon = (source: string): React.CSSProperties => ({ maskImage: `url("${source}")`, WebkitMaskImage: `url("${source}")` })
 
@@ -319,7 +319,7 @@ export default function BusinessLanding() {
   if (state === "paused") return <AgendaClosed />
   if (state === "loading") return <BrandPreloader />
 
-  const color = /^#[0-9a-f]{6}$/i.test(negocio?.tema?.acento || "") ? negocio.tema.acento : /^#[0-9a-f]{6}$/i.test(negocio?.tema?.primario || "") ? negocio.tema.primario : DEFAULT_COLOR
+  const color = bookingTheme(negocio?.tema, negocio?.plan !== "gratis").acento
   const style = { "--bl-color": color, "--bl-ink": readableAccent(color) } as React.CSSProperties
   const name = title || "Negocio"
   const logo = !logoFailed && (perfil?.foto_perfil_url || negocio?.logo_url)

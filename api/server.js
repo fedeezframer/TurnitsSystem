@@ -13,7 +13,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { businessIcon } from "./business-appearance.js";
-import { appearanceChanges, DEFAULT_APPEARANCE } from "../web/src/shared/appearance.js";
+import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
 import { validCategories } from "../web/src/shared/categories.js";
 import { createBrowse } from "./browse.js";
@@ -2427,7 +2427,7 @@ const { data: user, error } = await supabase.from("usuarios")
         tiene_mp:            !!mpDisponibleToken,
         plan:                user.plan                || "gratis",
         agenda_sin_pagos:    agendaSinPagos,
-        tema:                user.tema ? { ...user.tema, ...(!planTieneFuncionesPremium(user.plan) ? DEFAULT_APPEARANCE : {}) } : null,
+        tema:                bookingTheme(user.tema, planTieneFuncionesPremium(user.plan)),
         logo_url:            await businessIcon(supabase, slug, user.logo_url),
         metodos_pago_disponibles,
         datos_bancarios:     transferenciaDisponible ? (datosBancariosPublicos || {}) : null,
@@ -5188,7 +5188,7 @@ app.get("/admin/tema/:slug", requireAuth, async (req, res) => {
     res.json({
       success: true,
       plan: user.plan || "gratis",
-      tema: user.tema || {},
+      tema: bookingTheme(user.tema, planTieneFuncionesPremium(user.plan)),
       logo_url: await businessIcon(supabase, slug, user.logo_url),
       paletas_personalizadas: user.paletas_personalizadas || [],
     });
