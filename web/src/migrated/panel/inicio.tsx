@@ -3089,7 +3089,7 @@ function RendimientoEquipo(props: any) {
             </div>
 
             <p style={{ fontSize: 11, color: "var(--turnits-muted, #64748b)", margin: "0 0 8px" }}>
-                Cobros registrados menos comisiones del pago. Si falta la comisión de Mercado Pago, se estima al 6,6 % del importe cobrado.
+                Cobros menos comisiones registradas. Si falta el dato de un pago, su comisión queda pendiente de registrar.
             </p>
             {/* Detalle: para poder "llevar la cuenta" turno por turno */}
             {!!dataParaMostrar?.detalle?.length && (
