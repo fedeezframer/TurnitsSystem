@@ -5875,7 +5875,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     });
 
     const turnosMes = turnosMesRes.data || [];
-    const porcentajeComision = Number(miembro.comision_por_servicio ?? 0);
+    const porcentajeComision = miembro.puede_recibir_pagos_personales ? 100 : Number(miembro.comision_por_servicio ?? 0);
     const comisionDelTurno = (turno) => turno.estado === "pendiente" || turno.pago_estado !== "aprobado"
       ? 0 : Math.round(Math.max(0, cobroTurno(turno).neto) * porcentajeComision / 100);
     const ingresosMes = turnosMes.reduce((total, turno) => total + comisionDelTurno(turno), 0) / 100;
@@ -5937,7 +5937,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
       inicio: {
         turnos: turnosMes.length,
         ingresos: ingresosMes,
-        comision_por_servicio: miembro.comision_por_servicio,
+        comision_por_servicio: miembro.puede_recibir_pagos_personales ? 100 : miembro.comision_por_servicio,
         clientes: clientesMes,
         ticket_promedio: turnosMes.length ? ingresosMes / turnosMes.length : 0,
         turnos_hoy: turnosHoy.length,
