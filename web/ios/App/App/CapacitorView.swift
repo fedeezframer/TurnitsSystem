@@ -49,7 +49,7 @@ final class FirstSessionPermissionsPlugin: CAPPlugin, CAPBridgedPlugin {
 final class PlanBrowserPlugin: CAPPlugin, CAPBridgedPlugin, SFSafariViewControllerDelegate {
     let identifier = "PlanBrowserPlugin"
     let jsName = "PlanBrowser"
-    let pluginMethods = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
 
     private var browser: SFSafariViewController?
     private var pending: CAPPluginCall?
@@ -95,9 +95,10 @@ final class PlanBrowserPlugin: CAPPlugin, CAPBridgedPlugin, SFSafariViewControll
         }
     }
 
-    @MainActor
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-        if browser === controller { finish() }
+        Task { @MainActor [weak self, weak controller] in
+            if let self, let controller, self.browser === controller { self.finish() }
+        }
     }
 
     @MainActor
