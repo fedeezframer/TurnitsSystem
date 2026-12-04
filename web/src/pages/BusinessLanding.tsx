@@ -126,6 +126,19 @@ function offerLink(slug: string, offer: Offer) {
   return `/agenda/${encodeURIComponent(slug)}?${params}`
 }
 
+function NotFound({ message, detail }: { message: string; detail: string }) {
+  return (
+    <main className="app-page">
+      <section className="app-card">
+        <img className="app-brand" src={appConfig.logoUrl} alt="Turnits" />
+        <h1>{message}</h1>
+        <p>{detail}</p>
+        <Link className="app-button" to="/">Ir a Turnits</Link>
+      </section>
+    </main>
+  )
+}
+
 export default function BusinessLanding() {
   const slug = (useParams().slug || "").trim().toLowerCase()
   const [state, setState] = React.useState<"loading" | "ready" | "missing" | "paused">("loading")
@@ -315,7 +328,8 @@ export default function BusinessLanding() {
     if (offers.length && offers.some(o => Date.parse(o.cierre) <= serverNow)) loadOffers()
   }, [serverNow > 0 && offers.some(o => Date.parse(o.cierre) <= serverNow), loadOffers])
 
-  if (!slug || state === "missing" || state === "paused") return <AgendaClosed />
+  if (!slug || state === "missing") return <NotFound message="No encontramos este negocio" detail="Revisá el enlace o buscá el negocio desde Turnits." />
+  if (state === "paused") return <AgendaClosed />
   if (state === "loading") return <BrandPreloader />
 
   const color = /^#[0-9a-f]{6}$/i.test(negocio?.tema?.acento || "") ? negocio.tema.acento : /^#[0-9a-f]{6}$/i.test(negocio?.tema?.primario || "") ? negocio.tema.primario : DEFAULT_COLOR
