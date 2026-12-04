@@ -6511,16 +6511,15 @@ app.delete('/admin/equipo/:id/promociones/:promocionId',requireAuth,promocionesA
   invalidateCache(slug);res.json({success:true});
 }));
 
-// Para turnos anteriores al registro de fee_details, estimar solo sobre el
-// importe aprobado en Mercado Pago (puede ser una seña).
+// Solo se descuentan las comisiones registradas. Un valor nulo indica que falta el dato.
 const camposCobroTurno = "metodo_pago, pago_estado, monto_pagado, comision_mp, comision_plataforma";
 function cobroTurno(turno) {
   const cobrado = turno.pago_estado === "aprobado" ? Number(turno.monto_pagado || 0) : 0;
-  const estimada = turno.metodo_pago === "mercadopago" && cobrado > 0 && turno.comision_mp == null;
-  const mp = Math.round((estimada ? cobrado * 0.066 : Number(turno.comision_mp || 0)) * 100);
+  const faltaComisionMp = turno.metodo_pago === "mercadopago" && cobrado > 0 && turno.comision_mp == null;
+  const mp = Math.round(Number(turno.comision_mp || 0) * 100);
   const turnits = Math.round(Number(turno.comision_plataforma || 0) * 100);
   const bruto = Math.round(cobrado * 100);
-  return { bruto, mp, turnits, neto: bruto - mp - turnits, estimada };
+  return { bruto, mp, turnits, neto: bruto - mp - turnits, faltaComisionMp };
 }
 
 app.get("/finanzas/:slug", requireAuth, async (req, res) => {
@@ -6578,12 +6577,12 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const colaboradores = new Map(equipo.filter(m => !m.es_dueño).map(m => [m.id, {
       id: m.id, nombre: [m.nombre, m.apellido].filter(Boolean).join(" "), servicios: new Map(),
     }]));
-    let cobrado = 0, mp = 0, turnosComisionEstimada = 0;
+    let cobrado = 0, mp = 0, turnosSinComisionMp = 0;
     for (const turno of turnos) {
       const cobro = cobroTurno(turno);
       cobrado += cobro.bruto;
       mp += cobro.mp;
-      if (cobro.estimada) turnosComisionEstimada++;
+      if (cobro.faltaComisionMp) turnosSinComisionMp++;
       const miembro = colaboradores.get(turno.equipo_id);
       if (!miembro || cobro.bruto <= 0) continue;
       const nombre = turno.servicio_nombre || "Servicio";
@@ -6622,7 +6621,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const ratioVariable = ingresosBrutos > 0 ? gastosVariables / ingresosBrutos : null;
     const puntoEquilibrio = ratioVariable !== null && ratioVariable < 1 ? gastosFijos / (1 - ratioVariable) : null;
     res.json({ success: true, periodo: mes, summary: {
-      ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosComisionEstimada, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
+      ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
       categorias: categorias.map(c => ({ ...c, porcentajeIngresos: ingresosBrutos > 0 ? Number(c.total) / ingresosBrutos * 100 : null, label: etiquetas[c.categoria] || c.categoria })),
