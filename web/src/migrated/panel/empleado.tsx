@@ -17,11 +17,11 @@ import {
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
-import { AgendaPanel_hoyISO, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_shortMoney, AgendaPanel_labelStyle, AgendaPanel_inputStyle, TurnitsDashboard_money } from "./common"
+import { AgendaPanel_hoyISO, MenuFooter_cerrarSesion, NAV_ITEMS, AgendaPanel_labelStyle, AgendaPanel_inputStyle, TurnitsDashboard_money } from "./common"
 import { MenuFooterMiembro, NotificacionesFlotantes } from "./cuenta"
 import { TurnitsBetaInstallPrompt, TurnitsGlobalSaveBar, QrFlotante } from "./interfaz"
 import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
-import { TurnitsDashboard_MetricCard, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming } from "./dashboard"
+import { TurnitsDashboard_Content } from "./dashboard"
 import "./design-refresh.css"
 
 function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
@@ -554,6 +554,31 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         borderColor: "#e2e5e9",
         boxShadow: "none",
     }
+    const inicioStats = React.useMemo(() => {
+        const inicio = data?.inicio
+        const propios = (Array.isArray(data?.turnos) ? data.turnos : [])
+            .filter((turno: any) => turno.estado !== "pendiente" && turno.estado !== "cancelado")
+        const mes = AgendaPanel_hoyISO().slice(0, 7)
+        const servicios = new Map<string, number>()
+        for (const turno of propios) {
+            if (turno.fecha?.startsWith(mes) && turno.servicio) {
+                servicios.set(turno.servicio, (servicios.get(turno.servicio) || 0) + 1)
+            }
+        }
+        const turnosDelMes = [...servicios.values()].reduce((total, cantidad) => total + cantidad, 0)
+        return {
+            ...inicio?.stats,
+            turnosMes: inicio?.turnos,
+            ventas: { volumenMes: inicio?.ingresos },
+            clientesNuevos: inicio?.clientes,
+            serviciosMasPedidos: [...servicios].sort((a, b) => b[1] - a[1]).map(([nombre, cantidad]) => ({
+                nombre,
+                porcentaje: cantidad / turnosDelMes * 100,
+            })),
+            clientesRecientes: [...propios].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
+                .map(turno => ({ ...turno, nombre: turno.cliente })),
+        }
+    }, [data])
     const titulo = (
         {
             inicio: "Inicio",
@@ -609,7 +634,6 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         } as React.CSSProperties
                     }
                 >
-                    <AmbientOrbs accentColor={accentColor} />
                     <div
                         style={{
                             position: "relative",
@@ -692,7 +716,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         padding: isMobile ? "16px 16px 112px" : 0,
                     }}
                 >
-                    <div className="turnits-section-heading" style={{ margin: "6px 0 20px" }}>
+                    {tab !== "inicio" && <div className="turnits-section-heading" style={{ margin: "6px 0 20px" }}>
                         <div
                             style={{
                                 color: "#64748b",
@@ -727,7 +751,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 : ""}
                             . Administrá tu agenda y tus servicios.
                         </div>
-                    </div>
+                    </div>}
                     {((tab === "horarios" && puedeHorarios) ||
                         (tab === "pagos" && puedePagos)) && (
                         <div
@@ -770,69 +794,14 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     ) : tab === "equipo" ? (
                         <SucursalEmpleado api={api} slug={slug} token={token}/>
                     ) : tab === "inicio" ? (
-                        <div style={{ display: "grid", gap: 14 }}>
-                            <section
-                                style={{
-                                    display: "grid",
-                                    gridTemplateColumns:
-                                        "repeat(auto-fit,minmax(185px,1fr))",
-                                    gap: 12,
-                                }}
-                            >
-                                <TurnitsDashboard_MetricCard
-                                    label="Turnos este mes"
-                                    value={Number(
-                                        data?.inicio?.turnos || 0
-                                    ).toLocaleString("es-AR")}
-                                />
-                                <TurnitsDashboard_MetricCard
-                                    label="Ingresos este mes"
-                                    value={TurnitsDashboard_shortMoney(
-                                        Number(data?.inicio?.ingresos || 0)
-                                    )}
-                                />
-                                <TurnitsDashboard_MetricCard
-                                    label="Clientes"
-                                    value={Number(
-                                        data?.inicio?.clientes || 0
-                                    ).toLocaleString("es-AR")}
-                                />
-                                <TurnitsDashboard_MetricCard
-                                    label="Ticket promedio"
-                                    value={TurnitsDashboard_shortMoney(
-                                        Number(
-                                            data?.inicio?.ticket_promedio || 0
-                                        )
-                                    )}
-                                />
-                            </section>
-                            <section
-                                style={{
-                                    display: "grid",
-                                    gridTemplateColumns: isMobile
-                                        ? "1fr"
-                                        : "minmax(0,1.7fr) minmax(280px,1fr)",
-                                    gap: 12,
-                                    alignItems: "start",
-                                }}
-                            >
-                                <div>
-                                    <TurnitsDashboard_Chart
-                                        stats={data?.inicio?.stats}
-                                        accentColor={accentColor}
-                                        monthMode
-                                    />
-                                </div>
-                                <TurnitsDashboard_Upcoming
-                                    stats={data?.inicio?.stats}
-                                    accentColor={accentColor}
-                                    onNavigate={(next: any) => navegarA(next)}
-                                    ilustracionVacia={
-                                        props.ilustracionProximosTurnosVacio
-                                    }
-                                />
-                            </section>
-                        </div>
+                        <TurnitsDashboard_Content
+                            employee
+                            stats={inicioStats}
+                            accentColor={accentColor}
+                            isMobile={isMobile}
+                            onNavigate={() => navegarA("agenda")}
+                            ilustracionProximosTurnosVacio={props.ilustracionProximosTurnosVacio}
+                        />
                     ) : tab === "agenda" ? (
                         <section style={{ display: "grid", gap: 10 }}>
                             <div

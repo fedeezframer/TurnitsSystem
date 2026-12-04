@@ -287,7 +287,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
                     <TurnitsDashboard_CopyAgendaLink accentColor={accentColor} />
                 </div>
                 <div className="turnits-dashboard-chart-range" role="tablist" aria-label="Período de ingresos">
-                    {[["week", "Semana"], ["month", "Mes"], ["year", "Año"]].map(([id, label]) => (
+                    {[["week", "Semana"], ["month", "Mes"], ["year", "Año"]].filter(([id]) => onRangeChange || id === range).map(([id, label]) => (
                         <button
                             key={id}
                             type="button"
@@ -2666,6 +2666,7 @@ function TurnitsDashboard_Content({
     logroFacturacion,
     ilustracionProximosTurnosVacio,
     ilustracionRendimientoVacio,
+    employee = false,
 }: any) {
     const branch = useBranchAdmin()
     const [range, setRange] = React.useState<"week" | "month" | "year">("month")
@@ -2719,7 +2720,7 @@ function TurnitsDashboard_Content({
                     accentColor={accentColor}
                     monthRevenue={ingresosActuales}
                     range={range}
-                    onRangeChange={setRange}
+                    onRangeChange={employee ? undefined : setRange}
                 />
             </div>
             <div
@@ -2753,16 +2754,16 @@ function TurnitsDashboard_Content({
                     cardStyle={metricCardMobile}
                     label={range === "week" ? "Turnos de la semana" : range === "year" ? "Turnos del año" : "Turnos del mes"}
                     value={comparativa || range === "month" ? turnosActuales : "—"}
-                    trend={comparativa || range === "month" ? TurnitsDashboard_percent(
+                    trend={!employee && (comparativa || range === "month") ? TurnitsDashboard_percent(
                         turnosActuales,
                         turnosAnteriores
                     ) : null}
                 />
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
-                    label="Clientes nuevos"
+                    label={employee ? "Clientes del mes" : "Clientes nuevos"}
                     value={comparativa || range === "month" ? clientesActuales : "—"}
-                    trend={comparativa || range === "month" ? TurnitsDashboard_percent(
+                    trend={!employee && (comparativa || range === "month") ? TurnitsDashboard_percent(
                         clientesActuales,
                         clientesAnteriores
                     ) : null}
@@ -2807,9 +2808,10 @@ function TurnitsDashboard_Content({
                     onNavigate={onNavigate}
                     ilustracionVacia={ilustracionProximosTurnosVacio}
                 />
-                <TurnitsDashboard_RecentClients stats={stats} />
+                <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
             </div>
 
+            {!employee && <>
             <div className="turnits-dashboard-data-grid"
                 style={{
                     display: "grid",
@@ -2875,6 +2877,7 @@ function TurnitsDashboard_Content({
                 accentColor={accentColor}
                 isMobile={isMobile}
             />
+            </>}
         </div>
     )
 }
