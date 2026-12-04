@@ -738,13 +738,25 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         }, () => null).finally(() => {
             if (billingInFlight.current === billingRequest) billingInFlight.current = null
         })
-        const visibleAccount = publicPage ? Promise.resolve(accountRequest).catch(error => {
-            if (active) setError(error.message)
-            return null
-        }) : accountRequest
-        Promise.all([request("/planes"), visibleAccount, inline && !publicPage || planInicial === "gratis" ? initialBilling : null]).then(([planes, account, billing]) => {
+        const catalogRequest = request("/planes")
+        if (publicPage) {
+            catalogRequest.then(planes => {
+                if (active) setCatalogo(planes.planes)
+            }).catch(error => {
+                if (active) setError(error.message)
+            }).finally(() => {
+                if (active) setLoading(false)
+            })
+            Promise.resolve(accountRequest).then(account => {
+                if (active) setCuenta(current => current ?? account)
+            }).catch(error => {
+                if (active && !busyRef.current) setError(error.message)
+            })
+            return () => { active = false; mounted.current = false }
+        }
+        Promise.all([catalogRequest, accountRequest, inline || planInicial === "gratis" ? initialBilling : null]).then(([planes, account, billing]) => {
             if (!active) return
-            setCatalogo(planes.planes); setCuenta(account); setCompra(publicPage ? null : account?.compra)
+            setCatalogo(planes.planes); setCuenta(account); setCompra(account?.compra)
             if (account?.compra?.periodo) setPeriodo(account.compra.periodo)
             if (planInicial === "gratis" && account && !account.compra && account.plan !== "gratis" && !billing?.suscripcion) {
                 setAvisoPlan(planes.planes.find((plan: any) => plan.id === "gratis"))
@@ -968,6 +980,11 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-planes-card.featured{border:1.5px solid #196b1f;background:linear-gradient(180deg,#196b1f0d,#fff 48%);box-shadow:0 8px 28px #196b1f15}
           .tn-plan-badge{position:absolute;top:-14px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:6px 13px;border-radius:99px;background:#196b1f;color:#fff;font-size:12px;font-weight:700}
           .tn-planes-inline .tn-plan-badge.current{background:#e8eef6;color:#263b52;box-shadow:inset 0 0 0 1px #8b9cb1}
+          @media(prefers-reduced-motion:no-preference){
+            .tn-planes-inline .tn-planes-card{transition:border-color 180ms ease,box-shadow 180ms ease}
+            .tn-planes-inline .tn-plan-badge.current{animation:tn-current-plan-in 180ms ease-out both}
+            @keyframes tn-current-plan-in{from{opacity:0}to{opacity:1}}
+          }
           .tn-planes-dialog button:focus-visible,.tn-planes-dialog a:focus-visible{outline:2px solid #196b1f;outline-offset:3px}
           .tn-planes-dialog button:not(:disabled):hover{filter:brightness(.96)}
           @media ${compactPlanLayout}{.tn-planes-overlay{padding:12px}.tn-planes-dialog{padding:24px 18px;max-height:calc(100dvh - 24px);border-radius:20px}.tn-planes-grid{grid-template-columns:1fr;gap:26px}.tn-planes-card{padding:26px 22px}}
