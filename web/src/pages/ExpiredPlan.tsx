@@ -1,9 +1,11 @@
-import { Browser } from "@capacitor/browser"
+import { registerPlugin } from "@capacitor/core"
 import { useEffect, useRef, useState } from "react"
 import { Navigate, useNavigate } from "react-router"
 import { appConfig } from "../config"
 import { clearStoredBusinessSession, isVerifiedBusinessPlanState, selectStoredSession, verifyStoredSession } from "../shared/session-startup"
 import "./ExpiredPlan.css"
+
+const PlanBrowser = registerPlugin<{ open(options: { url: string; token: string; slug: string }): Promise<void> }>("PlanBrowser")
 
 export default function ExpiredPlan() {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -41,48 +43,17 @@ export default function ExpiredPlan() {
     return () => { active = false }
   }, [token, slug, role, navigate, attempt])
   useEffect(() => { if (confirmed) heading.current?.focus({ preventScroll: true }) }, [confirmed])
-  useEffect(() => {
-    if (!appConfig.nativeBusinessApp || !token || !session) return
-    let active = true
-    let requestInFlight = false
-    const finish = () => {
-      if (!active || !checking.current) return
-      checking.current = false
-      void navigate("/app", { replace: true })
-    }
-    const check = async () => {
-      if (!active || !checking.current || requestInFlight) return
-      requestInFlight = true
-      try {
-        const response = await verifyStoredSession(appConfig.apiUrl, token)
-        if (!active || !checking.current || selectStoredSession()?.token !== token ||
-            !isVerifiedBusinessPlanState(session, response, false)) return
-        await Browser.close()
-        finish()
-      } catch {
-        // Keep checking while the browser is still open.
-      } finally { requestInFlight = false }
-    }
-    const listener = Browser.addListener("browserFinished", finish).catch(() => null)
-    const timer = window.setInterval(check, 3000)
-    const visible = () => { if (!document.hidden) void check() }
-    document.addEventListener("visibilitychange", visible)
-    return () => {
-      active = false
-      window.clearInterval(timer)
-      document.removeEventListener("visibilitychange", visible)
-      void listener.then(handle => handle?.remove()).catch(() => {})
-    }
-  }, [token, slug, role, navigate])
   async function openPlans() {
-    if (checking.current) return
+    if (checking.current || !token || !slug) return
     setBrowserError(false)
     checking.current = true
     try {
-      await Browser.open({ url: new URL("/planes", appConfig.siteUrl).href })
+      await PlanBrowser.open({ url: new URL("/planes", appConfig.siteUrl).href, token, slug })
+      if (selectStoredSession()?.token === token) void navigate("/app", { replace: true })
     } catch {
-      checking.current = false
       setBrowserError(true)
+    } finally {
+      checking.current = false
     }
   }
   if (!slug) return <Navigate to="/login" replace />

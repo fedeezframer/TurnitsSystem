@@ -1,4 +1,5 @@
 import SwiftUI
+import SafariServices
 import Capacitor
 import UserNotifications
 import Photos
@@ -15,6 +16,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
 private final class TurnitsBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(FirstSessionPermissionsPlugin())
+        bridge?.registerPluginInstance(PlanBrowserPlugin())
     }
 }
 
@@ -40,5 +42,81 @@ final class FirstSessionPermissionsPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             call.resolve()
         }
+    }
+}
+
+@objc(PlanBrowserPlugin)
+final class PlanBrowserPlugin: CAPPlugin, CAPBridgedPlugin, SFSafariViewControllerDelegate {
+    let identifier = "PlanBrowserPlugin"
+    let jsName = "PlanBrowser"
+    let pluginMethods = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
+
+    private var browser: SFSafariViewController?
+    private var pending: CAPPluginCall?
+    private var verification: Task<Void, Never>?
+
+    @objc func open(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard pending == nil, let presenter = bridge?.viewController,
+                  presenter.presentedViewController == nil,
+                  let address = call.getString("url"), let url = URL(string: address),
+                  url.scheme == "https", url.host == "turnits.com", url.path == "/planes",
+                  let token = call.getString("token"), let slug = call.getString("slug") else {
+                call.reject("No se pudo abrir el navegador de planes.")
+                return
+            }
+
+            let controller = SFSafariViewController(url: url)
+            controller.delegate = self
+            let endpoint = URL(string: "https://negosocio.onrender.com/verify-session")!
+            var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+
+            browser = controller
+            pending = call
+            presenter.present(controller, animated: true)
+            verification = Task { @MainActor [weak self, weak controller] in
+                while !Task.isCancelled {
+                    do {
+                        try await Task.sleep(nanoseconds: 3_000_000_000)
+                        let (data, response) = try await URLSession.shared.data(for: request)
+                        guard !Task.isCancelled, let self, let controller, self.browser === controller else { return }
+                        if (response as? HTTPURLResponse)?.statusCode == 200,
+                           let state = try? JSONDecoder().decode(PlanSessionState.self, from: data),
+                           state.active, state.slug == slug, state.suscripcion?.vencida == false {
+                            controller.dismiss(animated: true) { self.finish() }
+                            return
+                        }
+                    } catch {
+                        if Task.isCancelled { return }
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        if browser === controller { finish() }
+    }
+
+    @MainActor
+    private func finish() {
+        verification?.cancel()
+        verification = nil
+        browser = nil
+        let call = pending
+        pending = nil
+        call?.resolve()
+    }
+}
+
+private struct PlanSessionState: Decodable {
+    let active: Bool
+    let slug: String?
+    let suscripcion: Subscription?
+
+    struct Subscription: Decodable {
+        let vencida: Bool
     }
 }
