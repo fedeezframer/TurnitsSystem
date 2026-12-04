@@ -682,7 +682,6 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const busyRef = React.useRef(false)
     const billingInFlight = React.useRef<Promise<CheckoutAutomatic> | null>(null)
     const dialog = React.useRef<HTMLDivElement>(null)
-    const artFilter = React.useId()
     const reductionOverlay = inline && Boolean(avisoPlan)
     function closeReduction() { setAvisoPlan(null); setError("") }
     const mounted = React.useRef(true)
@@ -1040,7 +1039,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
           .tn-reduction-title{margin:0;color:#000;font-size:34px;line-height:42px;font-weight:700;letter-spacing:-.6px}
           .tn-reduction-description{max-width:570px;margin:8px auto 0;font-size:16px;line-height:20px;color:#111}
           .tn-reduction-art{position:relative;overflow:hidden;width:330px;aspect-ratio:330/295;max-width:100%;margin:20px auto 0}
-          .tn-reduction-art svg{display:block;width:100%;height:100%}
+          .tn-reduction-art img{display:block;width:100%;height:100%}
           .tn-reduction-details{margin:8px auto 0;max-width:600px;font-size:13px;line-height:20px;color:#475569}
           .tn-reduction-details p{margin:8px 0}
           .tn-reduction-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:22px}
@@ -1069,17 +1068,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             {loading ? <div style={{ display: "grid", placeItems: "center", minHeight: 100 }}><PaymentSpinner label="Cargando planes…" /></div> : avisoPlan ? <>
                 <h2 id="tn-planes-title" className="tn-reduction-title">{cuenta?.cancelacion_programada && avisoPlan.id !== "gratis" ? "Cambiar el plan al vencimiento" : "Aviso de reducción"}</h2>
                 <p className="tn-reduction-description">{cuenta?.cancelacion_programada && avisoPlan.id !== "gratis" ? "Ya tenés una baja programada. Si pagás este plan y el pago se aprueba, reemplazará la baja y comenzará cuando termine la vigencia actual." : "Estás por pasar tu cuenta a un plan con menos funcionalidades, por lo que perderás acceso y configuraciones."}</p>
-                {(!cuenta?.cancelacion_programada || planOrder[avisoPlan.id] < planOrder[cuenta.plan]) && <div className="tn-reduction-art"><svg viewBox="174.5 130 330 295" role="img" aria-label="Calendario con una señal de advertencia">
-                    <defs><filter id={artFilter} colorInterpolationFilters="sRGB">
-                        <feComponentTransfer>
-                            <feFuncR type="linear" slope="1.45" intercept="-.225" />
-                            <feFuncG type="linear" slope="1.45" intercept="-.225" />
-                            <feFuncB type="linear" slope="1.45" intercept="-.225" />
-                        </feComponentTransfer>
-                        <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.2126 -.7152 -.0722 0 1" />
-                    </filter></defs>
-                    <image href={MenuCuentaReduccionImagen} width="679" height="437" filter={`url(#${artFilter})`} />
-                </svg></div>}
+                {(!cuenta?.cancelacion_programada || planOrder[avisoPlan.id] < planOrder[cuenta.plan]) && <div className="tn-reduction-art"><img src={MenuCuentaReduccionImagen} width="330" height="295" alt="Calendario con una señal de advertencia" /></div>}
                 <div className="tn-reduction-details">
                     {miembrosReducidos.length > 0 && <p>Cuando comience el Plan {avisoPlan.nombre}, se eliminarán los últimos {miembrosReducidos.length} empleados agregados que excedan el límite y su catálogo propio. Actualmente: <strong>{miembrosReducidos.map((m: any) => m.nombre).join(", ")}</strong>. Esta eliminación es permanente.</p>}
                     {(avisoPlan.id === "gratis" || planOrder[avisoPlan.id] < planOrder[cuenta?.plan]) && <p>{avisoPlan.id === "gratis" ? "Quedará sólo el titular; para recibir reservas tendrás que tener Mercado Pago conectado. Se restablecerá el tema y se deshabilitarán transferencia, efectivo y reservas sin cobro. Podrás crear hasta 5 servicios, 5 productos, 3 promociones y 1 suscripción de servicios." : "Quedarán el titular y hasta 2 empleados. Conservás todos los medios de pago. Podrás crear hasta 10 servicios, 10 productos, 10 promociones y 5 suscripciones de servicios."} Lo que ya hayas creado seguirá disponible; el listado mostrará hasta {avisoPlan.id === "gratis" ? "10" : "50"} clientes.</p>}

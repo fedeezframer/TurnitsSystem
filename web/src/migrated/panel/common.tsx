@@ -4148,7 +4148,7 @@ function MenuCuentaLoadMpSdk(): Promise<void> {
 
 const MenuCuentaGraciasImagen = "/assets/gracias-calendario.png"
 
-const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.jpg"
+const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.png"
 
 const MenuCuentaGraciasPreviewCSS = `
           .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.38);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
