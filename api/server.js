@@ -984,7 +984,7 @@ async function requireAuth(req, res, next) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, slug, nombre, apellido, rol, activo, foto_url, es_dueño, sucursal_id, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios")
+        .select("id, slug, nombre, apellido, rol, activo, foto_url, es_dueño, sucursal_id, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio")
         .eq("id", payload.equipoId).eq("slug", payload.slug).eq("es_dueño", false).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro || !isActivo(miembro.activo) || !miembro.login_activado) {
@@ -5405,7 +5405,7 @@ app.get("/admin/equipo/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { data, error } = await branchPanel.from(req, "equipo")
-      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios")
+      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio")
       .eq("slug", slug)
       .order("es_dueño", { ascending: false })
 .order("created_at", { ascending: true });
@@ -5416,9 +5416,20 @@ app.get("/admin/equipo/:slug", requireAuth, async (req, res) => {
   }
 });
 
+function comisionIntegranteValida(valor) {
+  return valor === null || (typeof valor === "number" && Number.isFinite(valor) && valor >= 0 && valor <= 100);
+}
+
 app.post(["/admin/equipo","/empleado/:slug/sucursal/miembros"], requireAuth, sucursalesApp.equipoMiddleware, async (req, res) => {
   try {
     const { slug, nombre, apellido, color, rol, foto_url } = req.body;
+    const comision = req.body.comision_por_servicio ?? null;
+    if (!comisionIntegranteValida(comision)) {
+      return res.status(400).json({ success: false, error: "Ingresá un porcentaje entre 0 y 100." });
+    }
+    if (req.sucursalAdmin && comision !== null) {
+      return res.status(403).json({ success: false, error: "La comisión la configura el titular del negocio." });
+    }
     const loginEmail = String(req.body.login_email || "").trim().toLowerCase() || null;
     const permisos = {
       puede_configurar_horarios: req.body.puede_configurar_horarios === true,
@@ -5486,8 +5497,9 @@ app.post(["/admin/equipo","/empleado/:slug/sucursal/miembros"], requireAuth, suc
       login_reset_token_expiry: loginResetExpiry,
       login_activado: false,
       ...permisos,
+      comision_por_servicio: comision,
       ...(req.sucursalAdmin ? {sucursal_id:sucursalesApp.idEquipoSede(req.sucursalAdmin),puede_configurar_horarios:false,puede_recibir_pagos_personales:false,puede_crear_servicios:false} : {}),
-    }]).select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios").single();
+    }]).select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio").single();
 
     if (error) throw error;
     if (loginEmail && APPS_SCRIPT_URL) {
@@ -5560,13 +5572,21 @@ app.put(["/admin/equipo/:id","/empleado/:slug/sucursal/miembros/:id"], requireAu
       }
     }
 
+    if (!actual.es_dueño && req.body.comision_por_servicio !== undefined) {
+      const comision = req.body.comision_por_servicio;
+      if (!comisionIntegranteValida(comision)) {
+        return res.status(400).json({ success: false, error: "Ingresá un porcentaje entre 0 y 100." });
+      }
+      update.comision_por_servicio = comision;
+    }
+
     if (Object.keys(update).length === 0) {
       return res.status(400).json({ success: false, error: "No hay campos para actualizar." });
     }
 
     const { data, error } = await branchPanel.from(req, "equipo")
       .update(update).eq("id", id).eq("slug", slugClean)
-      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios").single();
+      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio").single();
 
     if (error) throw error;
     // Cambiar permisos altera la disponibilidad y el perfil que consumen el
@@ -5802,7 +5822,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .lt("fecha", hoyEmpleado).order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(150),
       supabase.from("servicio_equipo").select("servicio_id, precio_override, imagen_url_override, orden_override").eq("equipo_id", miembro.id),
-      supabase.from("turnos").select("id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, precio_cobrado, monto_pagado, metodo_pago, pago_estado, estado")
+      supabase.from("turnos").select("id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, " + camposCobroTurno)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .gte("fecha", inicioMesEmpleado).lte("fecha", finMesEmpleado).limit(1000),
     ]);
@@ -5855,21 +5875,25 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     });
 
     const turnosMes = turnosMesRes.data || [];
-    const ingresosMes = turnosMes.reduce((total, t) => total + Number(t.precio_cobrado || 0), 0);
+    const porcentajeComision = Number(miembro.comision_por_servicio ?? 0);
+    const comisionDelTurno = (turno) => turno.estado === "pendiente" || turno.pago_estado !== "aprobado"
+      ? 0 : Math.round(Math.max(0, cobroTurno(turno).neto) * porcentajeComision / 100);
+    const ingresosMes = turnosMes.reduce((total, turno) => total + comisionDelTurno(turno), 0) / 100;
     const clientesMes = new Set(turnosMes.map((t) => String(t.telefono || t.email || `${t.nombre}|${t.apellido || ""}`).toLowerCase())).size;
     const semanas = [0, 0, 0, 0, 0];
     const ingresosPorSemana = [0, 0, 0, 0, 0];
     const ventasPorDia = {};
     turnosMes.forEach((t) => {
+      const comision = comisionDelTurno(t) / 100;
       const dia = Number(String(t.fecha).slice(8, 10));
       if (dia >= 1 && dia <= 31) {
         const semana = Math.min(4, Math.floor((dia - 1) / 7));
         semanas[semana]++;
-        ingresosPorSemana[semana] += Number(t.precio_cobrado || 0);
+        ingresosPorSemana[semana] += comision;
       }
       if (t.fecha) {
         ventasPorDia[t.fecha] = ventasPorDia[t.fecha] || { volumen: 0 };
-        ventasPorDia[t.fecha].volumen += Number(t.precio_cobrado || 0);
+        ventasPorDia[t.fecha].volumen += comision;
       }
     });
     const turnosHoy = (turnosFuturosRes.data || []).filter((t) => t.fecha === hoyEmpleado && t.estado !== "cancelado");
@@ -5913,6 +5937,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
       inicio: {
         turnos: turnosMes.length,
         ingresos: ingresosMes,
+        comision_por_servicio: miembro.comision_por_servicio,
         clientes: clientesMes,
         ticket_promedio: turnosMes.length ? ingresosMes / turnosMes.length : 0,
         turnos_hoy: turnosHoy.length,
@@ -5922,7 +5947,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
           turnosLista: turnosHoy.map((t) => ({
             id: t.id, fecha: t.fecha, hora: String(t.hora || "").slice(0, 5),
             nombre: t.nombre, apellido: t.apellido, servicio: t.servicio_nombre,
-            precio_cobrado: Number(t.precio_cobrado || 0), estado: t.estado,
+            estado: t.estado,
           })),
         },
       },
