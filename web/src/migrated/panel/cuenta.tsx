@@ -1747,18 +1747,18 @@ function MenuFooterMiembro({ nombre, fotoUrl, color, iconos = {}, soporteUrl, on
                 {nombre}
             </div>
             <MenuFooterIconButton
+                icon={iconos.logout}
+                defaultIcon={MenuFooterLogoutIcon}
+                ariaLabel="Cerrar sesión"
+                onClick={onLogout}
+            />
+            <MenuFooterIconButton
                 icon={iconos.soporte}
                 defaultIcon={MenuFooterSoporteIcon}
                 ariaLabel="Contacto y soporte"
                 onClick={() =>
                     window.open(soporteUrl, "_blank", "noopener,noreferrer")
                 }
-            />
-            <MenuFooterIconButton
-                icon={iconos.logout}
-                defaultIcon={MenuFooterLogoutIcon}
-                ariaLabel="Cerrar sesión"
-                onClick={onLogout}
             />
         </div>
     )
