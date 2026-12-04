@@ -61,3 +61,15 @@
   .expired-plan-art { margin-bottom: 17px; }
   .expired-plan p { max-width: 300px; margin-bottom: 10px; }
 }
+
+.expired-plan-switch {
+  display: block;
+  margin: 8px auto 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #245523;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

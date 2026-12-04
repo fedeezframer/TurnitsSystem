@@ -52,6 +52,20 @@ export function selectStoredSession(): StoredSession | null {
   return sessions.sort((a, b) => b.iat - a.iat).find(session => !session.exp || session.exp > now) || null;
 }
 
+export function clearStoredBusinessSession() {
+  for (const key of ["access_token", "user_token", "token", "auth_token", "turnits_token",
+    "account_type", "user_slug", "auth_slug", "slug", "business_name", "user_email"]) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+}
+
+export function isVerifiedExpiredPlan(session: StoredSession, response: SessionVerification) {
+  const data = response.data;
+  return response.ok && data?.active === true && data.slug === session.slug &&
+    (!session.role || session.role === "owner") && (!data.rol || data.rol === "owner") &&
+    data.suscripcion?.vencida === true;
+}
+
 export async function verifyStoredSession(apiUrl: string, token: string): Promise<SessionVerification> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
