@@ -1173,6 +1173,28 @@ function TeamManager_MiembroForm({
                             </label>
                         ))}
                     </div>
+                    <TeamManager_Field
+                        label="% por servicio"
+                        hint="Se aplica a los cobros netos de cada servicio. El integrante ve su comisión en Ingresos."
+                    >
+                        <input
+                            className="tm-input"
+                            aria-label="% por servicio"
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            placeholder="Sin configurar"
+                            value={form.comision_por_servicio}
+                            onChange={event => {
+                                const value = event.target.value
+                                if (value === "" || (Number(value) >= 0 && Number(value) <= 100)) {
+                                    setForm(current => ({ ...current, comision_por_servicio: value }))
+                                }
+                            }}
+                        />
+                    </TeamManager_Field>
                 </>
             )}
 
@@ -1860,6 +1882,7 @@ function TeamManager(props: any) {
                     puede_recibir_pagos_personales:
                         form.puede_recibir_pagos_personales,
                     puede_crear_servicios: form.puede_crear_servicios,
+                    ...(branch ? {} : { comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio) }),
                 }),
             })
             const data = await respuestaEquipo(res)
@@ -1911,6 +1934,7 @@ function TeamManager(props: any) {
                               puede_recibir_pagos_personales:
                                   form.puede_recibir_pagos_personales,
                               puede_crear_servicios: form.puede_crear_servicios,
+                              comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio),
                           }),
                 }),
             })
@@ -2053,6 +2077,7 @@ function TeamManager(props: any) {
               puede_recibir_pagos_personales:
                   !!editando.puede_recibir_pagos_personales,
               puede_crear_servicios: !!editando.puede_crear_servicios,
+              comision_por_servicio: editando.comision_por_servicio == null ? "" : String(editando.comision_por_servicio),
           }
         : undefined
 

@@ -133,7 +133,7 @@ function TurnitsDashboard_Sparkline({ values, accentColor }: any) {
     )
 }
 
-function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = "month", onRangeChange }: any) {
+function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = "month", onRangeChange, revenueLabel = "Ingresos" }: any) {
     const [hoveredPoint, setHoveredPoint] = React.useState<number | null>(null)
     // Ancho real de la tarjeta: el SVG se dibuja a ese ancho (1 unidad = 1px)
     // para que llene todo el espacio y los textos se vean a tamaño real.
@@ -303,7 +303,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
             </div>
 
             <section className="turnits-dashboard-revenue-hero" aria-label="Resumen de ingresos">
-                <span className="turnits-dashboard-revenue-label">Ingresos</span>
+                <span className="turnits-dashboard-revenue-label">{revenueLabel}</span>
                 <div className="turnits-dashboard-revenue-hero-value">
                     <strong className="turnits-dashboard-revenue-value">
                         {TurnitsDashboard_money(animatedRevenue)}
@@ -2721,6 +2721,7 @@ function TurnitsDashboard_Content({
                     monthRevenue={ingresosActuales}
                     range={range}
                     onRangeChange={employee ? undefined : setRange}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Ingresos"}
                 />
             </div>
             <div
@@ -2770,7 +2771,7 @@ function TurnitsDashboard_Content({
                 />
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
-                    label="Ticket promedio"
+                    label={employee ? "Comisión promedio" : "Ticket promedio"}
                     value={comparativa || range === "month" ? TurnitsDashboard_shortMoney(ticketActual) : "—"}
                     trend={
                         ticketAnterior == null || (!comparativa && range !== "month")
