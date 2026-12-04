@@ -697,7 +697,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         })
         const data = await response.json().catch(() => ({}))
         if (!response.ok || !data.success) {
-            if (data.compra && mounted.current) { setCompra(data.compra) }
+            if (!publicPage && data.compra && mounted.current) { setCompra(data.compra) }
             const e: any = new Error(data.error || "No se pudo completar la operación.")
             e.status = data.status
             e.httpStatus = response.status
@@ -736,16 +736,20 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         }, () => null).finally(() => {
             if (billingInFlight.current === billingRequest) billingInFlight.current = null
         })
-        Promise.all([request("/planes"), accountRequest, inline || planInicial === "gratis" ? initialBilling : null]).then(([planes, account, billing]) => {
+        const visibleAccount = publicPage ? Promise.resolve(accountRequest).catch(error => {
+            if (active) setError(error.message)
+            return null
+        }) : accountRequest
+        Promise.all([request("/planes"), visibleAccount, inline && !publicPage || planInicial === "gratis" ? initialBilling : null]).then(([planes, account, billing]) => {
             if (!active) return
-            setCatalogo(planes.planes); setCuenta(account); setCompra(account?.compra)
+            setCatalogo(planes.planes); setCuenta(account); setCompra(publicPage ? null : account?.compra)
             if (account?.compra?.periodo) setPeriodo(account.compra.periodo)
             if (planInicial === "gratis" && account && !account.compra && account.plan !== "gratis" && !billing?.suscripcion) {
                 setAvisoPlan(planes.planes.find((plan: any) => plan.id === "gratis"))
             }
         }).catch(e => { if (active) setError(e.message) }).finally(() => { if (active) setLoading(false) })
         return () => { active = false; mounted.current = false }
-    }, [api, slug, planInicial, inline, inlineAccount, guest])
+    }, [api, slug, planInicial, inline, inlineAccount, guest, publicPage])
     async function action(fn: () => Promise<void>) {
         if (busyRef.current) return
         busyRef.current = true; setBusy(true); setError("")
@@ -809,7 +813,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             const [account, billing] = await Promise.all([request(subscriptionPath), billingRequest])
             if (!mounted.current) return
             setCuenta(account); setAutomatica(billing)
-            if (account.compra) {
+            if (!publicPage && account.compra) {
                 const pending = account.compra
                 if (pending.plan === plan.id && pending.periodo === periodo && pending.medio === "mercadopago" && pending.status === "nuevo" && pending.payment_url) {
                     window.location.assign(pending.payment_url)
@@ -846,6 +850,9 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             return
         }
         if (!["basico", "premium"].includes(account.plan)) throw new Error("No se pudo confirmar tu plan actual.")
+        if (publicPage && account.compra) {
+            await request(subscriptionPath + "/compra/" + encodeURIComponent(account.compra.id) + "/cancelar", {})
+        }
         await reemplazarCheckout(automatica)
         if (!mounted.current) return
         await request(`/renovacion/downgrade/${encodeURIComponent(slug)}`, {})
@@ -908,6 +915,40 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             heading?.scrollIntoView({ block: "start" })
         }
     }, [inline, isCheckout, isSuccess, metodoActual, avisoPlan, gestionRenovacion])
+    const planCards = <>
+                <div style={{ display: "flex", justifyContent: "center" }}><div role="group" aria-label="Período del plan" style={{ display: "inline-flex", gap: 4, background: "#f1f5f9", borderRadius: 12, padding: 4 }}>
+                    {["mensual", "anual"].map(v => <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} style={{ border: 0, borderRadius: 9, padding: "10px 15px", fontFamily: "inherit", background: periodo === v ? "#fff" : "transparent", boxShadow: periodo === v ? "0 2px 5px #0f172a0c" : "none", color: periodo === v ? "#196b1f" : "#64748b", fontWeight: 650, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>{v === "anual" ? "Anual" : "Mensual"}{v === "anual" && <span style={{ fontSize: 10, background: "#e8f4e9", padding: "3px 6px", borderRadius: 5 }}>33% OFF</span>}</button>)}
+                </div></div>
+                <div className="tn-planes-grid">{planesVisibles.map(p => {
+                    const gratis = p.id === "gratis", featured = p.id === "basico", monto = periodo === "anual" && !gratis ? p.precio_anual : p.precio_mensual
+                    const actual = cuenta?.plan === p.id && (inline || gratis || (cuenta?.estado === "activo" && (!cuenta.fecha_vencimiento || new Date(cuenta.fecha_vencimiento) > new Date())))
+                    const deferred = Boolean(cuenta?.cancelacion_programada) || (cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[p.id] < planOrder[cuenta.plan])
+                    const current = inline && actual
+                    const planColor = current ? "#263b52" : featured ? "#196b1f" : "#111827"
+                    const label = guest ? "Elegir plan" : gratis ? actual ? "Plan actual" : cuenta?.cancelacion_programada ? "Baja programada" : "Pasar a Gratis"
+                        : publicPage && actual ? "Renovar" : publicPage && cuenta && planOrder[p.id] < planOrder[cuenta.plan] ? "Cambiar a " + p.nombre : "Comprar"
+                    return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
+                        {(current || featured) && <span className={current ? "tn-plan-badge current" : "tn-plan-badge"}>
+                            {current && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
+                            {current ? "Tu plan" : "Más elegido"}
+                        </span>}
+                        <div style={{ textAlign: "center" }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: planColor }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
+                            <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: planColor, letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
+                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : "Pago único por 30 días"}</div>
+                        </div>
+                        <div style={{ height: 1, background: "#e2e8f0" }} />
+                        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
+                        <button type="button" disabled={busy || Boolean(avisoPlan) || gestionRenovacion || (gratis && (actual || cuenta?.cancelacion_programada))} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: gratis ? "#f1f5f9" : current || featured ? planColor : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && (actual || cuenta?.cancelacion_programada) ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
+                    </div>
+                })}</div>
+                {periodo === "anual" && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>Pago único por 365 días, con 33% de descuento sobre 12 mensualidades.</p>}
+                {inline && tieneSuscripcion && <div className="tn-renewal-links">
+                    <button className="tn-renewal-link" type="button" disabled={busy} onClick={() => { setError(""); setGestionRenovacion(true) }}>
+                        Gestionar suscripción
+                    </button>
+                </div>}
+    </>;
     const content = <>
         <style>{`
           .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.46);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
@@ -1032,40 +1073,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. Este pago cubre {periodo === "mensual" ? "30 días" : "365 días"} y no programa cobros posteriores.</p>}
                 </div>
                 <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? <PaymentSpinner label="Preparando…" size={18} /> : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
-            </> : !oferta && !compra ? <>
-                <div style={{ display: "flex", justifyContent: "center" }}><div role="group" aria-label="Período del plan" style={{ display: "inline-flex", gap: 4, background: "#f1f5f9", borderRadius: 12, padding: 4 }}>
-                    {["mensual", "anual"].map(v => <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} style={{ border: 0, borderRadius: 9, padding: "10px 15px", fontFamily: "inherit", background: periodo === v ? "#fff" : "transparent", boxShadow: periodo === v ? "0 2px 5px #0f172a0c" : "none", color: periodo === v ? "#196b1f" : "#64748b", fontWeight: 650, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>{v === "anual" ? "Anual" : "Mensual"}{v === "anual" && <span style={{ fontSize: 10, background: "#e8f4e9", padding: "3px 6px", borderRadius: 5 }}>33% OFF</span>}</button>)}
-                </div></div>
-                <div className="tn-planes-grid">{planesVisibles.map(p => {
-                    const gratis = p.id === "gratis", featured = p.id === "basico", monto = periodo === "anual" && !gratis ? p.precio_anual : p.precio_mensual
-                    const actual = cuenta?.plan === p.id && (inline || gratis || (cuenta?.estado === "activo" && (!cuenta.fecha_vencimiento || new Date(cuenta.fecha_vencimiento) > new Date())))
-                    const deferred = Boolean(cuenta?.cancelacion_programada) || (cuenta?.estado === "activo" && cuenta?.fecha_vencimiento && new Date(cuenta.fecha_vencimiento) > new Date() && planOrder[p.id] < planOrder[cuenta.plan])
-                    const current = inline && actual
-                    const planColor = current ? "#263b52" : featured ? "#196b1f" : "#111827"
-                    const label = guest ? "Elegir plan" : gratis ? actual ? "Plan actual" : cuenta?.cancelacion_programada ? "Baja programada" : "Pasar a Gratis"
-                        : publicPage && actual ? "Renovar" : publicPage && cuenta && planOrder[p.id] < planOrder[cuenta.plan] ? "Cambiar a " + p.nombre : "Comprar"
-                    return <div key={p.id} className={"tn-planes-card" + (featured ? " featured" : "") + (current ? " current" : "")}>
-                        {(current || featured) && <span className={current ? "tn-plan-badge current" : "tn-plan-badge"}>
-                            {current && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
-                            {current ? "Tu plan" : "Más elegido"}
-                        </span>}
-                        <div style={{ textAlign: "center" }}>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, fontSize: 15, color: planColor }}>{!gratis && <TurnitsPlanIcon plan={p.id} size={20} />}Plan {p.nombre}</div>
-                            <div style={{ fontSize: 31, fontWeight: 800, marginTop: 12, color: planColor, letterSpacing: "-.7px" }}>{gratis ? "GRATIS" : money(monto)}</div>
-                            <div style={{ minHeight: 39, marginTop: 7, fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>{gratis ? "Sin suscripción" : periodo === "anual" ? <><s>{money(p.precio_mensual * 12)}</s> / año<br />Equivale a {money(monto / 12)} / mes</> : "Pago único por 30 días"}</div>
-                        </div>
-                        <div style={{ height: 1, background: "#e2e8f0" }} />
-                        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
-                        <button type="button" disabled={busy || (gratis && (actual || cuenta?.cancelacion_programada))} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: gratis ? "#f1f5f9" : current || featured ? planColor : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && (actual || cuenta?.cancelacion_programada) ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
-                    </div>
-                })}</div>
-                {periodo === "anual" && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>Pago único por 365 días, con 33% de descuento sobre 12 mensualidades.</p>}
-                {inline && tieneSuscripcion && <div className="tn-renewal-links">
-                    <button className="tn-renewal-link" type="button" disabled={busy} onClick={() => { setError(""); setGestionRenovacion(true) }}>
-                        Gestionar suscripción
-                    </button>
-                </div>}
-            </> : isSuccess ? compra?.programada ? <div style={{ padding: "60px 24px", textAlign: "center" }}><h2 id="tn-planes-title">Cambio de plan programado</h2><p>Tu pago fue aprobado. El Plan {catalogo.find(p => p.id === compra.plan)?.nombre || compra.plan} empezará el {new Date(compra.fecha_inicio + "T12:00:00-03:00").toLocaleDateString("es-AR")}. Hasta entonces conservás tu plan actual.</p></div> : <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
+            </> : !oferta && !compra ? planCards : isSuccess ? compra?.programada ? <div style={{ padding: "60px 24px", textAlign: "center" }}><h2 id="tn-planes-title">Cambio de plan programado</h2><p>Tu pago fue aprobado. El Plan {catalogo.find(p => p.id === compra.plan)?.nombre || compra.plan} empezará el {new Date(compra.fecha_inicio + "T12:00:00-03:00").toLocaleDateString("es-AR")}. Hasta entonces conservás tu plan actual.</p></div> : <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
                 <div className="tn-checkout-left">
                     <MenuCuentaCheckoutBrand logo={checkoutLogo} />
                 </div>
@@ -1087,6 +1095,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             </div>}
             </>}
         </div>
+        {publicPage && !loading && (avisoPlan || gestionRenovacion) && <div className="tn-planes-dialog">{planCards}</div>}
     </>
     return inline ? <div className="tn-planes-inline">{content}</div>
         : <OverlayFade className="tn-planes-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busyRef.current) closeRef.current() }}>{content}</OverlayFade>
