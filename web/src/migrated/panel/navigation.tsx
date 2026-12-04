@@ -200,16 +200,18 @@ function BottomNavIcon({
 function BottomNavMore({
   onClick,
   active = false,
+  label = "Más opciones",
 }: {
   onClick: () => void;
   active?: boolean;
+  label?: string;
 }) {
   return (
     <motion.button
       className="turnits-bottom-nav-button"
       onClick={onClick}
       whileTap={{ scale: 0.9 }}
-      aria-label="Más opciones"
+      aria-label={label}
       aria-current={active ? "page" : undefined}
       style={{
         border: "none",

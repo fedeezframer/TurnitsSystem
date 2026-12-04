@@ -97,13 +97,28 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const iconosNotificaciones = normalizarGrupoIconos(
         props.iconosNotificaciones
     )
-    const [tab, setTab] = React.useState<
+    const [tabElegida, setTab] = React.useState<
         "inicio" | "servicios" | "agenda" | "horarios" | "pagos" | "equipo"
     >(() => {
         const params = new URLSearchParams(window.location.search)
         return params.get("seccion") === "pagos" || ["mp_success", "mp_error"].includes(params.get("status") || "") ? "pagos" : "inicio"
     })
     const [data, setData] = React.useState<any>(null)
+    const puedeHorarios = !!data?.perfil?.puede_configurar_horarios
+    const puedePagos = !!data?.perfil?.puede_recibir_pagos_personales
+    const puedeServicios = !!data?.perfil?.puede_crear_servicios
+    const secciones = {
+        inicio: true,
+        agenda: true,
+        servicios: puedeServicios,
+        horarios: puedeHorarios,
+        pagos: puedePagos,
+        equipo: !!data?.sucursal_admin,
+    }
+    const tab = secciones[tabElegida] ? tabElegida : "inicio"
+    React.useEffect(() => {
+        if (data && tabElegida !== tab) setTab(tab)
+    }, [data, tab, tabElegida])
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
     const [guardando, setGuardando] = React.useState(false)
@@ -180,6 +195,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const navegarA = (
         seccion: "inicio" | "servicios" | "agenda" | "horarios" | "pagos" | "equipo"
     ) => {
+        if (!secciones[seccion]) return
         setTab(seccion)
         cargar().catch((e: any) =>
             setError(e.message || "No se pudo actualizar tu panel.")
@@ -539,12 +555,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         padding: 16,
         boxShadow: "0 2px 8px rgba(15,23,42,.04)",
     }
-    const items = NAV_ITEMS.filter((item) =>
-        ["inicio", "servicios", "agenda", "horarios", "pagos"].includes(item.id) || (item.id === "equipo" && !!data?.sucursal_admin)
-    ).map(item=>item.id==='equipo'?{...item,label:'Mi sucursal'}:item)
-    const puedeHorarios = !!data?.perfil?.puede_configurar_horarios
-    const puedePagos = !!data?.perfil?.puede_recibir_pagos_personales
-    const puedeServicios = !!data?.perfil?.puede_crear_servicios
+    const items = NAV_ITEMS.filter(item => secciones[item.id as keyof typeof secciones])
+        .map(item => item.id === "equipo" ? { ...item, label: "Mi sucursal" } : item)
+    const opcionesMobile = items.filter(item => !["inicio", "agenda", "servicios"].includes(item.id))
     const avisoSoloLectura: React.CSSProperties = {
         ...card,
         padding: "10px 14px",
@@ -1743,13 +1756,13 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 onClick={() => navegarA("inicio")}
                                 navIconos={navIconos}
                             />
-                            <BottomNavIcon
+                            {puedeServicios && <BottomNavIcon
                                 id="servicios"
                                 active={tab === "servicios"}
                                 accentColor={accentColor}
                                 onClick={() => navegarA("servicios")}
                                 navIconos={navIconos}
-                            />
+                            />}
                             <BottomNavIcon
                                 id="agenda"
                                 active={tab === "agenda"}
@@ -1758,6 +1771,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 navIconos={navIconos}
                             />
                             <BottomNavMore
+                                label={opcionesMobile.length ? "Más opciones" : "Cuenta"}
                                 onClick={() => setMenuMobileAbierto(true)}
                             />
                         </div>
@@ -1840,7 +1854,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             gap: 4,
                                         }}
                                     >
-                                        {items.map((item) => (
+                                        {opcionesMobile.map((item) => (
                                             <NavButton
                                                 key={item.id}
                                                 item={item}
