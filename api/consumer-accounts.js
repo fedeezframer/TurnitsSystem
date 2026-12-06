@@ -1,4 +1,4 @@
-import { sendRegistrationCode } from "./account-email.js";
+import { sendAccountEmail, sendRegistrationCode, sendTurnitsEmail } from "./account-email.js";
 import { validNewPassword, PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
 import { validInternationalPhone } from "../web/src/shared/phone-policy.js";
 import crypto from "node:crypto";
@@ -33,7 +33,6 @@ export function createConsumerAccounts({
   limiterCodigo,
   limiterRegistroAgenda = limiterCodigo,
   fetch,
-  mailUrl,
   resendApiKey = process.env.RESEND_API_KEY,
   rounds = 10,
   expiry = "1d",
@@ -92,32 +91,14 @@ export function createConsumerAccounts({
       }),
     };
   }
-  async function mail(body) {
-    if (!mailUrl || !secret) throw new Error("Missing mail configuration");
-    const response = await fetch(mailUrl, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) {
-      throw Object.assign(new Error("Mail unavailable"), { code: `mail_http_${response.status}` });
-    }
-  }
   async function sendBookingCode(email, name, codigo, challenge) {
     const expiration = "El código vence en 10 minutos.";
     const warning = "No compartas este código. Si no lo solicitaste, ignorá este correo.";
     const font = "'Inter Display', Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif";
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `booking-code/${challenge}`,
-      },
-      body: JSON.stringify({
-        from: "Turnits <team@notificaciones.turnits.com>",
-        to: [email],
+    await sendTurnitsEmail({
+        apiKey: resendApiKey, fetchImpl: fetch,
+        idempotencyKey: `booking-code/${challenge}`,
+        to: email,
         subject: "Tu código de acceso a Turnits",
         text: `Tu código de acceso a Turnits es ${codigo}.\n\n${expiration} ${warning}`,
         html: `<!doctype html>
@@ -185,16 +166,7 @@ export function createConsumerAccounts({
   </table>
 </body>
 </html>`,
-      }),
-      signal: AbortSignal.timeout(20000),
     });
-    if (!response.ok) {
-      throw Object.assign(new Error("Resend rejected booking email"), { code: `resend_http_${response.status}` });
-    }
-    const receipt = await response.json().catch(() => null);
-    if (typeof receipt?.id !== "string" || !receipt.id) {
-      throw Object.assign(new Error("Resend did not confirm booking email"), { code: "resend_response_unconfirmed" });
-    }
   }
 
   const bookingCodeHash = (id, challenge, code) =>
@@ -502,11 +474,15 @@ export function createConsumerAccounts({
             })
             .eq("id", user.id),
         );
-        await mail({
-          action: "resetPassword",
-          email,
-          nombre: user.nombre_persona,
-          resetUrl: `https://turnits.com/cambiar-contraseña?token=${token}`,
+        await sendAccountEmail({
+          to: email,
+          name: user.nombre_persona,
+          subject: "Restablecé tu contraseña",
+          intro: "Usá este enlace para crear una nueva contraseña.",
+          action: "Restablecer contraseña",
+          expiry: "El enlace vence en 30 minutos.",
+          apiKey: resendApiKey, fetchImpl: fetch,
+          url: `https://turnits.com/cambiar-contraseña?token=${token}`,
         });
       }
       return res.json({

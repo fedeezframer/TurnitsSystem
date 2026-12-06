@@ -227,9 +227,9 @@ async function call(method, url, body = {}, headers = {}) {
     limiterCodigo: pass,
     fetch: async (_url, opts) => {
       sent.push(JSON.parse(opts.body));
-      return { ok: true };
+      return { ok: true, json: async () => ({ id: "test-message" }) };
     },
-    mailUrl: "https://mail.invalid",
+    resendApiKey: "test-key",
     rounds: 4,
     secret,
   });
@@ -263,7 +263,8 @@ async function call(method, url, body = {}, headers = {}) {
     PLANES_VALIDOS: ["gratis", "basico", "premium"],
     validarHorarios: () => true,
     normalizarReferralCode: (r) => r || null,
-    APPS_SCRIPT_URL: "https://mail.invalid",
+    emailEnabled: true,
+    sendNotificationEmail: async payload => { sent.push(payload); },
     fetch: async (_url, options) => {
       sent.push(JSON.parse(options.body));
       return { ok: true };
@@ -541,7 +542,8 @@ async function call(method, url, body = {}, headers = {}) {
   assert.equal(r.body.rol, "consumidor");
   const reset = await post("/auth/forgot-password", { email: data.email });
   assert.equal(reset.status, 200);
-  const resetToken = new URL(sent.at(-1).resetUrl).searchParams.get("token");
+  assert.equal(sent.at(-1).from, "Turnits <team@notificaciones.turnits.com>");
+  const resetToken = new URL(sent.at(-1).text.match(/https:\/\/[^\s]+/)[0]).searchParams.get("token");
   assert.notEqual(resetToken, tables.consumidores[0].reset_token);
   assert.equal(
     (

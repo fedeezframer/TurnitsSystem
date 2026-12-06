@@ -28,6 +28,7 @@ import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
 import { registerAccountPreferences } from "./account-preferences.js";
+import { sendNotificationEmail } from "./notification-email.js";
 import { sendAccountEmail, sendRegistrationCode } from "./account-email.js";
 import { createBookingReminders } from "./booking-reminders.js";
 import { registerAccountPasswordCode } from "./account-password-code.js";
@@ -64,13 +65,7 @@ app.set("trust proxy", 1);
 // abajo, evita que el navegador o una PWA reutilicen respuestas viejas.
 app.disable("etag");
 
-// FIX-SEC: APPS_SCRIPT_URL sacada del código fuente y movida a env var.
-// Antes estaba hardcodeada -> si el repo se filtra, cualquiera puede
-// pegarle a ese endpoint de Apps Script.
-const APPS_SCRIPT_URL = process.env.APPS_SCRIPT_URL || "";
-if (!APPS_SCRIPT_URL) {
-  console.warn("⚠️  APPS_SCRIPT_URL no configurada. Los mails (bienvenida, códigos, turnos, etc.) no se van a enviar.");
-}
+const emailEnabled = Boolean(process.env.RESEND_API_KEY);
 
 const BCRYPT_ROUNDS  = 10;
 const CACHE_DURATION = 20_000;
@@ -839,13 +834,10 @@ async function notificarListaEspera(slug, fecha) {
   const entrada = pendientes[0];
   const { data: user } = await supabase.from("usuarios").select("business_name").eq("slug", slug).maybeSingle();
 
-  if ((entrada.canal_aviso === "email" || entrada.canal_aviso === "ambos") && entrada.email && APPS_SCRIPT_URL) {
-    fetch(APPS_SCRIPT_URL, {
-      method: "POST", headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({
-        action: "turnoLiberado", emailCliente: entrada.email, nombreCliente: entrada.nombre,
-        businessName: user?.business_name || "", fecha, slug,
-      }),
+  if ((entrada.canal_aviso === "email" || entrada.canal_aviso === "ambos") && entrada.email && emailEnabled) {
+    sendNotificationEmail({
+      action: "turnoLiberado", emailCliente: entrada.email, nombreCliente: entrada.nombre,
+      businessName: user?.business_name || "", fecha, slug,
     }).catch((e) => console.error("Error mail lista de espera:", e.message));
   }
 
@@ -1062,13 +1054,13 @@ allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
 registerAccountPasswordCode({ app, db: supabase, requireAuth, limiter: limiterAuth, bcrypt, rounds: BCRYPT_ROUNDS, validatePassword, passwordError: PASSWORD_ERROR });
 registerMembresias({ app, supabase, requireAuth, cleanSlug, isActivo, diasHastaVencer, catalogoConProfesionales });
 const consumerAccounts=createConsumerAccounts({app,supabase,bcrypt,jwt,limiterAuth,limiterCodigo,limiterRegistroAgenda,fetch,
-  mailUrl:APPS_SCRIPT_URL,rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});
+  rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});
 const receiptAccess = createReceiptAccess({ secret: () => process.env.JWT_SECRET, supabase, consumerAccounts });
 const browse=createBrowse({app,supabase,jwt,bcrypt,requireAuth,consumerAccounts,limiterAuth,limiterBooking,limiterRead:rateLimit({windowMs:60000,max:90,standardHeaders:true,legacyHeaders:false}),multer,
  configForMember:configNegocioParaEquipo,intervals:obtenerIntervalosDia,available:promoDisponibilidad,validateMember:(slug,id)=>sucursalesApp.validarEquipoReserva(slug,id),
  checkCommissions:agendaPausadaPorComisiones,createCheckout:crearCheckoutOffer,
  notifyBooking:(t,u)=>{crearNotificacion({slug:t.slug,tipo:'turno_nuevo',titulo:'Canje de T-Coins',mensaje:`${t.nombre} canjeó ${t.tc_gastados} T-Coins por ${t.servicio_nombre}.`,data:{turno_id:t.id,equipo_id:t.equipo_id,fecha:t.fecha,hora:t.hora}});enviarMailTurno({adminEmail:u.email,emailCliente:t.email,nombreCliente:t.nombre,fechaHora:`${t.fecha} ${t.hora}`,slug:t.slug,servicio:t.servicio_nombre,profesional:t.equipo_nombre,precioTotal:Number(t.precio_cobrado),montoOnline:0,metodoPago:'canje',reprogramarUrl:armarReprogramarUrl(t.id,t.gestion_token,t.slug),extras:t.extras});invalidateCache(t.slug)},
- mail:async body=>{if(!APPS_SCRIPT_URL)throw new Error('Mail unavailable');const r=await fetch(APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});if(!r.ok)throw new Error('Mail unavailable')}
+ mail:sendNotificationEmail
 });
 
 const quoteGatewayContext = async (slug, memberId) => {
@@ -1505,52 +1497,44 @@ function rangosComparativos(hoyISO) {
 // el template de Apps Script arma el mensaje ("seña" / "total" / "resto
 // pendiente") en base a tipoCobro, sea cual sea el canal.
 function enviarMailTurno({ adminEmail, emailCliente, nombreCliente, fechaHora, slug, servicio, profesional, precioTotal, montoOnline, metodoPago, tipoCobro, reprogramarUrl, extras }) {
-  if (!APPS_SCRIPT_URL) return;
+  if (!emailEnabled) return;
   const panelUrl = `${PANEL_URL}/${slug}`;
   const extrasPayload = Array.isArray(extras)
     ? extras.map((e) => ({ nombre: e.nombre, precio: Number(e.precio) || 0 }))
     : [];
 
-  fetch(APPS_SCRIPT_URL, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain" },
-    body: JSON.stringify({
-      action:        "newAppointmentEmail",
-      nombreCliente,
-      fechaHora,
-      adminEmail,
-      emailCliente:  emailCliente || "",
-      slug,
-      servicio:      servicio     || "",
-      profesional:   profesional  || "",
-      precioTotal:   precioTotal  || 0,
-      montoOnline:   montoOnline  || 0,
-      metodoPago:    metodoPago   || "none",
-      tipoCobro:     tipoCobro    || null,
-      extras:        extrasPayload,   // ← nuevo
-      panelUrl,
-    }),
+  sendNotificationEmail({
+    action:        "newAppointmentEmail",
+    nombreCliente,
+    fechaHora,
+    adminEmail,
+    emailCliente:  emailCliente || "",
+    slug,
+    servicio:      servicio     || "",
+    profesional:   profesional  || "",
+    precioTotal:   precioTotal  || 0,
+    montoOnline:   montoOnline  || 0,
+    metodoPago:    metodoPago   || "none",
+    tipoCobro:     tipoCobro    || null,
+    extras:        extrasPayload,   // ← nuevo
+    panelUrl,
   }).catch((e) => console.error("Error mail turno admin:", e.message));
 
   if (emailCliente) {
-    fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({
-        action:        "newAppointmentEmailCliente",
-        nombreCliente,
-        fechaHora,
-        emailCliente,
-        slug,
-        servicio:      servicio    || "",
-        profesional:   profesional || "",
-        precioTotal:   precioTotal || 0,
-        montoOnline:   montoOnline || 0,
-        metodoPago:    metodoPago  || "none",
-        tipoCobro:     tipoCobro   || null,
-        extras:        extrasPayload,   // ← nuevo
-        reprogramarUrl: reprogramarUrl || "",
-      }),
+    sendNotificationEmail({
+      action:        "newAppointmentEmailCliente",
+      nombreCliente,
+      fechaHora,
+      emailCliente,
+      slug,
+      servicio:      servicio    || "",
+      profesional:   profesional || "",
+      precioTotal:   precioTotal || 0,
+      montoOnline:   montoOnline || 0,
+      metodoPago:    metodoPago  || "none",
+      tipoCobro:     tipoCobro   || null,
+      extras:        extrasPayload,   // ← nuevo
+      reprogramarUrl: reprogramarUrl || "",
     }).catch((e) => console.error("Error mail turno cliente:", e.message));
   }
 }
@@ -1559,20 +1543,16 @@ function enviarMailTurno({ adminEmail, emailCliente, nombreCliente, fechaHora, s
 // HELPER: AVISAR CONFLICTO DE SOBREVENTA AL ADMIN
 // ══════════════════════════════════════════════════════════════
 function enviarMailConflictoTurno({ adminEmail, nombreCliente, fechaHora, slug, payment_id, monto }) {
-  if (!adminEmail || !APPS_SCRIPT_URL) return;
-  fetch(APPS_SCRIPT_URL, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain" },
-    body: JSON.stringify({
-      action: "turnoConflicto",
-      adminEmail,
-      nombreCliente,
-      fechaHora,
-      slug,
-      payment_id,
-      monto,
-      panelUrl: `${PANEL_URL}/${slug}`,
-    }),
+  if (!adminEmail || !emailEnabled) return;
+  sendNotificationEmail({
+    action: "turnoConflicto",
+    adminEmail,
+    nombreCliente,
+    fechaHora,
+    slug,
+    payment_id,
+    monto,
+    panelUrl: `${PANEL_URL}/${slug}`,
   }).catch((e) => console.error("Error mail conflicto turno:", e.message));
 }
 
@@ -1800,17 +1780,14 @@ app.post("/registro/verificar", limiterAuth, limiterCodigo, async (req, res) => 
   console.error("No se pudo crear la fila de equipo del dueño:", e.message);
 }
     
-    if (APPS_SCRIPT_URL) {
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST", headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action:      "bienvenida",
-          adminEmail:  nuevo.email,
-          nombre:      nuevo.nombre_persona,
-          slug:        nuevo.slug,
-          panel_url:   `${PANEL_URL}/${nuevo.slug}`,
-          dias_prueba: planTieneFuncionesPremium(planFinal) ? DIAS_PRUEBA : 0,
-        }),
+    if (emailEnabled) {
+      sendNotificationEmail({
+        action:      "bienvenida",
+        adminEmail:  nuevo.email,
+        nombre:      nuevo.nombre_persona,
+        slug:        nuevo.slug,
+        panel_url:   `${PANEL_URL}/${nuevo.slug}`,
+        dias_prueba: planTieneFuncionesPremium(planFinal) ? DIAS_PRUEBA : 0,
       }).catch((e) => console.error("Error mail bienvenida:", e.message));
     }
 
@@ -2371,18 +2348,12 @@ app.post("/auth/send-code", limiterCodigo, async (req, res) => {
 
     if (error) throw error;
 
-    if (APPS_SCRIPT_URL) {
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action: "verificarCodigo",
-          email:  user.email,
-          nombre: user.nombre_persona,
-          codigo,
-        }),
-      }).catch((e) => console.error("Error mail código:", e.message));
-    }
+    await sendNotificationEmail({
+      action: "verificarCodigo",
+      email: user.email,
+      nombre: user.nombre_persona,
+      codigo,
+    });
 
     res.json({ success: true });
   } catch (e) {
@@ -4137,26 +4108,23 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
       }
     }
 
-    if (APPS_SCRIPT_URL) {
-  fetch(APPS_SCRIPT_URL, {
-    method: "POST", headers: { "Content-Type": "text/plain" },
-    body: JSON.stringify({
-      action:      "turnoPendienteAprobacion",
-      adminEmail:  user.email,
-      nombreCliente: name.trim(),
-      fechaHora:   `${fecha} ${hora}`,
-      slug:        slugClean,
-      servicio:    servicioNombre || "",
-      profesional: equipoNombre || "",
-      metodoPago:  metodo_pago,
-      tipoCobro:   tipoCobro,
-      montoEsperado: tipoCobro === "sena"
-        ? Math.round((precioCobrado + montoExtras) * porcSenaTransferencia / 100)
-        : (precioCobrado + montoExtras),
-      precioTotal: precioCobrado + montoExtras,
-      extras:      extrasResueltos,
-      panelUrl:    `${PANEL_URL}/${slugClean}`,
-    }),
+    if (emailEnabled) {
+  sendNotificationEmail({
+    action:      "turnoPendienteAprobacion",
+    adminEmail:  user.email,
+    nombreCliente: name.trim(),
+    fechaHora:   `${fecha} ${hora}`,
+    slug:        slugClean,
+    servicio:    servicioNombre || "",
+    profesional: equipoNombre || "",
+    metodoPago:  metodo_pago,
+    tipoCobro:   tipoCobro,
+    montoEsperado: tipoCobro === "sena"
+    ? Math.round((precioCobrado + montoExtras) * porcSenaTransferencia / 100)
+    : (precioCobrado + montoExtras),
+    precioTotal: precioCobrado + montoExtras,
+    extras:      extrasResueltos,
+    panelUrl:    `${PANEL_URL}/${slugClean}`,
   }).catch((e) => console.error("Error mail turno pendiente:", e.message));
 }
 
@@ -4416,24 +4384,21 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 
     // Avisar al cliente que su turno (transferencia/efectivo) fue aprobado.
     if (esAprobacionManual) {
-  if (turnoExistente.email && APPS_SCRIPT_URL) {
-    fetch(APPS_SCRIPT_URL, {
-      method: "POST", headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({
-        action:        "newAppointmentEmailCliente",
-        nombreCliente: turnoExistente.nombre,
-        fechaHora:     `${turnoExistente.fecha} ${turnoExistente.hora.slice(0, 5)}`,
-        emailCliente:  turnoExistente.email,
-        slug:          slugClean,
-        servicio:      turnoExistente.servicio_nombre || "",
-        profesional:   turnoExistente.equipo_nombre || "",
-        precioTotal:   precioTotalTurno,
-        montoOnline:   turnoExistente.metodo_pago === "transferencia" ? montoAprobado : 0,
-        metodoPago:    turnoExistente.metodo_pago,
-        tipoCobro:     turnoExistente.tipo_cobro || null,
-        extras:        turnoExistente.extras || [],
-        reprogramarUrl: armarReprogramarUrl(turnoExistente.id, turnoExistente.gestion_token, slugClean),
-      }),
+  if (turnoExistente.email && emailEnabled) {
+    sendNotificationEmail({
+      action:        "newAppointmentEmailCliente",
+      nombreCliente: turnoExistente.nombre,
+      fechaHora:     `${turnoExistente.fecha} ${turnoExistente.hora.slice(0, 5)}`,
+      emailCliente:  turnoExistente.email,
+      slug:          slugClean,
+      servicio:      turnoExistente.servicio_nombre || "",
+      profesional:   turnoExistente.equipo_nombre || "",
+      precioTotal:   precioTotalTurno,
+      montoOnline:   turnoExistente.metodo_pago === "transferencia" ? montoAprobado : 0,
+      metodoPago:    turnoExistente.metodo_pago,
+      tipoCobro:     turnoExistente.tipo_cobro || null,
+      extras:        turnoExistente.extras || [],
+      reprogramarUrl: armarReprogramarUrl(turnoExistente.id, turnoExistente.gestion_token, slugClean),
     }).catch((e) => console.error("Error mail aprobación turno:", e.message));
   }
   if (turnoExistente.telefono) {
@@ -5098,17 +5063,14 @@ app.post("/reprogramar/solicitar", limiterBooking, async (req, res) => {
       throw insertError;
     }
  
-    if (APPS_SCRIPT_URL && user.email) {
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST", headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action: "reprogramacionSolicitada",
-          adminEmail: user.email,
-          fechaActual: `${turno.fecha} ${horaActualFmt}`,
-          fechaPropuesta: `${fecha_nueva} ${hora_nueva}`,
-          slug: slugClean,
-          panelUrl: `${PANEL_URL}/${slugClean}`,
-        }),
+    if (emailEnabled && user.email) {
+      sendNotificationEmail({
+        action: "reprogramacionSolicitada",
+        adminEmail: user.email,
+        fechaActual: `${turno.fecha} ${horaActualFmt}`,
+        fechaPropuesta: `${fecha_nueva} ${hora_nueva}`,
+        slug: slugClean,
+        panelUrl: `${PANEL_URL}/${slugClean}`,
       }).catch((e) => console.error("Error mail reprogramación solicitada:", e.message));
     }
  
@@ -5183,16 +5145,13 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
         .update({ estado: "rechazada", resuelto_at: new Date().toISOString() })
         .eq("id", id);
  
-      if (APPS_SCRIPT_URL && turno.email) {
-        fetch(APPS_SCRIPT_URL, {
-          method: "POST", headers: { "Content-Type": "text/plain" },
-          body: JSON.stringify({
-            action: "reprogramacionRechazada",
-            emailCliente: turno.email,
-            nombreCliente: turno.nombre,
-            fechaActual: `${solicitud.fecha_actual} ${solicitud.hora_actual}`,
-            slug: slugClean,
-          }),
+      if (emailEnabled && turno.email) {
+        sendNotificationEmail({
+          action: "reprogramacionRechazada",
+          emailCliente: turno.email,
+          nombreCliente: turno.nombre,
+          fechaActual: `${solicitud.fecha_actual} ${solicitud.hora_actual}`,
+          slug: slugClean,
         }).catch((e) => console.error("Error mail reprogramación rechazada:", e.message));
       }
 
@@ -5247,17 +5206,14 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     notificarListaEspera(slugClean, solicitud.fecha_actual)
       .catch((e) => console.error("Error notificando lista de espera:", e.message));
  
-    if (APPS_SCRIPT_URL && turno.email) {
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST", headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action: "reprogramacionAprobada",
-          emailCliente: turno.email,
-          nombreCliente: turno.nombre,
-          fechaNueva: `${solicitud.fecha_propuesta} ${solicitud.hora_propuesta}`,
-          servicio: turno.servicio_nombre || "",
-          slug: slugClean,
-        }),
+    if (emailEnabled && turno.email) {
+      sendNotificationEmail({
+        action: "reprogramacionAprobada",
+        emailCliente: turno.email,
+        nombreCliente: turno.nombre,
+        fechaNueva: `${solicitud.fecha_propuesta} ${solicitud.hora_propuesta}`,
+        servicio: turno.servicio_nombre || "",
+        slug: slugClean,
       }).catch((e) => console.error("Error mail reprogramación aprobada:", e.message));
     }
 
@@ -5545,23 +5501,19 @@ app.post(["/admin/equipo","/empleado/:slug/sucursal/miembros"], requireAuth, suc
     }]).select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio").single();
 
     if (error) throw error;
-    if (loginEmail && APPS_SCRIPT_URL) {
+    if (loginEmail && emailEnabled) {
       const resetUrl = `${WEB_URL}/cambiar-contraseña?token=${loginResetToken}`;
       const { data: negocio } = await supabase.from("usuarios")
         .select("business_name").eq("slug", slugClean).maybeSingle();
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action: "teamInvitation",
-          email: loginEmail,
-          nombre: `${data.nombre}${data.apellido ? ` ${data.apellido}` : ""}`,
-          resetUrl,
-          businessName: negocio?.business_name || "el negocio",
-        }),
+      sendNotificationEmail({
+        action: "teamInvitation",
+        email: loginEmail,
+        nombre: `${data.nombre}${data.apellido ? ` ${data.apellido}` : ""}`,
+        resetUrl,
+        businessName: negocio?.business_name || "el negocio",
       }).catch((e) => console.error("Error enviando invitación al equipo:", e.message));
     }
-    res.status(201).json({ success: true, miembro: data, invitacion_enviada: Boolean(loginEmail && APPS_SCRIPT_URL) });
+    res.status(201).json({ success: true, miembro: data, invitacion_enviada: Boolean(loginEmail && emailEnabled) });
   } catch (e) {
     res.status(500).json({ success: false, error: "No se pudo crear el miembro del equipo." });
   }
@@ -7799,11 +7751,7 @@ app.post("/auth/send-verification", requireAuth, async (req, res) => {
     await supabase.from("usuarios").update({ verificacion_token: token }).eq("id", user.id);
 
     const verificarUrl = `${API_URL}/auth/verify-email?token=${token}`;
-    fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({ action: "verificarEmail", email: user.email, nombre: user.nombre_persona, verificarUrl }),
-    }).catch((e) => console.error("Error mail verificacion:", e.message));
+    await sendNotificationEmail({ action: "verificarEmail", email: user.email, nombre: user.nombre_persona, verificarUrl });
 
     res.json({ success: true, message: "Email de verificación enviado." });
   } catch (e) {
@@ -9723,7 +9671,7 @@ async function procesarRenovacion(payData) {
       data:{fecha_inicio:result.fecha_inicio,seccion:"pagos"}});
   } else if(result?.aplicada) {
     const nuevaFecha=result.fecha_vencimiento;
-    if(user.email && APPS_SCRIPT_URL)fetch(APPS_SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({action:"renovacionAprobada",adminEmail:user.email,nombre:user.nombre_persona || "Cliente",slug,nuevaFecha})}).catch(()=>{});
+    if(user.email && emailEnabled)sendNotificationEmail({action:"renovacionAprobada",adminEmail:user.email,nombre:user.nombre_persona || "Cliente",slug,nuevaFecha}).catch(()=>{});
     crearNotificacion({slug,tipo:"sistema",titulo:"Plan activado",mensaje:`Tu Plan ${nombrePlan(planCompra)} ${compra?.periodo || "mensual"} está activo. Vence el ${new Date(nuevaFecha).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}.`,data:{nuevaFecha,seccion:"pagos"}});
   }
   return result;
