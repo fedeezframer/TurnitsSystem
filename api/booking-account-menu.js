@@ -75,12 +75,17 @@ export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, l
   app.get("/browse/mi-cuenta/repetir", limiterRead, auth, wrap(async (req, res) => {
     const slug = typeof req.query.slug === "string" ? cleanSlug(req.query.slug) : "";
     if (!slug) return res.status(400).json({ success: false, error: "Negocio inválido." });
-    const turno = read(await supabase.from("turnos")
+    const buscarTurno = () => supabase.from("turnos")
       .select("servicio_id,equipo_id,sucursal_id")
       .eq("consumidor_id", req.consumer.id).eq("slug", slug)
-      .eq("estado", "completado")
+      .not("servicio_id", "is", null)
       .order("fecha", { ascending: false }).order("hora", { ascending: false })
-      .order("id").limit(1).maybeSingle());
+      .order("id").limit(1);
+    const completado = read(await buscarTurno().eq("estado", "completado").maybeSingle());
+    const turno = completado || read(await buscarTurno().in("estado", ["confirmado", "pendiente"])
+      .or("browse_tipo.is.null,browse_tipo.neq.offer,pago_estado.in.(aprobado,reembolsado)")
+      .gte("fecha", new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()))
+      .maybeSingle());
     res.json({ success: true, turno: turno?.servicio_id ? turno : null });
   }));
 
