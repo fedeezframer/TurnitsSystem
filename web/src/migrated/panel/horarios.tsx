@@ -16,6 +16,8 @@ import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { HorariosConfig_HORARIOS_VACIO, HorariosConfig_getSlug, HorariosConfig_getToken, HorariosConfig_DIAS_CONFIG, TurnitsGlobalSaveManager_get, HorariosConfig_HORARIOS_EJEMPLO_CANVAS, HorariosConfig_cardBase, HorariosConfig_shimmerCSS, HorariosConfig_useContainerWidth, ExcepcionesConfig_shimmerCSS, ExcepcionesConfig_DayPanelProps, ExcepcionesConfig_ExcType, ExcepcionesConfig_Slot, ExcepcionesConfig_MESES, ExcepcionesConfig_timeInputStyle, ExcepcionesConfig_Props, ExcepcionesConfig_useContainerWidth, ExcepcionesConfig_Excepciones, ExcepcionesConfig_getSlug, ExcepcionesConfig_getToken, ExcepcionesConfig_Excepcion, ExcepcionesConfig_getMonthStart, ExcepcionesConfig_getDaysInMonth, ExcepcionesConfig_makeDateKey } from "./common"
 
+const CANCELACION_DEFAULT = 24 * 60
+
 function HorariosConfig(props: any) {
     const {
         baseUrl = appConfig.apiUrl,
@@ -30,9 +32,13 @@ function HorariosConfig(props: any) {
         JSON.parse(JSON.stringify(HorariosConfig_HORARIOS_VACIO))
     )
     const [anticipacionMinutos, setAnticipacionMinutos] = React.useState(30)
+    const [anticipacionCancelacion, setAnticipacionCancelacion] = React.useState(CANCELACION_DEFAULT)
+    const configuraCancelacion = !employeeMode && !settingsUrl
+    const cancelacionSettings = configuraCancelacion ? { anticipacion_cancelacion_minutos: anticipacionCancelacion } : {}
     const horariosGuardadosRef = React.useRef<{
         horarios: Record<string, any>
         anticipacion_minutos: number
+        anticipacion_cancelacion_minutos?: number
     } | null>(null)
     const [diaActivo, setDiaActivo] = React.useState("lunes")
     const [loading, setLoading] = React.useState(true)
@@ -115,9 +121,11 @@ function HorariosConfig(props: any) {
                         Number(data.settings?.anticipacion_minutos) || 30
                     )
                 )
+                const cancelacionFinal = Number(data.settings?.anticipacion_cancelacion_minutos) || CANCELACION_DEFAULT
                 const configuracionFinal = {
                     horarios: horariosFinales,
                     anticipacion_minutos: anticipacionFinal,
+                    ...(configuraCancelacion ? { anticipacion_cancelacion_minutos: cancelacionFinal } : {}),
                 }
                 horariosGuardadosRef.current = configuracionFinal
                 const manager = TurnitsGlobalSaveManager_get()
@@ -145,6 +153,12 @@ function HorariosConfig(props: any) {
                         : anticipacionFinal
                 )
 
+                if (configuraCancelacion) {
+                    setAnticipacionCancelacion(Math.min(43200, Math.max(1,
+                        Number(pendienteTieneConfiguracion ? pendiente.anticipacion_cancelacion_minutos : null) || cancelacionFinal
+                    )))
+                }
+
                 if (typeof window !== "undefined") {
                     window.dispatchEvent(
                         new CustomEvent("horarios_changed", {
@@ -160,7 +174,7 @@ function HorariosConfig(props: any) {
         }
 
         tryFetch()
-    }, [baseUrl])
+    }, [baseUrl, configuraCancelacion, employeeMode, settingsUrl])
 
     React.useEffect(() => {
         if (typeof window === "undefined") return
@@ -172,6 +186,7 @@ function HorariosConfig(props: any) {
         const configuracion = {
             horarios,
             anticipacion_minutos: anticipacionMinutos,
+            ...cancelacionSettings,
         }
         if (
             baseline &&
@@ -179,7 +194,7 @@ function HorariosConfig(props: any) {
         ) {
             TurnitsGlobalSaveManager_get()?.markDirty("horarios", configuracion)
         }
-    }, [horarios, anticipacionMinutos])
+    }, [horarios, anticipacionMinutos, anticipacionCancelacion, configuraCancelacion])
 
     React.useEffect(() => {
         if (typeof window === "undefined") return
@@ -189,13 +204,14 @@ function HorariosConfig(props: any) {
                 JSON.stringify({
                     horarios,
                     anticipacion_minutos: anticipacionMinutos,
+                    ...cancelacionSettings,
                 })
             )
             setTimeout(() => setGuardadoOk(false), 2500)
         }
         window.addEventListener("config_saved", onSaved)
         return () => window.removeEventListener("config_saved", onSaved)
-    }, [horarios, anticipacionMinutos])
+    }, [horarios, anticipacionMinutos, anticipacionCancelacion, configuraCancelacion])
 
     React.useEffect(() => {
         if (typeof window === "undefined") return
@@ -275,12 +291,14 @@ function HorariosConfig(props: any) {
                 body: JSON.stringify({
                     horarios,
                     anticipacion_minutos: anticipacionMinutos,
+                    ...cancelacionSettings,
                 }),
             })
             if (res.ok) {
                 const configuracionGuardada = {
                     horarios,
                     anticipacion_minutos: anticipacionMinutos,
+                    ...cancelacionSettings,
                 }
                 TurnitsGlobalSaveManager_get()?.setBaseline(
                     "horarios",
@@ -334,6 +352,8 @@ function HorariosConfig(props: any) {
             horarios={horarios}
             anticipacionMinutos={anticipacionMinutos}
             onSetAnticipacionMinutos={setAnticipacionMinutos}
+            anticipacionCancelacion={configuraCancelacion ? anticipacionCancelacion : undefined}
+            onSetAnticipacionCancelacion={setAnticipacionCancelacion}
             diaActivo={diaActivo}
             accentColor={accentColor}
             onSelectDia={setDiaActivo}
@@ -353,8 +373,8 @@ function HorariosConfig(props: any) {
 function HorariosConfig_Anticipacion({
     minutos = 30,
     onChange,
-    accentColor = "#2F8A2F",
-    isMobile = false,
+    titulo = "Anticipación de reserva",
+    descripcion = "Tiempo mínimo entre la reserva y el inicio del turno.",
 }: any) {
     const unidades: Record<string, number> = {
         minutos: 1,
@@ -419,11 +439,11 @@ function HorariosConfig_Anticipacion({
     }
 
     return <div className="week-notice">
-        <strong>Anticipación de reserva</strong>
-        <div className="week-notice-input"><input aria-label="Tiempo de anticipación" inputMode="numeric" value={cantidad} onChange={e=>cambiarCantidad(e.target.value)} onBlur={restaurarCantidad}/>
-            <select aria-label="Unidad de anticipación" value={unidad} onChange={e=>cambiarUnidad(e.target.value)}><option value="minutos">min</option><option value="horas">hs</option><option value="dias">días</option></select>
+        <strong>{titulo}</strong>
+        <div className="week-notice-input"><input aria-label={`Tiempo de ${titulo.toLowerCase()}`} inputMode="numeric" value={cantidad} onChange={e=>cambiarCantidad(e.target.value)} onBlur={restaurarCantidad}/>
+            <select aria-label={`Unidad de ${titulo.toLowerCase()}`} value={unidad} onChange={e=>cambiarUnidad(e.target.value)}><option value="minutos">min</option><option value="horas">hs</option><option value="dias">días</option></select>
         </div>
-        <small>Tiempo mínimo entre la reserva y el inicio del turno.</small>
+        <small>{descripcion}</small>
     </div>
 }
 
@@ -431,6 +451,8 @@ function HorariosConfig_Shell({
     horarios,
     anticipacionMinutos = 30,
     onSetAnticipacionMinutos = () => {},
+    anticipacionCancelacion,
+    onSetAnticipacionCancelacion,
     diaActivo,
     accentColor,
     onSelectDia,
@@ -466,6 +488,11 @@ function HorariosConfig_Shell({
             <p>Elegí los días y horarios en los que recibís reservas.</p>
         </div>
         <HorariosConfig_Anticipacion minutos={anticipacionMinutos} onChange={onSetAnticipacionMinutos}/>
+        {anticipacionCancelacion !== undefined && (
+            <HorariosConfig_Anticipacion minutos={anticipacionCancelacion} onChange={onSetAnticipacionCancelacion}
+                titulo="Anticipación de cancelación"
+                descripcion="Tiempo mínimo para que el cliente pueda cancelar antes del turno." />
+        )}
         <div className="week-days" role="group" aria-label="Día de la semana">
             {HorariosConfig_DIAS_CONFIG.map(({key,label})=>{
                 const schedule = horarios[key]

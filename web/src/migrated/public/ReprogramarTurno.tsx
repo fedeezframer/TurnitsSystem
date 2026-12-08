@@ -76,6 +76,7 @@ export default function ReprogramarTurno(props: any) {
 
     const [estado, setEstado] = React.useState<Estado>("cargando")
     const [puedeCancelar, setPuedeCancelar] = React.useState(false)
+    const [minutosCancelacion, setMinutosCancelacion] = React.useState(1440)
     const [modo, setModo] = React.useState(accion === "cancelar" || accion === "reprogramar" ? accion : "gestionar")
     const [canceladoAhora, setCanceladoAhora] = React.useState(false)
     const [turno, setTurno] = React.useState<any>(null)
@@ -137,6 +138,7 @@ export default function ReprogramarTurno(props: any) {
 
                 setTurno(data.turno)
                 setPuedeCancelar(data.puede_cancelar === true)
+                setMinutosCancelacion(Number(data.anticipacion_cancelacion_minutos) || 1440)
 
                 if (data.turno.estado === "cancelado") {
                     setEstado("cancelado")
@@ -330,6 +332,10 @@ export default function ReprogramarTurno(props: any) {
     }
 
     // ── Render por estado ───────────────────────────────────────
+    const unidadCancelacion = minutosCancelacion % 1440 === 0 ? "day" : minutosCancelacion % 60 === 0 ? "hour" : "minute"
+    const plazoCancelacion = new Intl.NumberFormat("es-AR", { style: "unit", unit: unidadCancelacion, unitDisplay: "long" })
+        .format(minutosCancelacion / (unidadCancelacion === "day" ? 1440 : unidadCancelacion === "hour" ? 60 : 1))
+
     function contenido() {
         if (estado === "cargando") return <SoftRouteLoading />
         if (estado === "error") return <StatusCard text={errorMsg} />
@@ -343,8 +349,8 @@ export default function ReprogramarTurno(props: any) {
                     <div style={styles.currentCard}>
                         <h2 style={styles.sectionTitle}>Cancelar turno</h2>
                         <p>{puedeCancelar
-                            ? "El horario volverá a estar disponible. Si pagaste una seña, la devolución depende de las condiciones del negocio."
-                            : "Podés cancelar por este medio hasta 24 horas antes. Contactá al negocio para pedir una cancelación."}</p>
+                            ? `Podés cancelar hasta ${plazoCancelacion} antes del turno. Si pagaste una seña, la devolución depende de las condiciones del negocio.`
+                            : `El plazo para cancelar es de ${plazoCancelacion} antes del turno. Contactá al negocio para pedir una cancelación.`}</p>
                     </div>
                     {submitError && <div role="alert" style={styles.submitError}>{submitError}</div>}
                     <div style={styles.actions}>
