@@ -374,6 +374,7 @@ function HorariosConfig_Anticipacion({
     minutos = 30,
     onChange,
     titulo = "Anticipación de reserva",
+    variante = "reserva",
     descripcion = "Tiempo mínimo entre la reserva y el inicio del turno.",
 }: any) {
     const unidades: Record<string, number> = {
@@ -438,7 +439,7 @@ function HorariosConfig_Anticipacion({
             setCantidad(cantidadValida)
     }
 
-    return <div className="week-notice">
+    return <div className="week-notice" data-variante={variante}>
         <strong>{titulo}</strong>
         <div className="week-notice-input"><input aria-label={`Tiempo de ${titulo.toLowerCase()}`} inputMode="numeric" value={cantidad} onChange={e=>cambiarCantidad(e.target.value)} onBlur={restaurarCantidad}/>
             <select aria-label={`Unidad de ${titulo.toLowerCase()}`} value={unidad} onChange={e=>cambiarUnidad(e.target.value)}><option value="minutos">min</option><option value="horas">hs</option><option value="dias">días</option></select>
@@ -490,7 +491,7 @@ function HorariosConfig_Shell({
         <HorariosConfig_Anticipacion minutos={anticipacionMinutos} onChange={onSetAnticipacionMinutos}/>
         {anticipacionCancelacion !== undefined && (
             <HorariosConfig_Anticipacion minutos={anticipacionCancelacion} onChange={onSetAnticipacionCancelacion}
-                titulo="Anticipación de cancelación"
+                variante="cancelacion" titulo="Anticipación de cancelación"
                 descripcion="Tiempo mínimo para que el cliente pueda cancelar antes del turno." />
         )}
         <div className="week-days" role="group" aria-label="Día de la semana">
