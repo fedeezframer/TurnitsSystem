@@ -2557,7 +2557,7 @@ export default function BookingFlow(props: any) {
                         {(stepId === "fecha" || stepId === "hora") && (proximoDia || eligiendoPrimerTurno) && (
                             <button type="button" onClick={elegirPrimerTurno} disabled={eligiendoPrimerTurno}
                                 style={{ position: "fixed", right: "max(16px, env(safe-area-inset-right))",
-                                    bottom: "max(16px, env(safe-area-inset-bottom))", zIndex: 50, padding: "12px 16px",
+                                    bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", zIndex: 3100, padding: "12px 16px",
                                     border: 0, borderRadius: 999, background: accent, color: "#fff", font: "inherit",
                                     fontWeight: 700, boxShadow: "0 5px 18px #14281f38", cursor: "pointer" }}>
                                 {eligiendoPrimerTurno ? "Buscando primer turno…" : "Primer turno disponible"}
