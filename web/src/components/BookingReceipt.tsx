@@ -1,10 +1,11 @@
 import React from "react";
-import { bookingReceipt, receiptMoney } from "../shared/booking-receipt.js";
+import { bookingGroupReceipt, receiptMoney } from "../shared/booking-receipt.js";
 import receiptLogo from "./turnits-receipt-logo.jpg";
 import "./BookingReceipt.css";
 
-export default function BookingReceipt({ turno }: { turno: any }) {
-  const receipt = bookingReceipt(turno);
+export default function BookingReceipt({ turno, turnos = [] }: { turno: any; turnos?: any[] }) {
+  const receipt = bookingGroupReceipt(turno, turnos);
+  const grouped = receipt.items.length > 0;
   const [downloading, setDownloading] = React.useState(false);
   const [error, setError] = React.useState("");
   const download = async () => {
@@ -14,7 +15,7 @@ export default function BookingReceipt({ turno }: { turno: any }) {
       const logoResponse = await fetch(receiptLogo);
       if (!logoResponse.ok) throw new Error("Logo no disponible");
       const logo = new Uint8Array(await logoResponse.arrayBuffer());
-      const doc = await createReceiptPdf(turno, logo);
+      const doc = await createReceiptPdf(turno, logo, turnos);
       doc.save(`Turnits-comprobante-${receipt.id.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64) || "reserva"}.pdf`);
     } catch { setError("No se pudo descargar el PDF. Volvé a intentarlo."); }
     finally { setDownloading(false); }
@@ -22,10 +23,23 @@ export default function BookingReceipt({ turno }: { turno: any }) {
   return <article className="booking-receipt" aria-label="Comprobante de reserva">
     <div className="booking-receipt-heading"><img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" /><span>Comprobante de reserva</span></div>
     <div className="booking-receipt-summary">
-      {turno.estado !== "confirmado" && <span className={`booking-receipt-state booking-receipt-state-${turno.estado}`}>{receipt.state}</span>}
-      <h2>{receiptMoney(receipt.total)}</h2><p>Total de la reserva</p>
+      {receipt.state !== "Confirmado" && <span className={`booking-receipt-state booking-receipt-state-${grouped && receipt.state === "Estados mixtos" ? "mixto" : turno.estado}`}>{receipt.state}</span>}
+      <h2>{receiptMoney(receipt.total)}</h2><p>{grouped ? `Total de ${receipt.items.length} servicios` : "Total de la reserva"}</p>
     </div>
     <dl className="booking-receipt-details">{receipt.rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    {grouped && <>
+      <div className="booking-receipt-tear" />
+      <h3>Servicios reservados</h3>
+      <ol className="booking-receipt-items">{receipt.items.map((item, index) => <li key={item.id || index}>
+        <div className="booking-receipt-item-title"><strong>{item.title}</strong><strong>{receiptMoney(item.total)}</strong></div>
+        <dl className="booking-receipt-details">
+          {[...item.rows, ["Estado", item.state], ["Pago", item.payment],
+            ...item.extras.map(extra => [`${extra.quantity} × ${extra.name}`, receiptMoney(extra.total)]),
+            ["Abonado registrado", receiptMoney(item.paid)], ["Saldo pendiente", receiptMoney(item.due)]]
+            .map(([label, value], row) => <div key={row}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+      </li>)}</ol>
+    </>}
     <div className="booking-receipt-tear" />
     <h3>Detalle de importes</h3>
     <dl className="booking-receipt-details booking-receipt-finances">{receipt.financialRows.map(([label, value], index) => <div key={index} className={label === "Saldo pendiente" ? "booking-receipt-balance" : label === "Abonado registrado" ? "booking-receipt-paid" : ""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

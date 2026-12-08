@@ -1159,7 +1159,7 @@ function BrowseContent() {
                   onDetails={(t: any) =>
                     act(async () => {
                       const d = await api("/browse/turnos/" + t.id);
-                      open({ type: "appointment", item: d.turno });
+                      open({ type: "appointment", item: d.turno, items: d.turnos });
                     })
                   }
                   onExplore={() => changeView("buscar")}
@@ -1176,7 +1176,7 @@ function BrowseContent() {
                           onClick={() =>
                             act(async () => {
                               const d = await api("/browse/turnos/" + t.id);
-                              open({ type: "appointment", item: d.turno });
+                              open({ type: "appointment", item: d.turno, items: d.turnos });
                             })
                           }
                         >
@@ -1491,7 +1491,7 @@ function BrowseContent() {
                     </div>
                   );
                 })()}
-              <BookingReceipt turno={modal.item} />
+              <BookingReceipt turno={modal.item} turnos={modal.items} />
             </>
           )}
           {["profile", "password", "email", "delete"].includes(modal.type) && (

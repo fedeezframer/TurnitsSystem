@@ -98,18 +98,8 @@ export default function Receipt({ failed = false }: { failed?: boolean }) {
   }, [state, turno?.id, slug, paymentId, receiptToken, location.pathname, navigate]);
   const canReview = state === "confirmed" && snapshot?.puedeResenar && ["/success", "/sucess"].includes(location.pathname);
   const showReview = canReview && receiptViewKey !== requestKey;
-  const receipt = <>
-      {Array.isArray(snapshot?.turnos) && snapshot.turnos.length > 1 && <div style={{marginBottom:20,padding:18,background:"#fff",border:"1px solid #e5e7eb",borderRadius:16}}>
-        <h2 style={{fontSize:18,margin:"0 0 12px"}}>Tus {snapshot.turnos.length} turnos</h2>
-        {snapshot.turnos.map((item:any)=><div key={item.id} style={{padding:"10px 0",borderTop:"1px solid #e5e7eb"}}>
-          <strong>{item.servicio_nombre}</strong><div>{item.fecha} · {item.hora} hs{item.equipo_nombre ? ` · ${item.equipo_nombre}` : ""}</div>
-        </div>)}
-        <strong>Total: {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"}).format(snapshot.turnos.reduce((sum:number,item:any)=>sum+Number(item.precio_cobrado || 0),0))}</strong>
-      </div>}
-      {turno && (Array.isArray(snapshot?.turnos) && snapshot.turnos.length > 1
-        ? snapshot.turnos.map((item:any)=><div key={item.id} style={{marginBottom:20}}><BookingReceipt turno={{...item,slug:item.slug || slug}} /></div>)
-        : <BookingReceipt turno={{ ...turno, slug: turno.slug || slug }} />)}
-  </>;
+  const receipt = turno && <BookingReceipt turno={{ ...turno, slug: turno.slug || slug }}
+    turnos={Array.isArray(snapshot?.turnos) ? snapshot.turnos : undefined} />;
   return <div className="receipt-page">
     {canReview && <div className="receipt-switcher">
       <button type="button" aria-label={showReview ? "Ver comprobante" : "Ver reseña"} title={showReview ? "Ver comprobante" : "Ver reseña"}
