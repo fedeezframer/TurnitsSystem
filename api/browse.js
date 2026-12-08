@@ -1035,18 +1035,20 @@ export function createBrowse({
     auth,
     route(async (req, res) => {
       if (!UUID.test(req.params.id)) fail("Turno inválido.");
+      const receiptFields = "id,slug,nombre,apellido,fecha,hora,servicio_nombre,equipo_nombre,estado,pago_estado,precio_cobrado,monto_pagado,metodo_pago,tipo_cobro,extras,monto_extras,grupo_reserva_id,grupo_reserva_orden" + (quoteBookingEnabled ? ",presupuesto_detalle" : "");
       const t = result(
         await supabase
           .from("turnos")
-          .select(
-            "id,slug,nombre,apellido,email,telefono,fecha,hora,servicio_nombre,equipo_nombre,estado,pago_estado,precio_cobrado,monto_pagado,metodo_pago,tipo_cobro,extras,monto_extras,gestion_token,browse_tipo,browse_cierre,tc_gastados" + (quoteBookingEnabled ? ",presupuesto_detalle" : ""),
-          )
+          .select(receiptFields + ",email,telefono,gestion_token,browse_tipo,browse_cierre,tc_gastados")
           .eq("id", req.params.id)
           .eq("consumidor_id", req.consumer.id)
           .maybeSingle(),
       );
       if (!t || (t.browse_tipo === "offer" && !["aprobado", "reembolsado"].includes(t.pago_estado))) fail("Turno no encontrado.", 404);
-      res.json({ success: true, turno: t });
+      const turnos = t.grupo_reserva_id ? result(await supabase.from("turnos")
+        .select(receiptFields).eq("slug", t.slug).eq("grupo_reserva_id", t.grupo_reserva_id)
+        .eq("consumidor_id", req.consumer.id).order("grupo_reserva_orden")) : undefined;
+      res.json({ success: true, turno: t, ...(turnos ? { turnos } : {}) });
     }),
   );
   app.get(
