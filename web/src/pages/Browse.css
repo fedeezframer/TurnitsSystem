@@ -824,6 +824,20 @@
 .browse-dialog form > .browse-pill {
   width: 100%;
 }
+.browse-appointment-actions {
+  display: flex;
+  gap: 8px;
+}
+.browse-appointment-actions .browse-pill {
+  flex: 1;
+  text-align: center;
+}
+.browse-dialog .browse-pill.browse-cancel {
+  background: #fff6f6;
+  color: #9c2424 !important;
+  border: 1px solid #e0afaf;
+  border-radius: 12px;
+}
 .browse-dialog .browse-pill.browse-reschedule {
   background: #eef2eb;
   color: #34562b !important;
