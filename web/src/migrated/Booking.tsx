@@ -811,11 +811,11 @@ export default function BookingFlow(props: any) {
     function slugFromQueryKey(){ return window.location.pathname + window.location.search }
     const browseOfferId = bookingQuery.has("oferta_cliente") ? "" : bookingQuery.get("browse_offer_id") || ""
     const personalKey=bookingQuery.get("oferta_cliente") || ""
+    const buscarProximoTurno = !browseOfferId && !personalKey
     const [personal,setPersonal]=React.useState<(Pick<BookingPromo,"items"> & {precio:number;original:number;fecha:string|null;hora:string|null;vence:string})|null>(null)
     const [personalError,setPersonalError]=React.useState("")
     const primaryPersonal=personal?.items.find(i=>i.tipo==="servicio")
     const repetirReserva = bookingQuery.get("repetir") === "1"
-    const buscarProximoTurno = bookingQuery.get("proximo_turno") === "1"
     const bookingServiceId = personalKey ? primaryPersonal?.id || "" : bookingQuery.get("servicio_id") || ""
     const requestedPromoId = bookingQuery.get("promo_id") || ""
     const [offerQuote, setOfferQuote] = React.useState<any>(null)
@@ -896,6 +896,8 @@ export default function BookingFlow(props: any) {
     const [diasCargando, setDiasCargando] = React.useState<string[]>([])
 
     const [slots, setSlots] = React.useState<Slot[]>([])
+    const primerTurnoSolicitado = React.useRef("")
+    const [eligiendoPrimerTurno, setEligiendoPrimerTurno] = React.useState(false)
     const [slotsRevision, setSlotsRevision] = React.useState(0)
     const [loadingSlots, setLoadingSlots] = React.useState(false)
     const [errorSlots, setErrorSlots] = React.useState("")
@@ -1456,6 +1458,16 @@ export default function BookingFlow(props: any) {
                 if (data?.success) {
                     const available=personal?.hora ? (data.slots || []).filter((s:Slot)=>s.hora===personal.hora) : data.slots || []
                     setSlots(available)
+                    if (primerTurnoSolicitado.current === fecha) {
+                        primerTurnoSolicitado.current = ""
+                        const minimo = fecha === getHoyBAISO() ? getMinutosAhoraBA() : -1
+                        const first = (available as Slot[]).filter(slot => {
+                            const [h, m] = slot.hora.split(":").map(Number)
+                            return !slot.lleno && slot.disponibles > 0 && h * 60 + m > minimo
+                        }).sort((a, b) => a.hora.localeCompare(b.hora))[0]
+                        if (first) return elegirHora(first.hora, first.equipo_id, true)
+                        setErrorSlots("Ese día ya no tiene horarios disponibles. Volvé a elegir un día.")
+                    }
                     if(personal?.hora && available.some((s:Slot)=>!s.lleno && s.disponibles>0)){
                         const slot=available.find((s:Slot)=>!s.lleno && s.disponibles>0)
                         setHora(slot.hora);setEquipoIdReservado(slot.equipo_id || equipoId)
@@ -1475,7 +1487,12 @@ export default function BookingFlow(props: any) {
                 () =>
                     alive && setErrorSlots("Error al conectar con el servidor.")
             )
-            .finally(() => alive && setLoadingSlots(false))
+            .finally(() => {
+                if (!alive) return
+                if (primerTurnoSolicitado.current === fecha) primerTurnoSolicitado.current = ""
+                setEligiendoPrimerTurno(false)
+                setLoadingSlots(false)
+            })
 
         return () => {
             alive = false
@@ -1865,11 +1882,11 @@ export default function BookingFlow(props: any) {
         setEquipoIdReservado(null)
         irSiguientePaso()
     }
-    async function elegirHora(h: string, staffId?: string | null) {
+    async function elegirHora(h: string, staffId?: string | null, directoAConfirmar = false) {
         setHora(h)
         const slotSeleccionado = slots.find((slot) => slot.hora === h)
         const equipoAsignado = esCualquierProfesional
-            ? staffId || slotSeleccionado?.equipo_id || null
+            ? staffId || (!directoAConfirmar && slotSeleccionado?.equipo_id) || null
             : equipoId
         setEquipoIdReservado(equipoAsignado)
         if (equipoAsignado) {
@@ -1912,7 +1929,19 @@ export default function BookingFlow(props: any) {
                     )
             }
         }
-        irSiguientePaso()
+        if (directoAConfirmar) irAPaso("checkout")
+        else irSiguientePaso()
+    }
+
+    function elegirPrimerTurno() {
+        if (!proximoDia || primerTurnoSolicitado.current || eligiendoPrimerTurno) return
+        primerTurnoSolicitado.current = proximoDia
+        setEligiendoPrimerTurno(true)
+        setFecha(proximoDia)
+        setHora("")
+        setEquipoIdReservado(null)
+        setSlotsRevision(revision => revision + 1)
+        irAPaso("hora")
     }
 
     async function enviarListaEspera() {
@@ -2521,8 +2550,18 @@ export default function BookingFlow(props: any) {
                                 stepIndex={stepIndex}
                                 labels={STEP_LABELS}
                                 accent={accent}
-                                onJump={irAPaso}
+                                onJump={eligiendoPrimerTurno ? () => {} : irAPaso}
                             />
+                        )}
+
+                        {(stepId === "fecha" || stepId === "hora") && (proximoDia || eligiendoPrimerTurno) && (
+                            <button type="button" onClick={elegirPrimerTurno} disabled={eligiendoPrimerTurno}
+                                style={{ position: "fixed", right: "max(16px, env(safe-area-inset-right))",
+                                    bottom: "max(16px, env(safe-area-inset-bottom))", zIndex: 50, padding: "12px 16px",
+                                    border: 0, borderRadius: 999, background: accent, color: "#fff", font: "inherit",
+                                    fontWeight: 700, boxShadow: "0 5px 18px #14281f38", cursor: "pointer" }}>
+                                {eligiendoPrimerTurno ? "Buscando primer turno…" : "Primer turno disponible"}
+                            </button>
                         )}
 
                         <AnimatePresence mode="wait" initial={false}>
@@ -2676,12 +2715,6 @@ export default function BookingFlow(props: any) {
                                         {stepIndex>0 && <BookingBackButton onClick={volverPaso} />}
                                         <StepTitle title="Elegí el día" />
                                         {repetirReserva && servicioElegido && <p style={{ margin: "0 0 12px" }}>{servicioElegido.nombre}</p>}
-                                        {proximoDia && <button type="button"
-                                            onClick={() => elegirFecha(proximoDia)}
-                                            style={{ width: "100%", textAlign: "left", padding: "12px 14px", marginBottom: 14, border: `1px solid ${accent}`, borderRadius: 12, background: "var(--bf-card, #fff)", color: "var(--bf-text)", cursor: "pointer", font: "inherit" }}>
-                                            <strong style={{ display: "block" }}>Primer horario disponible</strong>
-                                            <span>{formatearFecha(proximoDia)} · {primerHorarioPorDia[proximoDia]} hs</span>
-                                        </button>}
                                         {promoElegida?.dias_semana != null && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"0 0 12px"}}>Esta promo se aplica los {promoDaysLabel(promoElegida.dias_semana)} dentro de su vigencia.</p>}
                                         {promoElegida?.tipo === "descuento" && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"-4px 0 14px"}}>Los días OFF tienen descuento. Las demás fechas se reservan al precio normal.</p>}
                                         <DiasBlock
@@ -2706,7 +2739,7 @@ export default function BookingFlow(props: any) {
 
                                 {stepId === "hora" && (
                                     <div>
-                                        <BookingBackButton onClick={volverPaso} />
+                                        {!eligiendoPrimerTurno && <BookingBackButton onClick={volverPaso} />}
                                         <StepTitle title="Elegí el horario" />
                                         <HorarioBlock
                                             accent={accent}
