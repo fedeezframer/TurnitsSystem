@@ -1,4 +1,4 @@
-import { AnimatePresence } from "framer-motion"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { OverlayFade } from "../components/OverlayFade"
 import * as React from "react";
 import { PASSWORD_MIN_LENGTH } from "../shared/password-policy.js";
@@ -288,14 +288,17 @@ function Card({ item, location, onReserve, kind = "servicio" }: any) {
     </article>
   );
 }
-function Modal({ title, children, onClose, busy = false }: any) {
+function Modal({ title, children, onClose, busy = false, sidePanel = false }: any) {
+  const reduceMotion = useReducedMotion();
+  const slide = sidePanel && !reduceMotion;
   const heading = React.useId(),
     ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    ref.current?.focus();
+    const dialog = ref.current;
+    (dialog?.querySelector<HTMLElement>("[data-initial-focus]") || dialog)?.focus();
     return () => {
       document.body.style.overflow = old;
       previous?.focus();
@@ -303,15 +306,19 @@ function Modal({ title, children, onClose, busy = false }: any) {
   }, []);
   return (
     <OverlayFade
-      className="browse-overlay"
+      className={sidePanel ? "browse-overlay browse-overlay-side" : "browse-overlay"}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div
+      <motion.div
+        initial={slide ? { x: "100%" } : false}
+        animate={slide ? { x: 0 } : undefined}
+        exit={slide ? { x: "100%" } : undefined}
+        transition={{ duration: .24, ease: "easeInOut" }}
         ref={ref}
         tabIndex={-1}
-        className="browse-dialog"
+        className={sidePanel ? "browse-dialog browse-side-panel" : "browse-dialog"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={heading}
@@ -348,7 +355,7 @@ function Modal({ title, children, onClose, busy = false }: any) {
         </button>
         <h2 id={heading}>{title}</h2>
         {children}
-      </div>
+      </motion.div>
     </OverlayFade>
   );
 }
@@ -1227,43 +1234,28 @@ function BrowseContent() {
                   </div>
                 </section>
                 <div className="browse-profile-settings">
-                  <label>
-                    Correo electrónico
-                    <input value={me?.perfil?.email || ""} readOnly />
-                  </label>
-                  <label>
-                    Teléfono
-                    <input
-                      value={"+" + (me?.perfil?.telefono || "")}
-                      readOnly
-                    />
-                  </label>
-                  <button
-                    className="browse-profile-action"
-                    onClick={() => {
-                      open({ type: "profile" });
-                      setForm({
-                        ...me.perfil,
-                        telefono: "+" + me.perfil.telefono,
-                      });
-                    }}
-                  >
-                    Editar mis datos
-                    <BrowseIcon name="perfil" />
-                  </button>
+                  {[
+                    { field: "name", label: "Nombre y apellido", value: [me?.perfil?.nombre_persona, me?.perfil?.apellido].filter(Boolean).join(" ") },
+                    { field: "phone", label: "Teléfono", value: me?.perfil?.telefono ? "+" + me.perfil.telefono : "" },
+                    { field: "email", label: "Correo electrónico", value: me?.perfil?.email },
+                  ].map(({ field, label, value }) => (
+                    <button key={field} type="button" className="browse-profile-action browse-profile-field"
+                      aria-label={`Editar ${label.toLowerCase()}`}
+                      onClick={() => {
+                        if (field === "email") { open({ type: "email" }); return; }
+                        open({ type: "profile", field });
+                        setForm({ ...me.perfil, telefono: me.perfil.telefono ? "+" + me.perfil.telefono : "" });
+                      }}>
+                      <span><strong>{label}</strong><small>{value || "Sin completar"}</small></span>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m14 5 5 5M4 20l4-.8L20 7l-3-3L5 16l-1 4Z" /></svg>
+                    </button>
+                  ))}
                   <button
                     className="browse-profile-action"
                     onClick={() => open({ type: "password" })}
                   >
                     Cambiar contraseña
                     <BrowseIcon name="candado" />
-                  </button>
-                  <button
-                    className="browse-profile-action"
-                    onClick={() => open({ type: "email" })}
-                  >
-                    Cambiar correo electrónico
-                    <BrowseIcon name="correo" />
                   </button>
                   <button
                     className="browse-profile-action danger"
@@ -1303,15 +1295,17 @@ function BrowseContent() {
           <button type="button" className="browse-message-notice-close" aria-label="Cerrar notificación" onClick={() => setMessageNotice(null)}><ChatIcon name="close" size={16} /></button>
         </div>}
       </>}
-      <AnimatePresence>{modal && (
+      <AnimatePresence mode="wait">{modal && (
         <Modal
+          key={modal.type + (modal.field || "")}
+          sidePanel={["appointment", "profile", "password", "email", "delete"].includes(modal.type)}
           title={
             {
               offer: "Reservá esta oferta",
               pay: "Completá tu reserva",
               reward: "Canjeá tus T-Coins",
               appointment: "Detalle del turno",
-              profile: "Editá tus datos",
+              profile: modal.field === "phone" ? "Número de teléfono" : "Nombre y apellido",
               password: "Cambiar contraseña",
               email: "Cambiar correo electrónico",
               delete: "Eliminar mi cuenta",
@@ -1464,7 +1458,11 @@ function BrowseContent() {
           )}
           {modal.type === "appointment" && (
             <>
-              <BookingReceipt turno={modal.item} />
+              <section className="browse-current-booking">
+                <span>Turno actual</span>
+                <strong>{modal.item.servicio_nombre || "Reserva"}</strong>
+                <p>{dateLabel(modal.item.fecha)} · {String(modal.item.hora || "").slice(0, 5)} hs</p>
+              </section>
               {modal.item.browse_tipo === "offer" &&
                 modal.item.estado === "pendiente" &&
                 Date.parse(modal.item.browse_cierre) > Date.now() && (
@@ -1487,12 +1485,13 @@ function BrowseContent() {
                       <Link className="browse-pill browse-cancel" to={`/reprogramar?${query}&accion=cancelar`}>
                         Cancelar turno
                       </Link>
-                      <Link className="browse-pill browse-reschedule" to={`/reprogramar?${query}`}>
+                      <Link className="browse-pill browse-reschedule" to={`/reprogramar?${query}&accion=reprogramar`}>
                         Reprogramar turno
                       </Link>
                     </div>
                   );
                 })()}
+              <BookingReceipt turno={modal.item} />
             </>
           )}
           {["profile", "password", "email", "delete"].includes(modal.type) && (
@@ -1544,11 +1543,12 @@ function BrowseContent() {
             >
               {modal.type === "profile" ? (
                 <>
-                  {["nombre_persona", "apellido", "telefono"].map((key, i) => (
+                  {(modal.field === "phone" ? ["telefono"] : ["nombre_persona", "apellido"]).map((key, i) => (
                     <label key={key}>
-                      {["Nombre", "Apellido", "Teléfono internacional"][i]}
+                      {{ nombre_persona: "Nombre", apellido: "Apellido", telefono: "Teléfono internacional" }[key]}
                       <input
                         required
+                        data-initial-focus={i === 0 ? "" : undefined}
                         type={key === "telefono" ? "tel" : "text"}
                         inputMode={key === "telefono" ? "tel" : undefined}
                         maxLength={key === "telefono" ? 16 : 80}
