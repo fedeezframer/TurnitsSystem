@@ -10,7 +10,7 @@ import { appConfig } from "../config"
 import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint, validInternationalPhone } from "../shared/phone-policy.js"
 import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloader"
 import { consumerHeaders } from "../shared/consumer-session"
-import { bookingSteps, resolveBookingStep } from "../shared/booking-flow"
+import { bookingSteps, onlyBookableBranch, resolveBookingStep } from "../shared/booking-flow"
 import * as React from "react"
 import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, type BusinessAppearance } from "../shared/appearance.js"
 import { promoAppliesOn, promoAppliesAt, promoDaysLabel } from "../shared/promotions.js"
@@ -1138,7 +1138,7 @@ export default function BookingFlow(props: any) {
                 const branches=availableBranches.map((s:MapBranch)=>({...s,sin_equipo:s.id==='principal' && lista.length===0}))
                 const requestedBranch=branches.find((s:MapBranch)=>s.id===bookingQuery.get("sucursal_id") && (s.equipo_ids?.length||s.sin_equipo))
                 const requestedMember=!browseOfferId && lista.find((p:Profesional)=>p.id===bookingQuery.get("equipo_id") && (!requestedBranch || requestedBranch.equipo_ids?.includes(p.id)))
-                const branch=requestedBranch || (requestedMember && branches.find((s:MapBranch)=>s.equipo_ids?.includes(requestedMember.id))) || (branches.length===1?branches[0]:null)
+                const branch=requestedBranch || (requestedMember && branches.find((s:MapBranch)=>s.equipo_ids?.includes(requestedMember.id))) || onlyBookableBranch(branches)
                 setSucursales(branches)
                 setSucursalId(branch?.id || '')
                 setProfesionales(lista)
@@ -1161,7 +1161,8 @@ export default function BookingFlow(props: any) {
     },[loadingProf,sucursales,bookingQuery,offerQuote])
     const profesionalesVisibles=sucursales.length?profesionales.filter(p=>sucursales.find(s=>s.id===sucursalId)?.equipo_ids?.includes(p.id)):profesionales
     const pinnedProfessional = !browseOfferId && equipoId===bookingQuery.get("equipo_id") && profesionalesVisibles.some(p=>p.id===equipoId)
-    const pinnedBranch = pinnedProfessional || sucursales.some(b=>b.id===bookingQuery.get("sucursal_id") && b.id===sucursalId && (b.equipo_ids?.length||b.sin_equipo))
+    const onlyBranch = onlyBookableBranch(sucursales)
+    const pinnedBranch = pinnedProfessional || (!!onlyBranch && onlyBranch.id === sucursalId) || sucursales.some(b=>b.id===bookingQuery.get("sucursal_id") && b.id===sucursalId && (b.equipo_ids?.length||b.sin_equipo))
     const requiereProfesional = profesionalesVisibles.length > 1
     const listoParaServicios =
         !loadingProf && !errorSedes && (!profesionalesVisibles.length || !!equipoId) && (!sucursales.length || !!sucursalId)

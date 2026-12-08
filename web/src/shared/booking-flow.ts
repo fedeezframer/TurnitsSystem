@@ -1,5 +1,10 @@
 export const BOOKING_STEP_ORDER = ["sucursal", "profesional", "servicio", "fecha", "hora", "checkout"];
 
+export function onlyBookableBranch<T extends { equipo_ids?: string[]; sin_equipo?: boolean }>(branches: T[]): T | undefined {
+  const bookable = branches.filter(branch => branch.equipo_ids?.length || branch.sin_equipo);
+  return bookable.length === 1 ? bookable[0] : undefined;
+}
+
 export function bookingSteps(options: {
   offer: boolean;
   branchCount: number;

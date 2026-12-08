@@ -2,9 +2,17 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const ts=require('../web/node_modules/typescript');
 const compiled=ts.transpileModule(fs.readFileSync('web/src/shared/booking-flow.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const context={exports:{}};vm.runInNewContext(compiled,context);
-const {bookingSteps,resolveBookingStep}=context.exports;
+const {bookingSteps,onlyBookableBranch,resolveBookingStep}=context.exports;
 const base={offer:false,branchCount:2,branchPinned:false,professionalCount:3,professionalPinned:false,serviceResolved:false};
 function check(options,expected){assert.deepEqual(Array.from(bookingSteps({...base,...options})),expected)}
+const available={id:'available',equipo_ids:['professional']};
+const disabled={id:'disabled',equipo_ids:[]};
+assert.equal(onlyBookableBranch([disabled, available]), available);
+assert.equal(onlyBookableBranch([disabled]), undefined);
+assert.equal(onlyBookableBranch([available, {id:'second',equipo_ids:['another']}]), undefined);
+const principal={id:'principal',sin_equipo:true};
+assert.equal(onlyBookableBranch([principal, disabled]), principal);
+check({branchCount:2,branchPinned:onlyBookableBranch([disabled,available])?.id===available.id},['profesional','servicio','fecha','hora','checkout']);
 check({},['sucursal','profesional','servicio','fecha','hora','checkout']);
 check({branchCount:1},['profesional','servicio','fecha','hora','checkout']);
 check({branchCount:0,professionalCount:0,serviceResolved:true},['fecha','hora','checkout']);
