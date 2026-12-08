@@ -3783,18 +3783,7 @@ app.post("/turnos/reservar", limiterBooking, async (req, res) => {
     if (!mediosOfflinePermitidos(user) && !tieneMP) return res.status(403).json({success:false,error:"free_no_payment_method",message:"El negocio debe conectar Mercado Pago para recibir reservas en Gratis."});
     if (requierePago && !agendaSinPagos) return res.status(403).json({ success: false, error: "Este turno requiere pago previo." });
 
-    const hoy = new Date().toISOString().split("T")[0];
     const emailClean = email?.trim().toLowerCase();
-    const [porTelefono, porEmail] = await Promise.all([
-      supabase.from("turnos").select("id")
-        .eq("slug", slugClean).gte("fecha", hoy).neq("estado", "cancelado").eq("telefono", phoneClean),
-      emailClean
-        ? supabase.from("turnos").select("id")
-            .eq("slug", slugClean).gte("fecha", hoy).neq("estado", "cancelado").eq("email", emailClean)
-        : Promise.resolve({ data: [] }),
-    ]);
-    const turnosExistentes = [...(porTelefono.data || []), ...(porEmail.data || [])];
-    if (turnosExistentes.length > 0) return res.status(400).json({ success: false, error: "Ya tenés un turno agendado activo." });
 
 let capacidad      = user.capacidad_por_turno || 1;
 let servicioNombre = null;
@@ -3997,6 +3986,18 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
     }
 
     const emailClean = email?.trim().toLowerCase();
+    const hoy = promoHoyArgentina();
+    const pendientes = () => supabase.from("turnos").select("id").eq("slug", slugClean)
+      .eq("estado", "pendiente").gte("fecha", hoy).limit(1);
+    const [pendienteTel, pendienteMail] = await Promise.all([
+      pendientes().eq("telefono", phoneClean),
+      emailClean ? pendientes().eq("email", emailClean) : { data: [] },
+    ]);
+    if (pendienteTel.error || pendienteMail.error) throw pendienteTel.error || pendienteMail.error;
+    if (pendienteTel.data.length || pendienteMail.data.length) {
+      return res.status(409).json({ success: false, error: "Ya tenés un turno pendiente de aprobación en este negocio." });
+    }
+
 
     let capacidad      = user.capacidad_por_turno || 1;
     let servicioNombre = null;
@@ -8084,11 +8085,11 @@ app.post("/api/card-payment/status",limiterBooking,async(req,res)=>{
 
 // A basket has one payment record and several appointments. Prices, staff and
 // availability are resolved again on the server; the client never sets totals.
-async function prepararReservaGrupo(req) {
+async function prepararReservaGrupo(req, { tickets = false } = {}) {
   const slug = cleanSlug(req.body?.slug || "");
   const requested = req.body?.reservas;
-  if (!slug || !Array.isArray(requested) || requested.length < 1 || requested.length > 8)
-    throw promoError("Elegí entre 1 y 8 turnos para reservar.");
+  if (!slug || !Array.isArray(requested) || requested.length < 1 || requested.length > 100)
+    throw promoError("Elegí entre 1 y 100 turnos para reservar.");
   const nombre = String(req.body?.nombre || "").trim();
   const telefono = cleanPhone(String(req.body?.telefono || ""));
   const email = String(req.body?.email || "").trim().toLowerCase();
@@ -8122,9 +8123,9 @@ async function prepararReservaGrupo(req) {
     }
     const config=configNegocioParaEquipo(user,empleado);
     const itemSeller=usaCuentaMpPersonal(empleado) ? empleado.id : "negocio";
-    if(sellerId !== null && itemSeller !== sellerId)throw promoError("Estos profesionales cobran en cuentas distintas. Reservalos por separado.");
+    if(!tickets && sellerId !== null && itemSeller !== sellerId)throw promoError("Estos profesionales cobran en cuentas distintas. Reservalos por separado.");
     sellerId=itemSeller;
-    if(baseConfig && (config.metodo_pago !== baseConfig.metodo_pago ||
+    if(!tickets && baseConfig && (config.metodo_pago !== baseConfig.metodo_pago ||
        config.agenda_sin_pagos !== baseConfig.agenda_sin_pagos ||
        config.porcentaje_sena !== baseConfig.porcentaje_sena))
       throw promoError("Estos turnos tienen condiciones de pago distintas. Reservalos por separado.");
@@ -8141,7 +8142,7 @@ async function prepararReservaGrupo(req) {
     const price=Math.round(Number(promo?.precio_final ?? service.precio ?? 0)*100)/100;
     if(!Number.isFinite(price) || price<0)throw promoError("El precio de un servicio no es válido.");
     items.push({servicio_id:servicioId,servicio_nombre:promo?.nombre || service.nombre,equipo_id:empleado?.id || null,
-      es_dueno:empleado?.es_dueño === true,
+      es_dueno:empleado?.es_dueño === true, sucursal_id:empleado?.sucursal_id || null,
       equipo_nombre:empleado ? `${empleado.nombre}${empleado.apellido ? " " + empleado.apellido : ""}` : null,
       fecha,hora,duracion:Number(promo?.duracion || service.duracion || config.duracion_turno || 30),
       capacidad:Number(promo?.capacidad || service.capacidad || config.capacidad_por_turno || 1),
@@ -8155,14 +8156,7 @@ async function prepararReservaGrupo(req) {
     if(x.fecha===y.fecha && (x.equipo_id===y.equipo_id || (x.es_dueno && !y.equipo_id) || (y.es_dueno && !x.equipo_id)) && minute(x.hora)<minute(y.hora)+y.duracion && minute(y.hora)<minute(x.hora)+x.duracion)
       throw promoError("Dos turnos del carrito se superponen. Elegí otro horario.");
   }
-  const today=promoHoyArgentina();
-  const [byPhone,byEmail]=await Promise.all([
-    supabase.from("turnos").select("id").eq("slug",slug).gte("fecha",today).neq("estado","cancelado").eq("telefono",telefono).limit(1),
-    email ? supabase.from("turnos").select("id").eq("slug",slug).gte("fecha",today).neq("estado","cancelado").eq("email",email).limit(1) : Promise.resolve({data:[]})
-  ]);
-  if(byPhone.error || byEmail.error)throw byPhone.error || byEmail.error;
-  if(byPhone.data?.length || byEmail.data?.length)throw promoError("Ya tenés un turno activo con este negocio.");
-  if(!mediosOfflinePermitidos(user) && !baseConfig?.mp_access_token)
+  if(!tickets && !mediosOfflinePermitidos(user) && !baseConfig?.mp_access_token)
     throw promoError("El negocio debe conectar Mercado Pago para recibir reservas.");
   return {slug,user,items,config:baseConfig,sellerId,nombre,telefono,email,
     apellido:String(req.body?.apellido || "").trim().slice(0,80),total:Math.round(items.reduce((n,i)=>n+i.precio,0)*100)/100};
@@ -8212,6 +8206,34 @@ app.post("/turnos/reservar-grupo",limiterBooking,async(req,res)=>{
     invalidateCache(group.slug);
     return res.json({success:true,turno_ids:data,comprobante_url:receiptAccess.url(SUCCESS_URL,{slug:group.slug,turnoId:data[0]})});
   }catch(e){return res.status(e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion ? e.message : "No se pudo confirmar el grupo de reservas."});}
+});
+
+app.post("/membresias/:slug/canjear-grupo", limiterBooking, async (req, res) => {
+  try {
+    const consumidorId = await consumidorReserva(req);
+    if (!consumidorId) return res.status(401).json({ success: false, error: "Iniciá sesión con tu cuenta de cliente." });
+    const { reservas, nombre, apellido, telefono } = req.body || {};
+    if (!Array.isArray(reservas) || reservas.some(item => !UUID_REGEX.test(item?.periodo_id || "") || item?.promocion_id)) {
+      throw promoError("Elegí un ticket de servicio para cada turno del carrito.");
+    }
+    const customer = await consumerAccounts.findById(consumidorId);
+    const group = await prepararReservaGrupo({ body: { slug: req.params.slug, reservas, nombre, apellido, telefono, email: customer.email } }, { tickets: true });
+    group.consumidorId = consumidorId;
+    group.total = 0;
+    group.items = group.items.map(item => ({ ...item, precio: 0, canje_membresia: true }));
+    const pendingId = await guardarGrupoPendiente(group, 0);
+    const { data: ids, error } = await supabase.rpc("confirmar_grupo_con_tickets", {
+      p_pending_id: pendingId, p_periodos: reservas.map(item => item.periodo_id),
+    });
+    if (error) throw error;
+    notificarReservaGrupo(group.slug, ids, false, 0).catch(error => console.error("Aviso canje múltiple:", error.code || error.name));
+    invalidateCache(group.slug);
+    res.json({ success: true, comprobante_url: receiptAccess.url(SUCCESS_URL, { slug: group.slug, turnoId: ids[0] }) });
+  } catch (error) {
+    const conflict = error.promoValidacion || error.code === "P0001";
+    if (!conflict) console.error("Canje múltiple:", error.code || error.name);
+    res.status(conflict ? 409 : 500).json({ success: false, error: conflict ? error.message : "No se pudieron confirmar los turnos con tickets." });
+  }
 });
 
 app.post("/api/create-group-preference",limiterBooking,async(req,res)=>{
