@@ -3,6 +3,7 @@ import React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import BackButton from "./BackButton"
 import TicketIcon from "./TicketIcon"
+import editIcon from "./ant-design_edit-filled.svg"
 import rescheduleArrow from "./boxicons_arrow-down-right-stroke-filled.svg"
 import "./BookingAccountMenu.css"
 
@@ -59,6 +60,16 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
         return () => window.clearTimeout(timer)
     }, [closing, onClose, onLogout])
     const close = () => setClosing(current => current || "close")
+    const inSubsection = Boolean(edit || expanded)
+    const goBack = () => {
+        if (saving) return
+        if (inSubsection) {
+            setEdit(null)
+            setExpanded(false)
+            return
+        }
+        close()
+    }
     const titleId = React.useId()
 
     const request = React.useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
@@ -142,28 +153,27 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
         </div>
         {row.reprogramar && <div className="bam-reservation-actions">
             <a className="bam-cancel" href={bookingActionUrl(row.reprogramar, "cancelar")} referrerPolicy="no-referrer">Cancelar turno</a>
-            <a href={bookingActionUrl(row.reprogramar, "reprogramar")} referrerPolicy="no-referrer">Reprogramar <img src={rescheduleArrow} alt="" width="12" height="12" /></a>
+            <a className="bam-reschedule" href={bookingActionUrl(row.reprogramar, "reprogramar")} referrerPolicy="no-referrer">Reprogramar <img src={rescheduleArrow} alt="" width="12" height="12" /></a>
         </div>}
     </li>
 
     return <dialog ref={dialog} className="booking-account-menu" data-closing={Boolean(closing)} aria-labelledby={titleId}
         style={{ "--bam-accent": accent } as React.CSSProperties}
-        onCancel={event => { event.preventDefault(); if (edit) { if (!saving) setEdit(null) } else close() }}
+        onCancel={event => { event.preventDefault(); goBack() }}
         onClick={event => {
             if (event.target !== event.currentTarget) return
             const panel = event.currentTarget.getBoundingClientRect()
-            if (event.clientX < panel.left || event.clientX > panel.right || event.clientY < panel.top || event.clientY > panel.bottom) close()
+            if (event.clientX < panel.left || event.clientX > panel.right || event.clientY < panel.top || event.clientY > panel.bottom) goBack()
         }}>
         <header className="bam-header">
             <span className="bam-avatar" aria-hidden="true">{Array.from(fullName)[0]?.toLocaleUpperCase("es") || "U"}</span>
             <div className="bam-identity"><h2 id={titleId}>{fullName}</h2>{profile?.email && <p>{profile.email}</p>}</div>
-            <BackButton aria-label="Cerrar menú de cuenta" onClick={close} />
+            <BackButton aria-label={inSubsection ? "Volver al menú de cuenta" : "Cerrar menú de cuenta"} onClick={goBack} disabled={saving} />
         </header>
         <AnimatePresence mode="wait">
         {edit ? <motion.div key={edit} className="bam-editor"
             initial={reduceMotion ? false : { opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }}
             exit={reduceMotion ? undefined : { opacity: 0, x: 24 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
-            <BackButton aria-label="Volver a tus datos" onClick={() => { if (!saving) setEdit(null) }} />
             <h3>Editar {labels[edit].toLowerCase()}</h3>
             <form className="bam-edit" onSubmit={saveField}>
                 <label>{labels[edit]}<input autoFocus required maxLength={edit === "telefono" ? 24 : 80}
@@ -186,7 +196,7 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
             </section>}
             <section aria-label="Tus últimas reservas">
                 <div className="bam-title"><h3>{expanded ? "Tus reservas" : "Tus últimas reservas"}</h3>
-                    {!!history?.reservas.length && (previousReservations.length > 4 || history.hay_mas) && <button type="button" className="bam-text-button" aria-expanded={expanded} onClick={() => setExpanded(current => !current)}>{expanded ? "Ver recientes" : "Ver todas"}</button>}
+                    {!!history?.reservas.length && !expanded && (previousReservations.length > 4 || history.hay_mas) && <button type="button" className="bam-text-button" onClick={() => setExpanded(true)}>Ver todas</button>}
                 </div>
                 {historyError ? <p role="alert">{historyError} <button type="button" className="bam-text-button" onClick={() => setRetry(x => x + 1)}>Reintentar</button></p>
                     : !history ? <InlineLoading label="Cargando tus reservas…" /> : !reservations.length && <p>{currentReservations.length ? "Todavía no tenés reservas anteriores." : "Todavía no tenés reservas en tu cuenta."}</p>}
@@ -203,7 +213,7 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
                             <button type="button" className="bam-field" aria-label={`Editar ${labels[key].toLowerCase()}`}
                                 ref={button => { if (button && editedField.current === key) { button.focus(); editedField.current = null } }}
                                 onClick={() => { editedField.current = key; setEdit(key); setValue(displayValue(key)); setEditError("") }}>
-                                <span>{displayValue(key) || "Completar"}</span><span aria-hidden="true">✎</span>
+                                <span>{displayValue(key) || "Completar"}</span><img src={editIcon} width="16" height="16" alt="" />
                             </button>}
                     </div>)}</div>}
             </section>

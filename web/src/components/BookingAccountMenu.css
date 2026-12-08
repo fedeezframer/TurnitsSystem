@@ -67,6 +67,7 @@ button.bam-field { cursor:pointer; text-align:left; }
     display:inline-flex; align-items:center; gap:4px; padding:5px 8px;
     border-radius:8px; background:var(--bam-accent); color:#fff; text-decoration:none; font-size:12px;
 }
+.booking-account-menu .bam-reservation-actions .bam-reschedule { color:#fff !important; }
 .bam-reservation-actions .bam-cancel { background:#fff6f6; color:#952d2d; border:1px solid #e7bfbf; }
 .bam-editor { padding:20px 24px; }
 .bam-editor h3 { margin-top:16px; }
