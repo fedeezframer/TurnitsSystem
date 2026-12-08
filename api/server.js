@@ -4734,7 +4734,7 @@ app.get("/settings/:slug", requireAuth, async (req, res) => {
     const { data: user, error } = await supabase.from("usuarios")
       .select(
         "slug, business_name, nombre_persona, apellido, email, telefono, " +
-        "plan, duracion_turno, capacidad_por_turno, anticipacion_minutos, metodo_pago, porcentaje_sena, " +
+        "plan, duracion_turno, capacidad_por_turno, anticipacion_minutos, anticipacion_cancelacion_minutos, metodo_pago, porcentaje_sena, " +
         "horarios, excepciones, mp_access_token, " +
         "estado_suscripcion, fecha_vencimiento, activo, " +
         "acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos"
@@ -4790,6 +4790,7 @@ app.get("/settings/:slug", requireAuth, async (req, res) => {
           Math.max(Number(user.anticipacion_minutos) || ANTICIPACION_MINUTOS_DEFAULT, 1),
           ANTICIPACION_MINUTOS_MAX
         ),
+        anticipacion_cancelacion_minutos: user.anticipacion_cancelacion_minutos,
         metodo_pago:         !mediosOfflinePermitidos(user) && user.metodo_pago === "none" ? "total" : user.metodo_pago,
         porcentaje_sena:     user.porcentaje_sena,
         horarios:            user.horarios    || {},
@@ -4818,7 +4819,7 @@ app.put("/settings/:slug", requireAuth, async (req, res) => {
 
     const ALLOWED_FIELDS = [
       "business_name", "nombre_persona", "apellido", "telefono",
-      "duracion_turno", "capacidad_por_turno", "anticipacion_minutos",
+      "duracion_turno", "capacidad_por_turno", "anticipacion_minutos", "anticipacion_cancelacion_minutos",
       "metodo_pago", "porcentaje_sena",
       "horarios", "excepciones",
       "acepta_transferencia", "acepta_efectivo", "datos_bancarios",
@@ -4846,6 +4847,14 @@ app.put("/settings/:slug", requireAuth, async (req, res) => {
         return res.status(400).json({ success: false, error: "La anticipación debe ser entre 1 minuto y 30 días." });
       }
       update.anticipacion_minutos = a;
+    }
+    if (update.anticipacion_cancelacion_minutos !== undefined) {
+      if (req.empleado) return res.status(403).json({ success: false, error: "Solo el titular puede configurar el plazo de cancelación." });
+      const minutos = Number(update.anticipacion_cancelacion_minutos);
+      if (!Number.isInteger(minutos) || minutos < 1 || minutos > ANTICIPACION_MINUTOS_MAX) {
+        return res.status(400).json({ success: false, error: "El plazo de cancelación debe ser entre 1 minuto y 30 días." });
+      }
+      update.anticipacion_cancelacion_minutos = minutos;
     }
     if (update.porcentaje_sena !== undefined) {
       const p = Number(update.porcentaje_sena);
@@ -4938,11 +4947,18 @@ app.put("/settings/:slug", requireAuth, async (req, res) => {
 });
 
 const ESTADOS_GESTION_TURNO = ["confirmado", "pendiente"];
-const ANTICIPACION_CANCELACION_MINUTOS = 24 * 60;
+const ANTICIPACION_CANCELACION_DEFAULT = 24 * 60;
 
-function clientePuedeCancelarTurno(turno) {
+async function anticipacionCancelacion(slug) {
+  const { data, error } = await supabase.from("usuarios")
+    .select("anticipacion_cancelacion_minutos").eq("slug", slug).maybeSingle();
+  if (error) throw error;
+  return data?.anticipacion_cancelacion_minutos ?? ANTICIPACION_CANCELACION_DEFAULT;
+}
+
+function clientePuedeCancelarTurno(turno, minutos) {
   return ESTADOS_GESTION_TURNO.includes(turno.estado) &&
-    cumpleAnticipacionReserva(turno.fecha, turno.hora, ANTICIPACION_CANCELACION_MINUTOS);
+    cumpleAnticipacionReserva(turno.fecha, turno.hora, minutos);
 }
 
 app.get("/reprogramar/info/:turno_id", async (req, res) => {
@@ -4964,6 +4980,7 @@ app.get("/reprogramar/info/:turno_id", async (req, res) => {
       return res.status(403).json({ success: false, error: "Link inválido." });
     }
  
+    const minutosCancelacion = await anticipacionCancelacion(slug);
     const { data: pendiente } = await supabase.from("reprogramaciones")
       .select("id, fecha_propuesta, hora_propuesta")
       .eq("turno_id", turno_id).eq("estado", "pendiente").maybeSingle();
@@ -4983,7 +5000,8 @@ app.get("/reprogramar/info/:turno_id", async (req, res) => {
         estado:    turno.estado,
       },
       puede_reprogramar: puedeReprogramar,
-      puede_cancelar: clientePuedeCancelarTurno(turno),
+      puede_cancelar: clientePuedeCancelarTurno(turno, minutosCancelacion),
+      anticipacion_cancelacion_minutos: minutosCancelacion,
       solicitud_pendiente: pendiente
         ? { fecha_propuesta: pendiente.fecha_propuesta, hora_propuesta: pendiente.hora_propuesta }
         : null,
@@ -5003,7 +5021,7 @@ app.post("/reprogramar/cancelar", limiterBooking, async (req, res) => {
   }
 
   const fueraDePlazo = () => res.status(409).json({
-    success: false, error: "Podés cancelar desde este link hasta 24 horas antes. Para pedir un cambio, contactá al negocio.",
+    success: false, error: "Ya pasó el plazo de cancelación configurado por el negocio. Contactalo para pedir un cambio.",
   });
   try {
     const { data: turno, error } = await supabase.from("turnos")
@@ -5015,7 +5033,7 @@ app.post("/reprogramar/cancelar", limiterBooking, async (req, res) => {
       return res.status(403).json({ success: false, error: "Link inválido." });
     }
     if (turno.estado === "cancelado") return res.json({ success: true });
-    if (!clientePuedeCancelarTurno(turno)) return fueraDePlazo();
+    if (!clientePuedeCancelarTurno(turno, await anticipacionCancelacion(slugClean))) return fueraDePlazo();
 
     const { data: cancelado, error: cancelError } = await supabase.from("turnos")
       .update({ estado: "cancelado" })
