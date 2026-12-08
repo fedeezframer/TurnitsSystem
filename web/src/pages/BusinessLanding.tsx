@@ -1,7 +1,7 @@
 import { PublicationDialog, usePublicationBlock, type Publication, type PublicationReview } from "../components/PublicationDialog"
 import BusinessLocations from "../components/BusinessLocations"
 import { MembershipCatalog, type Membership } from "./MembershipCatalog"
-import BookingLogin from "../components/BookingLogin"
+import BookingLogin, { readBookingToken } from "../components/BookingLogin"
 import * as React from "react"
 import { Link, useParams } from "react-router"
 import AgendaClosed, { MissingPage } from "./AgendaClosed"
@@ -10,6 +10,7 @@ import { appConfig } from "../config"
 import BrandPreloader from "../components/BrandPreloader"
 import { SocialIcon } from "../components/SocialIcon"
 import whatsappLogo from "../components/whatsapp-icon.svg"
+import repeatBookingIcon from "../components/iconmind_save-for-later-outline-thin.svg"
 import arrowUpRightIcon from "../components/bi_arrow-up-short.svg"
 import { enlacesPublicos } from "../shared/socials.js"
 import { bookingTheme } from "../shared/appearance.js"
@@ -56,7 +57,8 @@ interface Promo {
 interface Service { id: string; nombre: string; precio: number; duracion: number; descripcion?: string; imagen_url?: string | null; reservas_90d?: number; orden?: number }
 interface Member { id: string; nombre: string; apellido?: string; color?: string; foto_url?: string | null }
 type Review = PublicationReview & { created_at?: string }
-interface Branch { id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
+interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
+interface Branch { equipo_ids?: string[]; id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
 function LoopingWorkList({ children, active, duration }: { children: (group: number) => React.ReactNode; active: boolean; duration: number }) {
   const list = React.useRef<HTMLDivElement>(null)
@@ -143,8 +145,26 @@ export default function BusinessLanding() {
     }
   }, [memberships.length])
   const [services, setServices] = React.useState<Service[]>([])
+  const [memberServiceIds, setMemberServiceIds] = React.useState<Record<string, string[]>>({})
   const [members, setMembers] = React.useState<Member[]>([])
   const [branches, setBranches] = React.useState<Branch[]>([])
+  const [bookingToken, setBookingToken] = React.useState(readBookingToken)
+  const [repeatBooking, setRepeatBooking] = React.useState<{slug: string; turno: RepeatBooking} | null>(null)
+  React.useEffect(() => {
+    setRepeatBooking(null)
+    if (!slug || !bookingToken) return
+    const controller = new AbortController()
+    fetch(`${appConfig.apiUrl}/browse/mi-cuenta/repetir?slug=${encodeURIComponent(slug)}`, {
+      headers: { Authorization: `Bearer ${bookingToken}` }, cache: "no-store", signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) return
+      const data = await response.json()
+      if (!controller.signal.aborted && readBookingToken() === bookingToken && data.success && data.turno) {
+        setRepeatBooking({ slug, turno: data.turno })
+      }
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [bookingToken, slug])
   const [locationsOpen, setLocationsOpen] = React.useState(false)
   const [availability, setAvailability] = React.useState<Record<string, { date: string; time: string } | null>>({})
   const [todaySlots, setTodaySlots] = React.useState<number | null>(null)
@@ -175,7 +195,7 @@ export default function BusinessLanding() {
   React.useEffect(() => {
     if (!slug) return
     const controller = new AbortController()
-    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMembers([]); setBranches([]); setLocationsOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
+    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMemberServiceIds({}); setMembers([]); setBranches([]); setLocationsOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
     const s = encodeURIComponent(slug)
     getJson(`/negocio/${s}`, controller.signal).then(data => {
       if (controller.signal.aborted) return
@@ -206,11 +226,27 @@ export default function BusinessLanding() {
       const memberList: Member[] = team.equipo || []
       const base: Service[] = srv.servicios || []
       const byMember = await Promise.all(memberList.map(member => getJson(`/servicios/${s}?equipo_id=${encodeURIComponent(member.id)}`, controller.signal).catch(() => ({ servicios: [] }))))
-      if (!controller.signal.aborted) showServices([...base, ...byMember.flatMap(data => data.servicios || [])])
+      if (controller.signal.aborted) return
+      setMemberServiceIds(Object.fromEntries(memberList.map((member, index) => [
+        member.id, (byMember[index].servicios || []).map((service: Service) => service.id),
+      ])))
+      showServices([...base, ...byMember.flatMap(data => data.servicios || [])])
     })
     return () => controller.abort()
   }, [slug])
 
+  const repeat = repeatBooking?.slug === slug ? repeatBooking.turno : null
+  const repeatBranch = repeat && branches.find(branch => branch.id === (repeat.sucursal_id || "principal"))
+  const repeatMember = repeat && members.find(member => member.id === repeat.equipo_id)
+  const repeatLink = repeat && services.some(service => service.id === repeat.servicio_id) &&
+    (repeatMember || (!repeat.equipo_id && !members.length)) && (repeatBranch || (!branches.length && !repeat.sucursal_id)) &&
+    (!repeatBranch || !repeatMember || repeatBranch.equipo_ids?.includes(repeatMember.id)) &&
+    (!repeatMember || memberServiceIds[repeatMember.id]?.includes(repeat.servicio_id))
+    ? `/agenda/${encodeURIComponent(slug)}?${new URLSearchParams({
+        servicio_id: repeat.servicio_id, repetir: "1",
+        ...(repeatBranch ? { sucursal_id: repeatBranch.id } : {}),
+        ...(repeatMember ? { equipo_id: repeatMember.id } : {}),
+      })}` : ""
   const hasServices = services.length > 0
   React.useEffect(() => {
     if (state !== "ready" || !members.length || !hasServices) return
@@ -402,7 +438,7 @@ export default function BusinessLanding() {
           <div style={{ background: "linear-gradient(110deg, color-mix(in srgb, var(--bl-color) 10%, white), white 55%)", color: "var(--bl-ink)" }}>
             <div style={{ width: "min(calc(100% - 34px), 1160px)", margin: "0 auto", padding: "9px 0", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px 16px" }}>
               <img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" style={{ width: "clamp(68px, 24vw, 108px)", height: 28, objectFit: "contain", objectPosition: "left" }} />
-              <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" />
+              <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" onSession={setBookingToken} />
             </div>
           </div>
           <div className="bl-bar" style={{ position: "relative" }}>
@@ -442,6 +478,11 @@ export default function BusinessLanding() {
           <button className="bl-share" type="button" onClick={sharePage}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m0 0L7.5 7.5M12 3l4.5 4.5M5 13.5v5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-5" /></svg>Compartir página</button>
           {shareStatus && <span className="bl-share-status" role="status">{shareStatus}</span>}
         </section>
+
+        {bookingToken && repeatLink && <Link className="bl-repeat-booking" to={repeatLink}>
+          <i className="bl-mask-icon" style={maskedIcon(repeatBookingIcon)} aria-hidden="true" />
+          Reservar lo mismo
+        </Link>}
 
         <nav className="bl-nav" aria-label="Explorar este negocio">
           {services.length > 0 && <a href="#bl-services">Servicios</a>}
@@ -484,9 +525,9 @@ export default function BusinessLanding() {
         {members.length > 0 && services.length > 0 && <section className="bl-section bl-availability"><div className="bl-section-heading"><div><h2>Tu próximo turno, más cerca</h2><p>Una vista rápida de los horarios de nuestro equipo.</p></div><Link to={`/agenda/${enc}`}>Ver agenda</Link></div><div className="bl-list">{rankedMembers.slice(0, 6).map((member) => {
           const next = availability[member.id], initials = `${member.nombre?.[0] || ""}${member.apellido?.[0] || ""}`.toUpperCase()
           const memberColor = /^#[0-9a-f]{6}$/i.test(member.color || "") ? member.color : color
-          return <Link className="bl-member" key={member.id} to={`/agenda/${enc}?equipo_id=${encodeURIComponent(member.id)}`}>
+          return <Link className="bl-member" key={member.id} to={`/agenda/${enc}?${new URLSearchParams({ equipo_id: member.id, proximo_turno: "1" })}`}>
             <span className="bl-avatar" style={{ "--member-color": memberColor } as React.CSSProperties}>{member.foto_url ? <img src={member.foto_url} alt="" /> : initials || member.nombre?.[0]}</span>
-            <span className="bl-member-copy"><strong>{member.nombre} {member.apellido}</strong><small>{next ? <>Disponible <b>{timeUntil(next.date, next.time)}</b></> : "Ver disponibilidad"}</small></span>
+            <span className="bl-member-copy"><strong>{member.nombre} {member.apellido}</strong><small>{next ? <>Disponible <b>{timeUntil(next.date, next.time)}</b></> : "Ver disponibilidad"}</small><span className="bl-member-next">Agendar próximo turno</span></span>
             <span className="bl-member-arrow" aria-hidden="true"><i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} /></span>
           </Link>
         })}</div></section>}

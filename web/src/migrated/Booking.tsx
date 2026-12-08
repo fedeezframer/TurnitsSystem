@@ -814,6 +814,8 @@ export default function BookingFlow(props: any) {
     const [personal,setPersonal]=React.useState<(Pick<BookingPromo,"items"> & {precio:number;original:number;fecha:string|null;hora:string|null;vence:string})|null>(null)
     const [personalError,setPersonalError]=React.useState("")
     const primaryPersonal=personal?.items.find(i=>i.tipo==="servicio")
+    const repetirReserva = bookingQuery.get("repetir") === "1"
+    const buscarProximoTurno = bookingQuery.get("proximo_turno") === "1"
     const bookingServiceId = personalKey ? primaryPersonal?.id || "" : bookingQuery.get("servicio_id") || ""
     const requestedPromoId = bookingQuery.get("promo_id") || ""
     const [offerQuote, setOfferQuote] = React.useState<any>(null)
@@ -1314,6 +1316,7 @@ export default function BookingFlow(props: any) {
     // Cada fecha se consulta en paralelo y se marca "llena" apenas responde
     // su propio fetch. Al tocar "Ver más días" solo se consultan las fechas
     // nuevas (las que ya se consultaron no se vuelven a pedir ni parpadean).
+    const [primerHorarioPorDia, setPrimerHorarioPorDia] = React.useState<Record<string, string>>({})
     const consultadosRef = React.useRef<{ clave: string; fechas: Set<string> }>(
         { clave: "", fechas: new Set() }
     )
@@ -1327,6 +1330,7 @@ export default function BookingFlow(props: any) {
             setDiasLlenos([])
             setDiasSinDisponibilidad([])
             setDiasCargando([])
+            setPrimerHorarioPorDia({})
         }
         const vigente = () => consultadosRef.current.clave === clave
 
@@ -1352,9 +1356,20 @@ export default function BookingFlow(props: any) {
                     const data = await res.json()
                     if (!vigente()) return
                     if (data.success) {
-                        const hay = (data.slots || []).some(
-                            (s: any) => !s.lleno && s.disponibles > 0
+                        const disponibles: Slot[] = (data.slots || []).filter(
+                            (slot: Slot) => !slot.lleno && slot.disponibles > 0
                         )
+                        const hay = disponibles.length > 0
+                        if (buscarProximoTurno && hay) {
+                            const hoy = getHoyBAISO()
+                            const minutosAhora = f === hoy ? getMinutosAhoraBA() : -1
+                            const primerHorario = disponibles.map(slot => slot.hora.slice(0, 5)).sort()
+                                .find(time => {
+                                    const [h, m] = time.split(":").map(Number)
+                                    return h * 60 + m > minutosAhora
+                                })
+                            if (primerHorario) setPrimerHorarioPorDia(previous => ({ ...previous, [f]: primerHorario }))
+                        }
                         // Si la fecha es hoy, sólo vale la pena marcarla como
                         // "llena, anotate en lista de espera" cuando todavía
                         // queda algún horario programado más tarde (aunque
@@ -1412,6 +1427,7 @@ export default function BookingFlow(props: any) {
         isCanvas,
         habilitarListaEspera,
         promocionId,
+        buscarProximoTurno,
     ])
 
     React.useEffect(() => {
@@ -1699,6 +1715,9 @@ export default function BookingFlow(props: any) {
     },[steps,stepId,loadingProf,browseOfferId,offerLoading])
     const stepIndex = Math.max(0, steps.indexOf(stepId))
     const enCheckoutStep = stepId === "checkout"
+    const proximoDia = buscarProximoTurno
+        ? diasCandidatos.find(dia => primerHorarioPorDia[dia] && !diasCargando.some(pendiente => pendiente <= dia))
+        : undefined
 
     React.useEffect(() => {
         if (stepId !== "checkout" || !servicioElegido || !fecha || !hora || browseOfferId || personalKey) return
@@ -2656,6 +2675,13 @@ export default function BookingFlow(props: any) {
                                     <div>
                                         {stepIndex>0 && <BookingBackButton onClick={volverPaso} />}
                                         <StepTitle title="Elegí el día" />
+                                        {repetirReserva && servicioElegido && <p style={{ margin: "0 0 12px" }}>{servicioElegido.nombre}</p>}
+                                        {proximoDia && <button type="button"
+                                            onClick={() => elegirFecha(proximoDia)}
+                                            style={{ width: "100%", textAlign: "left", padding: "12px 14px", marginBottom: 14, border: `1px solid ${accent}`, borderRadius: 12, background: "var(--bf-card, #fff)", color: "var(--bf-text)", cursor: "pointer", font: "inherit" }}>
+                                            <strong style={{ display: "block" }}>Primer horario disponible</strong>
+                                            <span>{formatearFecha(proximoDia)} · {primerHorarioPorDia[proximoDia]} hs</span>
+                                        </button>}
                                         {promoElegida?.dias_semana != null && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"0 0 12px"}}>Esta promo se aplica los {promoDaysLabel(promoElegida.dias_semana)} dentro de su vigencia.</p>}
                                         {promoElegida?.tipo === "descuento" && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"-4px 0 14px"}}>Los días OFF tienen descuento. Las demás fechas se reservan al precio normal.</p>}
                                         <DiasBlock
