@@ -72,6 +72,18 @@ export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, l
     res.json({ success: true, reservas, suscripciones, hay_mas: rows.length > PAGE_SIZE });
   }));
 
+  app.get("/browse/mi-cuenta/repetir", limiterRead, auth, wrap(async (req, res) => {
+    const slug = typeof req.query.slug === "string" ? cleanSlug(req.query.slug) : "";
+    if (!slug) return res.status(400).json({ success: false, error: "Negocio inválido." });
+    const turno = read(await supabase.from("turnos")
+      .select("servicio_id,equipo_id,sucursal_id")
+      .eq("consumidor_id", req.consumer.id).eq("slug", slug)
+      .eq("estado", "completado")
+      .order("fecha", { ascending: false }).order("hora", { ascending: false })
+      .order("id").limit(1).maybeSingle());
+    res.json({ success: true, turno: turno?.servicio_id ? turno : null });
+  }));
+
   app.patch("/browse/mi-cuenta/datos", limiterAuth, auth, wrap(async (req, res) => {
     const { campo, valor } = req.body || {};
     const allowed = ["nombre_persona", "apellido", "telefono"];
