@@ -10,7 +10,7 @@ import { appConfig } from "../config"
 import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint, validInternationalPhone } from "../shared/phone-policy.js"
 import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloader"
 import { consumerHeaders } from "../shared/consumer-session"
-import { bookingSteps, onlyBookableBranch, resolveBookingStep } from "../shared/booking-flow"
+import { bookingSteps, firstSlotAfterBasket, onlyBookableBranch, resolveBookingStep } from "../shared/booking-flow"
 import * as React from "react"
 import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, type BusinessAppearance } from "../shared/appearance.js"
 import { promoAppliesOn, promoAppliesAt, promoDaysLabel } from "../shared/promotions.js"
@@ -1318,7 +1318,7 @@ export default function BookingFlow(props: any) {
     // Cada fecha se consulta en paralelo y se marca "llena" apenas responde
     // su propio fetch. Al tocar "Ver más días" solo se consultan las fechas
     // nuevas (las que ya se consultaron no se vuelven a pedir ni parpadean).
-    const [primerHorarioPorDia, setPrimerHorarioPorDia] = React.useState<Record<string, string>>({})
+    const [horariosLibresPorDia, setHorariosLibresPorDia] = React.useState<Record<string, Slot[]>>({})
     const consultadosRef = React.useRef<{ clave: string; fechas: Set<string> }>(
         { clave: "", fechas: new Set() }
     )
@@ -1332,7 +1332,7 @@ export default function BookingFlow(props: any) {
             setDiasLlenos([])
             setDiasSinDisponibilidad([])
             setDiasCargando([])
-            setPrimerHorarioPorDia({})
+            setHorariosLibresPorDia({})
         }
         const vigente = () => consultadosRef.current.clave === clave
 
@@ -1362,15 +1362,8 @@ export default function BookingFlow(props: any) {
                             (slot: Slot) => !slot.lleno && slot.disponibles > 0
                         )
                         const hay = disponibles.length > 0
-                        if (buscarProximoTurno && hay) {
-                            const hoy = getHoyBAISO()
-                            const minutosAhora = f === hoy ? getMinutosAhoraBA() : -1
-                            const primerHorario = disponibles.map(slot => slot.hora.slice(0, 5)).sort()
-                                .find(time => {
-                                    const [h, m] = time.split(":").map(Number)
-                                    return h * 60 + m > minutosAhora
-                                })
-                            if (primerHorario) setPrimerHorarioPorDia(previous => ({ ...previous, [f]: primerHorario }))
+                        if (buscarProximoTurno) {
+                            setHorariosLibresPorDia(previous => ({ ...previous, [f]: disponibles }))
                         }
                         // Si la fecha es hoy, sólo vale la pena marcarla como
                         // "llena, anotate en lista de espera" cuando todavía
@@ -1461,12 +1454,9 @@ export default function BookingFlow(props: any) {
                     if (primerTurnoSolicitado.current === fecha) {
                         primerTurnoSolicitado.current = ""
                         const minimo = fecha === getHoyBAISO() ? getMinutosAhoraBA() : -1
-                        const first = (available as Slot[]).filter(slot => {
-                            const [h, m] = slot.hora.split(":").map(Number)
-                            return !slot.lleno && slot.disponibles > 0 && h * 60 + m > minimo
-                        }).sort((a, b) => a.hora.localeCompare(b.hora))[0]
+                        const first = firstSlotAfterBasket(fecha, available as Slot[], basket, activeBasketId.current, minimo)
                         if (first) return elegirHora(first.hora, first.equipo_id, true)
-                        setErrorSlots("Ese día ya no tiene horarios disponibles. Volvé a elegir un día.")
+                        setErrorSlots("Ese día ya no tiene horarios disponibles después de los turnos del carrito. Volvé a elegir un día.")
                     }
                     if(personal?.hora && available.some((s:Slot)=>!s.lleno && s.disponibles>0)){
                         const slot=available.find((s:Slot)=>!s.lleno && s.disponibles>0)
@@ -1739,7 +1729,9 @@ export default function BookingFlow(props: any) {
     const stepIndex = Math.max(0, steps.indexOf(stepId))
     const enCheckoutStep = stepId === "checkout"
     const proximoDia = buscarProximoTurno
-        ? diasCandidatos.find(dia => primerHorarioPorDia[dia] && !diasCargando.some(pendiente => pendiente <= dia))
+        ? [...diasCandidatos].sort().find(dia => !diasCargando.some(pendiente => pendiente <= dia) &&
+            firstSlotAfterBasket(dia, horariosLibresPorDia[dia] || [], basket, activeBasketId.current,
+                dia === getHoyBAISO() ? getMinutosAhoraBA() : -1))
         : undefined
 
     React.useEffect(() => {
