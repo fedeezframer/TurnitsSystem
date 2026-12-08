@@ -42,12 +42,13 @@ const getHoyBA = () => {
 }
 
 function getUrlParams() {
-    if (typeof window === "undefined") return { id: "", token: "", slug: "" }
+    if (typeof window === "undefined") return { id: "", token: "", slug: "", cancelar: false }
     const p = new URLSearchParams(window.location.search)
     return {
         id: p.get("turno_id") || p.get("id") || "",
         token: p.get("token") || p.get("gestion_token") || "",
         slug: p.get("slug") || p.get("u") || "",
+        cancelar: p.get("accion") === "cancelar",
     }
 }
 
@@ -70,10 +71,13 @@ export default function ReprogramarTurno(props: any) {
 
     // El backend arma el link como:
     // REPROGRAMAR_URL?turno_id=...&token=...&slug=...
-    const { id, token, slug } = React.useMemo(getUrlParams, [])
+    const { id, token, slug, cancelar } = React.useMemo(getUrlParams, [])
     const hoyBA = React.useMemo(() => getHoyBA(), [])
 
     const [estado, setEstado] = React.useState<Estado>("cargando")
+    const [puedeCancelar, setPuedeCancelar] = React.useState(false)
+    const [confirmarCancelacion, setConfirmarCancelacion] = React.useState(cancelar)
+    const [canceladoAhora, setCanceladoAhora] = React.useState(false)
     const [turno, setTurno] = React.useState<any>(null)
     const [errorMsg, setErrorMsg] = React.useState("")
 
@@ -132,6 +136,7 @@ export default function ReprogramarTurno(props: any) {
                 }
 
                 setTurno(data.turno)
+                setPuedeCancelar(data.puede_cancelar === true)
 
                 if (data.turno.estado === "cancelado") {
                     setEstado("cancelado")
@@ -296,17 +301,77 @@ export default function ReprogramarTurno(props: any) {
         }
     }
 
+    const abrirCancelacion = () => {
+        setSubmitError("")
+        setConfirmarCancelacion(true)
+    }
+
+    const cancelarTurno = async () => {
+        setSubmitting(true)
+        setSubmitError("")
+        try {
+            const res = await fetch(`${baseUrl}/reprogramar/cancelar`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ turno_id: id, slug, token }),
+            })
+            const data = await res.json()
+            if (!res.ok || !data.success) {
+                setSubmitError(data.error || "No pudimos cancelar el turno.")
+                return
+            }
+            setCanceladoAhora(true)
+            setEstado("cancelado")
+        } catch {
+            setSubmitError("Error al conectar con el servidor.")
+        } finally {
+            setSubmitting(false)
+        }
+    }
+
+    const cancelButton = puedeCancelar && (
+        <button type="button" style={styles.cancelBtn} disabled={submitting} onClick={abrirCancelacion}>
+            Cancelar turno
+        </button>
+    )
+
     // ── Render por estado ───────────────────────────────────────
     if (estado === "cargando") return <SoftRouteLoading />
     if (estado === "error") return <StatusCard text={errorMsg} />
     if (estado === "no_disponible") return <StatusCard text={errorMsg} />
     if (estado === "cancelado")
         return (
-            <StatusCard text="Este turno ya fue cancelado. Si fue un error, contactá directamente al negocio." />
+            <StatusCard text={canceladoAhora ? "Tu turno fue cancelado. Si pagaste una seña, consultá las condiciones del negocio." : "Este turno ya fue cancelado."} />
+        )
+    if (confirmarCancelacion && turno)
+        return (
+            <div style={styles.wrapper}>
+                <div style={styles.currentCard}>
+                    <h2 style={styles.sectionTitle}>Cancelar turno</h2>
+                    <p>{turno.fecha} a las {turno.hora} hs</p>
+                    <p>{puedeCancelar
+                        ? "El horario volverá a estar disponible. Si pagaste una seña, la devolución depende de las condiciones del negocio."
+                        : "Podés cancelar por este medio hasta 24 horas antes. Contactá al negocio para pedir una cancelación."}</p>
+                </div>
+                {submitError && <div role="alert" style={styles.submitError}>{submitError}</div>}
+                <div style={styles.actions}>
+                    <button type="button" style={styles.cancelBtn} disabled={submitting} onClick={() => { setSubmitError(""); setConfirmarCancelacion(false) }}>
+                        Volver
+                    </button>
+                    {puedeCancelar && (
+                        <button type="button" style={styles.cancelBtn} disabled={submitting} onClick={cancelarTurno}>
+                            {submitting ? "Cancelando…" : "Confirmar cancelación"}
+                        </button>
+                    )}
+                </div>
+            </div>
         )
     if (estado === "pendiente_ya")
         return (
-            <StatusCard text="Ya enviaste una solicitud de reprogramación. Te va a confirmar el negocio en breve." />
+            <div style={styles.wrapper}>
+                <StatusCard text="Ya enviaste una solicitud de reprogramación. Te va a confirmar el negocio en breve." />
+                {cancelButton}
+            </div>
         )
     if (estado === "enviado")
         return (
@@ -481,23 +546,28 @@ export default function ReprogramarTurno(props: any) {
 
             {submitError && <div style={styles.submitError}>{submitError}</div>}
 
-            <motion.button
-                whileTap={nuevaFecha && nuevaHora ? { scale: 0.97 } : {}}
-                onClick={handleSubmit}
-                disabled={!nuevaFecha || !nuevaHora || submitting}
-                style={{
-                    ...styles.confirmBtn,
-                    backgroundColor: accent,
-                    opacity:
-                        !nuevaFecha || !nuevaHora ? 0.4 : submitting ? 0.7 : 1,
-                    cursor:
-                        !nuevaFecha || !nuevaHora || submitting
-                            ? "default"
-                            : "pointer",
-                }}
-            >
-                {submitting ? "Enviando..." : "Solicitar reprogramación"}
-            </motion.button>
+            <div style={styles.actions}>
+                {cancelButton}
+                <motion.button
+                    whileTap={nuevaFecha && nuevaHora ? { scale: 0.97 } : {}}
+                    onClick={handleSubmit}
+                    disabled={!nuevaFecha || !nuevaHora || submitting}
+                    style={{
+                        ...styles.confirmBtn,
+                        backgroundColor: accent,
+                        marginTop: 0,
+                        minWidth: 0,
+                        opacity:
+                            !nuevaFecha || !nuevaHora ? 0.4 : submitting ? 0.7 : 1,
+                        cursor:
+                            !nuevaFecha || !nuevaHora || submitting
+                                ? "default"
+                                : "pointer",
+                    }}
+                >
+                    {submitting ? "Enviando..." : "Solicitar reprogramación"}
+                </motion.button>
+            </div>
         </div>
     )
 }
@@ -641,6 +711,19 @@ function StatusCard({
 
 // ─── Estilos ──────────────────────────────────────────────────
 const styles: Record<string, React.CSSProperties> = {
+    actions: { display: "flex", alignItems: "stretch", gap: 8 },
+    cancelBtn: {
+        flex: "1 0 auto",
+        padding: "10px 12px",
+        border: "1px solid #e0afaf",
+        borderRadius: 12,
+        background: "#fff6f6",
+        color: "#9c2424",
+        font: "inherit",
+        fontSize: 13,
+        fontWeight: 600,
+        cursor: "pointer",
+    },
     wrapper: {
         width: "100%",
         maxWidth: 360,

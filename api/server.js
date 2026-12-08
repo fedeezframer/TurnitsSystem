@@ -4936,6 +4936,14 @@ app.put("/settings/:slug", requireAuth, async (req, res) => {
   }
 });
 
+const ESTADOS_GESTION_TURNO = ["confirmado", "pendiente"];
+const ANTICIPACION_CANCELACION_MINUTOS = 24 * 60;
+
+function clientePuedeCancelarTurno(turno) {
+  return ESTADOS_GESTION_TURNO.includes(turno.estado) &&
+    cumpleAnticipacionReserva(turno.fecha, turno.hora, ANTICIPACION_CANCELACION_MINUTOS);
+}
+
 app.get("/reprogramar/info/:turno_id", async (req, res) => {
   try {
     const { turno_id } = req.params;
@@ -4959,10 +4967,9 @@ app.get("/reprogramar/info/:turno_id", async (req, res) => {
       .select("id, fecha_propuesta, hora_propuesta")
       .eq("turno_id", turno_id).eq("estado", "pendiente").maybeSingle();
  
-    const hoy = new Date().toISOString().split("T")[0];
     const puedeReprogramar =
-      ["confirmado", "pendiente"].includes(turno.estado) &&
-      turno.fecha >= hoy &&
+      ESTADOS_GESTION_TURNO.includes(turno.estado) &&
+      horarioDeReprogramacionVigente(turno.fecha, turno.hora) &&
       !pendiente;
  
     res.json({
@@ -4975,6 +4982,7 @@ app.get("/reprogramar/info/:turno_id", async (req, res) => {
         estado:    turno.estado,
       },
       puede_reprogramar: puedeReprogramar,
+      puede_cancelar: clientePuedeCancelarTurno(turno),
       solicitud_pendiente: pendiente
         ? { fecha_propuesta: pendiente.fecha_propuesta, hora_propuesta: pendiente.hora_propuesta }
         : null,
@@ -4985,6 +4993,62 @@ app.get("/reprogramar/info/:turno_id", async (req, res) => {
   }
 });
  
+app.post("/reprogramar/cancelar", limiterBooking, async (req, res) => {
+  const { turno_id, slug, token } = req.body || {};
+  const slugClean = typeof slug === "string" ? cleanSlug(slug) : "";
+  if (typeof turno_id !== "string" || !UUID_REGEX.test(turno_id) ||
+      !slugClean || typeof token !== "string" || !token) {
+    return res.status(400).json({ success: false, error: "Link de turno inválido." });
+  }
+
+  const fueraDePlazo = () => res.status(409).json({
+    success: false, error: "Podés cancelar desde este link hasta 24 horas antes. Para pedir un cambio, contactá al negocio.",
+  });
+  try {
+    const { data: turno, error } = await supabase.from("turnos")
+      .select("id, fecha, hora, estado, nombre, equipo_id, gestion_token")
+      .eq("id", turno_id).eq("slug", slugClean).maybeSingle();
+    if (error) throw error;
+    if (!turno) return res.status(404).json({ success: false, error: "Turno no encontrado." });
+    if (!tokenDeGestionValido(token, turno.gestion_token)) {
+      return res.status(403).json({ success: false, error: "Link inválido." });
+    }
+    if (turno.estado === "cancelado") return res.json({ success: true });
+    if (!clientePuedeCancelarTurno(turno)) return fueraDePlazo();
+
+    const { data: cancelado, error: cancelError } = await supabase.from("turnos")
+      .update({ estado: "cancelado" })
+      .eq("id", turno.id).eq("slug", slugClean).eq("gestion_token", turno.gestion_token)
+      .eq("fecha", turno.fecha).eq("hora", turno.hora).eq("estado", turno.estado)
+      .select("id").maybeSingle();
+    if (cancelError) throw cancelError;
+    if (!cancelado) {
+      return res.status(409).json({
+        success: false, error: "El turno cambió mientras lo cancelabas. Volvé a abrir el link para ver el estado actual.",
+      });
+    }
+
+    invalidateCache(slugClean);
+    await Promise.allSettled([
+      supabase.from("reprogramaciones").update({ estado: "rechazada", resuelto_at: new Date().toISOString() })
+        .eq("turno_id", turno.id).eq("slug", slugClean).eq("estado", "pendiente")
+        .then(({ error }) => { if (error) console.error("Error cerrando reprogramación de turno cancelado:", error.message); }),
+      crearNotificacion({
+        slug: slugClean,
+        tipo: "turno_cancelado",
+        titulo: "Turno cancelado por el cliente",
+        mensaje: `${turno.nombre || "Un cliente"} canceló el turno del ${turno.fecha} a las ${turno.hora.slice(0, 5)} hs.`,
+        data: { turno_id: turno.id, equipo_id: turno.equipo_id, fecha: turno.fecha },
+      }),
+      notificarListaEspera(slugClean, turno.fecha),
+    ]);
+    res.json({ success: true });
+  } catch (e) {
+    console.error("Error cancelando turno desde el enlace:", e.message);
+    res.status(500).json({ success: false, error: "No pudimos cancelar el turno. Intentá de nuevo." });
+  }
+});
+
 // POST /reprogramar/solicitar
 // Body: { turno_id, slug, token, fecha_nueva, hora_nueva }
 app.post("/reprogramar/solicitar", limiterBooking, async (req, res) => {

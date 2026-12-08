@@ -1472,14 +1472,23 @@ function BrowseContent() {
                   </button>
                 )}
               {modal.item.gestion_token &&
-                modal.item.estado !== "cancelado" && (
-                  <Link
-                    className="browse-pill browse-reschedule"
-                    to={`/reprogramar?turno_id=${modal.item.id}&slug=${encodeURIComponent(modal.item.slug)}&token=${encodeURIComponent(modal.item.gestion_token)}`}
-                  >
-                    Reprogramar turno
-                  </Link>
-                )}
+                ["confirmado", "pendiente"].includes(modal.item.estado) && (() => {
+                  const query = new URLSearchParams({
+                    turno_id: modal.item.id,
+                    slug: modal.item.slug,
+                    token: modal.item.gestion_token,
+                  });
+                  return (
+                    <div className="browse-appointment-actions">
+                      <Link className="browse-pill browse-cancel" to={`/reprogramar?${query}&accion=cancelar`}>
+                        Cancelar turno
+                      </Link>
+                      <Link className="browse-pill browse-reschedule" to={`/reprogramar?${query}`}>
+                        Reprogramar turno
+                      </Link>
+                    </div>
+                  );
+                })()}
             </>
           )}
           {["profile", "password", "email", "delete"].includes(modal.type) && (
