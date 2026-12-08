@@ -4,7 +4,7 @@ import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.s
 import PublicOverlay from "../components/PublicOverlay"
 import BackButton from "../components/BackButton"
 import TicketIcon from "../components/TicketIcon"
-import { fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
+import { allocateServiceTickets, fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
 import BookingLogin, { readBookingToken, saveBookingToken } from "../components/BookingLogin"
 import { appConfig } from "../config"
 import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint, validInternationalPhone } from "../shared/phone-policy.js"
@@ -1601,14 +1601,20 @@ export default function BookingFlow(props: any) {
     const ticketLabel = `${ticketTotal} ${ticketTotal === 1 ? "ticket" : "tickets"}`
     const ticketCharge = Math.round(((serviceTicket ? 0 : (servicioElegido?.precio ?? 0)) +
         extrasSeleccionados.reduce((sum, extra) => sum + (extra.cantidad - (productTickets[extra.id] ?? 0)) * extra.precio, 0)) * 100) / 100
+    const periodosCarrito = React.useMemo(() => groupMode ? allocateServiceTickets(ticketPlans, basket) : null, [groupMode, ticketPlans, basket])
+    const canjeCarrito = Boolean(periodosCarrito && usarTickets)
+    const reservaGrupoSinPago = !!negocio?.agenda_sin_pagos || negocio?.metodo_pago === "none"
+    const pagoGrupoOnline = !!negocio?.metodos_pago_disponibles?.includes("mercadopago")
+    const ticketsParaCarrito = ticketPlans.some(plan => Object.values(plan.servicios).some(cantidad => cantidad > 0))
+    const limiteCarrito = 100
     const metodoPagoRequerido = React.useMemo(() => {
-        if (ticketTotal) return false
+        if (ticketTotal || canjeCarrito || (groupMode && reservaGrupoSinPago)) return false
         if (browseOfferId) return true
         if (!negocio) return false
         if (negocio.agenda_sin_pagos) return false
         if (negocio.plan === "gratis" && !negocio.tiene_mp) return false
         return (negocio.metodos_pago_disponibles || []).length > 0
-    }, [negocio,browseOfferId,ticketTotal])
+    }, [negocio,browseOfferId,ticketTotal,canjeCarrito,groupMode,reservaGrupoSinPago])
 
     const metodosDisponibles = React.useMemo(() => {
         if (negocio?.agenda_sin_pagos) return []
@@ -1648,13 +1654,13 @@ export default function BookingFlow(props: any) {
         }
         return out
     }, [negocio, tarjetaDisponible, browseOfferId, groupMode])
-    const checkoutMethods = candidate ? [
+    const checkoutMethods = candidate || periodosCarrito ? [
         { key: "tickets", icon: <TicketIcon />, label: "Tickets", detalle: "Usa los tickets de tu suscripción" },
         ...metodosDisponibles,
-        ...(!metodosDisponibles.length ? [{ key: "sin_pago", emoji: "💵", label: "Pagar en el local", detalle: "Confirmá la reserva y pagá en el local" }] : []),
+        ...(!metodosDisponibles.length && (!groupMode || reservaGrupoSinPago) ? [{ key: "sin_pago", emoji: "💵", label: "Pagar en el local", detalle: "Confirmá la reserva y pagá en el local" }] : []),
     ] : metodosDisponibles
-    const checkoutMethod = activeTicketPlan ? "tickets" : candidate && !metodosDisponibles.length ? "sin_pago" : metodo
-    const pagoGrupoDisponible = !!negocio?.agenda_sin_pagos || negocio?.metodo_pago === "none" || !!negocio?.metodos_pago_disponibles?.includes("mercadopago")
+    const checkoutMethod = activeTicketPlan || canjeCarrito ? "tickets" : (candidate || (groupMode && reservaGrupoSinPago)) && !metodosDisponibles.length ? "sin_pago" : metodo
+    const pagoGrupoDisponible = reservaGrupoSinPago || pagoGrupoOnline || ticketsParaCarrito
 
     React.useEffect(() => {
         if (!negocio) return
@@ -1712,7 +1718,7 @@ export default function BookingFlow(props: any) {
     }, [metodoPagoRequerido, metodo, comprobante])
 
     const puedeConfirmar =
-        offerReady && (groupMode ? basket.length>0 && basket.every(item=>!!item.fecha && !!item.hora) : !!fecha && !!hora) && !loadingCuenta && datosPersonalesOkParaBoton && metodoPagoValido
+        offerReady && (groupMode ? basket.length>0 && basket.every(item=>!!item.fecha && !!item.hora) && (canjeCarrito || reservaGrupoSinPago || metodo === "mercadopago") : !!fecha && !!hora) && !loadingCuenta && datosPersonalesOkParaBoton && metodoPagoValido
 
     const STEP_LABELS: Record<string, string> = {
         sucursal: "Sucursal",
@@ -1756,7 +1762,7 @@ export default function BookingFlow(props: any) {
     }, [stepId, servicioElegido?.id, servicioElegido?.nombre, servicioElegido?.precio, fecha, hora, equipoIdParaEnviar, profesionalElegido?.id, promoAplicada?.id])
 
     function addOtherService() {
-        if (basket.length >= 8 || !pagoGrupoDisponible) return
+        if (basket.length >= limiteCarrito || !pagoGrupoDisponible) return
         returnToServices(true)
     }
 
@@ -1978,28 +1984,6 @@ export default function BookingFlow(props: any) {
         }
     }
 
-    async function checkDuplicado(tipo: "email" | "tel", valor: string) {
-        if (!slug || !valor) return
-        const body: any = { slug }
-        if (tipo === "email") body.checkout_email = valor.trim().toLowerCase()
-        if (tipo === "tel") body.checkout_telefono = valor
-        try {
-            const res = await fetch(`${api}/turnos/check-cliente`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            })
-            const data = await res.json()
-            if (data.existe) {
-                if (tipo === "email")
-                    setEmailError("Este email ya tiene un turno activo.")
-                else setTelError("Este número ya tiene un turno activo.")
-            }
-        } catch {
-            // silencioso, no bloquea si falla la red
-        }
-    }
-
     function onBlurEmail() {
         if (!email) return
         if (!email.includes("@")) {
@@ -2007,7 +1991,6 @@ export default function BookingFlow(props: any) {
             return
         }
         setEmailError("")
-        checkDuplicado("email", email)
     }
     function onBlurTelefono() {
         if (!telefono) return
@@ -2018,7 +2001,6 @@ export default function BookingFlow(props: any) {
             return
         }
         setTelError("")
-        checkDuplicado("tel", `${pais.dial}${telefonoDigits}`)
     }
 
     function manejarArchivo(file: File | null) {
@@ -2079,9 +2061,9 @@ export default function BookingFlow(props: any) {
         }
 
         if (groupMode && basket.length) {
-            if (!sinPago && !negocio?.agenda_sin_pagos && negocio?.metodo_pago !== "none" && metodo !== "mercadopago") {
+            if (!canjeCarrito && !reservaGrupoSinPago && metodo !== "mercadopago") {
                 setSubmitEstado("error")
-                setSubmitError("El pago único de varios turnos se realiza con Mercado Pago.")
+                setSubmitError("Para varios turnos, elegí un método que confirme sin aprobación manual.")
                 return
             }
             if (basket.some(item => !item.fecha || !item.hora)) {
@@ -2096,15 +2078,17 @@ export default function BookingFlow(props: any) {
                 return
             }
             try {
-                const paid = !sinPago && !negocio?.agenda_sin_pagos && negocio?.metodo_pago !== "none"
-                const endpoint = paid ? "/api/create-group-preference" : "/turnos/reservar-grupo"
+                const paid = !canjeCarrito && !reservaGrupoSinPago
+                const endpoint = canjeCarrito ? `/membresias/${encodeURIComponent(slug)}/canjear-grupo`
+                    : paid ? "/api/create-group-preference" : "/turnos/reservar-grupo"
                 const response = await fetch(api + endpoint, {
                     method: "POST",
                     headers: {"Content-Type":"application/json", ...bookingHeaders()},
                     body: JSON.stringify({slug,nombre:nombre.trim(),apellido:apellido.trim(),
                         telefono:`${pais.dial}${telefonoDigits}`,email:email.trim(),
-                        reservas:basket.map(item => ({servicio_id:item.servicio_id,equipo_id:item.equipo_id,
-                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id}))}),
+                        reservas:basket.map((item, index) => ({servicio_id:item.servicio_id,equipo_id:item.equipo_id,
+                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id,
+                            ...(canjeCarrito ? { periodo_id: periodosCarrito?.[index] } : {})}))}),
                 })
                 const result = await response.json()
                 if (!response.ok) throw new Error(result.error || "No se pudieron confirmar los turnos.")
@@ -2114,6 +2098,7 @@ export default function BookingFlow(props: any) {
             } catch (error: any) {
                 setSubmitEstado("error")
                 setSubmitError(error?.message || "No se pudo procesar el carrito.")
+                if (canjeCarrito) setTicketRevision(value => value + 1)
             }
             return
         }
@@ -2311,11 +2296,11 @@ export default function BookingFlow(props: any) {
         }
     }
 
-    const esSena =
+    const esSena = !canjeCarrito &&
         !ticketTotal && !browseOfferId && !negocio?.agenda_sin_pagos && negocio?.metodo_pago === "sena" &&
         (!!servicioElegido || (groupMode && basket.length>0)) &&
         metodo !== "efectivo"
-    const totalServicioYExtras = ticketTotal ? ticketCharge : groupMode && basket.length
+    const totalServicioYExtras = canjeCarrito ? 0 : ticketTotal ? ticketCharge : groupMode && basket.length
         ? basket.reduce((sum,item)=>sum+item.precio,0)
         : (servicioElegido?.precio ?? 0) + totalExtras || null
     const montoASenar =
@@ -2554,11 +2539,11 @@ export default function BookingFlow(props: any) {
                             />
                         )}
 
-                        {(stepId === "fecha" || stepId === "hora") && (proximoDia || eligiendoPrimerTurno) && (
+                        {stepId === "fecha" && (proximoDia || eligiendoPrimerTurno) && (
                             <button type="button" onClick={elegirPrimerTurno} disabled={eligiendoPrimerTurno}
                                 style={{ position: "fixed", right: "max(16px, env(safe-area-inset-right))",
-                                    bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", zIndex: 3100, padding: "12px 16px",
-                                    border: 0, borderRadius: 999, background: accent, color: "#fff", font: "inherit",
+                                    bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", zIndex: 3100, padding: "9px 12px", fontSize: 12,
+                                    border: 0, borderRadius: 999, background: accent, color: "#fff", fontFamily: "inherit",
                                     fontWeight: 700, boxShadow: "0 5px 18px #14281f38", cursor: "pointer" }}>
                                 {eligiendoPrimerTurno ? "Buscando primer turno…" : "Primer turno disponible"}
                             </button>
@@ -3019,7 +3004,8 @@ export default function BookingFlow(props: any) {
                                 }}
                             />
 
-                            {groupMode && ticketPlans.length > 0 && <p style={{ fontSize: 12, margin: 0 }}>Los tickets se canjean confirmando un turno por vez.</p>}
+                            {canjeCarrito && <FilaResumen label="Tickets aplicados" valor={`${basket.length} tickets`} />}
+                            {groupMode && !periodosCarrito && ticketsParaCarrito && <p style={{ fontSize: 12, margin: 0 }}>Para canjear el carrito necesitás un ticket compatible por cada turno.</p>}
                             {ticketTotal > 0 && <FilaResumen label={serviceTicket ? (ticketTotal === 1 ? "Ticket aplicado al servicio" : "Tickets aplicados al servicio y productos") : "Tickets aplicados a productos"}
                                 valor={ticketLabel} />}
                             {ticketTotal > 0 && ticketCharge > 0 && <p style={{ fontSize: 12, margin: 0 }}>El saldo se paga con Mercado Pago.</p>}
@@ -3148,6 +3134,7 @@ export default function BookingFlow(props: any) {
                         >
                             {submitEstado === "loading"
                                 ? "Procesando..."
+                                : canjeCarrito ? "Confirmar con tickets"
                                 : ticketTotal ? (ticketCharge > 0 ? bookingPaymentLabel("mercadopago", "Confirmar reserva") : "Confirmar con tickets")
                                 : bookingPaymentLabel(
                                     browseOfferId ? "mercadopago" : metodoPagoRequerido && Number(totalServicioYExtras) > 0 ? metodo : "",
@@ -3188,10 +3175,10 @@ export default function BookingFlow(props: any) {
                             }}
                             onRemove={() => removeBasketItem(item.id)}
                         />)}
-                        {!pagoGrupoDisponible && <p style={{fontSize:13,color:"#6b7280"}}>Para pagar varios turnos juntos, este negocio necesita tener Mercado Pago habilitado.</p>}
-                        <button type="button" disabled={basket.length>=8 || !pagoGrupoDisponible} onClick={addOtherService} style={{width:"100%",padding:15,border:`1px solid ${accent}`,borderRadius:12,background:"#fff",color:accent,fontWeight:700,fontSize:14,cursor:"pointer",opacity:basket.length>=8 || !pagoGrupoDisponible ? .5 : 1}}>+ Agregar otro servicio</button>
+                        {!pagoGrupoDisponible && <p style={{fontSize:13,color:"#6b7280"}}>Las reservas múltiples requieren tickets, reserva sin pago o pago online. Transferencia y efectivo se coordinan de a un turno.</p>}
+                        <button type="button" disabled={basket.length>=limiteCarrito || !pagoGrupoDisponible} onClick={addOtherService} style={{width:"100%",padding:15,border:`1px solid ${accent}`,borderRadius:12,background:"#fff",color:accent,fontWeight:700,fontSize:14,cursor:"pointer",opacity:basket.length>=limiteCarrito || !pagoGrupoDisponible ? .5 : 1}}>+ Agregar otro servicio</button>
                         <div style={{display:"flex",justifyContent:"space-between",padding:"20px 2px",fontWeight:700}}><span>{ticketTotal ? "Total de la reserva" : "Total de los servicios"}</span><span>{ticketTotal ? `${ticketLabel}${ticketCharge ? ` + ${formatearMoneda(ticketCharge)}` : ""}` : formatearMoneda(basket.reduce((sum,item)=>sum+item.precio,0))}</span></div>
-                        <button type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}} style={{width:"100%",padding:15,border:0,borderRadius:12,background:accent,color:"#fff",fontWeight:700,cursor:"pointer"}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? ticketTotal && !ticketCharge ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
+                        <button type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}} style={{width:"100%",padding:15,border:0,borderRadius:12,background:accent,color:"#fff",fontWeight:700,cursor:"pointer"}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? canjeCarrito || (ticketTotal && !ticketCharge) ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
                     </div>
                 </OverlayFade>}</AnimatePresence>
             </>}
