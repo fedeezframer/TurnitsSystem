@@ -26,7 +26,7 @@ import { TurnitsBetaInstallPrompt, QrFlotante, TurnitsGlobalSaveBar } from "./in
 import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
 import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, NotificacionesFlotantes } from "./cuenta"
 import { SeccionInicio, TurnitsDashboardSidePanel } from "./dashboard"
-import { PendientesInicio } from "./pendientes-inicio"
+
 import { CopyTurnosButton } from "./inicio"
 import { PerfilNegocio } from "./profile-section"
 import { MisServiciosPanel, ProductosPanel, PromocionesPanel, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, CobrosNegocio, FinanzasPanel, ThemeEditor, EquipoSecciones } from "./section-components"
@@ -34,6 +34,7 @@ import { ChatIcon } from "../../components/ChatChrome"
 import "./design-refresh.css"
 import "./panel-controls.css"
 
+const PendientesInicio = React.lazy(() => import("./pendientes-inicio").then(module => ({ default: module.PendientesInicio })))
 const Consultations = React.lazy(() => import("../../pages/Consultations"))
 const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
 const OnboardingNube = React.lazy(() => import("./onboarding").then(module => ({ default: module.OnboardingNube })))
@@ -763,8 +764,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         iconos={iconos}
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
-                        pendientes={<PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
-                            onVerTodos={() => irA("agenda", "turnos")} />}
+                        pendientes={<React.Suspense fallback={null}><PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
+                            onVerTodos={() => irA("agenda", "turnos")} /></React.Suspense>}
                         referidosPromoBg={referidosPromoBg}
                         referidosPromoBgDesde={referidosPromoBgDesde}
                         referidosPromoBgHasta={referidosPromoBgHasta}
