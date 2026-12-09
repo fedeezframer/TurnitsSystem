@@ -17,6 +17,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { registerCashClose } from "./cash-close.js";
+import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, pagoAprobado } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
@@ -1191,12 +1192,13 @@ app.get("/comisiones-turnits/:slug", requireAuth, async (req, res) => {
 
     const periodoActual = periodoArgentina();
     const { desde, hasta } = rangoPeriodoArg("mes");
-    const [{ data: turnosMes, error: turnosError }, { data: comisionesOfflineMes, error: comisionesMesError }] = await Promise.all([
+    const [{ data: turnosMes, error: turnosError }, { data: comisionesOfflineMes, error: comisionesMesError }, cobroTurno] = await Promise.all([
       supabase.from("turnos")
-        .select("fecha, estado, pago_estado, metodo_pago, precio_cobrado, monto_pagado, comision_mp, comision_plataforma")
+        .select("estado," + camposIngreso + "," + camposCobroTurno)
         .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta),
       supabase.from("turnits_comisiones")
         .select("importe, estado").eq("slug", slug).eq("periodo", periodoActual).neq("estado", "anulada"),
+      cargarCobroTurno(supabase, slug),
     ]);
     if (turnosError) throw turnosError;
     if (comisionesMesError) throw comisionesMesError;
@@ -1205,13 +1207,10 @@ app.get("/comisiones-turnits/:slug", requireAuth, async (req, res) => {
     let comisionMpReal = 0, comisionTurnitsOnline = 0, turnosMpSinDetalle = 0, turnosMpConDetalle = 0;
     for (const turno of turnosMes || []) {
       comisionTurnitsOnline += Number(turno.comision_plataforma || 0);
-      if (turno.pago_estado === "sin_pago" && ["confirmado", "completado"].includes(turno.estado)) {
-        ingresoBruto += Number(turno.precio_cobrado || 0);
-        continue;
-      }
-      if (turno.estado === "cancelado" || turno.estado === "pendiente" || turno.pago_estado !== "aprobado") continue;
-      const montoCobrado = Number(turno.monto_pagado || 0);
-      ingresoBruto += montoCobrado;
+      if (turno.estado === "cancelado" || turno.estado === "pendiente") continue;
+      const montoCobrado = pagoAprobado(turno) / 100;
+      ingresoBruto += cobroTurno(turno).bruto / 100;
+      if (montoCobrado === 0) continue;
       if (turno.metodo_pago === "mercadopago") {
         ingresoMp += montoCobrado;
         if (turno.comision_mp == null) turnosMpSinDetalle++;
@@ -1330,7 +1329,7 @@ function generarRangoDias(desdeISO, cantidad) {
   return dias;
 }
 
-function agruparPagos(turnos, hoyISO) {
+function agruparPagos(turnos, hoyISO, cobroTurno) {
   const porDia = {}, porSemana = {}, porMes = {};
   const porEstado = { aprobado: 0, pendiente: 0, rechazado: 0 };
   const clientesSet = new Set();
@@ -1338,12 +1337,9 @@ function agruparPagos(turnos, hoyISO) {
 
   turnos.forEach((t) => {
     const estado = t.pago_estado || "sin_pago";
-    const sinCobroOnline = estado === "sin_pago";
-    if (sinCobroOnline && !["confirmado", "completado"].includes(t.estado)) return;
-    const fechaBase = sinCobroOnline ? t.fecha : t.fecha_pago || t.created_at;
-    const fecha = (fechaBase || hoyISO).toString().split("T")[0];
-    const monto = Number((sinCobroOnline ? t.precio_cobrado : t.monto_pagado) || 0);
-
+    if (t.estado === "cancelado") return;
+    const fecha = t.fecha || hoyISO;
+    const monto = t.estado === "pendiente" ? 0 : cobroTurno(t).neto / 100;
     const [va, vm, vd] = fecha.split("-").map(Number);
     const semKey = `${va}-S${Math.ceil(vd / 7)}`;
     const mesKey = `${va}-${String(vm).padStart(2, "0")}`;
@@ -1362,7 +1358,7 @@ function agruparPagos(turnos, hoyISO) {
     if (t.email)         clientesSet.add(t.email.toLowerCase());
     else if (t.telefono) clientesSet.add(t.telefono);
 
-    if (sinCobroOnline || estado === "aprobado") { volumenTotal += monto; cantidadTotal += 1; }
+    if (monto > 0) { volumenTotal += monto; cantidadTotal += 1; }
   });
 
   return {
@@ -5893,7 +5889,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     const inicioMesEmpleado = `${anioEmpleado}-${mesEmpleado}-01`;
     const finMesEmpleado = new Date(Date.UTC(Number(anioEmpleado), Number(mesEmpleado), 0)).toISOString().slice(0, 10);
     const columnasTurnoEmpleado = "id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, notas, precio_cobrado, monto_pagado, metodo_pago, pago_estado, tipo_cobro, porcentaje_sena, extras, equipo_nombre, comprobante_path, tc_gastados";
-    const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes] = await Promise.all([
+    const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes, cobroTurno] = await Promise.all([
       supabase.from("turnos").select(columnasTurnoEmpleado)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .gte("fecha", hoyEmpleado).order("fecha", { ascending: true }).order("hora", { ascending: true }).limit(150),
@@ -5901,9 +5897,10 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .lt("fecha", hoyEmpleado).order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(150),
       supabase.from("servicio_equipo").select("servicio_id, precio_override, imagen_url_override, orden_override").eq("equipo_id", miembro.id),
-      supabase.from("turnos").select("id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, " + camposCobroTurno)
+      supabase.from("turnos").select("id,nombre,apellido,telefono,email,servicio_nombre,estado," + camposIngreso + "," + camposCobroConComisiones)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .gte("fecha", inicioMesEmpleado).lte("fecha", finMesEmpleado).limit(1000),
+      cargarCobroTurno(supabase, slug),
     ]);
     if (turnosFuturosRes.error) throw turnosFuturosRes.error;
     if (turnosPasadosRes.error) throw turnosPasadosRes.error;
@@ -5955,7 +5952,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
 
     const turnosMes = turnosMesRes.data || [];
     const porcentajeComision = miembro.puede_recibir_pagos_personales ? 100 : Number(miembro.comision_por_servicio ?? 0);
-    const comisionDelTurno = (turno) => turno.estado === "pendiente" || turno.pago_estado !== "aprobado"
+    const comisionDelTurno = (turno) => turno.estado === "pendiente"
       ? 0 : Math.round(Math.max(0, cobroTurno(turno).neto) * porcentajeComision / 100);
     const ingresosMes = turnosMes.reduce((total, turno) => total + comisionDelTurno(turno), 0) / 100;
     const clientesMes = new Set(turnosMes.map((t) => String(t.telefono || t.email || `${t.nombre}|${t.apellido || ""}`).toLowerCase())).size;
@@ -6548,16 +6545,6 @@ app.delete('/admin/equipo/:id/promociones/:promocionId',requireAuth,promocionesA
 }));
 
 // Solo se descuentan las comisiones registradas. Un valor nulo indica que falta el dato.
-const camposCobroTurno = "metodo_pago, pago_estado, monto_pagado, comision_mp, comision_plataforma";
-function cobroTurno(turno) {
-  const cobrado = turno.pago_estado === "aprobado" ? Number(turno.monto_pagado || 0) : 0;
-  const faltaComisionMp = turno.metodo_pago === "mercadopago" && cobrado > 0 && turno.comision_mp == null;
-  const mp = Math.round(Number(turno.comision_mp || 0) * 100);
-  const turnits = Math.round(Number(turno.comision_plataforma || 0) * 100);
-  const bruto = Math.round(cobrado * 100);
-  return { bruto, mp, turnits, neto: bruto - mp - turnits, faltaComisionMp };
-}
-
 registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today: promoHoyArgentina });
 
 app.get("/finanzas/:slug", requireAuth, async (req, res) => {
@@ -6579,11 +6566,12 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       }
       return filas;
     };
-    const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo] = await Promise.all([
-      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, fecha, precio_cobrado, estado, equipo_id, servicio_nombre, " + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).order("id", { ascending: true })),
+    const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo, cobroTurno] = await Promise.all([
+      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, estado, equipo_id, servicio_nombre," + camposIngreso + "," + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).order("id", { ascending: true })),
       cargarPaginas(() => branchPanel.from(req, "finanzas_gastos").select("id, descripcion, categoria, monto, fecha, tipo, recurrente, recurrencia_hasta, created_at").eq("slug", slug).lte("fecha", hasta).order("fecha", { ascending: true })),
       req.sucursalAdmin ? Promise.resolve({data:[],error:null}) : supabase.from("turnits_comisiones").select("importe, turno_id").eq("slug", slug).eq("periodo", desde).neq("estado", "anulada"),
       cargarPaginas(() => branchPanel.from(req, "equipo").select("id, nombre, apellido, es_dueño").eq("slug", slug).order("id")),
+      cargarCobroTurno(supabase, slug),
     ]);
     if (comisionesError) throw comisionesError;
     // Defensa adicional: ningún turno fuera del mes entra en ingresos ni comisiones.
@@ -6644,7 +6632,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const comisionesTurnitsOffline = (comisiones || []).reduce((s, c) => s + Number(c.importe || 0), 0);
     const comisionesTurnits = comisionesTurnitsOnline + comisionesTurnitsOffline;
     const comisionesTotales = comisionesMercadoPago + comisionesTurnits;
-    const ingresosBrutos = (turnos || []).reduce((s, t) => s + Number(t.precio_cobrado || 0), 0);
+    const ingresosBrutos = cobrado / 100;
     const gastosManuales = gastos.reduce((s, g) => s + Number(g.monto || 0), 0);
     const gastosTotales = gastosManuales + comisionesTotales;
     const balance = ingresosBrutos - gastosTotales;
@@ -6779,11 +6767,12 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
 
     const desde90 = new Date(ahoraArg); desde90.setDate(desde90.getDate() - 90);
     const hasta7  = new Date(ahoraArg); hasta7.setDate(hasta7.getDate() + 7);
+    const calculoIngreso = cargarCobroTurno(supabase, slug);
     const resumenTurnosRango = async (desde, hasta) => {
       const turnosRango = [];
       for (let pagina = 0; pagina < 50; pagina++) {
         const { data, error } = await branchPanel.from(req, "turnos")
-          .select("id, precio_cobrado, fecha, estado")
+          .select("id,estado," + camposIngreso + "," + camposCobroConComisiones)
           .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
           .not("estado", "in", "(cancelado,pendiente)")
           .order("id", { ascending: true })
@@ -6792,9 +6781,10 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         turnosRango.push(...(data || []));
         if (!data || data.length < 1000) break;
       }
+      const cobroTurno = await calculoIngreso;
       return {
         turnos: turnosRango.length,
-        ingresos: turnosRango.reduce((total, t) => total + Number(t.precio_cobrado || 0), 0),
+        ingresos: turnosRango.reduce((total, t) => total + cobroTurno(t).neto, 0) / 100,
         diasConMasTurnos: calcularDiasConMasTurnos(turnosRango),
       };
     };
@@ -6803,7 +6793,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     // de otras. Una sola tanda evita sumar un viaje a la base por cada widget.
     const [
       { data: turnosMes }, { data: serviciosNegocio }, { count: turnosMesAnteriorTotal },
-      { data: turnosPago }, { data: turnosSinPago, error: turnosSinPagoError },
+      { data: turnosPago, error: turnosPagoError },
       { data: todosLosTurnos }, { data: referidosPropios },
       mesActualResumen, mesAnteriorResumen, semActualResumen, semAnteriorResumen, mesCompletoResumen,
     ] = await Promise.all([
@@ -6817,19 +6807,12 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         .eq("slug", slug).gte("fecha", inicioMesAnterior).lte("fecha", finMesAnteriorComparable)
         .not("estado", "in", "(cancelado,pendiente)"),
       branchPanel.from(req, "turnos")
-        .select("monto_pagado, pago_estado, fecha_pago, fecha, email, telefono, created_at, precio_cobrado, estado")
+        .select("estado,email,telefono," + camposIngreso + "," + camposCobroConComisiones)
         .eq("slug", slug)
         .gte("fecha", desde90.toISOString().split("T")[0])
-        .lte("fecha", hasta7.toISOString().split("T")[0])
-        .neq("pago_estado", "sin_pago"),
+        .lte("fecha", hasta7.toISOString().split("T")[0]),
       branchPanel.from(req, "turnos")
-        .select("precio_cobrado, fecha, email, telefono, estado")
-        .eq("slug", slug).eq("pago_estado", "sin_pago")
-        .gte("fecha", desde90.toISOString().split("T")[0])
-        .lte("fecha", hasta7.toISOString().split("T")[0])
-        .not("estado", "in", "(cancelado,pendiente)"),
-      branchPanel.from(req, "turnos")
-        .select("telefono, email, created_at, fecha, hora, estado, monto_pagado, pago_estado, precio_cobrado")
+        .select("telefono,email,created_at,estado," + camposIngreso + "," + camposCobroTurno)
         .eq("slug", slug).neq("estado", "cancelado"),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
@@ -6837,7 +6820,8 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         { desde: inicioMes, hasta: finMesActual }]
         .map(({ desde, hasta }) => resumenTurnosRango(desde, hasta)),
     ]);
-    if (turnosSinPagoError) throw turnosSinPagoError;
+    if (turnosPagoError) throw turnosPagoError;
+    const cobroTurno = await calculoIngreso;
 
     const turnosData          = turnosMes || [];
     const duracionPorServicio = Object.fromEntries(
@@ -6904,13 +6888,7 @@ const turnosHoyDetalle = turnosData
         tipo_cobro:     t.tipo_cobro || null,
     }));
 
-    // Las reservas sin pago también cuentan como actividad: el volumen refleja
-    // el valor agendado, mientras que las comisiones siguen usando pagos reales.
-    const turnosMetricasPago = [
-      ...(turnosPago || []),
-      ...(turnosSinPago || []).map(t => ({ ...t, pago_estado: "sin_pago" })),
-    ];
-    const metricas  = agruparPagos(turnosMetricasPago, hoyISO);
+    const metricas = agruparPagos(turnosPago || [], hoyISO, cobroTurno);
     const mesKey    = `${anioActual}-${String(mesActual).padStart(2, "0")}`;
     const pagosHoy  = metricas.porDia[hoyISO] || { volumen: 0, cantidad: 0, aprobado: 0, pendiente: 0, rechazado: 0 };
     const pagosMes  = metricas.porMes.find((m) => m.label === mesKey) || { volumen: 0, cantidad: 0 };
@@ -6979,12 +6957,7 @@ const turnosHoyDetalle = turnosData
       turnosLogros.map((t) => new Date(`${t.fecha}T12:00:00`).getDay())
     ).size; // 0 a 7: cuántos días distintos de la semana tuvieron al menos un turno
 
-    const facturacionHistorica = turnosLogros.reduce(
-      (acc, t) => acc + (t.pago_estado === "sin_pago"
-        ? (["confirmado", "completado"].includes(t.estado) ? Number(t.precio_cobrado || 0) : 0)
-        : (t.pago_estado === "aprobado" ? Number(t.monto_pagado || 0) : 0)),
-      0
-    );
+    const facturacionHistorica = turnosLogros.reduce((total, turno) => total + cobroTurno(turno).bruto, 0) / 100;
 
     // Programa de afiliados: ¿ya completó al menos un grupo de referidos
     // (los 3 invitados llegaron a los turnos mínimos y cobraron el premio)?
@@ -7028,8 +7001,7 @@ const turnosHoyDetalle = turnosData
     // Comparativas mes / semana contra el mismo tramo del período anterior.
     //  · turnos: mismo criterio que turnosMes (sin cancelados ni pendientes).
     //    COUNT en la base, así no depende del tope de 1000 filas.
-    //  · ingresos: suma el precio cobrado de esos mismos turnos, por fecha
-    //    del turno. Así ingresos y cantidad comparan exactamente el mismo tramo.
+    //  · ingresos: importe neto de esos turnos por fecha de la reserva.
     //  · clientes_nuevos: su primer turno histórico cae dentro del tramo
     //    (fecha en horario de Argentina).
     const fechaArgDe = (d) => d.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
@@ -7206,7 +7178,7 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
     const duracionDefault = Number(userConfig?.duracion_turno) || 30;
 
     const { data: turnosPeriodo, error: turnosError } = await branchPanel.from(req, "turnos")
-      .select("id, fecha, hora, estado, servicio_id, servicio_nombre, nombre, apellido, precio_cobrado, " + camposCobroTurno)
+      .select("id,estado,servicio_nombre,nombre,apellido," + camposIngreso + "," + camposCobroConComisiones)
       .eq("slug", slug).eq("equipo_id", equipo_id)
       .gte("fecha", desde).lte("fecha", hasta)
       .neq("estado", "cancelado")
@@ -7216,7 +7188,8 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
     const turnosContables = (turnosPeriodo || []).filter((t) => t.estado !== "pendiente");
 
     const cantidadTurnos = turnosContables.length;
-    const facturacion    = turnosContables.reduce((acc, t) => acc + Number(t.precio_cobrado || 0), 0);
+    const cobroTurno = crearCobroTurno(servicios || [], duracionDefault);
+    const facturacion = turnosContables.reduce((acc, t) => acc + cobroTurno(t).bruto, 0) / 100;
     const minutosTrabajados = turnosContables.reduce((acc, t) => acc + (duracionPorServicio.get(t.servicio_id) || duracionDefault), 0);
 
     res.json({
@@ -7235,7 +7208,7 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
         hora:     (t.hora || "").slice(0, 5),
         cliente:  [t.nombre, t.apellido].filter(Boolean).join(" "),
         servicio: t.servicio_nombre,
-        monto:    Number(t.precio_cobrado || 0),
+        monto:    cobroTurno(t).bruto / 100,
         duracion: duracionPorServicio.get(t.servicio_id) || duracionDefault,
         estado:   t.estado,
       })),
@@ -7297,7 +7270,7 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
     const turnos = [];
     for (let pagina = 0; pagina < 50; pagina++) {
       const { data: lote, error: turnosError } = await branchPanel.from(req, "turnos")
-        .select("id, equipo_id, estado, precio_cobrado, " + camposCobroTurno)
+        .select("id,equipo_id,estado," + camposIngreso + "," + camposCobroConComisiones)
         .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
         .neq("estado", "cancelado")
         .order("id", { ascending: true })
@@ -7307,11 +7280,12 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
       if (!lote || lote.length < 1000) break;
     }
 
+    const cobroTurno = await cargarCobroTurno(supabase, slug);
     const acumulado = new Map((equipo || []).map((m) => [m.id, { turnos: 0, facturacion: 0, netoCentavos: 0 }]));
     const sinAsignar = { turnos: 0, facturacion: 0, netoCentavos: 0 };
 
     turnos.filter((t) => t.estado !== "pendiente").forEach((t) => {
-      const monto = Number(t.precio_cobrado || 0);
+      const monto = cobroTurno(t).bruto / 100;
       const fila  = t.equipo_id ? acumulado.get(t.equipo_id) : null;
       const destino = fila || sinAsignar;   // sin profesional, o profesional ya desactivado
       destino.turnos      += 1;
@@ -7358,7 +7332,7 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
 // "Servicios que ofrece"). Mismo criterio de "turno contable" que el resto
 // del rendimiento (sin cancelados ni pendientes de aprobación).
 //
-//   bruto  = suma de precio_cobrado (lo que valen los turnos)
+//   bruto  = importe contabilizado de los turnos
 //   neto   = bruto - comision_mp - comision_plataforma
 //
 // Las comisiones son las REALES que devolvió Mercado Pago en cada pago
@@ -7393,7 +7367,7 @@ app.get("/admin/equipo/:id/neto", requireAuth, async (req, res) => {
     const turnos = [];
     for (let pagina = 0; pagina < 20; pagina++) {
       const { data: lote, error: turnosError } = await branchPanel.from(req, "turnos")
-        .select("id, estado, precio_cobrado, metodo_pago, comision_mp, comision_plataforma, turnits_comisiones(importe,estado)")
+        .select("id,estado,turnits_comisiones(importe,estado)," + camposIngreso + "," + camposCobroTurno)
         .eq("slug", miembro.slug).eq("equipo_id", id)
         .gte("fecha", desde).lte("fecha", hasta)
         .order("id", { ascending: true })
@@ -7403,6 +7377,7 @@ app.get("/admin/equipo/:id/neto", requireAuth, async (req, res) => {
       if (!lote || lote.length < 1000) break;
     }
 
+    const cobroTurno = await cargarCobroTurno(supabase, miembro.slug);
     let bruto = 0, comisionMp = 0, comisionPlataforma = 0, sinComision = 0, cantidad = 0;
     for (const t of turnos) {
       const cargo = t.turnits_comisiones;
@@ -7411,7 +7386,7 @@ app.get("/admin/equipo/:id/neto", requireAuth, async (req, res) => {
       for (const fila of cargos) if (fila.estado !== "anulada") comisionPlataforma += Number(fila.importe || 0);
       if (t.estado === "pendiente" || t.estado === "cancelado") continue;
       cantidad += 1;
-      bruto              += Number(t.precio_cobrado || 0);
+      bruto              += cobroTurno(t).bruto / 100;
       comisionMp         += Number(t.comision_mp || 0);
       if (t.metodo_pago === "mercadopago" && t.comision_mp == null) sinComision += 1;
     }

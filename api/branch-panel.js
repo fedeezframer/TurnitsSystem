@@ -41,7 +41,7 @@ export function branchRouteAllowed(req) {
       /^\/admin\/turnos\/[^/]+\/comprobante$/,
       /^\/admin\/reprogramaciones\/[^/]+$/,
       /^\/finanzas\/[^/]+$/,
-      /^\/finanzas\/[^/]+\/caja$/,
+      /^\/finanzas\/[^/]+\/caja(?:\/actividad)?$/,
       /^\/notificaciones\/[^/]+$/,
     ],
     POST: [
@@ -60,6 +60,7 @@ export function branchRouteAllowed(req) {
       /^\/admin\/equipo\/[^/]+\/servicios\/[^/]+$/,
       /^\/turnos\/[^/]+$/,
       /^\/admin\/reprogramaciones\/[^/]+$/,
+      /^\/finanzas\/[^/]+\/caja\/[^/]+$/,
       /^\/finanzas\/[^/]+\/gastos\/[^/]+$/,
       /^\/notificaciones\/[^/]+\/leida$/,
       /^\/notificaciones\/[^/]+\/leer-todas$/,

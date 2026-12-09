@@ -1,3 +1,5 @@
+import { cargarCobroTurno, camposIngreso, camposCobroTurno, centavos, pagoAprobado } from "./booking-income.js";
+
 const TOTAL_KEYS = ["efectivo", "transferencia", "mercadopago", "otros"];
 const INPUTS = ["fondo_centavos", "entradas_centavos", "salidas_centavos", "contado_centavos"];
 const MAX_INPUT_CENTS = 100_000_000_000;
@@ -96,6 +98,31 @@ async function serviciosDelDia(supabase, branchPanel, req, { slug, fecha }, now,
     }];
   });
 }
+const camposActividad = "id,estado,servicio_nombre,nombre,apellido,tipo_cobro,porcentaje_sena," + camposIngreso + "," + camposCobroTurno;
+
+function vistaTurno(turno, cobroTurno) {
+  const cobro = cobroTurno(turno);
+  return {
+    id: turno.id, hora: turno.hora, servicio: turno.servicio_nombre,
+    cliente: [turno.nombre, turno.apellido].filter(Boolean).join(" "), estado: turno.estado,
+    importe: cobro.bruto, finalizado: cobro.finalizado, precio: centavos(turno.precio_cobrado),
+    pago_registrado: pagoAprobado(turno), pago_verificado: turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0,
+    sena_sugerida: turno.tipo_cobro === "sena" ? pagoAprobado(turno) || Math.round(centavos(turno.precio_cobrado) * Number(turno.porcentaje_sena || 0) / 100) : 0,
+    ajuste: turno.ajuste_cobro,
+  };
+}
+
+async function actividadDelDia(branchPanel, req, { slug, fecha }, cobroTurno) {
+  const turnos = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await branchPanel.from(req, "turnos").select(camposActividad)
+      .eq("slug", slug).eq("fecha", fecha).order("hora").order("id").range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw error;
+    turnos.push(...data.map(turno => vistaTurno(turno, cobroTurno)));
+    if (data.length < PAGE_SIZE) return turnos;
+  }
+}
+
 export function registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today, now = Date.now }) {
   const path = "/finanzas/:slug/caja";
   const route = handler => async (req, res) => {
@@ -104,7 +131,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
       return await handler(req, res, cajaContext(req, today, cleanSlug));
     } catch (error) {
       console.error("Caja diaria:", error.code || error.name);
-      return res.status(500).json({ success: false, error: "No pudimos consultar o guardar el cierre de caja." });
+      return res.status(500).json({ success: false, error: "No pudimos consultar o guardar la actividad de Finanzas." });
     }
   };
 
@@ -119,6 +146,50 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     movimientos.sort((a, b) => Date.parse(b.momento) - Date.parse(a.momento));
     res.json({ success: true, fecha: context.fecha, alcance: req.sucursalAdmin?.nombre || "Todo el negocio",
       cobros, contabilizado_centavos, movimientos, cierre: cierre ? cierreConBalance(cierre) : null });
+  }));
+
+  app.get(path + "/actividad", requireAuth, route(async (req, res, context) => {
+    const cobroTurno = await cargarCobroTurno(supabase, context.slug, now());
+    const actividad = await actividadDelDia(branchPanel, req, context, cobroTurno);
+    res.json({ success: true, fecha: context.fecha, alcance: req.sucursalAdmin?.nombre || "Todo el negocio", actividad });
+  }));
+
+  app.put(path + "/:id", requireAuth, route(async (req, res, { slug, fecha }) => {
+    const id = req.params.id;
+    if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
+      return res.status(400).json({ success: false, error: "Turno inválido." });
+    }
+    const { tipo, centavos: importe } = req.body || {};
+    if (!["automatico", "sena", "total", "sin_cobro"].includes(tipo) ||
+        (tipo === "sena" && (!Number.isSafeInteger(importe) || importe < 1 || importe > MAX_INPUT_CENTS))) {
+      return res.status(400).json({ success: false, error: "Revisá el importe de la seña." });
+    }
+    const { data: turno, error } = await branchPanel.from(req, "turnos").select(camposActividad)
+      .eq("slug", slug).eq("id", id).eq("fecha", fecha).maybeSingle();
+    if (error) throw error;
+    if (!turno) return res.status(404).json({ success: false, error: "Este turno ya no figura en la actividad de hoy." });
+    if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
+      return res.status(409).json({ success: false, error: "El estado del turno no permite registrar un cobro." });
+    }
+
+    const cobroTurno = await cargarCobroTurno(supabase, slug, now());
+    const vista = vistaTurno(turno, cobroTurno);
+    const monto = tipo === "sena" ? importe : tipo === "total" ? vista.precio : 0;
+    if (tipo === "sena" && importe >= vista.precio) {
+      return res.status(400).json({ success: false, error: "La seña tiene que ser menor que el precio del servicio." });
+    }
+    if (tipo !== "automatico" && monto < vista.pago_verificado) {
+      return res.status(409).json({ success: false, error: "El importe es menor que el pago confirmado por Mercado Pago." });
+    }
+    const ajuste_cobro = tipo === "automatico" ? null : { tipo, centavos: monto };
+    const actualizacion = branchPanel.from(req, "turnos")
+      .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", fecha).eq("estado", turno.estado).eq("hora", turno.hora);
+    if (turno.precio_cobrado == null) actualizacion.is("precio_cobrado", null);
+    else actualizacion.eq("precio_cobrado", turno.precio_cobrado);
+    const { data: actualizado, error: updateError } = await actualizacion.select(camposActividad).maybeSingle();
+    if (updateError) throw updateError;
+    if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió. Volvé a abrirlo e intentá de nuevo." });
+    res.json({ success: true, turno: vistaTurno(actualizado, cobroTurno) });
   }));
 
   app.post(path, requireAuth, route(async (req, res, context) => {

@@ -1,0 +1,54 @@
+export const camposIngreso = "fecha,hora,servicio_id,duracion_reservada,precio_cobrado,ajuste_cobro";
+export const camposCobroTurno = "metodo_pago,pago_estado,monto_pagado,comision_mp,comision_plataforma";
+export const camposCobroConComisiones = camposCobroTurno + ",turnits_comisiones(importe,estado)";
+export const centavos = value => Math.round((Number(value) || 0) * 100);
+
+export const pagoAprobado = turno => turno.pago_estado === "aprobado" ? centavos(turno.monto_pagado) : 0;
+
+export function finTurno(turno, duraciones = new Map(), duracionDefault = 30) {
+  const minutos = Number(turno.duracion_reservada || duraciones.get(turno.servicio_id) || duracionDefault);
+  return Date.parse(`${turno.fecha}T${turno.hora}-03:00`) + minutos * 60000;
+}
+
+export function montoDelTurno(turno, finalizado) {
+  const pagado = pagoAprobado(turno);
+  const verificado = turno.metodo_pago === "mercadopago" ? pagado : 0;
+  if (turno.estado === "cancelado" || turno.estado === "pendiente") return 0;
+  if (turno.ajuste_cobro) return Math.max(verificado, turno.ajuste_cobro.centavos);
+  if (!finalizado || !["confirmado", "completado"].includes(turno.estado)) return pagado;
+  return Math.max(pagado, centavos(turno.precio_cobrado));
+}
+
+export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) {
+  const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
+  return turno => {
+    const finalizado = finTurno(turno, duraciones, duracionDefault) <= ahora;
+    const bruto = montoDelTurno(turno, finalizado);
+    const mp = centavos(turno.comision_mp);
+    const cargos = turno.turnits_comisiones;
+    const filas = Array.isArray(cargos) ? cargos : cargos ? [cargos] : [];
+    const turnits = centavos(turno.comision_plataforma) +
+      filas.reduce((total, cargo) => total + (cargo.estado === "anulada" ? 0 : centavos(cargo.importe)), 0);
+    const faltaComisionMp = turno.metodo_pago === "mercadopago" && pagoAprobado(turno) > 0 && turno.comision_mp == null;
+    return { bruto, mp, turnits, neto: bruto - mp - turnits, faltaComisionMp, finalizado };
+  };
+}
+
+export async function cargarCobroTurno(supabase, slug, ahora) {
+  const servicios = [];
+  const cargarServicios = async () => {
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase.from("servicios").select("id,duracion")
+        .eq("slug", slug).order("id").range(offset, offset + 999);
+      if (error) throw error;
+      servicios.push(...data);
+      if (data.length < 1000) break;
+    }
+  };
+  const [config] = await Promise.all([
+    supabase.from("usuarios").select("duracion_turno").eq("slug", slug).maybeSingle(),
+    cargarServicios(),
+  ]);
+  if (config.error) throw config.error;
+  return crearCobroTurno(servicios, config.data?.duracion_turno || 30, ahora);
+}
