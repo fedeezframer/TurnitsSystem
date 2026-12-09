@@ -32,7 +32,7 @@ function ColaboradoresFinanzas({ miembros, money }: { miembros: Colaborador[]; m
     const colores = ["#7951a8", "#176980", "#a74927", "#366c42", "#a13467"]
     return <section className="fin-colaboradores" aria-labelledby="fin-colaboradores-title">
         <h3 id="fin-colaboradores-title">Colaboradores</h3>
-        <p>Los importes usan los cobros registrados después de comisiones. Ingresá el porcentaje acordado por servicio para estimar la liquidación del período.</p>
+        <p>Los importes muestran lo contabilizado después de comisiones. Ingresá el porcentaje acordado por servicio para estimar la liquidación del período.</p>
         {miembros.map((miembro, index) => {
             const pagar = miembro.servicios.reduce((total, servicio) => {
                 const porcentaje = Number(porcentajes[JSON.stringify([miembro.id, servicio.nombre])] || 0)
@@ -211,14 +211,14 @@ function FinanzasPanel({
     const solicitudFinanzas = React.useRef(0)
     const periodoActual = React.useRef(mes)
     periodoActual.current = mes
-    const cargar = React.useCallback(async () => {
+    const cargar = React.useCallback(async (silencioso = false) => {
         const solicitud = ++solicitudFinanzas.current
         if (!slug || !token) {
             setError("No encontramos tu sesión. Volvé a iniciar sesión.")
             setCargando(false)
             return
         }
-        setCargando(true)
+        if (!silencioso) setCargando(true)
         setError("")
         try {
             const res = await fetch(
@@ -383,7 +383,7 @@ function FinanzasPanel({
                 color: "#172033",
             }}
         >
-            <CajaDeHoy api={api} slug={slug} token={token} />
+            <CajaDeHoy key={slug} api={api} slug={slug} token={token} onChange={cargar} />
             <div className="fin-toolbar"
                 style={{
                     ...card,
@@ -433,7 +433,7 @@ function FinanzasPanel({
                                 "#172033",
                             ],
                             [
-                                "Ingresos netos cobrados",
+                                "Ingresos netos contabilizados",
                                 summary.ingresosNetos ?? null,
                                 "#18732a",
                             ],
