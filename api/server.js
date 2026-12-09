@@ -17,6 +17,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { registerCashClose } from "./cash-close.js";
+import { registerAnalysis } from "./analysis.js";
 import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, pagoAprobado } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
@@ -1392,7 +1393,7 @@ const NOMBRES_DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves
 // Cuenta reservas por servicio. `porcentaje` es sobre el total de turnos que
 // tienen servicio asignado (los turnos sin servicio no entran en la cuenta).
 function calcularServiciosMasPedidos(turnos, limite = 5) {
-  const conteo = {};
+  const conteo = Object.create(null);
   let total = 0;
   (turnos || []).forEach((t) => {
     const nombre = String(t.servicio_nombre || "").trim();
@@ -6881,6 +6882,9 @@ app.delete("/finanzas/:slug/gastos/:id", requireAuth, async (req, res) => {
 // ADMIN STATS
 // GET /admin-stats/:slug
 // ══════════════════════════════════════════════════════════════
+registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+  obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX });
+
 app.get("/admin/analisis/:slug", requireAuth, async (req, res) => {
   const slug = cleanSlug(req.params.slug);
   if (req.auth.rol === "empleado") return res.sendStatus(403);

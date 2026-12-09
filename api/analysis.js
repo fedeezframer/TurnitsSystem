@@ -1,0 +1,207 @@
+import { camposIngreso, camposCobroConComisiones, centavos, crearCobroTurno } from "./booking-income.js";
+
+const visitasValidas = ["confirmado", "completado"];
+const horaMin = hora => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
+const compararTurnos = (a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora);
+
+async function leerPaginas(consulta) {
+  const filas = [];
+  for (let inicio = 0; ; inicio += 500) {
+    const { data, error } = await consulta().order("id").range(inicio, inicio + 499);
+    if (error) throw error;
+    filas.push(...data);
+    if (data.length < 500) return filas;
+  }
+}
+
+function clavesCliente(t) {
+  const email = t.email?.trim().toLowerCase();
+  const telefono = t.telefono?.replace(/\D/g, "").replace(/^549(?=\d{10}$)|^54(?=\d{10}$)/, "");
+  return [
+    t.consumidor_id && "id:" + t.consumidor_id,
+    email && "email:" + email,
+    telefono?.length >= 7 && "tel:" + telefono,
+  ].filter(Boolean);
+}
+
+function fidelizacion(visitas, historicas, desde, meses) {
+  const alias = new Map();
+  function raiz(clave) {
+    while (alias.has(clave)) clave = alias.get(clave);
+    return clave;
+  }
+  const identificadas = [];
+  for (const turno of [...historicas, ...visitas].sort(compararTurnos)) {
+    const claves = clavesCliente(turno);
+    if (!claves.length) continue;
+    const identificador = raiz(claves[0]);
+    for (const clave of claves.slice(1)) {
+      const otro = raiz(clave);
+      if (otro !== identificador) alias.set(otro, identificador);
+    }
+    identificadas.push({ fecha: turno.fecha, identificador });
+  }
+  const primera = new Map();
+  const periodo = new Set();
+  const porMes = new Map(meses.map(mes => [mes, new Set()]));
+  for (const visita of identificadas) {
+    const id = raiz(visita.identificador);
+    if (!primera.has(id)) primera.set(id, visita.fecha);
+    if (visita.fecha >= desde) periodo.add(id);
+    porMes.get(visita.fecha.slice(0, 7))?.add(id);
+  }
+  const resumen = (clientes, comienza) => {
+    let nuevos = 0;
+    for (const id of clientes) if (primera.get(id) >= comienza) nuevos++;
+    return { nuevos, recurrentes: clientes.size - nuevos };
+  };
+  return {
+    ...resumen(periodo, desde),
+    sinIdentificar: visitas.filter(t => t.fecha >= desde && !clavesCliente(t).length).length,
+    evolucion: [...porMes].map(([mes, clientes]) => ({ mes, ...resumen(clientes, mes + "-01") })),
+  };
+}
+
+function ocupacion({ turnos, negocio, duraciones, desde, hoy, sumarDiasISO, obtenerIntervalosDia }) {
+  const franjas = Array.from({ length: 24 }, (_, hora) => ({
+    hora, dias: Array.from({ length: 7 }, () => ({ disponible: 0, ocupado: 0 })),
+  }));
+  const porFecha = new Map();
+  for (const turno of turnos) {
+    if (turno.sucursal_id || ![...visitasValidas, "pendiente"].includes(turno.estado)) continue;
+    if (!porFecha.has(turno.fecha)) porFecha.set(turno.fecha, []);
+    porFecha.get(turno.fecha).push(turno);
+  }
+  for (let fecha = desde; fecha < hoy; fecha = sumarDiasISO(fecha, 1)) {
+    const dia = (new Date(fecha + "T12:00:00Z").getUTCDay() + 6) % 7;
+    const disponible = new Uint8Array(1440);
+    const ocupado = new Uint8Array(1440);
+    for (const [inicio, fin] of obtenerIntervalosDia(negocio.horarios, negocio.excepciones, fecha) || []) {
+      disponible.fill(1, inicio, fin);
+    }
+    for (const turno of porFecha.get(fecha) || []) {
+      const inicio = horaMin(turno.hora);
+      const duracion = turno.duracion_reservada || duraciones.get(turno.servicio_id) || negocio.duracion_turno || 30;
+      ocupado.fill(1, inicio, inicio + duracion);
+    }
+    for (let minuto = 0; minuto < 1440; minuto++) {
+      const celda = franjas[Math.floor(minuto / 60)].dias[dia];
+      celda.disponible += disponible[minuto];
+      celda.ocupado += disponible[minuto] * ocupado[minuto];
+    }
+  }
+  return franjas.filter(franja => franja.dias.some(celda => celda.disponible));
+}
+
+function rendimiento(turnos, servicios, negocio) {
+  const catalogo = new Map(servicios.map(servicio => [servicio.id, servicio]));
+  const cobro = crearCobroTurno(servicios, negocio.duracion_turno);
+  const margenes = new Map();
+  for (const turno of turnos) {
+    const servicio = catalogo.get(turno.servicio_id);
+    if (servicio?.costo_por_turno == null) continue;
+    const { neto, faltaComisionMp } = cobro(turno);
+    if (!margenes.has(servicio.id)) margenes.set(servicio.id, { nombre: servicio.nombre, margen: 0, incompleto: false });
+    const margen = margenes.get(servicio.id);
+    margen.incompleto ||= faltaComisionMp;
+    margen.margen += neto - centavos(servicio.costo_por_turno);
+  }
+  const mejor = [...margenes.values()].filter(s => !s.incompleto)
+    .sort((a, b) => b.margen - a.margen || a.nombre.localeCompare(b.nombre))[0];
+  return mejor || null;
+}
+
+export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+  obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX }) {
+  const titular = (req, res, next) => req.auth.rol === "empleado" ? res.sendStatus(403) : next();
+  const estados = ["confirmado", "completado", "cancelado", "pendiente"];
+  const nombre = t => [t.nombre, t.apellido].filter(Boolean).join(" ") || "Cliente";
+  const servicioQuery = slug => supabase.from("servicios").select("id,nombre,duracion,analisis_costos_servicio(costo)").eq("slug", slug);
+
+  app.get("/admin/analisis/:slug/resumen", requireAuth, titular, async (req, res) => {
+    const slug = cleanSlug(req.params.slug);
+    const hoy = fechaArgentinaISO();
+    const desde = sumarDiasISO(hoy, -30);
+    const mesActual = hoy.slice(0, 7);
+    const [año, mes] = mesActual.split("-").map(Number);
+    const meses = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(año, mes - 6 + i, 1)).toISOString().slice(0, 7));
+    const comienzo = meses[0] + "-01";
+    try {
+      const [cuenta, listaServicios, turnos, historicas] = await Promise.all([
+        supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
+        leerPaginas(() => servicioQuery(slug)),
+        leerPaginas(() => supabase.from("turnos").select("id,estado,ausente,consumidor_id,telefono,email,servicio_nombre,sucursal_id," + camposIngreso + "," + camposCobroConComisiones)
+          .eq("slug", slug).in("estado", estados).gte("fecha", comienzo).lt("fecha", hoy)),
+        leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
+          .in("estado", visitasValidas).eq("ausente", false).lt("fecha", comienzo)),
+      ]);
+      if (cuenta.error) throw cuenta.error;
+      const negocio = cuenta.data;
+      const servicios = listaServicios.map(({ analisis_costos_servicio, ...s }) => ({ ...s, costo_por_turno: analisis_costos_servicio?.costo ?? null }));
+      const recientes = turnos.filter(t => t.fecha >= desde);
+      const visitas = turnos.filter(t => !t.ausente && visitasValidas.includes(t.estado));
+      const resultados = { completadas: 0, canceladas: 0, ausentes: 0, pendientes: 0 };
+      for (const t of recientes) {
+        if (t.estado === "cancelado") resultados.canceladas++;
+        else if (t.estado === "pendiente") resultados.pendientes++;
+        else if (t.ausente) resultados.ausentes++;
+        else resultados.completadas++;
+      }
+      const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
+      res.json({
+        desde, hasta: sumarDiasISO(hoy, -1),
+        ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy, sumarDiasISO, obtenerIntervalosDia }),
+        clientes: fidelizacion(visitas, historicas, desde, meses),
+        servicios: {
+          ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado"), 4),
+          mejor: rendimiento(visitas.filter(t => t.fecha >= desde), servicios, negocio),
+        },
+        catalogo: servicios.map(({ id, nombre, costo_por_turno }) => ({ id, nombre, costo: costo_por_turno })).sort((a,b) => a.nombre.localeCompare(b.nombre)),
+        resultados,
+      });
+    } catch (error) {
+      console.error("Error en análisis de reservas:", error.message);
+      res.status(500).json({ error: "No pudimos cargar el análisis." });
+    }
+  });
+
+  app.get("/admin/analisis/:slug/asistencia", requireAuth, titular, async (req, res) => {
+    const { fecha } = req.query;
+    if (!esFechaAgenda(fecha) || fecha >= fechaArgentinaISO()) return res.status(400).json({ error: "Elegí un día anterior a hoy." });
+    const slug = cleanSlug(req.params.slug);
+    try {
+      const filas = await leerPaginas(() => supabase.from("turnos").select("id,nombre,apellido,hora,servicio_nombre,ausente")
+        .eq("slug", slug).eq("fecha", fecha).in("estado", visitasValidas));
+      res.json({ turnos: filas.sort((a,b) => a.hora.localeCompare(b.hora))
+        .map(t => ({ id: t.id, nombre: nombre(t), hora: t.hora.slice(0, 5), servicio: t.servicio_nombre, ausente: t.ausente })) });
+    } catch (error) {
+      res.status(500).json({ error: "No pudimos cargar los turnos de ese día." });
+    }
+  });
+
+  app.put("/admin/analisis/:slug/asistencia/:id", requireAuth, titular, async (req, res) => {
+    const { id } = req.params;
+    const { ausente } = req.body || {};
+    if (!UUID_REGEX.test(id) || typeof ausente !== "boolean") return res.sendStatus(400);
+    const { data, error } = await supabase.from("turnos").update({ ausente }).eq("slug", cleanSlug(req.params.slug))
+      .eq("id", id).lt("fecha", fechaArgentinaISO()).in("estado", visitasValidas).select("id").maybeSingle();
+    if (error) return res.status(500).json({ error: "No pudimos registrar la asistencia." });
+    if (!data) return res.sendStatus(404);
+    res.json({ success: true });
+  });
+
+  app.put("/admin/analisis/:slug/costos/:id", requireAuth, titular, async (req, res) => {
+    const { id } = req.params;
+    const { costo } = req.body || {};
+    if (!UUID_REGEX.test(id) || (costo !== null && (typeof costo !== "number" || !Number.isFinite(costo) || costo < 0 || costo >= 1e10))) {
+      return res.status(400).json({ error: "Ingresá un costo válido." });
+    }
+    const { data, error: servicioError } = await supabase.from("servicios").select("id")
+      .eq("slug", cleanSlug(req.params.slug)).eq("id", id).maybeSingle();
+    if (servicioError) return res.status(500).json({ error: "No pudimos consultar el servicio." });
+    if (!data) return res.sendStatus(404);
+    const { error } = await supabase.from("analisis_costos_servicio").upsert({ servicio_id: id, costo });
+    if (error) return res.status(500).json({ error: "No pudimos guardar el costo." });
+    res.json({ success: true });
+  });
+}
