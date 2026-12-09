@@ -53,6 +53,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
     const [mensaje, setMensaje] = React.useState("")
     const [errorAjuste, setErrorAjuste] = React.useState("")
     const revision = React.useRef(0)
+    const guardadoEnCurso = React.useRef(false)
     const actualizarResumen = React.useRef(onChange)
     actualizarResumen.current = onChange
     const url = `${api}/finanzas/${encodeURIComponent(slug)}/caja`
@@ -106,7 +107,11 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
     }, [url, slug, token])
 
     function abrir(turno: Turno) {
-        setAbierto(abierto === turno.id ? "" : turno.id)
+        if (abierto === turno.id) {
+            setAbierto("")
+            return
+        }
+        setAbierto(turno.id)
         setTipo(turno.ajuste?.tipo ?? "automatico")
         const importe = turno.ajuste?.tipo === "sena" ? turno.ajuste.centavos : turno.sena_sugerida
         setSena(importe ? String(importe / 100).replace(".", ",") : "")
@@ -114,20 +119,43 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         setErrorAjuste("")
     }
 
-    async function guardar(event: React.FormEvent, turno: Turno) {
-        event.preventDefault()
-        if (guardando) return
-        const centavos = tipo === "sena" ? importeCentavos(sena) : undefined
-        if (tipo === "sena" && (!centavos || centavos >= turno.precio || centavos < turno.pago_verificado)) {
-            setErrorAjuste("Ingresá una seña menor que el precio del servicio y que cubra el pago confirmado.")
+    function señaValida(turno: Turno, importe: number) {
+        return importe > 0 && importe < turno.precio && importe >= turno.pago_verificado
+    }
+
+    function cambiarTipo(turno: Turno, elegido: Tipo) {
+        setTipo(elegido)
+        setMensaje("")
+        setErrorAjuste("")
+        if (elegido !== "sena") {
+            void guardar(turno, elegido)
             return
         }
+        const importe = importeCentavos(sena)
+        if (señaValida(turno, importe)) void guardar(turno, elegido, importe)
+    }
+
+    function guardarSeña(turno: Turno, valor: string) {
+        const importe = importeCentavos(valor)
+        if (!señaValida(turno, importe)) {
+            setErrorAjuste("Ingresá una seña válida que cubra el pago confirmado y sea menor que el precio.")
+            return
+        }
+        void guardar(turno, "sena", importe)
+    }
+
+    async function guardar(turno: Turno, elegido: Tipo, centavos?: number) {
+        if (guardadoEnCurso.current) return
+        if (elegido === (turno.ajuste?.tipo ?? "automatico") &&
+            (elegido !== "sena" || centavos === turno.ajuste?.centavos)) return
+        guardadoEnCurso.current = true
         setGuardando(true)
         setErrorAjuste("")
+        setMensaje("")
         try {
             const response = await fetch(`${url}/${encodeURIComponent(turno.id)}`, {
                 method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ tipo, centavos }),
+                body: JSON.stringify({ tipo: elegido, centavos }),
             })
             const json = await response.json()
             if (!response.ok || !json.success) throw new Error(json.error || "No pudimos registrar el cobro.")
@@ -135,12 +163,13 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
             setData(actual => actual && ({
                 ...actual, actividad: actual.actividad.map(item => item.id === turno.id ? json.turno : item),
             }))
-            setAbierto("")
             setMensaje("Cobro actualizado.")
-            await onChange(true)
+            void onChange(true)
         } catch (err) {
+            if (elegido !== "sena") setTipo(turno.ajuste?.tipo ?? "automatico")
             setErrorAjuste(err instanceof Error ? err.message : "No pudimos registrar el cobro.")
         } finally {
+            guardadoEnCurso.current = false
             setGuardando(false)
         }
     }
@@ -163,31 +192,39 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                     <span className="fin-caja-hora">{turno.hora?.slice(0, 5) || "—"}</span>
                     <span className="fin-caja-turno-info"><strong>{turno.servicio || "Turno"}</strong>
                         <small>{[turno.cliente, estado(turno)].filter(Boolean).join(" · ")}</small></span>
-                    <strong>{turno.importe > 0 ? money(turno.importe) : "—"}</strong>
+                    {turno.importe > 0 && <strong className="fin-caja-importe">{money(turno.importe)}</strong>}
                     <span className="fin-caja-chevron" aria-hidden="true" />
                 </button>
-                {abierto === turno.id && <div className="fin-caja-detalle">
-                    <p>Precio del servicio <strong>{money(turno.precio)}</strong>
-                        {turno.pago_verificado > 0 && <> · Mercado Pago confirmó <strong>{money(turno.pago_verificado)}</strong></>}</p>
-                    {editable(turno) && <form onSubmit={event => void guardar(event, turno)}>
-                        <label>Cómo se cobró
-                            <select value={tipo} disabled={guardando} onChange={event => { setTipo(event.target.value as Tipo); setErrorAjuste("") }}>
-                                {(Object.keys(opciones) as Tipo[]).map(value => <option key={value} value={value} disabled={
-                                    (value === "sin_cobro" && turno.pago_verificado > 0) ||
-                                    (value === "sena" && turno.precio <= turno.pago_verificado) ||
-                                    (value === "total" && turno.precio < turno.pago_verificado)
-                                }>{opciones[value]}</option>)}
-                            </select>
-                        </label>
-                        {tipo === "sena" && <label>Importe de la seña
-                            <input type="text" inputMode="decimal" placeholder="0,00" value={sena} maxLength={13} required
-                                disabled={guardando} onChange={event => { setSena(event.target.value); setErrorAjuste("") }} />
-                        </label>}
-                        {tipo === "automatico" && <p>Al finalizar el turno se contabiliza el precio completo.</p>}
-                        {errorAjuste && <p role="alert" className="fin-caja-error">{errorAjuste}</p>}
-                        <button type="submit" disabled={guardando}>{guardando ? "Guardando…" : "Guardar cobro"}</button>
-                    </form>}
-                </div>}
+                <div className="fin-caja-desplegable" aria-hidden={abierto !== turno.id} data-abierto={abierto === turno.id}>
+                    <div className="fin-caja-recorte">
+                        <div className="fin-caja-detalle">
+                            <p>Precio del servicio <strong>{money(turno.precio)}</strong>
+                                {turno.pago_verificado > 0 && <> · Mercado Pago confirmó <strong>{money(turno.pago_verificado)}</strong></>}</p>
+                            {editable(turno) && <div className="fin-caja-editor">
+                                <label>Cómo se cobró
+                                    <select value={tipo} disabled={guardando || abierto !== turno.id} onChange={event => cambiarTipo(turno, event.target.value as Tipo)}>
+                                        {(Object.keys(opciones) as Tipo[]).map(value => <option key={value} value={value} disabled={
+                                            (value === "sin_cobro" && turno.pago_verificado > 0) ||
+                                            (value === "sena" && turno.precio <= turno.pago_verificado) ||
+                                            (value === "total" && turno.precio < turno.pago_verificado)
+                                        }>{opciones[value]}</option>)}
+                                    </select>
+                                </label>
+                                {tipo === "sena" && <label>Importe de la seña
+                                    <input type="text" inputMode="decimal" placeholder="0,00" value={sena} maxLength={13}
+                                        disabled={guardando || abierto !== turno.id}
+                                        onChange={event => { setSena(event.target.value); setErrorAjuste(""); setMensaje("") }}
+                                        onBlur={event => guardarSeña(turno, event.currentTarget.value)}
+                                        onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur() }} />
+                                    <small>Se guarda al salir del campo.</small>
+                                </label>}
+                                {tipo === "automatico" && <p>Al finalizar el turno se contabiliza el precio completo.</p>}
+                                {errorAjuste && abierto === turno.id && <p role="alert" className="fin-caja-error">{errorAjuste}</p>}
+                                {guardando && abierto === turno.id && <p role="status">Guardando…</p>}
+                            </div>}
+                        </div>
+                    </div>
+                </div>
             </li>)}
         </ul> : <p>Todavía no hay turnos para hoy.</p>)}
     </section>
