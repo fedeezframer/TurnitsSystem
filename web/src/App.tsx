@@ -2,7 +2,6 @@ import React, { lazy, Suspense } from "react"
 import { Browser } from "@capacitor/browser"
 import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-router"
 import { appConfig } from "./config"
-import Receipt from "./pages/Receipt"
 import ResetPassword from "./pages/ResetPassword"
 import BrandPreloader, { NativePanelPreloaderOnResume, PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
@@ -14,6 +13,7 @@ import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreference
 import { selectStoredSession } from "./shared/session-startup"
 
 const Login = lazy(() => import("./migrated/Login"))
+const Receipt = lazy(() => import("./pages/Receipt"))
 const Register = lazy(() => import("./migrated/Register"))
 const Browse = lazy(loadBrowse)
 const Booking = lazy(() => import("./migrated/Booking"))
