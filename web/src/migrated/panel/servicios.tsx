@@ -959,6 +959,7 @@ function ServiciosManager_Input({
     onChange,
     placeholder,
     type = "text",
+    inputMode,
 }: any) {
     return (
         <input
@@ -1646,6 +1647,15 @@ function ServiciosManager_ExtraForm({
                                 )}
                             </ServiciosManager_Field>
 
+                            <ServiciosManager_Field label="Stock" icon="list" hint="Dejalo vacío para vender sin límite. Con 0 figura agotado.">
+                                <ServiciosManager_Input
+                                    value={form.stock ?? ""}
+                                    onChange={(value: string) => { if (/^\d{0,6}$/.test(value)) set("stock")(value) }}
+                                    inputMode="numeric"
+                                    placeholder="Sin límite"
+                                />
+                            </ServiciosManager_Field>
+
                             <ServiciosManager_Field
                                 label="Orden"
                                 icon="list"
@@ -1895,6 +1905,7 @@ function ServiciosManager_ExtraCard({
             <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:12,fontWeight:700,color:"#171b18",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{extra.nombre}</div>
                 <div style={{fontSize:10,color:"#69716a",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{extra.descripcion || "Sin descripción"}</div>
+                {extra.stock != null && <div style={{fontSize:10,fontWeight:650,marginTop:2,color:extra.stock === 0 ? "#a12623" : "#536459"}}>{extra.stock === 0 ? "Agotado" : (extra.stock === 1 ? "1 unidad en stock" : extra.stock + " unidades en stock")}</div>}
                 {!employeeMode && <ServiciosManager_Creador item={extra}/>}
                 {extra.compartido && <div style={{fontSize:10,color:"#64716b",marginTop:2}}>Producto del negocio · lo administra el titular</div>}
             </div>
@@ -2379,6 +2390,7 @@ function ServiciosManager(props: any) {
                     precio: Number(form.precio) || 0,
                     imagen_url: form.imagen_url.trim() || null,
                     orden: parseInt(form.orden) || 0,
+                    stock: form.stock === "" ? null : Number(form.stock),
                 }),
             })
             const data = await res.json()
@@ -2437,6 +2449,7 @@ function ServiciosManager(props: any) {
                     precio: Number(form.precio) || 0,
                     imagen_url: form.imagen_url.trim() || null,
                     orden: parseInt(form.orden) || 0,
+                    ...(form.stock !== String(form.stockAnterior ?? "") ? { stock: form.stock === "" ? null : Number(form.stock), stock_anterior: form.stockAnterior } : {}),
                 }),
             })
             const data = await res.json()
@@ -2519,6 +2532,8 @@ function ServiciosManager(props: any) {
                   nombre: editandoExtra.nombre ?? "",
                   descripcion: editandoExtra.descripcion ?? "",
                   precio: String(editandoExtra.precio ?? 0),
+                  stock: String(editandoExtra.stock ?? ""),
+                  stockAnterior: editandoExtra.stock ?? null,
                   imagen_url: editandoExtra.imagen_url ?? "",
                   orden: String(editandoExtra.orden ?? 0),
               }

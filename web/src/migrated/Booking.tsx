@@ -141,6 +141,7 @@ interface Extra {
     nombre: string
     descripcion?: string | null
     precio: number
+    stock?: number | null
     imagen_url?: string | null
 }
 interface ExtraSeleccionado {
@@ -1529,6 +1530,7 @@ export default function BookingFlow(props: any) {
         setExtrasSeleccionados((prev) => {
             const yaEsta = prev.some((s) => s.id === extra.id)
             if (yaEsta) return prev.filter((s) => s.id !== extra.id)
+            if (extra.stock === 0) return prev
             return [
                 ...prev,
                 {
@@ -1544,7 +1546,9 @@ export default function BookingFlow(props: any) {
     function cambiarCantidadExtra(extra: Extra, cambio: number) {
         setExtrasSeleccionados(prev => prev.flatMap(item => {
             if(item.id !== extra.id)return [item]
-            const cantidad=Math.max(0,Math.min(99,item.cantidad+cambio))
+            const limite = Math.min(99, extra.stock ?? 99)
+            if (cambio > 0 && item.cantidad >= limite) return [item]
+            const cantidad = Math.max(0, item.cantidad + cambio)
             return cantidad ? [{...item,cantidad}] : []
         }))
     }
@@ -5129,6 +5133,8 @@ function ExtrasBlock({
     function renderCard(extra: Extra, key: string) {
         const activo = estaSeleccionado(extra.id)
         const cantidad = seleccionados.find(s=>s.id===extra.id)?.cantidad || 0
+        const agotado = extra.stock === 0
+        const alLimite = cantidad >= Math.min(99, extra.stock ?? 99)
         const quantityForPrice = Math.max(1, cantidad)
         const covered = Math.min(tickets?.[extra.id] ?? 0, quantityForPrice)
         return (
@@ -5226,8 +5232,10 @@ function ExtrasBlock({
                     {activo ? <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:4,border:"1px solid var(--bf-border-strong)",borderRadius:8,padding:2}}>
                         <button type="button" aria-label={`Quitar una unidad de ${extra.nombre}`} onClick={()=>onCantidad(extra,-1)} style={{width:30,height:28,border:0,borderRadius:6,background:"transparent",color:"var(--bf-text)",fontSize:18,cursor:"pointer"}}>−</button>
                         <span aria-live="polite" style={{fontSize:12,fontWeight:700,color:"var(--bf-text)"}}>{cantidad}</span>
-                        <button type="button" aria-label={`Agregar una unidad de ${extra.nombre}`} disabled={cantidad>=99} onClick={()=>onCantidad(extra,1)} style={{width:30,height:28,border:0,borderRadius:6,background:accent,color:"white",fontSize:18,cursor:cantidad>=99 ? "default" : "pointer",opacity:cantidad>=99 ? .5 : 1}}>+</button>
+                        <button type="button" aria-label={`Agregar una unidad de ${extra.nombre}`} disabled={alLimite} onClick={()=>onCantidad(extra,1)} style={{width:30,height:28,border:0,borderRadius:6,background:accent,color:"white",fontSize:18,cursor:alLimite ? "default" : "pointer",opacity:alLimite ? .5 : 1}}>+</button>
                     </div> : <button
+                        type="button"
+                        disabled={agotado}
                         onClick={() => onToggle(extra)}
                         style={{
                             width: "100%",
@@ -5243,7 +5251,7 @@ function ExtrasBlock({
                             cursor: "pointer",
                         }}
                     >
-                        {tickets?.[extra.id] ? "+ Agregar con ticket" : "+ Agregar"}
+                        {agotado ? "Agotado" : tickets?.[extra.id] ? "+ Agregar con ticket" : "+ Agregar"}
                     </button>}
 
                 </div>
