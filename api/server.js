@@ -4201,12 +4201,28 @@ app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
     const slug = cleanSlug(req.params.slug);
     const ahora = Date.now();
     const hoy = promoHoyArgentina();
-    const { data: turnos, error: turnosError } = await branchPanel.from(req, "turnos")
-      .select("id,fecha,hora,servicio_id,equipo_id,sucursal_id,liberado_at").eq("slug", slug).eq("estado", "cancelado")
-      .not("liberado_at", "is", null).not("servicio_id", "is", null).gte("fecha", hoy)
-      .order("fecha").order("hora").order("liberado_at", { ascending: false });
-    if (turnosError) throw turnosError;
-    if (!turnos?.length) return res.json({ success: true, horario: null });
+    const ventanaReprogramacion = 60 * 60_000;
+    const [cancelados, reprogramados] = await Promise.all([
+      branchPanel.from(req, "turnos")
+        .select("id,fecha,hora,servicio_id,equipo_id,sucursal_id,liberado_at").eq("slug", slug).eq("estado", "cancelado")
+        .not("liberado_at", "is", null).not("servicio_id", "is", null).gte("fecha", hoy)
+        .order("fecha").order("hora").order("liberado_at", { ascending: false }),
+      branchPanel.from(req, "reprogramaciones")
+        .select("id,fecha_actual,hora_actual,fecha_propuesta,hora_propuesta,resuelto_at,turnos!inner(servicio_id,equipo_id,sucursal_id)")
+        .eq("slug", slug).eq("estado", "aprobada").gte("fecha_actual", hoy)
+        .gte("resuelto_at", new Date(ahora - ventanaReprogramacion - 60_000).toISOString())
+        .order("fecha_actual").order("hora_actual").order("resuelto_at", { ascending: false }),
+    ]);
+    if (cancelados.error || reprogramados.error) throw cancelados.error || reprogramados.error;
+    const turnos = [...(cancelados.data || []), ...(reprogramados.data || []).flatMap(cambio => {
+      const anterior = fechaHoraArgentinaEnMinutos(cambio.fecha_actual, cambio.hora_actual);
+      const nuevo = fechaHoraArgentinaEnMinutos(cambio.fecha_propuesta, cambio.hora_propuesta);
+      if (!(nuevo > anterior) || !cambio.turnos?.servicio_id) return [];
+      return [{ ...cambio.turnos, id: cambio.id, fecha: cambio.fecha_actual, hora: cambio.hora_actual,
+        liberado_at: cambio.resuelto_at, reprogramado: true }];
+    })].sort((a, b) => a.fecha.localeCompare(b.fecha) || String(a.hora).slice(0, 5).localeCompare(String(b.hora).slice(0, 5)) ||
+      Date.parse(b.liberado_at) - Date.parse(a.liberado_at));
+    if (!turnos.length) return res.json({ success: true, horario: null });
     const { data: user, error } = await supabase.from("usuarios").select("*").eq("slug", slug).maybeSingle();
     if (error) throw error;
     if (!user || !isActivo(user.activo) || user.modo_agenda === "presupuesto" || user.estado_suscripcion === "suspendido" ||
@@ -4228,8 +4244,10 @@ app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
           (turno.sucursal_id || null) !== (miembro.sucursal_id || null)) continue;
       const config = configNegocioParaEquipo(user, miembro);
       // Public booking accepts the final eligible minute in its entirety.
-      const vence = inicio - (anticipacionEfectiva(config.anticipacion_minutos) - 1) * 60000;
+      const cierre = inicio - anticipacionEfectiva(config.anticipacion_minutos) * 60_000;
+      const vence = cierre + 60_000;
       if (vence <= ahora || !cumpleAnticipacionReserva(turno.fecha, hora, config.anticipacion_minutos)) continue;
+      if (turno.reprogramado && Date.parse(turno.liberado_at) < cierre - ventanaReprogramacion) continue;
       const { data: vinculo, error: linkError } = await supabase.from("servicio_equipo").select("id")
         .eq("servicio_id", servicio.id).eq("equipo_id", miembro.id).maybeSingle();
       if (linkError) throw linkError;
