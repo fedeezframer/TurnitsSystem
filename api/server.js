@@ -2568,7 +2568,7 @@ app.get("/extras/:servicio_id", async (req, res) => {
  
     const { data: vinculos, error } = await supabase
       .from("servicio_extras")
-      .select("extra_id, extras!inner(id, nombre, descripcion, precio, imagen_url, activo, orden, owner_equipo_id)")
+      .select("extra_id, extras!inner(id, nombre, descripcion, precio, imagen_url, activo, orden, owner_equipo_id, stock)")
       .eq("servicio_id", servicio_id)
       .eq("extras.activo", true);
  
@@ -2586,10 +2586,17 @@ app.get("/extras/:servicio_id", async (req, res) => {
     const extras = [...merged.values()]
       .filter(e => e && (!e.owner_equipo_id || e.owner_equipo_id === req.query.equipo_id))
       .sort((a, b) => (a.orden || 0) - (b.orden || 0))
-      .map(({ id, nombre, descripcion, precio, imagen_url }) => ({
-        id, nombre, descripcion, precio, imagen_url,
+      .map(({ id, nombre, descripcion, precio, imagen_url, stock }) => ({
+        id, nombre, descripcion, precio, imagen_url, stock,
       }));
  
+    const idsConStock = extras.filter(e => e.stock != null).map(e => e.id);
+    if (idsConStock.length) {
+      const { data, error } = await supabase.rpc("stock_disponible_productos", { p_ids: idsConStock });
+      if (error) throw error;
+      const disponible = new Map(data.map(extra => [extra.id, extra.stock]));
+      for (const extra of extras) if (disponible.has(extra.id)) extra.stock = disponible.get(extra.id);
+    }
     res.json({ success: true, extras, cantidades_disponibles: true });
   } catch (e) {
     console.error("Error en /extras/:servicio_id:", e.message);
@@ -2989,6 +2996,23 @@ app.post("/admin/servicios/upload-imagen", requireAuth, (req, res, next) => {
 
 const PRECIO_MINIMO_EXTRA = 100; // ajustá si querés otro piso
  
+const errorStockProductos = error => error?.code === "PST01";
+const stockValido = value => value === undefined || value === null || Number.isInteger(value) && value >= 0 && value <= 999999;
+const vencimientoStock = fecha => fecha ? { expires: true, expiration_date_from: new Date().toISOString(), expiration_date_to: new Date(fecha).toISOString() } : {};
+
+async function devolverPagoSinStock(token, paymentId, pendingId) {
+  const response = await fetch("https://api.mercadopago.com/v1/payments/" + encodeURIComponent(paymentId) + "/refunds", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Idempotency-Key": "turnits-stock-refund-" + paymentId },
+    body: "{}", signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) return false;
+  if (pendingId) {
+    const { error } = await supabase.from("pagos_pendientes").update({ estado: "rechazado", payment_id: String(paymentId) }).eq("id", pendingId);
+    if (error) throw error;
+  }
+  return true;
+}
+
 function validarExtraBody({ nombre, precio }) {
   if (!nombre || !nombre.trim() || nombre.trim().length > 80) return "Nombre inválido.";
   const p = Number(precio);
@@ -3422,9 +3446,10 @@ app.get("/admin/extras/:slug", requireAuth, async (req, res) => {
 // POST /admin/extras  — crear producto
 app.post("/admin/extras", requireAuth, async (req, res) => {
   try {
-    const { slug, nombre, descripcion, precio, imagen_url, orden } = req.body;
+    const { slug, nombre, descripcion, precio, imagen_url, orden, stock } = req.body;
     const slugClean = cleanSlug(slug || req.auth.slug);
  
+    if (!stockValido(stock)) return res.status(400).json({ success: false, error: "Ingresá un stock entre 0 y 999.999 unidades." });
     const errorValidacion = validarExtraBody({ nombre, precio });
     if (errorValidacion) return res.status(400).json({ success: false, error: errorValidacion });
     if (descripcion !== undefined && descripcion !== null && String(descripcion).length > 300) {
@@ -3436,6 +3461,7 @@ app.post("/admin/extras", requireAuth, async (req, res) => {
       nombre: nombre.trim(),
       descripcion: descripcion?.trim() || null,
       precio: Number(precio),
+      stock: stock ?? null,
       imagen_url: imagen_url || null,
       orden: parseInt(orden) || 0,
       activo: true,
@@ -3454,9 +3480,11 @@ app.put("/admin/extras/:id", requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     const slugClean = cleanSlug(req.body.slug || req.auth.slug);
-    const { nombre, descripcion, precio, imagen_url, activo, orden } = req.body;
+    const { nombre, descripcion, precio, imagen_url, activo, orden, stock, stock_anterior } = req.body;
  
+    if (!stockValido(stock) || !stockValido(stock_anterior)) return res.status(400).json({ success: false, error: "Ingresá un stock entre 0 y 999.999 unidades." });
     const update = {};
+    if (stock !== undefined) update.stock = stock;
     if (nombre !== undefined || precio !== undefined) {
       // si se toca nombre o precio, revalidar el par completo contra
       // lo que llegó (evita mandar un precio viejo inválido a mitad de edición)
@@ -3490,9 +3518,14 @@ app.put("/admin/extras/:id", requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, error: "No hay campos para actualizar." });
     }
  
-    const { data, error } = await supabase.from("extras")
-      .update(update).eq("id", id).eq("slug", slugClean)
-      .select().single();
+    const consulta = supabase.from("extras")
+      .update(update).eq("id", id).eq("slug", slugClean);
+    if (stock !== undefined && stock_anterior !== undefined) {
+      if (stock_anterior === null) consulta.is("stock", null);
+      else consulta.eq("stock", stock_anterior);
+    }
+    const { data, error } = await consulta.select().maybeSingle();
+    if (!error && !data && stock !== undefined) return res.status(409).json({ success: false, error: "El stock cambió. Actualizá el listado antes de editar las unidades." });
  
     if (error) throw error;
     if (!data) return res.status(404).json({ success: false, error: "Producto no encontrado." });
@@ -3894,6 +3927,7 @@ let { extras: extrasResueltos, montoExtras } = await resolverExtras(slugClean, s
     const comprobanteUrl = receiptAccess.url(SUCCESS_URL, { slug: slugClean, turnoId: turno.id });
     res.json({ success: true, turno_id: turno.id, comprobante_url: comprobanteUrl, message: "Turno creado con éxito." });
   } catch (e) {
+    if (errorStockProductos(e)) return res.status(409).json({ success: false, error: e.message });
     console.error("Error en /turnos/reservar:", e.message);
     res.status(500).json({ success: false, error: "No se pudo crear el turno." });
   }
@@ -4144,6 +4178,7 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
       message: "Tu reserva quedó pendiente de aprobación. Te avisamos apenas el negocio la confirme.",
     });
   } catch (e) {
+    if (errorStockProductos(e)) return res.status(409).json({ success: false, error: e.message });
     console.error("Error en /turnos/reservar-manual:", e.message);
     res.status(500).json({ success: false, error: "No se pudo crear la reserva." });
   }
@@ -5743,9 +5778,10 @@ app.get("/empleado/:slug/extras", requireAuth, async (req, res) => {
 // POST /admin/extras  — crear producto
 app.post("/empleado/:slug/extras", requireAuth, requireEmployeeCatalog, async (req, res) => {
   try {
-    const { slug, nombre, descripcion, precio, imagen_url, orden } = req.body;
+    const { slug, nombre, descripcion, precio, imagen_url, orden, stock } = req.body;
     const slugClean = cleanSlug(slug || req.auth.slug);
  
+    if (!stockValido(stock)) return res.status(400).json({ success: false, error: "Ingresá un stock entre 0 y 999.999 unidades." });
     const errorValidacion = validarExtraBody({ nombre, precio });
     if (errorValidacion) return res.status(400).json({ success: false, error: errorValidacion });
     if (descripcion !== undefined && descripcion !== null && String(descripcion).length > 300) {
@@ -5758,6 +5794,7 @@ app.post("/empleado/:slug/extras", requireAuth, requireEmployeeCatalog, async (r
       nombre: nombre.trim(),
       descripcion: descripcion?.trim() || null,
       precio: Number(precio),
+      stock: stock ?? null,
       imagen_url: imagen_url || null,
       orden: parseInt(orden) || 0,
       activo: true,
@@ -5779,9 +5816,11 @@ app.put("/empleado/:slug/extras/:id", requireAuth, requireEmployeeCatalog, async
   try {
     const { id } = req.params;
     const slugClean = cleanSlug(req.body.slug || req.auth.slug);
-    const { nombre, descripcion, precio, imagen_url, activo, orden } = req.body;
+    const { nombre, descripcion, precio, imagen_url, activo, orden, stock, stock_anterior } = req.body;
  
+    if (!stockValido(stock) || !stockValido(stock_anterior)) return res.status(400).json({ success: false, error: "Ingresá un stock entre 0 y 999.999 unidades." });
     const update = {};
+    if (stock !== undefined) update.stock = stock;
     if (nombre !== undefined || precio !== undefined) {
       // si se toca nombre o precio, revalidar el par completo contra
       // lo que llegó (evita mandar un precio viejo inválido a mitad de edición)
@@ -5815,9 +5854,14 @@ app.put("/empleado/:slug/extras/:id", requireAuth, requireEmployeeCatalog, async
       return res.status(400).json({ success: false, error: "No hay campos para actualizar." });
     }
  
-    const { data, error } = await supabase.from("extras")
-      .update(update).eq("id", id).eq("slug", slugClean).eq("owner_equipo_id", req.empleado.id)
-      .select().single();
+    const consulta = supabase.from("extras")
+      .update(update).eq("id", id).eq("slug", slugClean).eq("owner_equipo_id", req.empleado.id);
+    if (stock !== undefined && stock_anterior !== undefined) {
+      if (stock_anterior === null) consulta.is("stock", null);
+      else consulta.eq("stock", stock_anterior);
+    }
+    const { data, error } = await consulta.select().maybeSingle();
+    if (!error && !data && stock !== undefined) return res.status(409).json({ success: false, error: "El stock cambió. Actualizá el listado antes de editar las unidades." });
  
     if (error) throw error;
     if (!data) return res.status(404).json({ success: false, error: "Producto no encontrado." });
@@ -8017,7 +8061,12 @@ async function finishCardPayment(ctx,pay,res) {
       mpFee=0;appFee=0;
       for(const f of pay.fee_details){if(f.fee_payer==="payer")continue;if(f.type==="application_fee")appFee+=Number(f.amount||0);else mpFee+=Number(f.amount||0);}
     }
-    await procesarPagoConfirmado({...ctx.pending,tipo_cobro:ctx.pending.metodo_pago,payment_id:pay.id,estado:state,moneda:"ARS",comision_mp:mpFee,comision_plataforma:appFee});
+    try {
+      await procesarPagoConfirmado({...ctx.pending,stock_pago_id:ctx.pending.id,tipo_cobro:ctx.pending.metodo_pago,payment_id:pay.id,estado:state,moneda:"ARS",comision_mp:mpFee,comision_plataforma:appFee});
+    } catch (error) {
+      if (!errorStockProductos(error) || !await devolverPagoSinStock(ctx.token, pay.id, ctx.pending.id)) throw error;
+      return res.json({status:"rejected",message:"Se agotó un producto de la reserva. Solicitamos la devolución de tu pago."});
+    }
     const {data:turno}=await supabase.from("turnos").select("id").eq("payment_id",String(pay.id)).maybeSingle();
     if(turno)return res.json({status:"approved",success_url:receiptAccess.url(SUCCESS_URL,{slug:ctx.pending.slug,turnoId:turno.id})});
     return res.json({status:"review",message:"El pago fue aprobado, pero la reserva requiere revisión del negocio. No vuelvas a pagar."});
@@ -8035,6 +8084,7 @@ app.post("/api/card-payment",limiterBooking,async(req,res)=>{
     const ctx=await cardContext(session);
     const existing=await findCardPayment(ctx);
     if(existing){attempted=true;return await finishCardPayment(ctx,existing,res);}
+    if(ctx.pending.stock_vence_at && Date.parse(ctx.pending.stock_vence_at) <= Date.now())return res.status(409).json({status:"not_charged",error:"Venció el plazo de pago. Volvé a elegir los productos."});
     if(ctx.config.agenda_sin_pagos)return res.status(409).json({status:"not_charged",error:"El negocio desactivó los cobros. Volvé a la agenda para reservar sin pago."});
     const card=req.body.card || {};
     if(typeof card.token!=="string" || card.token.length>300 || !/^[a-zA-Z0-9_-]+$/.test(card.token) || typeof card.payment_method_id!=="string" || !Number.isInteger(Number(card.installments)) || Number(card.installments)<1 || Number(card.installments)>48 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(card.payer?.email || ""))
@@ -8166,9 +8216,9 @@ async function guardarGrupoPendiente(group,monto) {
     equipo_id:first.equipo_id,equipo_nombre:first.equipo_nombre,precio_servicio:group.total,
     metodo_pago:group.config.metodo_pago,monto,estado:"pendiente",reserva_items:group.items,
     consumidor_id:group.consumidorId || null
-  }).select("id").single();
+  }).select("id,stock_vence_at").single();
   if(error)throw error;
-  return data.id;
+  return data;
 }
 
 async function notificarReservaGrupo(slug,ids,paid,amount) {
@@ -8194,14 +8244,14 @@ app.post("/turnos/reservar-grupo",limiterBooking,async(req,res)=>{
     if(!group.config.agenda_sin_pagos && (group.config.metodo_pago === "sena" || group.config.metodo_pago === "total") && group.total>0)
       return res.status(409).json({success:false,error:"Estos turnos requieren un pago para confirmarse."});
     group.consumidorId=await consumidorReserva(req);
-    const pendingId=await guardarGrupoPendiente(group,0);
+    const {id:pendingId}=await guardarGrupoPendiente(group,0);
     const {data,error}=await supabase.rpc("confirmar_reserva_grupo",{p_pending_id:pendingId,p_payment_id:null,p_paid:false});
     if(error)throw error;
     await supabase.from("pagos_pendientes").update({estado:"aprobado"}).eq("id",pendingId);
     notificarReservaGrupo(group.slug,data,false,0).catch(e=>console.error("Aviso de grupo:",e.message));
     invalidateCache(group.slug);
     return res.json({success:true,turno_ids:data,comprobante_url:receiptAccess.url(SUCCESS_URL,{slug:group.slug,turnoId:data[0]})});
-  }catch(e){return res.status(e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion ? e.message : "No se pudo confirmar el grupo de reservas."});}
+  }catch(e){return res.status(errorStockProductos(e) ? 409 : e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion || errorStockProductos(e) ? e.message : "No se pudo confirmar el grupo de reservas."});}
 });
 
 app.post("/membresias/:slug/canjear-grupo", limiterBooking, async (req, res) => {
@@ -8217,7 +8267,7 @@ app.post("/membresias/:slug/canjear-grupo", limiterBooking, async (req, res) => 
     group.consumidorId = consumidorId;
     group.total = 0;
     group.items = group.items.map(item => ({ ...item, precio: 0, canje_membresia: true }));
-    const pendingId = await guardarGrupoPendiente(group, 0);
+    const { id: pendingId } = await guardarGrupoPendiente(group, 0);
     const { data: ids, error } = await supabase.rpc("confirmar_grupo_con_tickets", {
       p_pending_id: pendingId, p_periodos: reservas.map(item => item.periodo_id),
     });
@@ -8226,7 +8276,7 @@ app.post("/membresias/:slug/canjear-grupo", limiterBooking, async (req, res) => 
     invalidateCache(group.slug);
     res.json({ success: true, comprobante_url: receiptAccess.url(SUCCESS_URL, { slug: group.slug, turnoId: ids[0] }) });
   } catch (error) {
-    const conflict = error.promoValidacion || error.code === "P0001";
+    const conflict = error.promoValidacion || error.code === "P0001" || errorStockProductos(error);
     if (!conflict) console.error("Canje múltiple:", error.code || error.name);
     res.status(conflict ? 409 : 500).json({ success: false, error: conflict ? error.message : "No se pudieron confirmar los turnos con tickets." });
   }
@@ -8247,20 +8297,20 @@ app.post("/api/create-group-preference",limiterBooking,async(req,res)=>{
     if(!token)throw promoError("El negocio debe reconectar Mercado Pago.");
     const amount=group.config.metodo_pago === "sena" ? Math.round(group.total*(group.config.porcentaje_sena || 30)/100) : group.total;
     group.consumidorId=await consumidorReserva(req);
-    const pendingId=await guardarGrupoPendiente(group,amount);
+    const {id:pendingId,stock_vence_at}=await guardarGrupoPendiente(group,amount);
     const fee=planCobraComision(group.user.plan,group.user.estado_suscripcion)
       ? calcularComisionTurnits(amount,group.user.plan,group.user.estado_suscripcion) : 0;
     const client=new MercadoPagoConfig({accessToken:token});
     const pref=new Preference(client);
     const body={items:[{title:`${group.items.length} turnos en ${group.user.business_name}`,unit_price:amount,quantity:1,currency_id:"ARS"}],
       payer:{name:group.nombre,...(group.apellido ? {surname:group.apellido} : {}),...(group.email ? {email:group.email} : {}),phone:{number:group.telefono}},
-      external_reference:pendingId,metadata:{slug:group.slug},notification_url:`${API_URL}/webhook/mp`,
+      external_reference:pendingId,...vencimientoStock(stock_vence_at),metadata:{slug:group.slug},notification_url:`${API_URL}/webhook/mp`,
       back_urls:{success:receiptAccess.url(SUCCESS_URL,{slug:group.slug,pendingId}),failure:receiptAccess.url(ERROR_URL,{slug:group.slug,pendingId}),pending:receiptAccess.url(PENDIENTE_URL,{slug:group.slug,pendingId})},auto_return:"approved"};
     if(fee>0)body.marketplace_fee=fee;
     const response=await pref.create({body});
     await supabase.from("pagos_pendientes").update({preference_id:response.id}).eq("id",pendingId);
     return res.json({success:true,payment_url:response.init_point,monto:amount});
-  }catch(e){console.error("Error en pago grupal:",e.message);return res.status(e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion ? e.message : "No se pudo iniciar el pago de los turnos."});}
+  }catch(e){console.error("Error en pago grupal:",e.message);return res.status(errorStockProductos(e) ? 409 : e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion || errorStockProductos(e) ? e.message : "No se pudo iniciar el pago de los turnos."});}
 });
 
 async function ticketsDisponiblesMembresia(slug, consumidorId) {
@@ -8341,7 +8391,8 @@ app.post("/membresias/:slug/canjear", limiterBooking, async (req, res) => {
     }
     // La parte cubierta no integra el cobro ni la base de la comisión.
     group.config = { ...group.config, metodo_pago: "total" };
-    pendingId = await guardarGrupoPendiente(group, group.total);
+    const cobroPendiente = await guardarGrupoPendiente(group, group.total);
+    pendingId = cobroPendiente.id;
     const { error } = await supabase.rpc("reservar_tickets_membresia", {
       p_periodo_id: periodo_id, p_pending_id: pendingId, p_usa_servicio: tickets_servicio, p_productos: tickets_productos,
     });
@@ -8375,7 +8426,7 @@ app.post("/membresias/:slug/canjear", limiterBooking, async (req, res) => {
           pending: receiptAccess.url(PENDIENTE_URL, { slug, pendingId }),
           failure: receiptAccess.url(ERROR_URL, { slug, pendingId }),
         },
-        expires: true, expiration_date_to: new Date(Date.now() + 15 * 60_000).toISOString(), auto_return: "approved",
+        expires: true, expiration_date_to: new Date(Math.min(Date.now() + 15 * 60_000, cobroPendiente.stock_vence_at ? Date.parse(cobroPendiente.stock_vence_at) : Infinity)).toISOString(), auto_return: "approved",
         ...(fee > 0 ? { marketplace_fee: fee } : {}),
       },
       requestOptions: { idempotencyKey: pendingId },
@@ -8385,11 +8436,12 @@ app.post("/membresias/:slug/canjear", limiterBooking, async (req, res) => {
     return res.json({ success: true, payment_url: preference.init_point, monto: group.total });
   } catch (error) {
     if (!paymentOpened && pendingId) {
+      await supabase.from("pagos_pendientes").update({ estado: "rechazado" }).eq("id", pendingId);
       await supabase.from("membresia_canje").update({ devuelto_at: new Date().toISOString() }).eq("pago_pendiente_id", pendingId).is("turno_id", null);
     }
     if (!error.promoValidacion && !error.status) console.error("Canje de membresía:", error.code || error.name);
-    return res.status(error.status || (error.promoValidacion ? 409 : 500)).json({
-      success: false, error: error.promoValidacion ? error.message : "No pudimos confirmar el canje. Revisá tus tickets.",
+    return res.status(error.status || (error.promoValidacion || errorStockProductos(error) ? 409 : 500)).json({
+      success: false, error: error.promoValidacion || errorStockProductos(error) ? error.message : "No pudimos confirmar el canje. Revisá tus tickets.",
     });
   }
 });
@@ -8509,13 +8561,14 @@ const fee = planCobraComision(user.plan, user.estado_suscripcion)
           if(error)throw error;
           if(prior){
             if(prior.fecha!==fecha || prior.hora.slice(0,5)!==hora || prior.servicio_id!==servicio_id || prior.equipo_id!==equipoIdValido || Number(prior.monto)!==montoACobrar || prior.promocion.canal!==(req.body.card_checkout ? "tarjeta":"mp"))return res.status(409).json({error:"Retomá el horario y el medio de pago que elegiste al iniciar el pago."});
+            if(prior.stock_vence_at && Date.parse(prior.stock_vence_at) <= Date.now())return res.status(409).json({error:"Venció el plazo de pago. Volvé a consultar la disponibilidad del producto."});
             if(prior.browse_payment_url)return res.json({payment_url:prior.browse_payment_url,monto:montoACobrar,fee,pasarela:"mercadopago"});
             pendiente=prior;
           }
           promoReserva.canal=req.body.card_checkout ? "tarjeta":"mp";
         }
         if(!pendiente){
-          const result=await supabase.from("pagos_pendientes").insert([metaPendiente]).select("id").single();
+          const result=await supabase.from("pagos_pendientes").insert([metaPendiente]).select("id,stock_vence_at").single();
           if(result.error)throw result.error;
           pendiente=result.data;
         }
@@ -8562,6 +8615,7 @@ const fee = planCobraComision(user.plan, user.estado_suscripcion)
           payer,
           metadata: metaPendiente,
           external_reference: pendiente.id,
+          ...vencimientoStock(pendiente.stock_vence_at),
           notification_url: `${API_URL}/webhook/mp`,
           back_urls: { success: receiptAccess.url(SUCCESS_URL, {slug:slugClean,pendingId:pendiente.id}), failure: receiptAccess.url(ERROR_URL, {slug:slugClean,pendingId:pendiente.id}), pending: receiptAccess.url(PENDIENTE_URL, {slug:slugClean,pendingId:pendiente.id}) },
           auto_return: "approved",
@@ -8578,7 +8632,7 @@ const fee = planCobraComision(user.plan, user.estado_suscripcion)
         // suele incluir la request original, que lleva el Authorization
         // header con el access_token del negocio. Solo el mensaje.
         console.error("❌ MP error:", e?.message || e);
-        return res.status(500).json({ success: false, error: e?.message || "Error con MercadoPago." });
+        return res.status(errorStockProductos(e) ? 409 : 500).json({ success: false, error: e?.message || "Error con MercadoPago." });
       }
     }
 
@@ -9395,7 +9449,7 @@ app.get("/oauth-callback", async (req, res) => {
 // función solo procesa pagos de Mercado Pago, así que el canal real es
 // siempre "mercadopago"; lo que llega en tipo_cobro es lo que antes se
 // guardaba (mal) en la columna metodo_pago del turno.
-async function procesarPagoConfirmado({ consumidor_id, browse_turno_id, estado_original, promocion, duracion_reservada, slug, nombre, apellido, telefono, email, fecha, hora, servicio_id, servicio_nombre, equipo_id, equipo_nombre, monto, moneda, tipo_cobro, precio_servicio, payment_id, estado, porcentaje_sena, extras, monto_extras, comision_mp, comision_plataforma }) {
+async function procesarPagoConfirmado({ stock_pago_id, consumidor_id, browse_turno_id, estado_original, promocion, duracion_reservada, slug, nombre, apellido, telefono, email, fecha, hora, servicio_id, servicio_nombre, equipo_id, equipo_nombre, monto, moneda, tipo_cobro, precio_servicio, payment_id, estado, porcentaje_sena, extras, monto_extras, comision_mp, comision_plataforma }) {
   const { data: turnoExistente } = await supabase
     .from("turnos").select("id").eq("payment_id", String(payment_id)).maybeSingle();
   if (turnoExistente) {
@@ -9473,6 +9527,7 @@ async function procesarPagoConfirmado({ consumidor_id, browse_turno_id, estado_o
       precio_cobrado: Number(precio_servicio || 0) + Number(monto_extras || 0),
       monto_pagado: monto,
       extras: extras || [],
+      stock_pago_id: stock_pago_id || null,
       monto_extras: monto_extras || 0,
       porcentaje_sena: tipo_cobro === "sena" ? porcSena : null,
       tipo_cobro: tipo_cobro || null,
@@ -9658,7 +9713,11 @@ app.post("/webhook/mp", async (req, res) => {
             p_pending_id:pendiente.id,p_payment_id:String(paymentId),p_paid:true
           });
           if(groupError){
-            if (claim && groupError.code === "P0001") {
+            if (!claim && errorStockProductos(groupError)) {
+              try { return res.sendStatus(leidoConTokenVendedor && await devolverPagoSinStock(tokenVendedor,paymentId,pendiente.id) ? 200 : 503); }
+              catch (error) { console.error("Devolución por stock:",error.message);return res.sendStatus(503); }
+            }
+            if (claim && (groupError.code === "P0001" || errorStockProductos(groupError))) {
               const refund = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`, {
                 method: "POST", headers: {
                   Authorization: `Bearer ${tokenVendedor}`, "Content-Type": "application/json",
@@ -9686,7 +9745,9 @@ app.post("/webhook/mp", async (req, res) => {
         return res.sendStatus(200);
       }
 
-      await procesarPagoConfirmado({
+      try {
+        await procesarPagoConfirmado({
+  stock_pago_id: pendiente?.id || null,
   consumidor_id: pendiente?.consumidor_id || null,
   browse_turno_id: pendiente?.browse_turno_id || null,
   estado_original: finalPayData.status,
@@ -9716,6 +9777,12 @@ app.post("/webhook/mp", async (req, res) => {
   comision_mp: comisionMp,
   comision_plataforma: comisionPlataforma
 });
+
+      } catch (error) {
+        if (!errorStockProductos(error) || estado !== "aprobado") throw error;
+        try { return res.sendStatus(leidoConTokenVendedor && await devolverPagoSinStock(tokenVendedor,paymentId,pendiente?.id) ? 200 : 503); }
+        catch (refundError) { console.error("Devolución por stock:",refundError.message);return res.sendStatus(503); }
+      }
 
       if (pendiente) {
         await supabase.from("pagos_pendientes")

@@ -101,7 +101,10 @@ export function createQuotePayments({ supabase, context, available, gateway, api
       try { const fresh = await context(consultation.slug, consultation.servicio_id, quote.equipo_id); await available(consultation.slug, quote.fecha, quote.hora.slice(0, 5), { duracion: quote.duracion, capacidad: 1 }, fresh.config, fresh.member, consultation.servicio_id); }
       catch (failure) { if (failure.promoValidacion || (failure.status && failure.status < 500)) free = false; else throw failure; }
     }
-    const reconciled = read(await supabase.rpc("consulta_conciliar_pago", { p_checkout: checkout.id, p_pago: String(paymentId), p_importe: Number(payment.transaction_amount), p_disponible: free }));
+    const args = { p_checkout: checkout.id, p_pago: String(paymentId), p_importe: Number(payment.transaction_amount), p_disponible: free };
+    const result = await supabase.rpc("consulta_conciliar_pago", args);
+    const reconciled = read(result.error?.code === "PST01"
+      ? await supabase.rpc("consulta_conciliar_pago", { ...args, p_disponible: false }) : result);
     if (reconciled.estado === "reintegro_pendiente") await refund(reconciled, data, ctx);
   };
   let busy = false;
