@@ -7,6 +7,7 @@ import * as React from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { useOverlayPresence } from "./useOverlayPresence"
 import "./finanzas.css"
+import { CajaDeHoy } from "./CajaDeHoy"
 import {
     useState,
     useEffect,
@@ -382,6 +383,7 @@ function FinanzasPanel({
                 color: "#172033",
             }}
         >
+            <CajaDeHoy api={api} slug={slug} token={token} />
             <div className="fin-toolbar"
                 style={{
                     ...card,

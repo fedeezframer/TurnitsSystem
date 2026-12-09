@@ -26,3 +26,23 @@
 .fin-colaborador-servicio { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 10px 0; font-size: 13px; }
 .fin-colaborador-servicio small { display: block; color: var(--turnits-muted, #536459); }
 .fin-colaborador-servicio input { width: 68px; margin-inline-start: 4px; padding: 4px 6px; border: 1px solid var(--turnits-line, #e3e9e1); border-radius: 6px; font: inherit; }
+
+.fin-caja { display:grid; gap:12px; padding:20px; border:1px solid #dce7d9; border-radius:20px; background:#fff; }
+.fin-caja header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; }
+.fin-caja h2 { font-size:20px; margin:0 0 4px; }
+.fin-caja p { margin:0; color:#536459; font-size:13px; line-height:1.5; }
+.fin-caja-totales,.fin-caja-balance,.fin-caja-inputs { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:10px; margin:0; }
+.fin-caja-totales>div,.fin-caja-balance>div { min-width:0; padding:10px 12px; border-radius:12px; background:#f3f8f1; }
+.fin-caja dt,.fin-caja-inputs label { color:#536459; font-size:12px; font-weight:600; }
+.fin-caja dd { margin:2px 0 0; font-size:17px; font-weight:750; overflow-wrap:anywhere; }
+.fin-caja fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:12px; }
+.fin-caja legend { font-weight:750; margin:0 0 10px; }
+.fin-caja-inputs label { display:grid; gap:4px; }
+.fin-caja-inputs input { width:100%; box-sizing:border-box; border:1px solid #dce7d9; border-radius:9px; padding:8px; font:inherit; color:#1d2c20; }
+.fin-caja-close,.fin-caja-refresh { min-height:38px; cursor:pointer; padding:6px 12px; border-radius:9px; font:inherit; font-weight:650; }
+.fin-caja-close { justify-self:start; border:1px solid #1b6b1a; color:#fff; background:#1b6b1a; }
+.fin-caja-refresh { border:1px solid #dce7d9; color:#235b26; background:#fff; }
+.fin-caja button:disabled { opacity:.6; cursor:default; }
+.fin-caja-balance>div[data-diferencia="faltante"] { color:#852e2b; background:#fff0ef; }
+.fin-caja .fin-caja-error { color:#a12623; }
+.fin-caja .fin-caja-estado { font-weight:700; color:#245b27; }
