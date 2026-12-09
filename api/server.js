@@ -4699,11 +4699,15 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const pendingReschedules = branchPanel.from(req, "reprogramaciones")
       .select("turno_id, fecha_propuesta, hora_propuesta, id")
       .eq("slug", slug).eq("estado", "pendiente");
-    const [future, recent, { data: pendientesReprog }] = await Promise.all([
-      upcoming, recentPayments, pendingReschedules,
+    const solicitado = UUID_REGEX.test(String(req.query.turno_id || ""))
+      ? branchPanel.from(req, "turnos").select(agendaFields).eq("slug", slug).eq("id", req.query.turno_id)
+        .neq("estado", "cancelado").maybeSingle() : Promise.resolve({ data: null });
+    const [future, recent, { data: pendientesReprog }, seleccionado] = await Promise.all([
+      upcoming, recentPayments, pendingReschedules, solicitado,
     ]);
-    if (future.error || recent.error) throw future.error || recent.error;
+    if (future.error || recent.error || seleccionado.error) throw future.error || recent.error || seleccionado.error;
     const turnos = [...(future.data || []), ...(recent.data || [])];
+    if (seleccionado.data && !turnos.some(turno => turno.id === seleccionado.data.id)) turnos.push(seleccionado.data);
 
     const reprogPorTurno = {};
     (pendientesReprog || []).forEach((r) => { reprogPorTurno[r.turno_id] = r; });
