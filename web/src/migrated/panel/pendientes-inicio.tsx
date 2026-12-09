@@ -212,10 +212,17 @@ function ColaReprogramaciones({ cambio, ocupado, reducido, onResolver, onVerTodo
     return <motion.section className="inicio-pendientes-tarjeta inicio-reprogramaciones" data-gesto={gesto ?? undefined}
         aria-labelledby="inicio-reprogramaciones-titulo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transicion}>
         <h2 id="inicio-reprogramaciones-titulo">Gestiona las<br />reprogramaciones</h2>
-        <p id="inicio-reprogramaciones-indicacion">{ocupado && gesto ? "Guardando…" : gesto && listo ? (gesto === "aprobar" ? "Suelta para aprobar" : "Suelta para rechazar") : "Desliza abajo para aprobar y arriba para rechazar"}</p>
+        <p id="inicio-reprogramaciones-indicacion">{!ocupado && gesto && listo ? (gesto === "aprobar" ? "Suelta para aprobar" : "Suelta para rechazar") : "Desliza abajo para aprobar y arriba para rechazar"}</p>
         <div className="inicio-reprogramaciones-contenido">
             <AnimatePresence mode="wait" custom={direccion}>
-                <motion.div className="inicio-reprogramaciones-gesto" key={cambio.id} role="group" aria-describedby="inicio-reprogramaciones-indicacion"
+                <motion.div className="inicio-reprogramaciones-gesto" key={cambio.id} role="group" tabIndex={0} aria-busy={ocupado}
+                    aria-label="Horario de la reprogramación. Flecha abajo para aprobar, flecha arriba para rechazar."
+                    aria-describedby="inicio-reprogramaciones-indicacion"
+                    onKeyDown={event => {
+                        if (event.repeat || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
+                        event.preventDefault()
+                        void ejecutar(event.key === "ArrowDown" ? "aprobar" : "rechazar")
+                    }}
                     initial={{ opacity: 0, y: reducido ? 0 : 10 }} animate={{ opacity: 1, y: 0 }}
                     exit="salida" variants={{ salida: (accion: Accion | null) => ({
                         opacity: 0, y: reducido || !accion ? 0 : accion === "aprobar" ? 55 : -55,
@@ -237,16 +244,14 @@ function ColaReprogramaciones({ cambio, ocupado, reducido, onResolver, onVerTodo
                     }}>
                     <strong>{cambio.cliente}</strong>
                     <span>{cambio.detalle}</span>
-                    <span aria-label={"Horario actual: " + cambio.horaActual}>{cambio.horaActual}</span>
+                    <span className="inicio-reprogramaciones-actual" aria-label={"Horario actual: " + cambio.horaActual}>{cambio.horaActual}</span>
                     <svg width="22" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7" /></svg>
-                    <strong aria-label={"Horario propuesto: " + cambio.horaPropuesta}>{cambio.horaPropuesta}</strong>
+                    <strong className="inicio-reprogramaciones-propuesta" aria-label={"Horario propuesto: " + cambio.horaPropuesta}>{cambio.horaPropuesta}</strong>
                 </motion.div>
             </AnimatePresence>
         </div>
         <div className="inicio-reprogramaciones-acciones">
-            <button type="button" className="inicio-pendientes-rechazar" aria-label="Rechazar reprogramación" disabled={ocupado} onClick={() => void ejecutar("rechazar")}><Icon /></button>
             <button type="button" className="inicio-pendientes-ver" onClick={onVerTodos}>Ver todos</button>
-            <button type="button" className="inicio-pendientes-confirmar" aria-label="Aprobar reprogramación" disabled={ocupado} onClick={() => void ejecutar("aprobar")}><Icon confirmar /></button>
         </div>
     </motion.section>
 }
