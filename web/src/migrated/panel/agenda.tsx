@@ -62,6 +62,7 @@ function AgendaPanel(props: any) {
           : columnasDias
     const hoyWidth = isMobile ? "100%" : isTablet ? 160 : 180
 
+    const [fechaConsulta, setFechaConsulta] = useState("")
     const [today,setToday] = React.useState(AgendaPanel_hoyISO)
     const [dias, setDias] = React.useState<any[]>([])
     const [sucursales,setSucursales]=React.useState<any[]>([])
@@ -172,6 +173,7 @@ function AgendaPanel(props: any) {
         try {
             const params = new URLSearchParams()
             if (!calendario) params.set("vista", "turnos")
+            if (fechaConsulta) params.set("fecha", fechaConsulta)
             if (turnoInicial) params.set("turno_id", turnoInicial)
             const res = await fetch(api + "/agenda/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""), {
                 headers: { Authorization: `Bearer ${token}` },
@@ -197,7 +199,7 @@ function AgendaPanel(props: any) {
         } finally {
             if (requestId === agendaRequestId.current) setLoading(false)
         }
-    }, [baseUrl, calendario, turnoInicial])
+    }, [baseUrl, calendario, fechaConsulta, turnoInicial])
 
     React.useEffect(() => {
         if (false) {
@@ -592,7 +594,7 @@ function AgendaPanel(props: any) {
         } catch {}
     }, [baseUrl,branchAdmin])
 
-    const abrirNuevo = (fecha = AgendaPanel_hoyISO()) => {
+    const abrirNuevo = (fecha = fechaConsulta || AgendaPanel_hoyISO()) => {
         if (dialogoNuevo.current?.open) return
         setPermiteContacto(null)
         setGestionUrl("")
@@ -694,6 +696,9 @@ function AgendaPanel(props: any) {
                 setNuevoOk(true)
                 setGestionUrl(data.gestion_url || "")
                 setRevisionCreditos(revision => revision + 1)
+                if (Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now()) {
+                    setFechaConsulta(nuevo.fecha)
+                }
                 fetchAgenda()
                 window.dispatchEvent(
                     new CustomEvent("turno_actualizado", {
@@ -777,7 +782,8 @@ function AgendaPanel(props: any) {
     // por la app siempre traen teléfono).
     const modalManual = !!modal && !modal.turno.telefono && !modal.turno.email
 
-    const diasVisibles = sucursalFiltro === "todas" ? dias : dias.map(dia => ({
+    const diasDeConsulta = fechaConsulta ? dias.filter(dia => dia.fecha === fechaConsulta) : dias
+    const diasVisibles = sucursalFiltro === "todas" ? diasDeConsulta : diasDeConsulta.map(dia => ({
         ...dia,
         turnos: dia.turnos.filter(turno => (turno.sucursal_id || "principal") === sucursalFiltro),
     }))
@@ -791,7 +797,7 @@ function AgendaPanel(props: any) {
     return (
         <>
             {!branchAdmin && <CreditosAgenda baseUrl={baseUrl} revision={revisionCreditos} />}
-            {turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
+            {!fechaConsulta && turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
                 <p role="status">El turno seleccionado ya no está disponible.</p>}
             {sucursales.length > 0 && <div className="agenda-actions">
                 {sucursales.length > 0 && (
@@ -805,13 +811,21 @@ function AgendaPanel(props: any) {
                     </label>
                 )}
             </div>}
+            <div className="agenda-actions agenda-historial">
+                <label style={AgendaPanel_labelStyle}>
+                    Buscar turnos por fecha
+                    <input type="date" value={fechaConsulta} style={AgendaPanel_inputStyle}
+                        onChange={event => setFechaConsulta(event.target.value)} />
+                </label>
+                {fechaConsulta && <button type="button" className="agenda-add" onClick={() => setFechaConsulta("")}>Quitar filtro</button>}
+            </div>
             <div
                 ref={containerRef}
                 className="agenda-board" style={style}
             >
-                {calendario
+                {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} />
-                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={sucursalFiltro === "todas"} />}
+                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={!fechaConsulta && sucursalFiltro === "todas"} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 
@@ -1846,7 +1860,7 @@ function AgendaPanel(props: any) {
                             <div className="agenda-manual-date">
                                 <label style={AgendaPanel_labelStyle}>
                                     Fecha
-                                    <input required type="date" value={nuevo.fecha} min={AgendaPanel_hoyISO()} style={AgendaPanel_inputStyle}
+                                    <input required type="date" value={nuevo.fecha} style={AgendaPanel_inputStyle}
                                         onChange={event => setCampoNuevo("fecha", event.target.value)} />
                                 </label>
                                 <label style={AgendaPanel_labelStyle}>

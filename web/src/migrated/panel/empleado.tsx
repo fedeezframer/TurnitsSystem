@@ -147,6 +147,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     }>({ url: "", loading: false, error: "" })
     const [manualAbierto, setManualAbierto] = React.useState(false)
     const [manualNombre, setManualNombre] = React.useState("")
+    const [fechaConsulta, setFechaConsulta] = React.useState("")
+    const fechaConsultaActual = React.useRef("")
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
     const [manualHora, setManualHora] = React.useState("")
     const [manualServicio, setManualServicio] = React.useState("")
@@ -176,8 +178,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
 
     const cargar = React.useCallback(async () => {
         setError("")
+        const fecha = fechaConsultaActual.current
+        const filtros = fecha ? "?" + new URLSearchParams({ fecha }) : ""
         const res = await fetch(
-            `${api}/empleado/${encodeURIComponent(slug)}/resumen`,
+            `${api}/empleado/${encodeURIComponent(slug)}/resumen${filtros}`,
             {
                 headers: { Authorization: `Bearer ${token}` },
                 cache: "no-store",
@@ -186,7 +190,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         const body = await res.json().catch(() => ({}))
         if (!res.ok || !body.success)
             throw new Error(body.error || "No se pudo cargar tu panel.")
-        setData(body)
+        if (fecha === fechaConsultaActual.current) setData(body)
     }, [api, slug, token])
 
     // Los permisos pueden cambiar mientras el empleado mantiene la sesión
@@ -516,6 +520,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             setManualNombre("")
             setManualHora("")
             setManualServicio("")
+            if (Date.parse(manualFecha + "T" + manualHora + ":00-03:00") <= Date.now()) {
+                fechaConsultaActual.current = manualFecha
+                setFechaConsulta(manualFecha)
+            }
             await cargar()
             window.dispatchEvent(
                 new CustomEvent("turno_actualizado", {
@@ -845,7 +853,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setManualFecha(AgendaPanel_hoyISO())
+                                        setManualFecha(fechaConsulta || AgendaPanel_hoyISO())
                                         setManualNombre("")
                                         setManualHora("")
                                         setManualServicio(
@@ -867,6 +875,16 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     + Agregar turno
                                 </button>
                             </div>
+                            <label style={AgendaPanel_labelStyle}>
+                                Buscar turnos por fecha
+                                <input type="date" value={fechaConsulta} style={AgendaPanel_inputStyle}
+                                    onChange={event => {
+                                        const fecha = event.target.value
+                                        fechaConsultaActual.current = fecha
+                                        setFechaConsulta(fecha)
+                                        cargar().catch(error => setError(error.message))
+                                    }} />
+                            </label>
                             {(data?.turnos || []).length ? (
                                 data.turnos.map((t: any) => (
                                     <button
@@ -1211,7 +1229,6 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         Día
                                         <input
                                             type="date"
-                                            min={AgendaPanel_hoyISO()}
                                             value={manualFecha}
                                             onChange={(e) =>
                                                 setManualFecha(e.target.value)
