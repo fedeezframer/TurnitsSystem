@@ -14,3 +14,7 @@
 .horario-liberado .horario-liberado-mensaje { margin-top:8px; color:#215b2f; font-size:12px; }
 .horario-liberado-link { margin-top:8px; padding:7px; width:100%; border:1px solid #cadccb; border-radius:7px; color:inherit; font:inherit; font-size:12px; }
 @media(prefers-reduced-motion:reduce) { .horario-liberado-barra span { transition:none; } }
+.horario-liberado-compartir-opciones { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:6px 15px; margin-top:4px; }
+.horario-liberado-compartir-opciones a,.horario-liberado-compartir-opciones button { min-height:36px; display:inline-flex; align-items:center; padding:2px 5px; background:none; color:#215b2f; font:inherit; font-size:12px; font-weight:650; text-decoration:none; }
+.horario-liberado-compartir-opciones a:hover,.horario-liberado-compartir-opciones button:hover { text-decoration:underline; }
+.horario-liberado-link { resize:vertical; box-sizing:border-box; }

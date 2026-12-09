@@ -994,9 +994,19 @@ export default function BookingFlow(props: any) {
         setOfferLoading(true);setOfferError("")
         const params=new URLSearchParams({slug,servicio_id:bookingServiceId,equipo_id:bookingQuery.get("equipo_id")||"",fecha:bookingQuery.get("fecha")||"",hora:bookingQuery.get("hora")||""})
         fetch(api+"/browse/ofertas/"+encodeURIComponent(browseOfferId)+"/cotizacion?"+params,{signal:controller.signal,cache:"no-store",headers:bookingHeaders()})
-          .then(async r=>{const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||"Esta oferta ya no está disponible.");return data.oferta})
+          .then(async r=>{const data=await r.json();if(!r.ok||!data.success)throw Object.assign(new Error(data.error||"Esta oferta ya no está disponible."), {status:r.status});return data.oferta})
           .then(quote=>{if(controller.signal.aborted)return;setOfferQuote(quote);setEquipoId(quote.equipo_id);setFecha(quote.fecha);setHora(quote.hora)})
-          .catch(error=>{if(!controller.signal.aborted)setOfferError(error.message)})
+          .catch(error=>{
+              if(controller.signal.aborted)return;
+              if(bookingQuery.get("oferta_compartida") === "1" && error.status === 409) {
+                  const fallback = new URL(window.location.href)
+                  fallback.searchParams.delete("browse_offer_id")
+                  fallback.searchParams.delete("oferta_compartida")
+                  window.location.replace(fallback.href)
+                  return
+              }
+              setOfferError(error.message)
+          })
           .finally(()=>{if(!controller.signal.aborted)setOfferLoading(false)})
         return()=>controller.abort()
     },[api,slug,browseOfferId,bookingServiceId,bookingQuery,bookingAuthorization])

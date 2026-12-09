@@ -17,6 +17,7 @@ export type HorarioDisponible = {
     liberado_at: string
     vence_at: string
     oferta_id: string | null
+    oferta_cierre_at: string | null
 }
 
 const zona = "America/Argentina/Buenos_Aires"
@@ -38,7 +39,7 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
     const [horario, setHorario] = React.useState<HorarioDisponible | null>(null)
     const [ahora, setAhora] = React.useState(Date.now)
     const [mensaje, setMensaje] = React.useState("")
-    const [linkVisible, setLinkVisible] = React.useState(false)
+    const [textoParaCopiar, setTextoParaCopiar] = React.useState("")
     const ajuste = React.useRef(0)
     const reducido = useReducedMotion()
 
@@ -83,7 +84,7 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
     }, [api, slug, token])
 
     const horarioId = horario?.id
-    React.useEffect(() => { setMensaje(""); setLinkVisible(false) }, [horarioId])
+    React.useEffect(() => { setMensaje(""); setTextoParaCopiar("") }, [horarioId])
     React.useEffect(() => {
         if (!horarioId) return
         const tick = window.setInterval(() => setAhora(Date.now() + ajuste.current), 1000)
@@ -104,24 +105,44 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
         link.searchParams.set("horario_liberado", "1")
     }
 
-    async function compartir() {
-        if (!link || !visible) return
-        try {
-            if (navigator.share) {
-                await navigator.share({ title: "Horario disponible en Turnits", url: link.href })
-                return
-            }
-        } catch (error) {
-            if (error instanceof Error && error.name === "AbortError") return
+    const dia = horario?.fecha === fechaLocal.format(ahora) ? "hoy" : horario ?
+        "el " + fechaVisible.format(new Date(horario.fecha + "T12:00:00-03:00")) : ""
+    const texto = horario ? "Se liberó un horario para " + horario.servicio + " " + dia + " a las " + horario.hora +
+        (horario.profesional ? " con " + horario.profesional : "") + ". Reservá acá:" : ""
+    const mensajeCompleto = link ? texto + "\n" + link.href : ""
+    const whatsapp = "https://wa.me/?text=" + encodeURIComponent(mensajeCompleto)
+    const minutosOferta = (Date.parse(horario?.oferta_cierre_at || "") - ahora) / 60000
+    const ofertaCompartible = link && horario?.oferta_id && minutosOferta > 0 && minutosOferta <= 30
+    const linkDescuento = ofertaCompartible ? new URL(link.href) : null
+    if (linkDescuento && horario?.oferta_id) {
+        linkDescuento.searchParams.set("browse_offer_id", horario.oferta_id)
+        linkDescuento.searchParams.set("oferta_compartida", "1")
+    }
+    const textoOferta = texto.replace("Se liberó un horario para ", "Quedó un horario con descuento para ")
+
+    async function compartir(destino: URL | null, contenido: string) {
+        if (!destino || !visible) return
+        const mensaje = contenido + "\n" + destino.href
+        if (!navigator.share) {
+            window.open("https://wa.me/?text=" + encodeURIComponent(mensaje), "_blank", "noopener,noreferrer")
+            return
         }
         try {
-            await navigator.clipboard.writeText(link.href)
-            setMensaje("Link copiado.")
-        } catch {
-            setLinkVisible(true)
+            await navigator.share({ text: contenido, url: destino.href })
+        } catch (error) {
+            if (!(error instanceof Error && error.name === "AbortError")) await copiarMensaje(mensaje)
         }
     }
 
+    async function copiarMensaje(textoCompleto = mensajeCompleto) {
+        if (!visible || !textoCompleto) return
+        try {
+            await navigator.clipboard.writeText(textoCompleto)
+            setMensaje("Mensaje copiado.")
+        } catch {
+            setTextoParaCopiar(textoCompleto)
+        }
+    }
     return <AnimatePresence mode="wait">
         {visible && <motion.div key={horario.id} className="horario-liberado-contenedor"
             initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
@@ -133,10 +154,16 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
                 <p className="horario-liberado-fecha">{horario.fecha === fechaLocal.format(ahora) ? "Hoy" : fechaVisible.format(new Date(horario.fecha + "T12:00:00-03:00"))}</p>
                 <strong className="horario-liberado-hora">{horario.hora}</strong>
                 <p className="horario-liberado-detalle">{[horario.servicio, horario.duracion + " min", horario.profesional && "Con " + horario.profesional].filter(Boolean).join(" · ")}</p>
-                <button className="horario-liberado-compartir" type="button" onClick={() => void compartir()}>Compartir horario</button>
+                <button className="horario-liberado-compartir" type="button" onClick={() => void compartir(link, texto)}>Compartir horario</button>
+                <div className="horario-liberado-compartir-opciones">
+                    <a href={whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                    <button type="button" onClick={() => void copiarMensaje()}>Copiar mensaje</button>
+                </div>
+                {linkDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => void compartir(linkDescuento, textoOferta)}>Compartir con descuento</button>}
                 {horario.oferta_id && onDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => { if (horario.oferta_id) onDescuento(horario.oferta_id) }}>Descuentos de último momento</button>}
                 {mensaje && <p className="horario-liberado-mensaje" role="status">{mensaje}</p>}
-                {linkVisible && link && <input className="horario-liberado-link" aria-label="Link del horario" readOnly value={link.href} onFocus={event => event.currentTarget.select()} />}
+                {textoParaCopiar && <textarea className="horario-liberado-link" aria-label="Mensaje listo para compartir" readOnly rows={3}
+                    value={textoParaCopiar} onFocus={event => event.currentTarget.select()} />}
             </section>
         </motion.div>}
     </AnimatePresence>
