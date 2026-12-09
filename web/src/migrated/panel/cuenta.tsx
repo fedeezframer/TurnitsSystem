@@ -15,9 +15,11 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
 import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaLoadMpSdk, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
-import CreditosCuenta, { cargarCreditos } from "./creditos-cuenta"
+import { cargarCreditos } from "./creditos-saldo"
 import { TurnitsPlanIcon } from "./shared"
 import { UserGreeting, PlanEstado, BotonNotificaciones, NotificacionesPanel } from "./inicio"
+
+const CreditosCuenta = React.lazy(() => import("./creditos-cuenta"))
 
 function MenuFooterIconButton({
     icon,
@@ -1171,13 +1173,13 @@ function MenuCuentaPagoRetorno({ api, logo }: { api: string; logo?: string }) {
 export function MenuCuentaCreditosRetorno({ api }: { api: string }) {
     const [visible, setVisible] = useState(() => new URLSearchParams(window.location.search).has("compra_creditos"))
     if (!visible) return null
-    return <CreditosCuenta baseUrl={api} slug={MenuFooter_getSlug()} token={MenuFooter_getToken()} onClose={() => {
+    return <React.Suspense fallback={null}><CreditosCuenta baseUrl={api} slug={MenuFooter_getSlug()} token={MenuFooter_getToken()} onClose={() => {
         const url = new URL(window.location.href)
         url.searchParams.delete("compra_creditos")
         url.searchParams.delete("estado_creditos")
         window.history.replaceState(window.history.state, "", url)
         setVisible(false)
-    }} />
+    }} /></React.Suspense>
 }
 
 function MenuCuenta({
@@ -1375,10 +1377,10 @@ function MenuCuenta({
 
     return (
         <>
-            {creditosAbierto && <CreditosCuenta baseUrl={api} slug={slugCreditos} token={tokenCreditos} onClose={() => {
+            {creditosAbierto && <React.Suspense fallback={null}><CreditosCuenta baseUrl={api} slug={slugCreditos} token={tokenCreditos} onClose={() => {
                 setCreditosAbierto(false)
                 window.requestAnimationFrame(() => triggerRef.current?.focus())
-            }} />}
+            }} /></React.Suspense>}
             <style>{`.tn-cuenta-name > div { overflow: hidden; text-overflow: ellipsis; }`}</style>
             <button
                 ref={triggerRef}

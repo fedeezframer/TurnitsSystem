@@ -1,31 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { BackButton } from "../../components/BackButton"
 import { createPortal } from "react-dom"
-import { fetchPanelRead } from "../../shared/panel-requests"
+import { cargarCreditos, creditosUrl, type Creditos, type Paquete } from "./creditos-saldo"
 import "./creditos-cuenta.css"
-
-type Paquete = { creditos: number; precio_ars: number }
-type Creditos = {
-    saldo: { incluidos: number; adicionales: number; cupo: number }
-    paquetes: Paquete[]
-    compra_disponible: boolean
-}
 
 const pesos = new Intl.NumberFormat("es-AR", {
     style: "currency", currency: "ARS", maximumFractionDigits: 0,
 })
-
-function creditosUrl(baseUrl: string, slug: string) {
-    return baseUrl.replace(/\/+$/, "") + "/admin/creditos/" + encodeURIComponent(slug)
-}
-
-export async function cargarCreditos(baseUrl: string, slug: string, token: string, signal?: AbortSignal): Promise<Creditos> {
-    const response = await fetchPanelRead(creditosUrl(baseUrl, slug), {
-        headers: { Authorization: "Bearer " + token }, cache: "no-store", signal,
-    })
-    if (!response.ok) throw Error("No pudimos consultar el saldo.")
-    return response.json()
-}
 
 export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
     baseUrl: string; slug: string; token: string; onClose: () => void
