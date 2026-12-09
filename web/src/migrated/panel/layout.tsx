@@ -1,3 +1,4 @@
+import type { HorarioDisponible } from "./horario-liberado"
 import { OverlayFade } from "../../components/OverlayFade"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
@@ -34,6 +35,7 @@ import { ChatIcon } from "../../components/ChatChrome"
 import "./design-refresh.css"
 import "./panel-controls.css"
 
+const HorarioLiberado = React.lazy(() => import("./horario-liberado"))
 const PendientesInicio = React.lazy(() => import("./pendientes-inicio").then(module => ({ default: module.PendientesInicio })))
 const Consultations = React.lazy(() => import("../../pages/Consultations"))
 const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
@@ -109,6 +111,7 @@ function TurnitsPanel_Inner(props: any) {
     const vistaPagos = ["mp_success","mp_error"].includes(searchParams.get("status") || "") ? "metodos" : seccionesPagos.find(s => s.id === searchParams.get("vista"))?.id || "metodos"
     const vistaAgenda: VistaAgenda = searchParams.get("vista") === "turnos" ? "turnos" : "calendario"
     const [menuExpandido, setMenuExpandido] = React.useState<SeccionId | null>(["pagos", "equipo", "perfil", "horarios", "agenda"].includes(seccionActiva) ? seccionActiva : null)
+    const [descuentoHorario, setDescuentoHorario] = React.useState<HorarioDisponible | null>(null)
     const [serviciosVistaInicial, setServiciosVistaInicial] = React.useState<"servicios" | "extras" | "promociones" | "suscripciones" | "offers">("servicios")
     // ─── Pestaña "Equipo": función Básico (prueba gratis o activo).
     // Arranca oculta y solo se muestra si confirmamos que el plan es
@@ -238,7 +241,8 @@ function TurnitsPanel_Inner(props: any) {
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
     ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(b.id))
 
-    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers") => {
+    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", horario: HorarioDisponible | null = null) => {
+        setDescuentoHorario(horario)
         setServiciosVistaInicial(vista)
         setMenuExpandido("servicios")
         irA("servicios")
@@ -765,7 +769,9 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
                         pendientes={<React.Suspense fallback={null}><PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
-                            onVerTodos={() => irA("agenda", "turnos")} /></React.Suspense>}
+                            onVerTodos={() => irA("agenda", "turnos")} />
+                            {!quoteMode && <HorarioLiberado api={baseUrl} onDescuento={branchAdmin ? undefined : horario => abrirCatalogo("offers", horario)} />}
+                        </React.Suspense>}
                         referidosPromoBg={referidosPromoBg}
                         referidosPromoBgDesde={referidosPromoBgDesde}
                         referidosPromoBgHasta={referidosPromoBgHasta}
@@ -804,7 +810,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
-                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
+                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} horarioLiberado={descuentoHorario} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
                             baseUrl,
                             accentColor,
                             iconoPlaceholderUrl: iconos.servicioPlaceholder,

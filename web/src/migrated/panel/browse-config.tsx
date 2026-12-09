@@ -1,5 +1,6 @@
 import LoadingRunner from "../../components/LoadingRunner"
 import * as React from "react";
+import type { HorarioDisponible } from "./horario-liberado";
 import { OfferSchedule } from "./OfferSchedule";
 import { BackButton } from "../../components/BackButton";
 import { confirmDeletion } from "../../components/confirmDeletion";
@@ -96,16 +97,35 @@ export default function BrowseBusiness({
   api,
   view,
   editIcon,
+  horarioLiberado,
 }: {
   api: string;
   view: "offers" | "coins";
   editIcon?: string;
+  horarioLiberado?: HorarioDisponible | null;
 }) {
   const { data, draft, error, busy, update, patch, retry } =
     useBrowseBusiness(api);
   const [editingOfferId, setEditingOfferId] = React.useState<string | null>(null);
   const [offerFilter, setOfferFilter] = React.useState<"all" | "active" | "paused">("all");
   const [offerSearch, setOfferSearch] = React.useState("");
+  const preparado = React.useRef<string>();
+  React.useEffect(() => {
+    if (!horarioLiberado || view !== "offers" || !data?.offersAllowed || preparado.current === horarioLiberado.id) return;
+    preparado.current = horarioLiberado.id;
+    const { hora, fecha, duracion, servicio_id, equipo_id } = horarioLiberado;
+    if (!data.servicios.some((servicio: { id: string }) => servicio.id === servicio_id) ||
+        !data.equipo.some((miembro: { id: string }) => miembro.id === equipo_id)) return;
+    const existente = draft.offers.find((oferta: any) => oferta.servicio_id === servicio_id && oferta.equipo_id === equipo_id &&
+      oferta.franjas?.some((franja: any) => franja.fecha === fecha && franja.desde === hora));
+    if (existente) { setEditingOfferId(existente.id); return; }
+    const fin = Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3)) + duracion;
+    const hasta = String(Math.floor(fin / 60)).padStart(2, "0") + ":" + String(fin % 60).padStart(2, "0");
+    const offerId = id();
+    update(d => ({ ...d, offers: [...d.offers, { id: offerId, servicio_id, equipo_id, precio_minimo: 0, activo: false,
+      franjas: [{ fecha, dia: new Date(fecha + "T12:00:00Z").getUTCDay(), desde: hora, hasta }] }] }));
+    setEditingOfferId(offerId);
+  }, [data, horarioLiberado, view, draft.offers, update]);
   React.useEffect(() => {
     if (!editingOfferId) return;
     const previous = document.body.style.overflow;
@@ -192,6 +212,10 @@ export default function BrowseBusiness({
                   />
                 </label>
               </div>
+              {o.franjas?.some((franja: { fecha?: string }) => franja.fecha) && <label>
+                <input type="checkbox" checked={o.activo === true} onChange={event => patch("offers", i, { activo: event.target.checked })} />
+                Activar descuento
+              </label>}
               <OfferSchedule windows={o.franjas} onChange={franjas => patch("offers", i, { franjas })} />
             </fieldset>
           ))}

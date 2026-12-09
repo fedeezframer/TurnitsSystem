@@ -819,6 +819,8 @@ export default function BookingFlow(props: any) {
     const repetirReserva = bookingQuery.get("repetir") === "1"
     const bookingServiceId = personalKey ? primaryPersonal?.id || "" : bookingQuery.get("servicio_id") || ""
     const requestedPromoId = bookingQuery.get("promo_id") || ""
+    const linkHorario = bookingQuery.get("horario_liberado") === "1" && !browseOfferId && !personalKey
+    const horarioLinkAplicado = React.useRef(false)
     const [offerQuote, setOfferQuote] = React.useState<any>(null)
     const [offerLoading, setOfferLoading] = React.useState(!!browseOfferId)
     const [offerError, setOfferError] = React.useState("")
@@ -1452,6 +1454,19 @@ export default function BookingFlow(props: any) {
                 if (data?.success) {
                     const available=personal?.hora ? (data.slots || []).filter((s:Slot)=>s.hora===personal.hora) : data.slots || []
                     setSlots(available)
+                    if (linkHorario && !horarioLinkAplicado.current && servicioId === bookingServiceId &&
+                        equipoId === bookingQuery.get("equipo_id") && fecha === bookingQuery.get("fecha")) {
+                        horarioLinkAplicado.current = true
+                        const slot = available.find((s: Slot) => s.hora === bookingQuery.get("hora") && !s.lleno && s.disponibles > 0)
+                        if (slot) {
+                            setHora(slot.hora)
+                            setEquipoIdReservado(slot.equipo_id || equipoId)
+                            setStepId("checkout")
+                        } else {
+                            setErrorSlots("Este horario ya no está disponible. Podés elegir otro.")
+                            setStepId("hora")
+                        }
+                    }
                     if (primerTurnoSolicitado.current === fecha) {
                         primerTurnoSolicitado.current = ""
                         const minimo = fecha === getHoyBAISO() ? getMinutosAhoraBA() : -1
