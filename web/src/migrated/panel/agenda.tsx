@@ -15,7 +15,9 @@ import {
     useLayoutEffect,
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { createPortal } from "react-dom"
+import { fetchPanelRead } from "../../shared/panel-requests"
+import "./agenda-manual.css"
+import CreditosAgenda from "./creditos-agenda"
 import './perfil.css'
 import { AgendaPanel_useContainerWidth, AgendaPanel_getSlug, AgendaPanel_getToken, AgendaPanel_filtrarPasados, AgendaPanel_esPendienteAprobacion, AgendaPanel_hoyISO, AgendaPanel_cleanTel, AgendaPanel_formatFecha, AgendaPanel_wrapperBase, AgendaPanel_mockDias, AgendaPanel_globalCSS, AgendaPanel_FONT_BODY, AgendaPanel_SURFACE, AgendaPanel_HAIRLINE, AgendaPanel_INK, AgendaPanel_FONT_DISPLAY, AgendaPanel_SLATE, AgendaPanel_tieneExtras, AgendaPanel_GHOST, AgendaPanel_extrasLabel, AgendaPanel_metodoPagoLabel, AgendaPanel_formatMonto, AgendaPanel_estadoPagoLabel, AgendaPanel_labelStyle, AgendaPanel_inputStyle, AgendaPanel_tieneReprogramacionPendiente, AgendaPanel_faltaProfesional, AgendaPanel_formatFechaParts } from "./common"
 
@@ -115,10 +117,15 @@ function AgendaPanel(props: any) {
     const resaltarSinProfesional = equipo.length > 1
 
     const [nuevo, setNuevo] = React.useState<any>(null)
+    const dialogoNuevo = useRef<HTMLDialogElement>(null)
+    const [permiteContacto, setPermiteContacto] = useState<boolean | null>(null)
     const [nuevoGuardando, setNuevoGuardando] = React.useState(false)
     const [nuevoError, setNuevoError] = React.useState("")
     const [nuevoConflicto, setNuevoConflicto] = React.useState(false)
     const [nuevoOk, setNuevoOk] = React.useState(false)
+    const [gestionUrl, setGestionUrl] = useState("")
+    const [revisionCreditos, setRevisionCreditos] = useState(0)
+    const [linkCopiado, setLinkCopiado] = useState(false)
     const nuevoGuardandoRef = React.useRef(false)
 
     // ─── estado de comprobante + aprobación de pago manual ─────
@@ -585,13 +592,29 @@ function AgendaPanel(props: any) {
         } catch {}
     }, [baseUrl,branchAdmin])
 
-    const abrirNuevo = () => {
+    const abrirNuevo = (fecha = AgendaPanel_hoyISO()) => {
+        if (dialogoNuevo.current?.open) return
+        setPermiteContacto(null)
+        setGestionUrl("")
+        setLinkCopiado(false)
+        const slug = AgendaPanel_getSlug()
+        const token = AgendaPanel_getToken()
+        if (slug && token) {
+            fetchPanelRead(baseUrl.replace(/\/+$/, "") + "/settings/" + slug, {
+                headers: { Authorization: "Bearer " + token },
+            }).then(response => response.ok ? response.json() : null).then(data => {
+                setPermiteContacto(["basico", "premium"].includes(data?.settings?.plan))
+            }).catch(() => setPermiteContacto(false))
+        } else setPermiteContacto(false)
         setNuevoError("")
         setNuevoConflicto(false)
         setNuevoOk(false)
         setNuevo({
+            solicitud_id: crypto.randomUUID(),
             nombre: "",
-            fecha: AgendaPanel_hoyISO(),
+            telefono: "",
+            email: "",
+            fecha,
             hora: "",
             servicio_id: "",
             equipo_id: branchAdmin?.equipo_id || "",
@@ -599,7 +622,14 @@ function AgendaPanel(props: any) {
         fetchServicios()
     }
 
+    useLayoutEffect(() => {
+        const dialog = dialogoNuevo.current
+        if (nuevo && dialog && !dialog.open) dialog.showModal()
+    }, [nuevo])
+
     const cerrarNuevo = () => {
+        if (nuevoGuardandoRef.current) return
+        dialogoNuevo.current?.close()
         setNuevo(null)
         setNuevoError("")
         setNuevoConflicto(false)
@@ -615,10 +645,9 @@ function AgendaPanel(props: any) {
 
     const handleCrearManual = async (forzar = false) => {
         if (!nuevo) return
-        if (false) return
-        if (nuevoGuardandoRef.current) return
+        if (permiteContacto === null || nuevoGuardandoRef.current) return
 
-        if (nuevo.nombre.trim().length < 2) {
+        if ((!permiteContacto || nuevo.nombre.trim()) && nuevo.nombre.trim().length < 2) {
             setNuevoError("Ingresá el nombre del cliente.")
             return
         }
@@ -650,7 +679,9 @@ function AgendaPanel(props: any) {
                 },
                 body: JSON.stringify({
                     slug,
+                    solicitud_id: nuevo.solicitud_id,
                     nombre: nuevo.nombre.trim(),
+                    ...(permiteContacto && { telefono: nuevo.telefono.trim(), email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
                     servicio_id: nuevo.servicio_id || null,
@@ -661,16 +692,14 @@ function AgendaPanel(props: any) {
             const data = await res.json()
             if (res.ok && data.success) {
                 setNuevoOk(true)
+                setGestionUrl(data.gestion_url || "")
+                setRevisionCreditos(revision => revision + 1)
                 fetchAgenda()
                 window.dispatchEvent(
                     new CustomEvent("turno_actualizado", {
                         detail: { id: data.turno_id },
                     })
                 )
-                setTimeout(() => {
-                    setNuevo(null)
-                    setNuevoOk(false)
-                }, 1200)
             } else if (res.status === 409 && data.conflicto) {
                 setNuevoConflicto(true)
                 setNuevoError(data.error || "Ya hay un turno en ese horario.")
@@ -761,6 +790,7 @@ function AgendaPanel(props: any) {
 
     return (
         <>
+            {!branchAdmin && <CreditosAgenda baseUrl={baseUrl} revision={revisionCreditos} />}
             {turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
                 <p role="status">El turno seleccionado ya no está disponible.</p>}
             {sucursales.length > 0 && <div className="agenda-actions">
@@ -780,8 +810,8 @@ function AgendaPanel(props: any) {
                 className="agenda-board" style={style}
             >
                 {calendario
-                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
-                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} membership={membershipPayments} includeMembership={sucursalFiltro === "todas"} />}
+                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} />
+                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={sucursalFiltro === "todas"} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 
@@ -1779,311 +1809,88 @@ function AgendaPanel(props: any) {
                 )}
             </AnimatePresence>
 
-            {/* MODAL — ALTA MANUAL DE TURNO */}
-            <AnimatePresence>
-                {nuevo && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={cerrarNuevo}
-                        style={{
-                            position: "fixed",
-                            inset: 0,
-                            background: "rgba(18,19,26,0.4)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            zIndex: 9999,
-                            backdropFilter: "blur(3px)",
-                            padding: isMobile ? "16px" : 0,
-                        }}
-                    >
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.94, y: 10 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.94, y: 10 }}
-                            transition={{
-                                type: "spring",
-                                stiffness: 320,
-                                damping: 26,
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                                background: AgendaPanel_SURFACE,
-                                borderRadius: 22,
-                                padding: isMobile
-                                    ? "24px 20px 20px"
-                                    : "28px 26px 24px",
-                                width: isMobile ? "100%" : 340,
-                                maxWidth: 360,
-                                maxHeight: isMobile ? "88svh" : "86vh",
-                                overflowY: "auto",
-                                boxShadow: "0 18px 50px rgba(18,19,26,0.14)",
-                                border: `1px solid ${AgendaPanel_HAIRLINE}`,
-                                fontFamily: AgendaPanel_FONT_BODY,
-                                boxSizing: "border-box",
-                            }}
-                        >
-                            {nuevoOk ? (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    style={{
-                                        textAlign: "center",
-                                        padding: "22px 0",
-                                        fontSize: 15,
-                                        fontWeight: 700,
-                                        color: "#22c55e",
-                                    }}
-                                >
-                                    Turno agendado
-                                </motion.div>
-                            ) : (
-                                <>
-                                    <div
-                                        style={{
-                                            fontSize: isMobile ? 19 : 21,
-                                            fontWeight: 700,
-                                            color: AgendaPanel_INK,
-                                            letterSpacing: "-0.4px",
-                                            fontFamily:
-                                                AgendaPanel_FONT_DISPLAY,
-                                        }}
-                                    >
-                                        Agregar turno
-                                    </div>
-                                    <div
-                                        style={{
-                                            fontSize: 12.5,
-                                            color: "#9A9A94",
-                                            marginTop: 4,
-                                            marginBottom: 18,
-                                        }}
-                                    >
-                                        Para turnos que acordaste por fuera de
-                                        la app.
-                                    </div>
-
-                                    <div
-                                        style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: 12,
-                                        }}
-                                    >
-                                        <label style={AgendaPanel_labelStyle}>
-                                            Nombre
-                                            <input
-                                                type="text"
-                                                value={nuevo.nombre}
-                                                maxLength={80}
-                                                autoFocus
-                                                placeholder="Nombre del cliente"
-                                                onChange={(e) =>
-                                                    setCampoNuevo(
-                                                        "nombre",
-                                                        e.target.value
-                                                    )
-                                                }
-                                                style={AgendaPanel_inputStyle}
-                                            />
-                                        </label>
-
-                                        {equipo.length > 0 && (
-                                            <label
-                                                style={AgendaPanel_labelStyle}
-                                            >
-                                                Profesional
-                                                <select
-                                                    value={
-                                                        nuevo.equipo_id || ""
-                                                    }
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "equipo_id",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                >
-                                                    <option value="">
-                                                        Sin asignar
-                                                    </option>
-                                                    {equipo.map(
-                                                        (miembro: any) => (
-                                                            <option
-                                                                key={miembro.id}
-                                                                value={
-                                                                    miembro.id
-                                                                }
-                                                            >
-                                                                {`${miembro.nombre || ""} ${miembro.apellido || ""}`.trim()}
-                                                            </option>
-                                                        )
-                                                    )}
-                                                </select>
-                                            </label>
-                                        )}
-
-                                        {servicios.length > 0 && (
-                                            <label
-                                                style={AgendaPanel_labelStyle}
-                                            >
-                                                Servicio
-                                                <select
-                                                    value={nuevo.servicio_id}
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "servicio_id",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                >
-                                                    <option value="">
-                                                        Elegí un servicio
-                                                    </option>
-                                                    {servicios.map(
-                                                        (sv: any) => (
-                                                            <option
-                                                                key={sv.id}
-                                                                value={sv.id}
-                                                            >
-                                                                {sv.nombre}
-                                                            </option>
-                                                        )
-                                                    )}
-                                                </select>
-                                            </label>
-                                        )}
-
-                                        <div
-                                            style={{ display: "flex", gap: 10 }}
-                                        >
-                                            <label
-                                                style={{
-                                                    ...AgendaPanel_labelStyle,
-                                                    flex: 1,
-                                                    minWidth: 0,
-                                                }}
-                                            >
-                                                Día
-                                                <input
-                                                    type="date"
-                                                    value={nuevo.fecha}
-                                                    min={AgendaPanel_hoyISO()}
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "fecha",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                />
-                                            </label>
-                                            <label
-                                                style={{
-                                                    ...AgendaPanel_labelStyle,
-                                                    flex: 1,
-                                                    minWidth: 0,
-                                                }}
-                                            >
-                                                Hora
-                                                <input
-                                                    type="time"
-                                                    value={nuevo.hora}
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "hora",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                />
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    {nuevoError && (
-                                        <div
-                                            style={{
-                                                fontSize: 12.5,
-                                                color: nuevoConflicto
-                                                    ? "#B45309"
-                                                    : "#EF4444",
-                                                background: nuevoConflicto
-                                                    ? "#FFFBEB"
-                                                    : "#FEF2F2",
-                                                border: `1px solid ${nuevoConflicto ? "#FDE68A" : "#FECACA"}`,
-                                                borderRadius: 10,
-                                                padding: "10px 12px",
-                                                marginTop: 14,
-                                            }}
-                                        >
-                                            {nuevoError}
-                                        </div>
-                                    )}
-
-                                    <div
-                                        style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: 8,
-                                            marginTop: 18,
-                                        }}
-                                    >
-                                        <button
-                                            onClick={() =>
-                                                handleCrearManual(
-                                                    nuevoConflicto
-                                                )
-                                            }
-                                            disabled={nuevoGuardando}
-                                            style={{
-                                                padding: isMobile
-                                                    ? "14px 16px"
-                                                    : "12px 16px",
-                                                borderRadius: 13,
-                                                border: "none",
-                                                cursor: nuevoGuardando
-                                                    ? "wait"
-                                                    : "pointer",
-                                                background: nuevoConflicto
-                                                    ? colorPendiente
-                                                    : accentColor,
-                                                color: "#fff",
-                                                fontSize: isMobile ? 15 : 14,
-                                                fontWeight: 700,
-                                                fontFamily:
-                                                    AgendaPanel_FONT_BODY,
-                                                opacity: nuevoGuardando
-                                                    ? 0.7
-                                                    : 1,
-                                            }}
-                                        >
-                                            {nuevoGuardando
-                                                ? "Agendando…"
-                                                : nuevoConflicto
-                                                  ? "Agendar igual"
-                                                  : "Agendar turno"}
-                                        </button>
-                                        <BackButton onClick={cerrarNuevo} aria-label="Volver" />
-                                    </div>
-                                </>
-                            )}
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <dialog ref={dialogoNuevo} className="agenda-manual-dialog" aria-labelledby="agenda-manual-title"
+                onCancel={event => { event.preventDefault(); cerrarNuevo() }}
+                onClick={event => { if (event.target === event.currentTarget) cerrarNuevo() }}>
+                {nuevo && <form className="agenda-manual-content" onSubmit={event => {
+                    event.preventDefault()
+                    handleCrearManual(nuevoConflicto)
+                }}>
+                    <header>
+                        <h2 id="agenda-manual-title">{nuevoOk ? "Turno agendado" : "Registrar turno"}</h2>
+                        <BackButton onClick={cerrarNuevo} aria-label="Cerrar" />
+                    </header>
+                    {nuevoOk ? <>
+                        <p role="status">El turno ya aparece en la agenda.</p>
+                        {gestionUrl && <label style={AgendaPanel_labelStyle}>
+                            Enlace para que el cliente gestione su turno
+                            <input readOnly value={gestionUrl} style={AgendaPanel_inputStyle} onFocus={event => event.currentTarget.select()} />
+                        </label>}
+                        {gestionUrl && navigator.clipboard && <button type="button" className="agenda-manual-submit"
+                            style={{ background: "#1b6b1a" }} onClick={() => {
+                                navigator.clipboard.writeText(gestionUrl).then(() => setLinkCopiado(true)).catch(() => {
+                                    dialogoNuevo.current?.querySelector("input")?.select()
+                                })
+                            }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
+                    </> : <>
+                        <p>Registrar este turno usa 1 crédito.</p>
+                        <div className="agenda-manual-fields">
+                            {servicios.length > 0 && <label style={AgendaPanel_labelStyle}>
+                                Servicio
+                                <select required autoFocus value={nuevo.servicio_id} style={AgendaPanel_inputStyle}
+                                    onChange={event => setCampoNuevo("servicio_id", event.target.value)}>
+                                    <option value="">Elegí un servicio</option>
+                                    {servicios.map(servicio => <option key={servicio.id} value={servicio.id}>{servicio.nombre}</option>)}
+                                </select>
+                            </label>}
+                            <div className="agenda-manual-date">
+                                <label style={AgendaPanel_labelStyle}>
+                                    Fecha
+                                    <input required type="date" value={nuevo.fecha} min={AgendaPanel_hoyISO()} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("fecha", event.target.value)} />
+                                </label>
+                                <label style={AgendaPanel_labelStyle}>
+                                    Hora
+                                    <input required type="time" value={nuevo.hora} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("hora", event.target.value)} />
+                                </label>
+                            </div>
+                            {equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
+                                Profesional
+                                <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}
+                                    onChange={event => setCampoNuevo("equipo_id", event.target.value)}>
+                                    <option value="">Sin asignar</option>
+                                    {equipo.map(miembro => <option key={miembro.id} value={miembro.id}>
+                                        {[miembro.nombre, miembro.apellido].filter(Boolean).join(" ")}
+                                    </option>)}
+                                </select>
+                            </label>}
+                            <label style={AgendaPanel_labelStyle}>
+                                {permiteContacto ? "Nombre (opcional)" : "Nombre"}
+                                <input required={permiteContacto === false} type="text" value={nuevo.nombre} maxLength={80}
+                                    style={AgendaPanel_inputStyle} onChange={event => setCampoNuevo("nombre", event.target.value)} />
+                            </label>
+                            {permiteContacto && <>
+                                <label style={AgendaPanel_labelStyle}>
+                                    Teléfono (opcional)
+                                    <input type="tel" value={nuevo.telefono} maxLength={30} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("telefono", event.target.value)} />
+                                </label>
+                                <label style={AgendaPanel_labelStyle}>
+                                    Correo (opcional)
+                                    <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("email", event.target.value)} />
+                                </label>
+                            </>}
+                        </div>
+                        {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
+                        <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteContacto === null}
+                            style={{ background: nuevoConflicto ? "#9a4b07" : "#1b6b1a" }}>
+                            {nuevoGuardando ? "Agendando…" : nuevoConflicto ? "Agendar igual" : "Agendar turno"}
+                        </button>
+                    </>}
+                </form>}
+            </dialog>
         </>
     )
 }

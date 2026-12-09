@@ -39,6 +39,7 @@ export const MercadoPagoConexion = deferred(() =>
 export const ConfigPagos = deferred(() =>
   import("./pagos").then((m) => ({ default: m.ConfigPagos })),
 );
+export const AnalisisPanel = deferred(() => import("./analisis"));
 export const FinanzasPanel = deferred(() =>
   import("./finanzas").then((m) => ({ default: m.FinanzasPanel })),
 );

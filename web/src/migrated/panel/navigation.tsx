@@ -16,6 +16,7 @@ const NAV_ASSETS: Partial<Record<SeccionId, string>> = {
 };
 
 const NAV_ICONS: Record<SeccionId, React.ReactElement> = {
+  analisis: (<path d="M4 20h16M6 16l4-5 4 2 4-7" />),
   perfil: (
     <>
       <rect x="4" y="3" width="16" height="18" rx="3" />

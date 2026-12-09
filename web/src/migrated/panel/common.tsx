@@ -3945,6 +3945,7 @@ type SeccionId =
     | "horarios"
     | "pagos"
     | "finanzas"
+    | "analisis"
     | "temas"
     | "equipo"
 
@@ -3957,6 +3958,7 @@ const NAV_ITEMS: { id: SeccionId; label: string }[] = [
     { id: "horarios", label: "Horarios" },
     { id: "pagos", label: "Pagos" },
     { id: "finanzas", label: "Finanzas" },
+    { id: "analisis", label: "Análisis" },
     { id: "temas", label: "Temas" },
     { id: "equipo", label: "Equipo" },
     { id: "perfil", label: "Perfil" },

@@ -29,7 +29,7 @@ import { SeccionInicio, TurnitsDashboardSidePanel } from "./dashboard"
 
 import { CopyTurnosButton } from "./inicio"
 import { PerfilNegocio } from "./profile-section"
-import { MisServiciosPanel, ProductosPanel, PromocionesPanel, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, CobrosNegocio, FinanzasPanel, ThemeEditor, EquipoSecciones } from "./section-components"
+import { MisServiciosPanel, ProductosPanel, PromocionesPanel, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, CobrosNegocio, FinanzasPanel, AnalisisPanel, ThemeEditor, EquipoSecciones } from "./section-components"
 import { ChatIcon } from "../../components/ChatChrome"
 import "./design-refresh.css"
 import "./panel-controls.css"
@@ -93,6 +93,7 @@ function TurnitsPanel_Inner(props: any) {
     // ─── Estado de navegación (reemplaza las variantes de Framer) ─────────
     const [seccionActiva, setSeccionActiva] = React.useState<SeccionId>(() => {
         if (searchParams.get("onboarding") !== "mp" && (searchParams.get("seccion") === "pagos" || ["mp_success", "mp_error"].includes(searchParams.get("status") || ""))) return "pagos"
+        if (!branchAdmin && searchParams.get("seccion") === "analisis") return "analisis"
         if (searchParams.get("seccion") === "agenda") return "agenda"
         if (searchParams.get("seccion") === "horarios") return "horarios"
         if (!branchAdmin && searchParams.get("seccion") === "perfil") return "perfil"
@@ -193,7 +194,7 @@ function TurnitsPanel_Inner(props: any) {
                 return next
             }
             next.delete("vista")
-            if (id === "consultas") next.set("seccion", "consultas")
+            if (id === "consultas" || id === "analisis") next.set("seccion", id)
             else {
                 next.delete("seccion")
                 next.delete("id")
@@ -238,7 +239,7 @@ function TurnitsPanel_Inner(props: any) {
 
     const navItemsVisibles = NAV_ITEMS.filter(
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
-    ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(b.id))
+    ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(b.id))
 
     const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", ofertaId: string | null = null) => {
         setOfertaHorarioId(ofertaId)
@@ -906,6 +907,13 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
 
                 {seccionActiva === "pagos" && (
                     <SectionLoadingBoundary><CobrosNegocio vista={vistaPagos} baseUrl={baseUrl} iconos={iconos} isMobile={isMobile} /></SectionLoadingBoundary>
+                )}
+
+                {!branchAdmin && seccionActiva === "analisis" && (
+                    <section style={{ display: "grid", gap: 20 }}>
+                        <SeccionHeader title="Análisis" subtitle="Ocupación de la agenda y retorno de clientes." isMobile={isMobile} />
+                        <SectionLoadingBoundary><AnalisisPanel baseUrl={baseUrl} /></SectionLoadingBoundary>
+                    </section>
                 )}
 
                 {seccionActiva === "finanzas" && (

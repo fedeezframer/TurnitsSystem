@@ -1,0 +1,17 @@
+.turnits-creditos {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    background: #fff;
+    border: 1px solid #e8e8e4;
+    border-radius: 14px;
+}
+.turnits-creditos p { color: #555; margin: 4px 0 0; font-size: 14px; }
+.turnits-creditos-aviso { width: 100%; }
+.turnits-creditos-paquetes { list-style: none; padding: 0; display: grid; gap: 10px; }
+.turnits-creditos-paquetes li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid #eee; padding-top: 10px; }
+.turnits-creditos-paquetes li span { display: block; color: #555; }

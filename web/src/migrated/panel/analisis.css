@@ -1,0 +1,18 @@
+.turnits-analisis {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+.turnits-analisis section {
+    background: white;
+    border: 1px solid #e8e8e4;
+    border-radius: 18px;
+    padding: clamp(12px, 3vw, 22px);
+    min-width: 0;
+}
+.turnits-analisis h2 { margin: 0; font-size: 20px; }
+.turnits-analisis p { color: #555; font-size: 14px; }
+.turnits-analisis-grid { overflow: auto; }
+.turnits-analisis table { width: 100%; min-width: 470px; text-align: center; border-spacing: 4px; font-size: 13px; }
+.turnits-analisis button { width: 100%; border: 1px solid transparent; padding: 6px; border-radius: 6px; font: inherit; color: #181818; cursor: pointer; }
+.turnits-analisis button[aria-pressed="true"] { border-color: #1b6b1a; }

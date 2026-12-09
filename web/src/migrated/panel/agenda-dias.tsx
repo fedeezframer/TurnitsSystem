@@ -80,7 +80,7 @@ function ReservaRow({ turno, fecha, showDate, onClick }: { turno: Turno; fecha: 
         status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={showDate ? amount : undefined} onClick={onClick} />
 }
 
-export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps & { today: string }) {
+export function AgendaPanel_Layout({ dias, today, onTurnoClick, onCreateTurno }: ReservasProps & { today: string; onCreateTurno?: (fecha: string) => void }) {
     // La agenda existente entrega los 30 días siguientes, incluidos los turnos de hoy.
     const lastDay = shiftDay(today, 30)
     const [selectedDay, selectDay] = React.useState("")
@@ -143,6 +143,7 @@ export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps 
                 {appointments.map(turno => <ReservaRow key={turno.id} turno={turno} fecha={selected} onClick={() => onTurnoClick(turno, selected)} />)}
             </ul>}
             {!appointments.length && <PanelEmptyState>No hay reservas para este día.</PanelEmptyState>}
+            {onCreateTurno && <button className="agenda-add" type="button" onClick={() => onCreateTurno(selected)}>Registrar turno</button>}
         </section>}
     </div>
 }
