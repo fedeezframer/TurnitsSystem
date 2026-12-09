@@ -605,7 +605,7 @@ function TurnitsGlobalSaveManager_get() {
                             const res = await fetch(`${api()}/admin/extras/${encodeURIComponent(extraId)}`, {
                                 method: "PUT",
                                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: draft.descripcion?.trim() || null, precio: Number(draft.precio) || 0, imagen_url: draft.imagen_url?.trim() || null, orden: parseInt(draft.orden) || 0 }),
+                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: draft.descripcion?.trim() || null, precio: Number(draft.precio) || 0, imagen_url: draft.imagen_url?.trim() || null, orden: parseInt(draft.orden) || 0, ...(draft.stock !== undefined && draft.stock !== String(draft.stockAnterior ?? "") ? { stock: draft.stock === "" ? null : Number(draft.stock), stock_anterior: draft.stockAnterior } : {}) }),
                             })
                             const data = await res.json().catch(() => ({}))
                             if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar el producto.")
@@ -2538,6 +2538,7 @@ interface ServiciosManager_Extra {
     nombre: string
     descripcion: string
     precio: number
+    stock?: number | null
     imagen_url: string
     activo: boolean
     orden: number
@@ -2547,6 +2548,8 @@ interface ServiciosManager_ExtraFormData {
     nombre: string
     descripcion: string
     precio: string
+    stock: string
+    stockAnterior?: number | null
     imagen_url: string
     orden: string
 }
@@ -2569,6 +2572,7 @@ const ServiciosManager_EXTRA_FORM_EMPTY: ServiciosManager_ExtraFormData = {
     nombre: "",
     descripcion: "",
     precio: "0",
+    stock: "",
     imagen_url: "",
     orden: "0",
 }
