@@ -24,3 +24,8 @@
     .inicio-pendientes-avatar { width:40px; height:40px; }
     .inicio-pendientes-cliente strong { font-size:16px; }
 }
+.inicio-pendientes { overflow:hidden; }
+.inicio-pendientes-tarjeta[data-compacta="true"] { min-height:0; }
+.inicio-pendientes-tarjeta[data-compacta="true"] ul { margin-top:25px; margin-bottom:13px; }
+.inicio-pendientes-avatar { position:relative; overflow:hidden; }
+.inicio-pendientes-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
