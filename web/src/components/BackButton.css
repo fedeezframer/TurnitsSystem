@@ -1,4 +1,4 @@
-button.turnits-back-button {
+:is(button, a).turnits-back-button {
   --button-size: 26px;
   --icon-size: 13px;
   position: relative;
@@ -22,33 +22,33 @@ button.turnits-back-button {
   touch-action: manipulation;
 }
 
-button.turnits-back-button svg {
+:is(button, a).turnits-back-button svg {
   display: block;
   width: var(--icon-size);
   height: var(--icon-size);
 }
 
-button.turnits-back-button:hover {
+:is(button, a).turnits-back-button:hover {
   background: #f3f5f2;
   border-color: #aeb4ae;
 }
 
-button.turnits-back-button:active {
+:is(button, a).turnits-back-button:active {
   transform: scale(0.96);
 }
 
-button.turnits-back-button:focus-visible {
+:is(button, a).turnits-back-button:focus-visible {
   outline: 2px solid #176b24;
   outline-offset: 2px;
 }
 
-button.turnits-back-button:disabled {
+:is(button, a).turnits-back-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
 /* Arriba a la derecha del componente (el contenedor debe ser position: relative). */
-button.turnits-back-button.is-floating {
+:is(button, a).turnits-back-button.is-floating {
   position: absolute;
   top: 16px;
   right: 16px;
@@ -56,14 +56,14 @@ button.turnits-back-button.is-floating {
 }
 
 @media (width < 860px) {
-  button.turnits-back-button {
+  :is(button, a).turnits-back-button {
     --button-size: 24px;
     --icon-size: 12px;
   }
 }
 
 @media (pointer: coarse) {
-  button.turnits-back-button::after {
+  :is(button, a).turnits-back-button::after {
     content: "";
     position: absolute;
     inset: -8px;

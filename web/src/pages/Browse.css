@@ -824,6 +824,20 @@
 .browse-dialog form > .browse-pill {
   width: 100%;
 }
+.browse-appointment-actions {
+  display: flex;
+  gap: 8px;
+}
+.browse-appointment-actions .browse-pill {
+  flex: 1;
+  text-align: center;
+}
+.browse-dialog .browse-pill.browse-cancel {
+  background: #fff6f6;
+  color: #9c2424 !important;
+  border: 1px solid #e0afaf;
+  border-radius: 12px;
+}
 .browse-dialog .browse-pill.browse-reschedule {
   background: #eef2eb;
   color: #34562b !important;
@@ -2461,3 +2475,55 @@
 .browse-messages-action>b{position:absolute;top:1px;right:0;display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border:2px solid #fff;border-radius:12px;background:#1b6b1a;color:#fff;font-size:9px;line-height:1;font-weight:700}
 .browse-card-price-quote{min-height:0;font-size:14px;font-weight:600;line-height:1.2}
 @media(max-width:700px){.browse-header-actions .browse-messages-action{min-width:32px}.browse-messages-action>b{top:0;right:-2px}.browse-card-price-quote{font-size:13px}}
+
+.browse-profile-field {
+  text-align: left;
+}
+.browse-profile-field > span {
+  min-width: 0;
+}
+.browse-profile-field small {
+  display: block;
+  margin-top: 4px;
+  color: #59645a;
+  overflow-wrap: anywhere;
+}
+.browse-profile-field svg {
+  flex: none;
+}
+.browse-current-booking {
+  display: grid;
+  gap: 5px;
+  padding: 15px 16px;
+  border: 1px solid #dce6da;
+  border-radius: 12px;
+  background: #f6faf5;
+}
+.browse-current-booking > span {
+  font-size: 12px;
+  color: #59645a;
+}
+.browse-dialog .browse-current-booking p {
+  margin: 0;
+}
+.browse-appointment-actions {
+  margin-bottom: 16px;
+}
+@media (min-width: 721px) {
+  .browse-overlay.browse-overlay-side {
+    align-items: stretch;
+    justify-content: flex-end;
+    padding: 0;
+    background: #1724182e;
+    backdrop-filter: none;
+    overflow: hidden;
+  }
+  .browse-dialog.browse-side-panel {
+    width: min(100%, 490px);
+    max-width: none;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: 32px 28px;
+    overscroll-behavior: contain;
+  }
+}

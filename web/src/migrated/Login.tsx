@@ -417,13 +417,12 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
-        const billingReturn = !consumer && appConfig.nativeBusinessApp && result.redirect === "renovar" ? planRecoveryPath("", true)
-            : !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
-            : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp)
-                : !consumer && requestedReturn === "/renovar" ? "/app/cuenta?seccion=plan" : ""
+        const accountReturn = !consumer && appConfig.nativeBusinessApp && result.redirect === "renovar" ? planRecoveryPath("", true)
+            : !consumer && ["/renovar", "/planes", "/app/cuenta", "/app/cuenta?origen=ios", "/app/cuenta?origen=ios-universal", "/app/cuenta?seccion=datos", "/app/cuenta?seccion=plan"].includes(requestedReturn) ? requestedReturn
+            : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp) : ""
         if (appConfig.nativeBusinessApp) await requestFirstSessionPermissions()
         window.location.replace(
-            `${window.location.origin}${result.es_admin ? "/internal" : billingReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
+            `${window.location.origin}${result.es_admin ? "/internal" : accountReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )
     }
     async function authenticateGoogle(credential: string, nonce: string) {

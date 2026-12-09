@@ -142,7 +142,7 @@ button.turnits-back-button.turnits-account-editor-back { position: absolute; rig
 html[data-turnits-ui-theme="dark"] .account-plan-gratis { color: #b8c2ce; }
 html[data-turnits-ui-theme="dark"] .account-plan-basico { color: #76cf7c; }
 html[data-turnits-ui-theme="dark"] .account-plan-premium { color: #f7f7f7; }
-button.turnits-back-button.turnits-account-global-back { position: absolute; right: clamp(24px, 6.4vw, 124px); top: 22px; z-index: 2; }
+:is(button, a).turnits-back-button.turnits-account-global-back { position: absolute; right: clamp(24px, 6.4vw, 124px); top: 22px; z-index: 2; }
 .turnits-account-logo-dark { display: none; }
 .turnits-panel-logo-dark { display: none; }
 html[data-turnits-ui-theme="dark"] .turnits-panel-logo-light { display: none; }
@@ -150,7 +150,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-logo-dark { display: block; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-light { display: none; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-dark { display: block; }
 html[data-turnits-ui-theme="dark"] .turnits-account-logo-dark { filter: brightness(0) invert(1); }
-html[data-turnits-ui-theme="dark"] button.turnits-back-button.turnits-account-global-back { background: var(--account-surface); color: var(--account-text); border-color: var(--account-border-strong); }
+html[data-turnits-ui-theme="dark"] :is(button, a).turnits-back-button.turnits-account-global-back { background: var(--account-surface); color: var(--account-text); border-color: var(--account-border-strong); }
 .turnits-account-sidebar { border-color: var(--account-border) !important; }
 .turnits-account-page [data-account-row] { border-color: var(--account-border) !important; }
 .turnits-account-connections > div + div { border-left: 1px solid var(--account-border-strong); }
@@ -166,7 +166,12 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
 }
 @media (max-width: 720px) {
   .turnits-account-page { display: block !important; width: 100%; min-height: 100dvh; }
-  button.turnits-back-button.turnits-account-global-back { right: 20px; top: 20px; }
+  :is(button, a).turnits-back-button.turnits-account-global-back { right: 20px; top: 20px; }
+  a.turnits-back-button.turnits-account-global-back {
+    border-color: var(--account-border-strong);
+    background: var(--account-surface);
+    color: var(--account-text);
+  }
   .turnits-account-page .turnits-account-sidebar,
   .turnits-account-page .turnits-account-content { transition: opacity .26s ease, transform .26s ease, visibility 0s; }
   .turnits-account-page.mobile-menu .turnits-account-sidebar { display: block !important; width: 100%; min-height: 100dvh; padding: 24px 20px !important; border: 0 !important; opacity: 1; transform: translateX(0); visibility: visible; }
@@ -190,3 +195,26 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
   .turnits-account-page .turnits-account-content { transition: none !important; animation: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .turnits-account-switch, .turnits-account-switch-thumb { transition: none; } }
+
+.account-plan-usage {
+  --account-usage-fill: var(--account-primary);
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 100%;
+  block-size: 8px;
+  margin-block-start: 7px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--account-border);
+  color: var(--account-usage-fill);
+}
+.account-plan-usage[data-near-limit="true"] { --account-usage-fill: var(--account-warning); }
+.account-plan-usage::-webkit-progress-bar { background: var(--account-border); border-radius: inherit; }
+.account-plan-usage::-webkit-progress-value { background: var(--account-usage-fill); border-radius: 999px; }
+.account-plan-usage::-moz-progress-bar { background: var(--account-usage-fill); border-radius: 999px; }
+@media (forced-colors: active) {
+  .account-plan-usage { forced-color-adjust: none; --account-border: ButtonFace; --account-usage-fill: Highlight; outline: 1px solid ButtonText; }
+  .account-plan-usage[data-near-limit="true"] { --account-usage-fill: Highlight; }
+}

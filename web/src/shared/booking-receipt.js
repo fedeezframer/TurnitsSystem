@@ -55,11 +55,50 @@ export function bookingReceipt(turno) {
     : turno.pago_estado === "pendiente" ? "Los pagos pendientes de verificación no se consideran abonados hasta que sean acreditados."
     : due > 0 ? "Queda un saldo pendiente. Coordiná con el negocio cómo abonarlo."
     : "No hay saldo pendiente registrado.";
-  return { id: String(turno.id || ""), state, payment, total, paid, due, extras, rows, financialRows, note };
+  return { id: String(turno.id || ""), state, payment, method, total, paid, due, extras, rows, financialRows, note };
 }
 export function receiptHome(storage) {
   try {
     if (!storage.getItem("access_token")) return "/";
     return storage.getItem("account_type") === "usuario" ? "/browse" : "/app";
   } catch { return "/"; }
+}
+
+const sharedReceiptLabels = new Set(["Negocio", "Reservó", "Email", "Teléfono"]);
+
+export function bookingGroupReceipt(turno, turnos = []) {
+  const single = bookingReceipt(turno);
+  if (turnos.length < 2) return { ...single, items: [] };
+
+  const items = turnos.map(item => {
+    const detail = bookingReceipt(item);
+    return {
+      id: detail.id,
+      title: detail.rows.find(([label]) => label === "Servicio")?.[1] || "Servicio",
+      rows: detail.rows.filter(([label]) => !sharedReceiptLabels.has(label) && label !== "Servicio"),
+      state: detail.state,
+      total: detail.total,
+      paid: detail.paid,
+      due: item.estado === "cancelado" || item.pago_estado === "reembolsado" ? 0 : detail.due,
+      extras: detail.extras,
+      payment: [detail.method, detail.payment].join(" · "),
+    };
+  });
+  const sum = key => amount(items.reduce((total, item) => total + item[key], 0));
+  const total = sum("total"), paid = sum("paid"), due = sum("due");
+  const adjusted = turnos.some(item => item.estado === "cancelado" || item.pago_estado === "reembolsado");
+  const states = new Set(items.map(item => item.state));
+  return {
+    id: String(turno.grupo_reserva_id || turnos[0].id || ""),
+    state: states.size === 1 ? items[0].state : "Estados mixtos",
+    rows: single.rows.filter(([label]) => sharedReceiptLabels.has(label)),
+    items, total, paid, due,
+    financialRows: [
+      ["Total de los servicios", receiptMoney(total)],
+      ["Abonado registrado", receiptMoney(paid)],
+      ["Saldo pendiente", receiptMoney(due)],
+    ],
+    note: adjusted ? "Los importes abonados son los registrados en la reserva. El saldo excluye los turnos cancelados o reembolsados."
+      : due ? "Queda un saldo pendiente. Coordiná con el negocio cómo abonarlo." : "No hay saldo pendiente registrado.",
+  };
 }

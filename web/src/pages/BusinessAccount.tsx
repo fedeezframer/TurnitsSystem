@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, t
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router"
-import { BackButton } from "../components/BackButton"
+import { BackButton, BackLink } from "../components/BackButton"
 import { appConfig } from "../config"
-import { MenuCuentaEliminarModal, MenuCuentaPlanesModal } from "../migrated/panel/cuenta"
+import { MenuCuentaEliminarModal } from "../migrated/panel/cuenta"
 import { TurnitsPlanIcon } from "../migrated/panel/shared"
 import { selectStoredSession, verifyStoredSession, type SessionVerification, type StoredSession } from "../shared/session-startup"
 import { applyAccountAppearance, fetchAccountPreferences, saveAccountPreference, type AccountPreferences } from "../shared/account-preferences"
@@ -124,6 +124,11 @@ function AccountOptions({ session, section }: { session: StoredSession; section:
   </>
 }
 
+function iosAccountOrigin(params: URLSearchParams) {
+  const origin = params.get("origen")
+  return origin === "ios" || origin === "ios-universal" ? origin : null
+}
+
 function DataSection({ session, identity, settings, reload, onDelete }: { session: StoredSession; identity: Identity; settings: Settings | null; reload: () => void; onDelete: () => void }) {
   const [editing, setEditing] = useState<"name" | "business" | "email" | "phone" | null>(null)
   const [draft, setDraft] = useState({ nombre_persona: "", apellido: "", business_name: "", email: "", telefono: "" })
@@ -173,7 +178,7 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
     <Row title="Nombre del negocio" description="Cómo se muestra tu negocio a tus clientes">{editable("business", "nombre del negocio", settings?.business_name || identity.business_name || "Sin completar")}</Row>
     <Row title="Correo electrónico" description="Dirección vinculada a la cuenta">{editable("email", "correo electrónico", identity.email || "Sin correo")}</Row>
     <Row title="Número de teléfono" description="Número de contacto">{editable("phone", "teléfono", settings?.telefono || "Sin completar")}</Row>
-    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to="/app/cuenta?seccion=plan">{identity.plan ? <PlanMark plan={identity.plan} size={18} /> : "Ver plan"}</Link></Row>
+    <Row title="Plan" description="Tu tipo de plan"><Link style={action} to="/planes">{identity.plan ? <PlanMark plan={identity.plan} size={18} /> : "Ver plan"}</Link></Row>
     <Row title="Borrar todos los datos" description="Tus datos serán eliminados" last><button type="button" style={{ ...action, color: "var(--account-danger)" }} onClick={onDelete}>Eliminar cuenta</button></Row>
     <AnimatePresence>{editing && <AccountEditor key={editing} title={{ name: "Nombre personal", business: "Nombre del negocio", email: "Correo electrónico", phone: "Número de teléfono" }[editing]}
       subtitle={{ name: "Nombre personal de la cuenta", business: "Nombre que ven tus clientes", email: "Dirección vinculada a la cuenta", phone: "Este número sirve de contacto" }[editing]}
@@ -190,7 +195,6 @@ function DataSection({ session, identity, settings, reload, onDelete }: { sessio
 }
 
 function PlanSection({ session, identity }: { session: StoredSession; identity: Identity }) {
-  const [plansOpen, setPlansOpen] = useState(false)
   const [account, setAccount] = useState<Account | null>(null)
   const [planDetails, setPlanDetails] = useState<CatalogPlan | null>(null)
   const [usage, setUsage] = useState<PlanUsage | null>(null)
@@ -255,7 +259,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     {needsAction && <div className="account-plan-status needs-action" role="alert">
       <strong>Tenés una acción pendiente</strong>
       <p>{statusMessage}</p>
-      <button type="button" className="account-plan-primary" onClick={() => setPlansOpen(true)}>{account.vencida ? "Renovar o pasar a Gratis" : rejected ? "Regularizar mi plan" : "Gestionar mi plan"}</button>
+      <Link to="/planes" className="account-plan-primary">{account.vencida ? "Renovar o pasar a Gratis" : rejected ? "Regularizar mi plan" : "Gestionar mi plan"}</Link>
     </div>}
     <p style={{ fontSize: 16, fontWeight: 700, marginTop: 32 }}>Plan {account.vencida ? "vencido" : "actual"}</p>
     <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", borderBottom: "1px solid var(--account-border)", padding: "8px 0 14px" }}>
@@ -263,7 +267,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
       {Number.isFinite(expiration) && <strong style={{ fontSize: 22 }}>{account.vencida ? "Venció" : trial ? "La prueba termina" : "El plan vence"} el {dateFormat.format(expiration)}{!account.vencida && daysLeft !== null && daysLeft <= 7 && <small style={{ display: "block", fontSize: 14, color: "var(--account-warning)" }}>{daysLeft <= 0 ? "Vence hoy" : `Faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`}</small>}</strong>}
     </div>
     <div className="account-plan-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
-      {!needsAction && <button type="button" className="account-plan-primary" onClick={() => setPlansOpen(true)}>{account.plan === "gratis" ? "Conocer los planes" : "Gestionar mi plan"}</button>}
+      {!needsAction && <Link to="/planes" className="account-plan-primary">{account.plan === "gratis" ? "Conocer los planes" : "Gestionar mi plan"}</Link>}
       {account.plan !== "gratis" && !account.vencida && !account.cancelacion_programada && account.fecha_vencimiento && Number.isFinite(expiration) && <button type="button" style={{ ...button, color: "var(--account-muted)", background: "var(--account-surface)", border: "1px solid var(--account-border-strong)" }} onClick={() => { setCancelError(""); setConfirmCancel(true) }}>Cancelar suscripción</button>}
     </div>
     {account.cancelacion_programada && <div style={{ color: "var(--account-primary)", marginTop: 16 }}>{renewal?.plan && renewal.estado === "authorized" ? `Tu plan actual sigue vigente hasta el ${dateFormat.format(Date.parse(account.cancelacion_programada.fecha_fin + "T12:00:00-03:00"))}. El primer cobro del Plan ${planNames[renewal.plan] || renewal.plan} está previsto para después; si se aprueba, reemplazará la baja programada.` : `Baja programada. Tu plan pasa a Gratis después del ${dateFormat.format(Date.parse(account.cancelacion_programada.fecha_fin + "T12:00:00-03:00"))}. Podés elegir otro plan para cuando termine esta vigencia.`}</div>}
@@ -280,7 +284,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
       <div><strong style={{ fontSize: 21 }}>Funcionalidades de tu plan que usás hoy</strong>
         {usage ? <div style={{ display: "grid", gap: 10, marginTop: 14, color: "var(--account-muted)", fontSize: 14 }}>
           {usage.miembros > 0 && <AccountMark name="i-check">Equipo: {usage.miembros} {usage.miembros === 1 ? "miembro activo" : "miembros activos"} además del titular</AccountMark>}
-          {usage.clientes > 0 && <div><AccountMark name="i-check">Clientes visibles: {planDetails?.clientes_visibles != null ? Math.min(usage.clientes, planDetails.clientes_visibles) : usage.clientes}{planDetails?.clientes_visibles != null ? ` de ${planDetails.clientes_visibles} permitidos` : ""}</AccountMark>{planDetails?.clientes_visibles != null && <><progress aria-label="Uso del límite de clientes visibles" value={Math.min(usage.clientes, planDetails.clientes_visibles)} max={planDetails.clientes_visibles} style={{ display: "block", width: "100%", marginTop: 5 }} />{usage.clientes >= planDetails.clientes_visibles * .8 && <span style={{ display: "block", color: "var(--account-warning)" }}>{usage.clientes >= planDetails.clientes_visibles ? "Alcanzaste el límite de clientes visibles." : "Te estás acercando al límite de clientes visibles."}</span>}</>}</div>}
+          {usage.clientes > 0 && <div><AccountMark name="i-check">Clientes visibles: {planDetails?.clientes_visibles != null ? Math.min(usage.clientes, planDetails.clientes_visibles) : usage.clientes}{planDetails?.clientes_visibles != null ? ` de ${planDetails.clientes_visibles} permitidos` : ""}</AccountMark>{planDetails?.clientes_visibles != null && <><progress className="account-plan-usage" data-near-limit={usage.clientes >= planDetails.clientes_visibles * .8} aria-label="Uso del límite de clientes visibles" value={Math.min(usage.clientes, planDetails.clientes_visibles)} max={planDetails.clientes_visibles} />{usage.clientes >= planDetails.clientes_visibles * .8 && <span style={{ display: "block", color: "var(--account-warning)" }}>{usage.clientes >= planDetails.clientes_visibles ? "Alcanzaste el límite de clientes visibles." : "Te estás acercando al límite de clientes visibles."}</span>}</>}</div>}
           {usage.tema_personalizado && <AccountMark name="i-check">Tema personalizado activo</AccountMark>}
           {usage.medios.mercadopago && <AccountMark name="i-check">Cobros con Mercado Pago activos</AccountMark>}
           {usage.medios.transferencia && <AccountMark name="i-check">Transferencias activas</AccountMark>}
@@ -289,7 +293,6 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
         </div> : <p style={muted}>{usageError ? "No pudimos consultar el uso actual. Reintentá al volver a abrir Tu plan." : "Consultando el uso actual…"}</p>}
       </div>
     </div>
-    {createPortal(<AnimatePresence>{plansOpen && <MenuCuentaPlanesModal key="plans" api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl} onClose={() => setPlansOpen(false)} onAutomaticChange={() => setAttempt(value => value + 1)} sessionCatalog={{ slug: session.slug, token: session.token }} />}</AnimatePresence>, document.body)}
     {!account.cancelacion_programada && <p style={{ ...muted, marginTop: 24 }}>Tu plan y sus funciones siguen activos hasta la fecha indicada.</p>}
     {identity.suscripcion?.vencida && <div style={{ color: "var(--account-danger)" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</div>}
     {createPortal(<AnimatePresence>{confirmCancel && <motion.div className="turnits-account-cancel-overlay" initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reducedMotion ? 0 : .2 }}><div className="turnits-account-cancel-dialog" onKeyDown={event => { if (event.key === "Escape" && !cancelling) setConfirmCancel(false) }} role="alertdialog" aria-modal="true" aria-labelledby="cancel-plan-title" aria-describedby="cancel-plan-description"><h2 id="cancel-plan-title">Cancelar suscripción</h2><p id="cancel-plan-description">Tu Plan {planNames[account.plan]} seguirá activo hasta el {Number.isFinite(expiration) ? dateFormat.format(expiration) : "fin del período contratado"}. Al finalizar ese período, pasará automáticamente a Gratis y no se harán más cobros. Las funciones exclusivas de tu plan dejarán de estar disponibles.</p>{cancelError && <p role="alert" style={{ color: "var(--account-danger)" }}>{cancelError}</p>}<div className="turnits-account-cancel-actions"><button type="button" autoFocus style={button} onClick={scheduleCancellation} disabled={cancelling}>Confirmar cancelación</button><button type="button" style={action} onClick={() => setConfirmCancel(false)} disabled={cancelling}>Volver</button></div></div></motion.div>}</AnimatePresence>, document.body)}
@@ -369,6 +372,7 @@ export default function BusinessAccount() {
   const [confirmPassword, setConfirmPassword] = useState("")
   const [passwordError, setPasswordError] = useState("")
   const [params, setParams] = useSearchParams()
+  const iosOrigin = iosAccountOrigin(params)
   const navigate = useNavigate()
   const section = sections.find(item => item.id === params.get("seccion"))?.id || "datos"
   const owner = Boolean(session?.slug && (!session.role || session.role === "owner"))
@@ -424,13 +428,21 @@ export default function BusinessAccount() {
     } catch (error) { setPasswordError(error instanceof Error ? error.message : "No pudimos completar el cambio.") }
     finally { setResetting(false) }
   }
-  if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(params.get("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta")}`} replace />
+  const openPlans = section === "plan" && params.get("planes") === "1"
+  const accountReturn = openPlans ? "/planes" : iosOrigin ? `/app/cuenta?origen=${iosOrigin}` : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
+  if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(accountReturn)}`} replace />
   if (!owner) return <Navigate to="/app" replace />
+  if (openPlans) return <Navigate to="/planes" replace />
   const active = sections.find(item => item.id === section)!
-  const chooseSection = (next: Section) => { setParams({ seccion: next }); setMobileView("section") }
+  const chooseSection = (next: Section) => { setParams(iosOrigin ? { origen: iosOrigin, seccion: next } : { seccion: next }); setMobileView("section") }
   const panel = `/panel/${encodeURIComponent(session.slug)}`
+  const showMobileSection = window.matchMedia("(max-width:720px)").matches && mobileView === "section"
   const back = () => {
-    if (window.matchMedia("(max-width:720px)").matches && mobileView === "section") { setMobileView("menu"); setParams({}); return }
+    if (showMobileSection) { setMobileView("menu"); setParams(iosOrigin ? { origen: iosOrigin } : {}); return }
+    if (iosOrigin === "ios") {
+      window.location.assign("com.turnits.business://cuenta/volver")
+      return
+    }
     if (window.matchMedia("(max-width:720px)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setLeavingMenu(true)
       window.setTimeout(() => navigate(panel), 260)
@@ -439,7 +451,9 @@ export default function BusinessAccount() {
     navigate(panel)
   }
   return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}`}>
-    <BackButton className="turnits-account-global-back" onClick={back} aria-label={window.matchMedia("(max-width:720px)").matches && mobileView === "section" ? "Volver al menú de Cuenta" : "Volver al panel"} />
+    {iosOrigin === "ios-universal" && !showMobileSection
+      ? <BackLink className="turnits-account-global-back" href="https://app.turnits.com/volver" label="Volver a Turnits Negocios" />
+      : <BackButton className="turnits-account-global-back" onClick={back} aria-label={showMobileSection ? "Volver al menú de Cuenta" : iosOrigin ? "Volver a Turnits Negocios" : "Volver al panel"} />}
     <aside className="turnits-account-sidebar" style={sidebar}>
       <img className="turnits-account-logo-light" src="/assets/turnits-logo-completo.png" alt="Turnits" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <img className="turnits-account-logo-dark" src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />

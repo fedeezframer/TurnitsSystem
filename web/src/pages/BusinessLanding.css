@@ -1,4 +1,4 @@
-.bl-page{--bl-color:#196b1f;--bl-ink:#196b1f;min-height:100dvh;background:#fff;color:#152017;font-family:Inter,"Inter Display",system-ui,sans-serif}
+.bl-page{--bl-color:#292929;--bl-ink:#292929;min-height:100dvh;background:#fff;color:#181818;font-family:Inter,"Inter Display",system-ui,sans-serif}
 .bl-page *{box-sizing:border-box}
 .bl-page a{color:inherit;text-decoration:none}
 .bl-page button{font:inherit}
@@ -214,3 +214,33 @@
   font-size: 13px; font-weight: 750; min-height: 38px; cursor: pointer;
 }
 .bl-membership-buy:hover { filter: brightness(1.14); }
+
+.bl-member-next {
+  color: var(--bl-ink);
+  font-size: 12px;
+  font-weight: 750;
+}
+.bl-page .bl-repeat-booking {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--bl-ink);
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: 0 5px 18px #14281f38;
+}
+.bl-repeat-booking .bl-mask-icon {
+  width: 20px;
+  height: 20px;
+}
+.bl-page:has(.bl-repeat-booking) .bl-footer {
+  padding-bottom: 72px;
+}

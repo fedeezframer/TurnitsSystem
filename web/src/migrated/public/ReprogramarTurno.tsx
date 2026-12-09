@@ -42,12 +42,13 @@ const getHoyBA = () => {
 }
 
 function getUrlParams() {
-    if (typeof window === "undefined") return { id: "", token: "", slug: "" }
+    if (typeof window === "undefined") return { id: "", token: "", slug: "", accion: null }
     const p = new URLSearchParams(window.location.search)
     return {
         id: p.get("turno_id") || p.get("id") || "",
         token: p.get("token") || p.get("gestion_token") || "",
         slug: p.get("slug") || p.get("u") || "",
+        accion: p.get("accion"),
     }
 }
 
@@ -70,10 +71,14 @@ export default function ReprogramarTurno(props: any) {
 
     // El backend arma el link como:
     // REPROGRAMAR_URL?turno_id=...&token=...&slug=...
-    const { id, token, slug } = React.useMemo(getUrlParams, [])
+    const { id, token, slug, accion } = React.useMemo(getUrlParams, [])
     const hoyBA = React.useMemo(() => getHoyBA(), [])
 
     const [estado, setEstado] = React.useState<Estado>("cargando")
+    const [puedeCancelar, setPuedeCancelar] = React.useState(false)
+    const [minutosCancelacion, setMinutosCancelacion] = React.useState(1440)
+    const [modo, setModo] = React.useState(accion === "cancelar" || accion === "reprogramar" ? accion : "gestionar")
+    const [canceladoAhora, setCanceladoAhora] = React.useState(false)
     const [turno, setTurno] = React.useState<any>(null)
     const [errorMsg, setErrorMsg] = React.useState("")
 
@@ -132,6 +137,8 @@ export default function ReprogramarTurno(props: any) {
                 }
 
                 setTurno(data.turno)
+                setPuedeCancelar(data.puede_cancelar === true)
+                setMinutosCancelacion(Number(data.anticipacion_cancelacion_minutos) || 1440)
 
                 if (data.turno.estado === "cancelado") {
                     setEstado("cancelado")
@@ -296,208 +303,289 @@ export default function ReprogramarTurno(props: any) {
         }
     }
 
+    const abrirCancelacion = () => {
+        setSubmitError("")
+        setModo("cancelar")
+    }
+
+    const cancelarTurno = async () => {
+        setSubmitting(true)
+        setSubmitError("")
+        try {
+            const res = await fetch(`${baseUrl}/reprogramar/cancelar`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ turno_id: id, slug, token }),
+            })
+            const data = await res.json()
+            if (!res.ok || !data.success) {
+                setSubmitError(data.error || "No pudimos cancelar el turno.")
+                return
+            }
+            setCanceladoAhora(true)
+            setEstado("cancelado")
+        } catch {
+            setSubmitError("Error al conectar con el servidor.")
+        } finally {
+            setSubmitting(false)
+        }
+    }
+
     // ── Render por estado ───────────────────────────────────────
-    if (estado === "cargando") return <SoftRouteLoading />
-    if (estado === "error") return <StatusCard text={errorMsg} />
-    if (estado === "no_disponible") return <StatusCard text={errorMsg} />
-    if (estado === "cancelado")
-        return (
-            <StatusCard text="Este turno ya fue cancelado. Si fue un error, contactá directamente al negocio." />
-        )
-    if (estado === "pendiente_ya")
-        return (
-            <StatusCard text="Ya enviaste una solicitud de reprogramación. Te va a confirmar el negocio en breve." />
-        )
-    if (estado === "enviado")
-        return (
-            <div style={styles.wrapper}>
-                <SuccessCard
-                    accent={accent}
-                    nuevaFecha={nuevaFecha}
-                    nuevaHora={nuevaHora}
-                />
+    const unidadCancelacion = minutosCancelacion % 1440 === 0 ? "day" : minutosCancelacion % 60 === 0 ? "hour" : "minute"
+    const plazoCancelacion = new Intl.NumberFormat("es-AR", { style: "unit", unit: unidadCancelacion, unitDisplay: "long" })
+        .format(minutosCancelacion / (unidadCancelacion === "day" ? 1440 : unidadCancelacion === "hour" ? 60 : 1))
+
+    function contenido() {
+        if (estado === "cargando") return <SoftRouteLoading />
+        if (estado === "error") return <StatusCard text={errorMsg} />
+        if (estado === "cancelado")
+            return (
+                <StatusCard text={canceladoAhora ? "Tu turno fue cancelado. Si pagaste una seña, consultá las condiciones del negocio." : "Este turno ya fue cancelado."} />
+            )
+        if (modo === "cancelar" && turno)
+            return (
+                <div style={styles.wrapper}>
+                    <div style={styles.currentCard}>
+                        <h2 style={styles.sectionTitle}>Cancelar turno</h2>
+                        <p>{puedeCancelar
+                            ? `Podés cancelar hasta ${plazoCancelacion} antes del turno. Si pagaste una seña, la devolución depende de las condiciones del negocio.`
+                            : `El plazo para cancelar es de ${plazoCancelacion} antes del turno. Contactá al negocio para pedir una cancelación.`}</p>
+                    </div>
+                    {submitError && <div role="alert" style={styles.submitError}>{submitError}</div>}
+                    <div style={styles.actions}>
+                        <button type="button" style={styles.cancelBtn} disabled={submitting} onClick={() => { setSubmitError(""); setModo("gestionar") }}>
+                            Volver
+                        </button>
+                        {puedeCancelar && (
+                            <button type="button" style={styles.cancelBtn} disabled={submitting} onClick={cancelarTurno}>
+                                {submitting ? "Cancelando…" : "Confirmar cancelación"}
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )
+        if (estado === "pendiente_ya")
+            return (
+                <div style={styles.wrapper}>
+                    <StatusCard text="Ya enviaste una solicitud de reprogramación. Te va a confirmar el negocio en breve." />
+                    {modo === "reprogramar" ? (
+                        <button type="button" style={styles.backBtn} onClick={() => setModo("gestionar")}>Volver al turno</button>
+                    ) : puedeCancelar && (
+                        <button type="button" style={styles.cancelBtn} onClick={abrirCancelacion}>Cancelar turno</button>
+                    )}
+                </div>
+            )
+        if (estado === "enviado")
+            return (
+                <div style={styles.wrapper}>
+                    <SuccessCard
+                        accent={accent}
+                        nuevaFecha={nuevaFecha}
+                        nuevaHora={nuevaHora}
+                    />
+                </div>
+            )
+
+        if (estado === "no_disponible") return <StatusCard text={errorMsg} />
+        if (modo === "gestionar") return (
+            <div style={styles.actions}>
+                <button type="button" style={styles.cancelBtn} onClick={abrirCancelacion}>Cancelar turno</button>
+                <button type="button" style={{ ...styles.confirmBtn, marginTop: 0, backgroundColor: accent }} onClick={() => setModo("reprogramar")}>Reprogramar turno</button>
             </div>
         )
 
-    const displayDate = new Date(
-        hoyBA.getFullYear(),
-        hoyBA.getMonth() + monthOffset,
-        1
-    )
-    const year = displayDate.getFullYear()
-    const month = displayDate.getMonth()
-    const daysInMonth = new Date(year, month + 1, 0).getDate()
-    const firstWeekday = displayDate.getDay()
-    const monthLabel = displayDate
-        .toLocaleString("es-AR", { month: "long", year: "numeric" })
-        .replace(/^\w/, (c) => c.toUpperCase())
+        const displayDate = new Date(
+            hoyBA.getFullYear(),
+            hoyBA.getMonth() + monthOffset,
+            1
+        )
+        const year = displayDate.getFullYear()
+        const month = displayDate.getMonth()
+        const daysInMonth = new Date(year, month + 1, 0).getDate()
+        const firstWeekday = displayDate.getDay()
+        const monthLabel = displayDate
+            .toLocaleString("es-AR", { month: "long", year: "numeric" })
+            .replace(/^\w/, (c) => c.toUpperCase())
+
+        return (
+            <div style={styles.wrapper}>
+                <button type="button" style={styles.backBtn} disabled={submitting} onClick={() => { setSubmitError(""); setModo("gestionar") }}>Volver al turno</button>
+                <div style={styles.sectionTitle}>Elegí una nueva fecha</div>
+
+                {/* Header calendario */}
+                <div style={styles.header}>
+                    <NavButton
+                        onClick={() => setMonthOffset((p) => p - 1)}
+                        disabled={monthOffset <= 0}
+                    >
+                        ‹
+                    </NavButton>
+                    <AnimatePresence mode="wait">
+                        <motion.span
+                            key={monthLabel}
+                            initial={{ opacity: 0, y: -5 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 5 }}
+                            transition={{ duration: 0.15 }}
+                            style={styles.monthLabel}
+                        >
+                            {monthLabel}
+                        </motion.span>
+                    </AnimatePresence>
+                    <NavButton onClick={() => setMonthOffset((p) => p + 1)}>
+                        ›
+                    </NavButton>
+                </div>
+
+                <div style={styles.weekRow}>
+                    {["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa"].map((d) => (
+                        <span key={d} style={styles.weekDay}>
+                            {d}
+                        </span>
+                    ))}
+                </div>
+                <div style={styles.divider} />
+
+                <AnimatePresence mode="wait">
+                    <motion.div
+                        key={`${year}-${month}`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.18 }}
+                        style={styles.grid}
+                    >
+                        {Array.from({ length: firstWeekday }).map((_, i) => (
+                            <div key={`empty-${i}`} style={styles.emptyCell} />
+                        ))}
+                        {Array.from({ length: daysInMonth }).map((_, i) => {
+                            const day = i + 1
+                            const dateObj = new Date(year, month, day)
+                            dateObj.setHours(0, 0, 0, 0)
+                            const iso = toISO(year, month, day)
+                            const diaNombre = DIAS[dateObj.getDay()]
+                            const isPast = dateObj < hoyBA
+                            const excType = excepciones[iso]
+                            const isExcepcionBlock = excType === "block"
+                            const isExcepcionCustom = excType === "custom"
+                            const isWorkingDay = isExcepcionCustom
+                                ? true
+                                : !!horarios[diaNombre]?.activo
+                            const isFull = diasLlenos.includes(iso)
+                            const isChecking = diasCargando.includes(iso)
+                            const isBlocked =
+                                isPast ||
+                                isExcepcionBlock ||
+                                !isWorkingDay ||
+                                isFull
+                            const isSelected = nuevaFecha === iso
+
+                            return (
+                                <DayCell
+                                    key={iso}
+                                    day={day}
+                                    accent={accent}
+                                    isSelected={isSelected}
+                                    isBlocked={isBlocked}
+                                    isChecking={isChecking}
+                                    onClick={() => !isBlocked && setNuevaFecha(iso)}
+                                />
+                            )
+                        })}
+                    </motion.div>
+                </AnimatePresence>
+
+                {/* Horarios del día elegido */}
+                <AnimatePresence>
+                    {nuevaFecha && (
+                        <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            style={{ width: "100%", overflow: "hidden" }}
+                        >
+                            <div style={{ ...styles.sectionTitle, marginTop: 20 }}>
+                                Elegí un horario
+                            </div>
+                            {slotsLoading ? (
+                                <StatusCard text="Buscando horarios..." small />
+                            ) : slotsDisponibles.length === 0 ? (
+                                <StatusCard
+                                    text="No hay horarios libres ese día. Probá otra fecha."
+                                    small
+                                />
+                            ) : (
+                                <div style={styles.slotsGrid}>
+                                    {slotsDisponibles.map((s) => {
+                                        const isSelected = nuevaHora === s.hora
+                                        return (
+                                            <motion.button
+                                                key={s.hora}
+                                                whileTap={{ scale: 0.95 }}
+                                                onClick={() => setNuevaHora(s.hora)}
+                                                style={{
+                                                    ...styles.slotBtn,
+                                                    border: isSelected
+                                                        ? `1px solid ${accent}`
+                                                        : "1px solid #EEE",
+                                                    backgroundColor: isSelected
+                                                        ? accent
+                                                        : "#FFF",
+                                                    color: isSelected
+                                                        ? "#FFF"
+                                                        : "#000",
+                                                }}
+                                            >
+                                                {s.hora}
+                                            </motion.button>
+                                        )
+                                    })}
+                                </div>
+                            )}
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {submitError && <div style={styles.submitError}>{submitError}</div>}
+
+                <div style={styles.actions}>
+                    <motion.button
+                        whileTap={nuevaFecha && nuevaHora ? { scale: 0.97 } : {}}
+                        onClick={handleSubmit}
+                        disabled={!nuevaFecha || !nuevaHora || submitting}
+                        style={{
+                            ...styles.confirmBtn,
+                            backgroundColor: accent,
+                            marginTop: 0,
+                            minWidth: 0,
+                            opacity:
+                                !nuevaFecha || !nuevaHora ? 0.4 : submitting ? 0.7 : 1,
+                            cursor:
+                                !nuevaFecha || !nuevaHora || submitting
+                                    ? "default"
+                                    : "pointer",
+                        }}
+                    >
+                        {submitting ? "Enviando..." : "Solicitar reprogramación"}
+                    </motion.button>
+                </div>
+            </div>
+        )
+    }
 
     return (
         <div style={styles.wrapper}>
-            {/* Turno actual */}
-            <div style={styles.currentCard}>
-                <div style={styles.currentLabel}>Turno actual</div>
-                <div style={styles.currentValue}>
-                    {turno?.servicio ? `${turno.servicio} — ` : ""}
-                    {turno?.fecha} a las {turno?.hora}hs
+            {turno && (
+                <div style={styles.currentCard}>
+                    <div style={styles.currentLabel}>Turno actual</div>
+                    <div style={styles.currentValue}>
+                        {turno.servicio ? `${turno.servicio} · ` : ""}
+                        {turno.fecha} a las {turno.hora} hs
+                    </div>
                 </div>
-            </div>
-
-            <div style={styles.sectionTitle}>Elegí una nueva fecha</div>
-
-            {/* Header calendario */}
-            <div style={styles.header}>
-                <NavButton
-                    onClick={() => setMonthOffset((p) => p - 1)}
-                    disabled={monthOffset <= 0}
-                >
-                    ‹
-                </NavButton>
-                <AnimatePresence mode="wait">
-                    <motion.span
-                        key={monthLabel}
-                        initial={{ opacity: 0, y: -5 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 5 }}
-                        transition={{ duration: 0.15 }}
-                        style={styles.monthLabel}
-                    >
-                        {monthLabel}
-                    </motion.span>
-                </AnimatePresence>
-                <NavButton onClick={() => setMonthOffset((p) => p + 1)}>
-                    ›
-                </NavButton>
-            </div>
-
-            <div style={styles.weekRow}>
-                {["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa"].map((d) => (
-                    <span key={d} style={styles.weekDay}>
-                        {d}
-                    </span>
-                ))}
-            </div>
-            <div style={styles.divider} />
-
-            <AnimatePresence mode="wait">
-                <motion.div
-                    key={`${year}-${month}`}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
-                    style={styles.grid}
-                >
-                    {Array.from({ length: firstWeekday }).map((_, i) => (
-                        <div key={`empty-${i}`} style={styles.emptyCell} />
-                    ))}
-                    {Array.from({ length: daysInMonth }).map((_, i) => {
-                        const day = i + 1
-                        const dateObj = new Date(year, month, day)
-                        dateObj.setHours(0, 0, 0, 0)
-                        const iso = toISO(year, month, day)
-                        const diaNombre = DIAS[dateObj.getDay()]
-                        const isPast = dateObj < hoyBA
-                        const excType = excepciones[iso]
-                        const isExcepcionBlock = excType === "block"
-                        const isExcepcionCustom = excType === "custom"
-                        const isWorkingDay = isExcepcionCustom
-                            ? true
-                            : !!horarios[diaNombre]?.activo
-                        const isFull = diasLlenos.includes(iso)
-                        const isChecking = diasCargando.includes(iso)
-                        const isBlocked =
-                            isPast ||
-                            isExcepcionBlock ||
-                            !isWorkingDay ||
-                            isFull
-                        const isSelected = nuevaFecha === iso
-
-                        return (
-                            <DayCell
-                                key={iso}
-                                day={day}
-                                accent={accent}
-                                isSelected={isSelected}
-                                isBlocked={isBlocked}
-                                isChecking={isChecking}
-                                onClick={() => !isBlocked && setNuevaFecha(iso)}
-                            />
-                        )
-                    })}
-                </motion.div>
-            </AnimatePresence>
-
-            {/* Horarios del día elegido */}
-            <AnimatePresence>
-                {nuevaFecha && (
-                    <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        style={{ width: "100%", overflow: "hidden" }}
-                    >
-                        <div style={{ ...styles.sectionTitle, marginTop: 20 }}>
-                            Elegí un horario
-                        </div>
-                        {slotsLoading ? (
-                            <StatusCard text="Buscando horarios..." small />
-                        ) : slotsDisponibles.length === 0 ? (
-                            <StatusCard
-                                text="No hay horarios libres ese día. Probá otra fecha."
-                                small
-                            />
-                        ) : (
-                            <div style={styles.slotsGrid}>
-                                {slotsDisponibles.map((s) => {
-                                    const isSelected = nuevaHora === s.hora
-                                    return (
-                                        <motion.button
-                                            key={s.hora}
-                                            whileTap={{ scale: 0.95 }}
-                                            onClick={() => setNuevaHora(s.hora)}
-                                            style={{
-                                                ...styles.slotBtn,
-                                                border: isSelected
-                                                    ? `1px solid ${accent}`
-                                                    : "1px solid #EEE",
-                                                backgroundColor: isSelected
-                                                    ? accent
-                                                    : "#FFF",
-                                                color: isSelected
-                                                    ? "#FFF"
-                                                    : "#000",
-                                            }}
-                                        >
-                                            {s.hora}
-                                        </motion.button>
-                                    )
-                                })}
-                            </div>
-                        )}
-                    </motion.div>
-                )}
-            </AnimatePresence>
-
-            {submitError && <div style={styles.submitError}>{submitError}</div>}
-
-            <motion.button
-                whileTap={nuevaFecha && nuevaHora ? { scale: 0.97 } : {}}
-                onClick={handleSubmit}
-                disabled={!nuevaFecha || !nuevaHora || submitting}
-                style={{
-                    ...styles.confirmBtn,
-                    backgroundColor: accent,
-                    opacity:
-                        !nuevaFecha || !nuevaHora ? 0.4 : submitting ? 0.7 : 1,
-                    cursor:
-                        !nuevaFecha || !nuevaHora || submitting
-                            ? "default"
-                            : "pointer",
-                }}
-            >
-                {submitting ? "Enviando..." : "Solicitar reprogramación"}
-            </motion.button>
+            )}
+            {contenido()}
         </div>
     )
 }
@@ -641,6 +729,20 @@ function StatusCard({
 
 // ─── Estilos ──────────────────────────────────────────────────
 const styles: Record<string, React.CSSProperties> = {
+    backBtn: { border: 0, background: "transparent", color: "#4d594d", cursor: "pointer", padding: "0 0 12px", font: "inherit", fontSize: 13 },
+    actions: { display: "flex", alignItems: "stretch", gap: 8 },
+    cancelBtn: {
+        flex: "1 0 auto",
+        padding: "10px 12px",
+        border: "1px solid #e0afaf",
+        borderRadius: 12,
+        background: "#fff6f6",
+        color: "#9c2424",
+        font: "inherit",
+        fontSize: 13,
+        fontWeight: 600,
+        cursor: "pointer",
+    },
     wrapper: {
         width: "100%",
         maxWidth: 360,

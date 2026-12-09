@@ -7,6 +7,7 @@ import ResetPassword from "./pages/ResetPassword"
 import BrandPreloader, { NativePanelPreloaderOnResume, PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
+import AgendaClosed, { MissingPage } from "./pages/AgendaClosed"
 import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
@@ -21,6 +22,7 @@ const Home = lazy(() => import("./pages/Home"))
 const Legal = lazy(() => import("./pages/Legal"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
 const Store = lazy(() => import("./pages/Store"))
+const ExpiredPlan = lazy(() => import("./pages/ExpiredPlan"))
 const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
 const AnimationTest = lazy(() => import("./pages/AnimationTest"))
@@ -36,6 +38,7 @@ function LegacyRenewalRedirect() {
   const status = new URLSearchParams(search).get("status")
   const query = new URLSearchParams({ seccion: "plan" })
   if (status?.startsWith("renovacion_")) query.set("status", status)
+  else return <Navigate to="/planes" replace />
   return <Navigate to={`/app/cuenta?${query}`} replace />
 }
 
@@ -84,11 +87,16 @@ function BookingRoute() {
   const [loadedBusiness, setLoadedBusiness] = React.useState<{ slug: string; data: any } | null>(null)
   const business = loadedBusiness?.slug === slug ? loadedBusiness.data : null
   const [error, setError] = React.useState(false)
+  const [missingSlug, setMissingSlug] = React.useState("")
   const [retry, setRetry] = React.useState(0)
   React.useEffect(() => {
     if (!slug) return
-    const controller = new AbortController(); setLoadedBusiness(null); setError(false)
+    const controller = new AbortController(); setLoadedBusiness(null); setError(false); setMissingSlug("")
     fetch(`${appConfig.apiUrl}/negocio/${encodeURIComponent(slug)}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+      if (response.status === 404) {
+        if (!controller.signal.aborted) setMissingSlug(slug)
+        return
+      }
       if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error("Negocio no disponible")
       const data = await response.json()
       if (!response.ok || !data.success || !data.negocio) throw Error("Negocio no disponible")
@@ -97,9 +105,10 @@ function BookingRoute() {
     return () => controller.abort()
   }, [slug, retry])
   if (slug) {
+    if (missingSlug === slug) return <MissingPage />
     if (error) return <main className="app-page"><section className="app-card"><h1>No pudimos abrir la agenda</h1><button onClick={() => setRetry(value => value + 1)}>Reintentar</button></section></main>
     if (!business) return <BrandPreloader />
-    if (business.suspendido) return <main className="app-page"><section className="app-card"><h1>Esta agenda no se encuentra disponible por ahora</h1><p>Volvé a intentarlo más tarde.</p></section></main>
+    if (business.suspendido) return <AgendaClosed />
     if (new URLSearchParams(location.search).has("suscripcion")) return <MembershipCheckout key={slug} slug={slug} business={business} />
     if (business.modo_agenda === "presupuesto") {
       if (appConfig.quoteBookingEnabled) return <QuoteAvailability slug={slug} business={business} />
@@ -107,9 +116,6 @@ function BookingRoute() {
     }
   }
   return <Booking {...appConfig.booking} baseUrl={appConfig.apiUrl} manualSlug={slug || ""} initialBusiness={business} useNegocioTheme={true} />
-}
-function MissingPage() {
-  return <div className="app-page"><section className="app-card"><img className="app-brand" src={appConfig.logoUrl} alt="Turnits" /><h1>Página no encontrada</h1><p>Revisá el enlace o volvé a iniciar sesión.</p><Link className="app-button" to="/login">Ir al login</Link></section></div>
 }
 function CustomerExperiencePaused() {
   return <main className="app-page"><section className="app-card" aria-labelledby="customer-experience-title"><img className="app-brand" src={appConfig.logoUrl} alt="Turnits" /><p style={{ margin: "0 0 8px", color: "#1b6b1a", fontSize: 12, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase" }}>Turnits para clientes</p><h1 id="customer-experience-title">Estamos sumando negocios</h1><p>Primero estamos armando una buena oferta de agendas. Muy pronto vas a poder descubrir negocios y gestionar tus turnos desde acá.</p><Link className="app-button" to="/registro/negocio">Sumá tu negocio a Turnits</Link><p style={{ marginTop: 16 }}><Link to="/">Volver al inicio</Link></p></section></main>
@@ -185,6 +191,7 @@ export default function App() {
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/app/cuenta" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
+    <Route path="/plan-vencido" element={<ExpiredPlan />} />
     <Route path="/renovar" element={<LegacyRenewalRedirect />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />

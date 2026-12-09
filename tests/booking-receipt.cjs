@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 (async () => {
-  const { bookingReceipt, receiptHome, receiptDate } = await import("../web/src/shared/booking-receipt.js");
+  const { bookingReceipt, bookingGroupReceipt, receiptHome, receiptDate } = await import("../web/src/shared/booking-receipt.js");
   const reservation = { id: "receipt-test", nombre: "Ana", apellido: "Gómez", fecha: "2026-10-21", hora: "15:30:00", servicio_nombre: "Corte", precio_cobrado: 12500, monto_pagado: 3750, pago_estado: "aprobado", estado: "confirmado", metodo_pago: "mercadopago", extras: [{ nombre: "Shampoo", cantidad: 2, precio: 2500 }] };
   const partial = bookingReceipt(reservation);
   assert.equal(partial.total, 12500);
@@ -35,11 +35,29 @@ const assert = require("node:assert/strict");
   const { createReceiptPdf } = await import("../web/src/shared/receipt-pdf.js");
   const pdf = await createReceiptPdf(reservation);
   assert.match(pdf.output(), /%PDF-/);
-  const logo = new Uint8Array(require("node:fs").readFileSync(require("node:path").join(__dirname, "../web/public/assets/browse/LogoTurnitsCompletoB.png")));
+  const logo = new Uint8Array(require("node:fs").readFileSync(require("node:path").join(__dirname, "../web/src/components/turnits-receipt-logo.jpg")));
   const branded = await createReceiptPdf(reservation, logo);
+  assert.match(branded.output(), /\/DCTDecode/);
+  assert.doesNotMatch(branded.output(), /\/SMask/);
   assert.match(branded.output(), /\/Subtype \/Image/);
   assert(!branded.output().includes("Confirmado"));
   assert(!branded.output().includes(" ARS"));
+  const second = { ...reservation, id: "second", servicio_nombre: "Barba completa", hora: "16:10", monto_pagado: 1000, precio_cobrado: 3000, extras: [] };
+  const grouped = bookingGroupReceipt(reservation, [reservation, second]);
+  assert.equal(grouped.items.length, 2);
+  assert.equal(grouped.total, 15500);
+  assert.equal(grouped.paid, 4750);
+  assert.equal(grouped.due, 10750);
+  assert.equal(bookingGroupReceipt(reservation, [reservation, { ...second, estado: "cancelado" }]).due, 8750);
+  assert.equal(bookingGroupReceipt(reservation, [reservation]).items.length, 0);
+  const combined = await createReceiptPdf(reservation, logo, [reservation, second]);
+  assert.match(combined.output(), /Corte/);
+  assert.match(combined.output(), /Barba completa/);
+  const many = await createReceiptPdf(reservation, logo, Array.from({ length: 12 }, (_, index) => ({
+    ...second, id: String(index), servicio_nombre: "Servicio agrupado " + index,
+  })));
+  assert(many.getNumberOfPages() > 1);
+  assert.match(many.output(), /Servicio agrupado 11/);
   const long = await createReceiptPdf({ ...reservation, extras: Array.from({ length: 90 }, (_, index) => ({ nombre: `Producto ${index} con una descripción extensa`, precio: 10 })) });
   assert(long.getNumberOfPages() > 1);
   console.log("PASS receipt: shared amounts, partial/full/pending/refunded payments, product quantities, return routes and paginated PDF.");

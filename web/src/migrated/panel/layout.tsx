@@ -26,6 +26,7 @@ import { TurnitsBetaInstallPrompt, QrFlotante, TurnitsGlobalSaveBar } from "./in
 import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
 import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, NotificacionesFlotantes } from "./cuenta"
 import { SeccionInicio, TurnitsDashboardSidePanel } from "./dashboard"
+
 import { CopyTurnosButton } from "./inicio"
 import { PerfilNegocio } from "./profile-section"
 import { MisServiciosPanel, ProductosPanel, PromocionesPanel, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, CobrosNegocio, FinanzasPanel, ThemeEditor, EquipoSecciones } from "./section-components"
@@ -33,6 +34,8 @@ import { ChatIcon } from "../../components/ChatChrome"
 import "./design-refresh.css"
 import "./panel-controls.css"
 
+const HorarioLiberado = React.lazy(() => import("./horario-liberado"))
+const PendientesInicio = React.lazy(() => import("./pendientes-inicio").then(module => ({ default: module.PendientesInicio })))
 const Consultations = React.lazy(() => import("../../pages/Consultations"))
 const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
 const OnboardingNube = React.lazy(() => import("./onboarding").then(module => ({ default: module.OnboardingNube })))
@@ -107,6 +110,7 @@ function TurnitsPanel_Inner(props: any) {
     const vistaPagos = ["mp_success","mp_error"].includes(searchParams.get("status") || "") ? "metodos" : seccionesPagos.find(s => s.id === searchParams.get("vista"))?.id || "metodos"
     const vistaAgenda: VistaAgenda = searchParams.get("vista") === "turnos" ? "turnos" : "calendario"
     const [menuExpandido, setMenuExpandido] = React.useState<SeccionId | null>(["pagos", "equipo", "perfil", "horarios", "agenda"].includes(seccionActiva) ? seccionActiva : null)
+    const [ofertaHorarioId, setOfertaHorarioId] = React.useState<string | null>(null)
     const [serviciosVistaInicial, setServiciosVistaInicial] = React.useState<"servicios" | "extras" | "promociones" | "suscripciones" | "offers">("servicios")
     // ─── Pestaña "Equipo": función Básico (prueba gratis o activo).
     // Arranca oculta y solo se muestra si confirmamos que el plan es
@@ -154,7 +158,7 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
-    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales") => {
+    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
         setSeccionActiva(id)
@@ -162,6 +166,7 @@ function TurnitsPanel_Inner(props: any) {
         setSearchParams(previous => {
             const next = new URLSearchParams(previous)
             next.delete("nuevo")
+            next.delete("turno_id")
             if (id === "pagos") {
                 next.set("seccion", "pagos")
                 next.set("vista", vista || vistaPagos)
@@ -172,6 +177,7 @@ function TurnitsPanel_Inner(props: any) {
             if (id === "agenda") {
                 next.set("seccion", "agenda")
                 next.set("vista", vista === "turnos" ? "turnos" : "calendario")
+                if (turnoId) next.set("turno_id", turnoId)
                 next.delete("id")
                 next.delete("servicio_id")
                 next.delete("status")
@@ -234,7 +240,8 @@ function TurnitsPanel_Inner(props: any) {
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
     ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(b.id))
 
-    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers") => {
+    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", ofertaId: string | null = null) => {
+        setOfertaHorarioId(ofertaId)
         setServiciosVistaInicial(vista)
         setMenuExpandido("servicios")
         irA("servicios")
@@ -760,6 +767,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         iconos={iconos}
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
+                        pendientes={<React.Suspense fallback={null}><PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
+                            onVerTodos={() => irA("agenda", "turnos")} />
+                            {!quoteMode && <HorarioLiberado api={baseUrl} onDescuento={branchAdmin ? undefined : ofertaId => abrirCatalogo("offers", ofertaId)} />}
+                        </React.Suspense>}
                         referidosPromoBg={referidosPromoBg}
                         referidosPromoBgDesde={referidosPromoBgDesde}
                         referidosPromoBgHasta={referidosPromoBgHasta}
@@ -798,7 +809,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
-                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
+                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} ofertaInicialId={ofertaHorarioId} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
                             baseUrl,
                             accentColor,
                             iconoPlaceholderUrl: iconos.servicioPlaceholder,
@@ -851,6 +862,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         <SectionLoadingBoundary>
                             <AgendaPanel key={vistaAgenda}
                                 vista={vistaAgenda}
+                                turnoInicial={searchParams.get("turno_id") || undefined}
                                 baseUrl={baseUrl}
                                 accentColor={accentColor}
                                 iconoReprogramacion={iconosNotificaciones.reprogramacion}

@@ -3,7 +3,7 @@ import { fetchPanelRead } from "../../shared/panel-requests"
 import { removeNativePush } from "../../shared/native-push"
 import { appConfig } from "../../config"
 import { loadQuoteMode } from "../../shared/agenda-mode"
-import { DEFAULT_APPEARANCE, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
+import { DEFAULT_APPEARANCE, DEFAULT_BOOKING_THEME, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
 import type { BusinessAppearance } from "../../shared/appearance.js"
 import { perfilDraft, perfilPayload } from "../../shared/profile-draft"
 import * as React from "react"
@@ -3652,11 +3652,7 @@ interface ThemeEditor_Tema extends BusinessAppearance {
 
 const ThemeEditor_TEMA_DEFAULT: ThemeEditor_Tema = {
     ...DEFAULT_APPEARANCE,
-    primario: "#1F2937",
-    secundario: "#6B7280",
-    fondo: "#FFFFFF",
-    texto: "#111827",
-    acento: "#9CA3AF",
+    ...DEFAULT_BOOKING_THEME,
 }
 
 const ThemeEditor_COLOR_KEYS: Array<keyof ThemeEditor_Tema> = [
@@ -4159,7 +4155,7 @@ function MenuCuentaLoadMpSdk(): Promise<void> {
 
 const MenuCuentaGraciasImagen = "/assets/gracias-calendario.png"
 
-const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.jpg"
+const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.png"
 
 const MenuCuentaGraciasPreviewCSS = `
           .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.38);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}

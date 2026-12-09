@@ -53,7 +53,7 @@ export function OfferCards({ offers, services, members, busy, editIcon, onCreate
       const service = services.find(item => item.id === offer.servicio_id);
       const member = members.find(item => item.id === offer.equipo_id);
       const image = service?.imagen_url || String(service?.descripcion || "").match(/^\[img:(.*?)\]/s)?.[1];
-      const windows = offer.franjas?.length ? offer.franjas.map((window: any) => `${DAYS[window.dia]} ${window.desde}–${window.hasta}`).join(" · ") : "Todos los horarios libres";
+      const windows = offer.franjas?.length ? offer.franjas.map((window: any) => `${(window.fecha ? new Date(window.fecha + "T12:00:00").toLocaleDateString("es-AR") : DAYS[window.dia])} ${window.desde}–${window.hasta}`).join(" · ") : "Todos los horarios libres";
       return <article className="offer-catalog-card" key={offer.id}>
         <div className="offer-catalog-cover">{image ? <img src={image} alt="" /> : <span>{(service?.nombre || "Oferta").slice(0, 1)}</span>}<b>{offer.activo ? "Activa" : "Pausada"}</b></div>
         <div className="offer-catalog-body"><strong>{service?.nombre || "Elegí un servicio"}</strong><span>Con {member ? `${member.nombre} ${member.apellido || ""}`.trim() : "un profesional"}</span><div className="offer-catalog-prices"><b>{Number(offer.precio_minimo) > 0 ? `Desde $${Number(offer.precio_minimo).toLocaleString("es-AR")}` : "Definí la tarifa mínima"}</b>{Number(service?.precio) > 0 && <s>${Number(service.precio).toLocaleString("es-AR")}</s>}</div><small>{windows}</small></div>

@@ -214,3 +214,18 @@
 .turnits-root .week-notice-input select { flex:0 0 78px; width:78px; min-width:78px; max-width:78px; min-height:36px; height:36px; padding:0 25px 0 9px!important; border:0!important; border-left:1px solid #e2eadf!important; border-radius:0!important; background-color:transparent!important; background-size:16px!important; background-position:right 6px center!important; color:#1f2b21; box-shadow:none!important; font-size:13px; font-weight:650; }
 .week-notice-input:focus-within { border-color:#39834c; box-shadow:0 0 0 3px #39834c22; }
 @container(max-width:570px){.week-notice-input {grid-column:1;grid-row:3;width:100%;margin-top:6px}.week-notice-input input{text-align:left}}
+
+.week-notice[data-variante="cancelacion"] {
+  border-color: #ecd1cf;
+  background: linear-gradient(120deg, #faeae8, #fff8f7 70%, #fff);
+}
+.week-notice[data-variante="cancelacion"] strong { color: #8d3736; }
+.week-notice[data-variante="cancelacion"] small { color: #725555; }
+.week-notice[data-variante="cancelacion"] .week-notice-input {
+  border-color: #e2b8b6;
+  box-shadow: 0 3px 12px #8d37360d;
+}
+.week-notice[data-variante="cancelacion"] .week-notice-input:focus-within {
+  border-color: #a75654;
+  box-shadow: 0 0 0 3px #a7565426;
+}

@@ -38,6 +38,7 @@ function AgendaPanel(props: any) {
         iconoReprogramacion,
         columnasDias = 2,
         vista = "calendario",
+        turnoInicial,
         style,
     } = props
 
@@ -69,6 +70,18 @@ function AgendaPanel(props: any) {
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
     const [modal, setModal] = React.useState<any>(null)
+    const abiertoPorEnlace = React.useRef<string>()
+    React.useEffect(() => {
+        if (!turnoInicial) { abiertoPorEnlace.current = undefined; return }
+        if (abiertoPorEnlace.current === turnoInicial) return
+        for (const dia of dias) {
+            const turno = dia.turnos.find((item: { id: string }) => item.id === turnoInicial)
+            if (!turno) continue
+            abiertoPorEnlace.current = turnoInicial
+            abrirTurno(turno, dia.fecha)
+            break
+        }
+    }, [turnoInicial, dias])
     const [reprogramacionExpirada, setReprogramacionExpirada] = React.useState(false)
     React.useEffect(() => {
         if (!modal?.turno?.reprogramacion_pendiente) return
@@ -150,7 +163,10 @@ function AgendaPanel(props: any) {
         }
         const api = baseUrl.replace(/\/+$/, "")
         try {
-            const res = await fetch(`${api}/agenda/${encodeURIComponent(slug)}${calendario ? "" : "?vista=turnos"}`, {
+            const params = new URLSearchParams()
+            if (!calendario) params.set("vista", "turnos")
+            if (turnoInicial) params.set("turno_id", turnoInicial)
+            const res = await fetch(api + "/agenda/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""), {
                 headers: { Authorization: `Bearer ${token}` },
                 cache: "no-store",
             })
@@ -174,7 +190,7 @@ function AgendaPanel(props: any) {
         } finally {
             if (requestId === agendaRequestId.current) setLoading(false)
         }
-    }, [baseUrl, calendario])
+    }, [baseUrl, calendario, turnoInicial])
 
     React.useEffect(() => {
         if (false) {
@@ -745,6 +761,8 @@ function AgendaPanel(props: any) {
 
     return (
         <>
+            {turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
+                <p role="status">El turno seleccionado ya no está disponible.</p>}
             {sucursales.length > 0 && <div className="agenda-actions">
                 {sucursales.length > 0 && (
                     <label className="negocio-field">

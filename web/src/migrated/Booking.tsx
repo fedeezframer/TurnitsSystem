@@ -3,15 +3,16 @@ import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
 import PublicOverlay from "../components/PublicOverlay"
 import BackButton from "../components/BackButton"
-import { fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
+import TicketIcon from "../components/TicketIcon"
+import { allocateServiceTickets, fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
 import BookingLogin, { readBookingToken, saveBookingToken } from "../components/BookingLogin"
 import { appConfig } from "../config"
 import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint, validInternationalPhone } from "../shared/phone-policy.js"
 import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloader"
 import { consumerHeaders } from "../shared/consumer-session"
-import { bookingSteps, resolveBookingStep } from "../shared/booking-flow"
+import { bookingSteps, firstSlotAfterBasket, onlyBookableBranch, resolveBookingStep } from "../shared/booking-flow"
 import * as React from "react"
-import { cardRadius, iconRadius, type BusinessAppearance } from "../shared/appearance.js"
+import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, type BusinessAppearance } from "../shared/appearance.js"
 import { promoAppliesOn, promoAppliesAt, promoDaysLabel } from "../shared/promotions.js"
 import type {MapBranch} from "../components/BranchMap"
 const BranchSelection=React.lazy(()=>import("../components/BranchMap").then(m=>({default:m.BranchSelection})))
@@ -29,13 +30,7 @@ const MAX_BYTES = 3 * 1024 * 1024 // 3MB
 const GRID_GAP = 10
 const CUALQUIER_PROFESIONAL = "cualquiera"
 
-export const DEFAULT_TEMA = {
-    primario: "#1F2937",
-    secundario: "#6B7280",
-    fondo: "#FFFFFF",
-    texto: "#111827",
-    acento: "#9CA3AF",
-}
+export const DEFAULT_TEMA = DEFAULT_BOOKING_THEME
 
 // Máximo de días que se muestran en el paso de elegir día (2 filas de 4)
 const MAX_DIAS_VISIBLES = 8
@@ -152,6 +147,7 @@ interface ExtraSeleccionado {
     imagen_url?: string | null
 }
 type MetodoKey = "mercadopago" | "tarjeta" | "transferencia" | "efectivo"
+type CheckoutMethod = MetodoKey | "tickets" | "sin_pago"
 type FranjaId = "todos" | "manana" | "tarde" | "noche"
 
 interface ExcepcionInfo {
@@ -816,11 +812,15 @@ export default function BookingFlow(props: any) {
     function slugFromQueryKey(){ return window.location.pathname + window.location.search }
     const browseOfferId = bookingQuery.has("oferta_cliente") ? "" : bookingQuery.get("browse_offer_id") || ""
     const personalKey=bookingQuery.get("oferta_cliente") || ""
+    const buscarProximoTurno = !browseOfferId && !personalKey
     const [personal,setPersonal]=React.useState<(Pick<BookingPromo,"items"> & {precio:number;original:number;fecha:string|null;hora:string|null;vence:string})|null>(null)
     const [personalError,setPersonalError]=React.useState("")
     const primaryPersonal=personal?.items.find(i=>i.tipo==="servicio")
+    const repetirReserva = bookingQuery.get("repetir") === "1"
     const bookingServiceId = personalKey ? primaryPersonal?.id || "" : bookingQuery.get("servicio_id") || ""
     const requestedPromoId = bookingQuery.get("promo_id") || ""
+    const linkHorario = bookingQuery.get("horario_liberado") === "1" && !browseOfferId && !personalKey
+    const horarioLinkAplicado = React.useRef(false)
     const [offerQuote, setOfferQuote] = React.useState<any>(null)
     const [offerLoading, setOfferLoading] = React.useState(!!browseOfferId)
     const [offerError, setOfferError] = React.useState("")
@@ -899,6 +899,8 @@ export default function BookingFlow(props: any) {
     const [diasCargando, setDiasCargando] = React.useState<string[]>([])
 
     const [slots, setSlots] = React.useState<Slot[]>([])
+    const primerTurnoSolicitado = React.useRef("")
+    const [eligiendoPrimerTurno, setEligiendoPrimerTurno] = React.useState(false)
     const [slotsRevision, setSlotsRevision] = React.useState(0)
     const [loadingSlots, setLoadingSlots] = React.useState(false)
     const [errorSlots, setErrorSlots] = React.useState("")
@@ -992,9 +994,19 @@ export default function BookingFlow(props: any) {
         setOfferLoading(true);setOfferError("")
         const params=new URLSearchParams({slug,servicio_id:bookingServiceId,equipo_id:bookingQuery.get("equipo_id")||"",fecha:bookingQuery.get("fecha")||"",hora:bookingQuery.get("hora")||""})
         fetch(api+"/browse/ofertas/"+encodeURIComponent(browseOfferId)+"/cotizacion?"+params,{signal:controller.signal,cache:"no-store",headers:bookingHeaders()})
-          .then(async r=>{const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||"Esta oferta ya no está disponible.");return data.oferta})
+          .then(async r=>{const data=await r.json();if(!r.ok||!data.success)throw Object.assign(new Error(data.error||"Esta oferta ya no está disponible."), {status:r.status});return data.oferta})
           .then(quote=>{if(controller.signal.aborted)return;setOfferQuote(quote);setEquipoId(quote.equipo_id);setFecha(quote.fecha);setHora(quote.hora)})
-          .catch(error=>{if(!controller.signal.aborted)setOfferError(error.message)})
+          .catch(error=>{
+              if(controller.signal.aborted)return;
+              if(bookingQuery.get("oferta_compartida") === "1" && error.status === 409) {
+                  const fallback = new URL(window.location.href)
+                  fallback.searchParams.delete("browse_offer_id")
+                  fallback.searchParams.delete("oferta_compartida")
+                  window.location.replace(fallback.href)
+                  return
+              }
+              setOfferError(error.message)
+          })
           .finally(()=>{if(!controller.signal.aborted)setOfferLoading(false)})
         return()=>controller.abort()
     },[api,slug,browseOfferId,bookingServiceId,bookingQuery,bookingAuthorization])
@@ -1143,7 +1155,7 @@ export default function BookingFlow(props: any) {
                 const branches=availableBranches.map((s:MapBranch)=>({...s,sin_equipo:s.id==='principal' && lista.length===0}))
                 const requestedBranch=branches.find((s:MapBranch)=>s.id===bookingQuery.get("sucursal_id") && (s.equipo_ids?.length||s.sin_equipo))
                 const requestedMember=!browseOfferId && lista.find((p:Profesional)=>p.id===bookingQuery.get("equipo_id") && (!requestedBranch || requestedBranch.equipo_ids?.includes(p.id)))
-                const branch=requestedBranch || (requestedMember && branches.find((s:MapBranch)=>s.equipo_ids?.includes(requestedMember.id))) || (branches.length===1?branches[0]:null)
+                const branch=requestedBranch || (requestedMember && branches.find((s:MapBranch)=>s.equipo_ids?.includes(requestedMember.id))) || onlyBookableBranch(branches)
                 setSucursales(branches)
                 setSucursalId(branch?.id || '')
                 setProfesionales(lista)
@@ -1166,7 +1178,8 @@ export default function BookingFlow(props: any) {
     },[loadingProf,sucursales,bookingQuery,offerQuote])
     const profesionalesVisibles=sucursales.length?profesionales.filter(p=>sucursales.find(s=>s.id===sucursalId)?.equipo_ids?.includes(p.id)):profesionales
     const pinnedProfessional = !browseOfferId && equipoId===bookingQuery.get("equipo_id") && profesionalesVisibles.some(p=>p.id===equipoId)
-    const pinnedBranch = pinnedProfessional || sucursales.some(b=>b.id===bookingQuery.get("sucursal_id") && b.id===sucursalId && (b.equipo_ids?.length||b.sin_equipo))
+    const onlyBranch = onlyBookableBranch(sucursales)
+    const pinnedBranch = pinnedProfessional || (!!onlyBranch && onlyBranch.id === sucursalId) || sucursales.some(b=>b.id===bookingQuery.get("sucursal_id") && b.id===sucursalId && (b.equipo_ids?.length||b.sin_equipo))
     const requiereProfesional = profesionalesVisibles.length > 1
     const listoParaServicios =
         !loadingProf && !errorSedes && (!profesionalesVisibles.length || !!equipoId) && (!sucursales.length || !!sucursalId)
@@ -1318,6 +1331,7 @@ export default function BookingFlow(props: any) {
     // Cada fecha se consulta en paralelo y se marca "llena" apenas responde
     // su propio fetch. Al tocar "Ver más días" solo se consultan las fechas
     // nuevas (las que ya se consultaron no se vuelven a pedir ni parpadean).
+    const [horariosLibresPorDia, setHorariosLibresPorDia] = React.useState<Record<string, Slot[]>>({})
     const consultadosRef = React.useRef<{ clave: string; fechas: Set<string> }>(
         { clave: "", fechas: new Set() }
     )
@@ -1331,6 +1345,7 @@ export default function BookingFlow(props: any) {
             setDiasLlenos([])
             setDiasSinDisponibilidad([])
             setDiasCargando([])
+            setHorariosLibresPorDia({})
         }
         const vigente = () => consultadosRef.current.clave === clave
 
@@ -1356,9 +1371,13 @@ export default function BookingFlow(props: any) {
                     const data = await res.json()
                     if (!vigente()) return
                     if (data.success) {
-                        const hay = (data.slots || []).some(
-                            (s: any) => !s.lleno && s.disponibles > 0
+                        const disponibles: Slot[] = (data.slots || []).filter(
+                            (slot: Slot) => !slot.lleno && slot.disponibles > 0
                         )
+                        const hay = disponibles.length > 0
+                        if (buscarProximoTurno) {
+                            setHorariosLibresPorDia(previous => ({ ...previous, [f]: disponibles }))
+                        }
                         // Si la fecha es hoy, sólo vale la pena marcarla como
                         // "llena, anotate en lista de espera" cuando todavía
                         // queda algún horario programado más tarde (aunque
@@ -1416,6 +1435,7 @@ export default function BookingFlow(props: any) {
         isCanvas,
         habilitarListaEspera,
         promocionId,
+        buscarProximoTurno,
     ])
 
     React.useEffect(() => {
@@ -1444,6 +1464,26 @@ export default function BookingFlow(props: any) {
                 if (data?.success) {
                     const available=personal?.hora ? (data.slots || []).filter((s:Slot)=>s.hora===personal.hora) : data.slots || []
                     setSlots(available)
+                    if (linkHorario && !horarioLinkAplicado.current && servicioId === bookingServiceId &&
+                        equipoId === bookingQuery.get("equipo_id") && fecha === bookingQuery.get("fecha")) {
+                        horarioLinkAplicado.current = true
+                        const slot = available.find((s: Slot) => s.hora === bookingQuery.get("hora") && !s.lleno && s.disponibles > 0)
+                        if (slot) {
+                            setHora(slot.hora)
+                            setEquipoIdReservado(slot.equipo_id || equipoId)
+                            setStepId("checkout")
+                        } else {
+                            setErrorSlots("Este horario ya no está disponible. Podés elegir otro.")
+                            setStepId("hora")
+                        }
+                    }
+                    if (primerTurnoSolicitado.current === fecha) {
+                        primerTurnoSolicitado.current = ""
+                        const minimo = fecha === getHoyBAISO() ? getMinutosAhoraBA() : -1
+                        const first = firstSlotAfterBasket(fecha, available as Slot[], basket, activeBasketId.current, minimo)
+                        if (first) return elegirHora(first.hora, first.equipo_id, true)
+                        setErrorSlots("Ese día ya no tiene horarios disponibles después de los turnos del carrito. Volvé a elegir un día.")
+                    }
                     if(personal?.hora && available.some((s:Slot)=>!s.lleno && s.disponibles>0)){
                         const slot=available.find((s:Slot)=>!s.lleno && s.disponibles>0)
                         setHora(slot.hora);setEquipoIdReservado(slot.equipo_id || equipoId)
@@ -1463,7 +1503,12 @@ export default function BookingFlow(props: any) {
                 () =>
                     alive && setErrorSlots("Error al conectar con el servidor.")
             )
-            .finally(() => alive && setLoadingSlots(false))
+            .finally(() => {
+                if (!alive) return
+                if (primerTurnoSolicitado.current === fecha) primerTurnoSolicitado.current = ""
+                setEligiendoPrimerTurno(false)
+                setLoadingSlots(false)
+            })
 
         return () => {
             alive = false
@@ -1575,14 +1620,20 @@ export default function BookingFlow(props: any) {
     const ticketLabel = `${ticketTotal} ${ticketTotal === 1 ? "ticket" : "tickets"}`
     const ticketCharge = Math.round(((serviceTicket ? 0 : (servicioElegido?.precio ?? 0)) +
         extrasSeleccionados.reduce((sum, extra) => sum + (extra.cantidad - (productTickets[extra.id] ?? 0)) * extra.precio, 0)) * 100) / 100
+    const periodosCarrito = React.useMemo(() => groupMode ? allocateServiceTickets(ticketPlans, basket) : null, [groupMode, ticketPlans, basket])
+    const canjeCarrito = Boolean(periodosCarrito && usarTickets)
+    const reservaGrupoSinPago = !!negocio?.agenda_sin_pagos || negocio?.metodo_pago === "none"
+    const pagoGrupoOnline = !!negocio?.metodos_pago_disponibles?.includes("mercadopago")
+    const ticketsParaCarrito = ticketPlans.some(plan => Object.values(plan.servicios).some(cantidad => cantidad > 0))
+    const limiteCarrito = 100
     const metodoPagoRequerido = React.useMemo(() => {
-        if (ticketTotal) return false
+        if (ticketTotal || canjeCarrito || (groupMode && reservaGrupoSinPago)) return false
         if (browseOfferId) return true
         if (!negocio) return false
         if (negocio.agenda_sin_pagos) return false
         if (negocio.plan === "gratis" && !negocio.tiene_mp) return false
         return (negocio.metodos_pago_disponibles || []).length > 0
-    }, [negocio,browseOfferId,ticketTotal])
+    }, [negocio,browseOfferId,ticketTotal,canjeCarrito,groupMode,reservaGrupoSinPago])
 
     const metodosDisponibles = React.useMemo(() => {
         if (negocio?.agenda_sin_pagos) return []
@@ -1622,7 +1673,13 @@ export default function BookingFlow(props: any) {
         }
         return out
     }, [negocio, tarjetaDisponible, browseOfferId, groupMode])
-    const pagoGrupoDisponible = !!negocio?.agenda_sin_pagos || negocio?.metodo_pago === "none" || !!negocio?.metodos_pago_disponibles?.includes("mercadopago")
+    const checkoutMethods = candidate || periodosCarrito ? [
+        { key: "tickets", icon: <TicketIcon />, label: "Tickets", detalle: "Usa los tickets de tu suscripción" },
+        ...metodosDisponibles,
+        ...(!metodosDisponibles.length && (!groupMode || reservaGrupoSinPago) ? [{ key: "sin_pago", emoji: "💵", label: "Pagar en el local", detalle: "Confirmá la reserva y pagá en el local" }] : []),
+    ] : metodosDisponibles
+    const checkoutMethod = activeTicketPlan || canjeCarrito ? "tickets" : (candidate || (groupMode && reservaGrupoSinPago)) && !metodosDisponibles.length ? "sin_pago" : metodo
+    const pagoGrupoDisponible = reservaGrupoSinPago || pagoGrupoOnline || ticketsParaCarrito
 
     React.useEffect(() => {
         if (!negocio) return
@@ -1680,7 +1737,7 @@ export default function BookingFlow(props: any) {
     }, [metodoPagoRequerido, metodo, comprobante])
 
     const puedeConfirmar =
-        offerReady && (groupMode ? basket.length>0 && basket.every(item=>!!item.fecha && !!item.hora) : !!fecha && !!hora) && !loadingCuenta && datosPersonalesOkParaBoton && metodoPagoValido
+        offerReady && (groupMode ? basket.length>0 && basket.every(item=>!!item.fecha && !!item.hora) && (canjeCarrito || reservaGrupoSinPago || metodo === "mercadopago") : !!fecha && !!hora) && !loadingCuenta && datosPersonalesOkParaBoton && metodoPagoValido
 
     const STEP_LABELS: Record<string, string> = {
         sucursal: "Sucursal",
@@ -1700,6 +1757,11 @@ export default function BookingFlow(props: any) {
     },[steps,stepId,loadingProf,browseOfferId,offerLoading])
     const stepIndex = Math.max(0, steps.indexOf(stepId))
     const enCheckoutStep = stepId === "checkout"
+    const proximoDia = buscarProximoTurno
+        ? [...diasCandidatos].sort().find(dia => !diasCargando.some(pendiente => pendiente <= dia) &&
+            firstSlotAfterBasket(dia, horariosLibresPorDia[dia] || [], basket, activeBasketId.current,
+                dia === getHoyBAISO() ? getMinutosAhoraBA() : -1))
+        : undefined
 
     React.useEffect(() => {
         if (stepId !== "checkout" || !servicioElegido || !fecha || !hora || browseOfferId || personalKey) return
@@ -1721,7 +1783,7 @@ export default function BookingFlow(props: any) {
     }, [stepId, servicioElegido?.id, servicioElegido?.nombre, servicioElegido?.precio, fecha, hora, equipoIdParaEnviar, profesionalElegido?.id, promoAplicada?.id])
 
     function addOtherService() {
-        if (basket.length >= 8 || !pagoGrupoDisponible) return
+        if (basket.length >= limiteCarrito || !pagoGrupoDisponible) return
         returnToServices(true)
     }
 
@@ -1847,11 +1909,11 @@ export default function BookingFlow(props: any) {
         setEquipoIdReservado(null)
         irSiguientePaso()
     }
-    async function elegirHora(h: string, staffId?: string | null) {
+    async function elegirHora(h: string, staffId?: string | null, directoAConfirmar = false) {
         setHora(h)
         const slotSeleccionado = slots.find((slot) => slot.hora === h)
         const equipoAsignado = esCualquierProfesional
-            ? staffId || slotSeleccionado?.equipo_id || null
+            ? staffId || (!directoAConfirmar && slotSeleccionado?.equipo_id) || null
             : equipoId
         setEquipoIdReservado(equipoAsignado)
         if (equipoAsignado) {
@@ -1894,7 +1956,19 @@ export default function BookingFlow(props: any) {
                     )
             }
         }
-        irSiguientePaso()
+        if (directoAConfirmar) irAPaso("checkout")
+        else irSiguientePaso()
+    }
+
+    function elegirPrimerTurno() {
+        if (!proximoDia || primerTurnoSolicitado.current || eligiendoPrimerTurno) return
+        primerTurnoSolicitado.current = proximoDia
+        setEligiendoPrimerTurno(true)
+        setFecha(proximoDia)
+        setHora("")
+        setEquipoIdReservado(null)
+        setSlotsRevision(revision => revision + 1)
+        irAPaso("hora")
     }
 
     async function enviarListaEspera() {
@@ -1931,28 +2005,6 @@ export default function BookingFlow(props: any) {
         }
     }
 
-    async function checkDuplicado(tipo: "email" | "tel", valor: string) {
-        if (!slug || !valor) return
-        const body: any = { slug }
-        if (tipo === "email") body.checkout_email = valor.trim().toLowerCase()
-        if (tipo === "tel") body.checkout_telefono = valor
-        try {
-            const res = await fetch(`${api}/turnos/check-cliente`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            })
-            const data = await res.json()
-            if (data.existe) {
-                if (tipo === "email")
-                    setEmailError("Este email ya tiene un turno activo.")
-                else setTelError("Este número ya tiene un turno activo.")
-            }
-        } catch {
-            // silencioso, no bloquea si falla la red
-        }
-    }
-
     function onBlurEmail() {
         if (!email) return
         if (!email.includes("@")) {
@@ -1960,7 +2012,6 @@ export default function BookingFlow(props: any) {
             return
         }
         setEmailError("")
-        checkDuplicado("email", email)
     }
     function onBlurTelefono() {
         if (!telefono) return
@@ -1971,7 +2022,6 @@ export default function BookingFlow(props: any) {
             return
         }
         setTelError("")
-        checkDuplicado("tel", `${pais.dial}${telefonoDigits}`)
     }
 
     function manejarArchivo(file: File | null) {
@@ -2032,9 +2082,9 @@ export default function BookingFlow(props: any) {
         }
 
         if (groupMode && basket.length) {
-            if (!sinPago && !negocio?.agenda_sin_pagos && negocio?.metodo_pago !== "none" && metodo !== "mercadopago") {
+            if (!canjeCarrito && !reservaGrupoSinPago && metodo !== "mercadopago") {
                 setSubmitEstado("error")
-                setSubmitError("El pago único de varios turnos se realiza con Mercado Pago.")
+                setSubmitError("Para varios turnos, elegí un método que confirme sin aprobación manual.")
                 return
             }
             if (basket.some(item => !item.fecha || !item.hora)) {
@@ -2049,15 +2099,17 @@ export default function BookingFlow(props: any) {
                 return
             }
             try {
-                const paid = !sinPago && !negocio?.agenda_sin_pagos && negocio?.metodo_pago !== "none"
-                const endpoint = paid ? "/api/create-group-preference" : "/turnos/reservar-grupo"
+                const paid = !canjeCarrito && !reservaGrupoSinPago
+                const endpoint = canjeCarrito ? `/membresias/${encodeURIComponent(slug)}/canjear-grupo`
+                    : paid ? "/api/create-group-preference" : "/turnos/reservar-grupo"
                 const response = await fetch(api + endpoint, {
                     method: "POST",
                     headers: {"Content-Type":"application/json", ...bookingHeaders()},
                     body: JSON.stringify({slug,nombre:nombre.trim(),apellido:apellido.trim(),
                         telefono:`${pais.dial}${telefonoDigits}`,email:email.trim(),
-                        reservas:basket.map(item => ({servicio_id:item.servicio_id,equipo_id:item.equipo_id,
-                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id}))}),
+                        reservas:basket.map((item, index) => ({servicio_id:item.servicio_id,equipo_id:item.equipo_id,
+                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id,
+                            ...(canjeCarrito ? { periodo_id: periodosCarrito?.[index] } : {})}))}),
                 })
                 const result = await response.json()
                 if (!response.ok) throw new Error(result.error || "No se pudieron confirmar los turnos.")
@@ -2067,6 +2119,7 @@ export default function BookingFlow(props: any) {
             } catch (error: any) {
                 setSubmitEstado("error")
                 setSubmitError(error?.message || "No se pudo procesar el carrito.")
+                if (canjeCarrito) setTicketRevision(value => value + 1)
             }
             return
         }
@@ -2264,11 +2317,11 @@ export default function BookingFlow(props: any) {
         }
     }
 
-    const esSena =
+    const esSena = !canjeCarrito &&
         !ticketTotal && !browseOfferId && !negocio?.agenda_sin_pagos && negocio?.metodo_pago === "sena" &&
         (!!servicioElegido || (groupMode && basket.length>0)) &&
         metodo !== "efectivo"
-    const totalServicioYExtras = ticketTotal ? ticketCharge : groupMode && basket.length
+    const totalServicioYExtras = canjeCarrito ? 0 : ticketTotal ? ticketCharge : groupMode && basket.length
         ? basket.reduce((sum,item)=>sum+item.precio,0)
         : (servicioElegido?.precio ?? 0) + totalExtras || null
     const montoASenar =
@@ -2503,8 +2556,18 @@ export default function BookingFlow(props: any) {
                                 stepIndex={stepIndex}
                                 labels={STEP_LABELS}
                                 accent={accent}
-                                onJump={irAPaso}
+                                onJump={eligiendoPrimerTurno ? () => {} : irAPaso}
                             />
+                        )}
+
+                        {stepId === "fecha" && (proximoDia || eligiendoPrimerTurno) && (
+                            <button type="button" onClick={elegirPrimerTurno} disabled={eligiendoPrimerTurno}
+                                style={{ position: "fixed", right: "max(16px, env(safe-area-inset-right))",
+                                    bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", zIndex: 3100, padding: "9px 12px", fontSize: 12,
+                                    border: 0, borderRadius: 999, background: accent, color: "#fff", fontFamily: "inherit",
+                                    fontWeight: 700, boxShadow: "0 5px 18px #14281f38", cursor: "pointer" }}>
+                                {eligiendoPrimerTurno ? "Buscando primer turno…" : "Primer turno disponible"}
+                            </button>
                         )}
 
                         <AnimatePresence mode="wait" initial={false}>
@@ -2657,6 +2720,7 @@ export default function BookingFlow(props: any) {
                                     <div>
                                         {stepIndex>0 && <BookingBackButton onClick={volverPaso} />}
                                         <StepTitle title="Elegí el día" />
+                                        {repetirReserva && servicioElegido && <p style={{ margin: "0 0 12px" }}>{servicioElegido.nombre}</p>}
                                         {promoElegida?.dias_semana != null && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"0 0 12px"}}>Esta promo se aplica los {promoDaysLabel(promoElegida.dias_semana)} dentro de su vigencia.</p>}
                                         {promoElegida?.tipo === "descuento" && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"-4px 0 14px"}}>Los días OFF tienen descuento. Las demás fechas se reservan al precio normal.</p>}
                                         <DiasBlock
@@ -2681,7 +2745,7 @@ export default function BookingFlow(props: any) {
 
                                 {stepId === "hora" && (
                                     <div>
-                                        <BookingBackButton onClick={volverPaso} />
+                                        {!eligiendoPrimerTurno && <BookingBackButton onClick={volverPaso} />}
                                         <StepTitle title="Elegí el horario" />
                                         <HorarioBlock
                                             accent={accent}
@@ -2961,11 +3025,8 @@ export default function BookingFlow(props: any) {
                                 }}
                             />
 
-                            {groupMode && ticketPlans.length > 0 && <p style={{ fontSize: 12, margin: 0 }}>Los tickets se canjean confirmando un turno por vez.</p>}
-                            {candidate && <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 650, color: "var(--bf-text)" }}>
-                                <input type="checkbox" checked={usarTickets} onChange={event => setUsarTickets(event.target.checked)} />
-                                Usar tickets de {candidate.nombre}
-                            </label>}
+                            {canjeCarrito && <FilaResumen label="Tickets aplicados" valor={`${basket.length} tickets`} />}
+                            {groupMode && !periodosCarrito && ticketsParaCarrito && <p style={{ fontSize: 12, margin: 0 }}>Para canjear el carrito necesitás un ticket compatible por cada turno.</p>}
                             {ticketTotal > 0 && <FilaResumen label={serviceTicket ? (ticketTotal === 1 ? "Ticket aplicado al servicio" : "Tickets aplicados al servicio y productos") : "Tickets aplicados a productos"}
                                 valor={ticketLabel} />}
                             {ticketTotal > 0 && ticketCharge > 0 && <p style={{ fontSize: 12, margin: 0 }}>El saldo se paga con Mercado Pago.</p>}
@@ -3016,7 +3077,7 @@ export default function BookingFlow(props: any) {
                             )}
                         </BookingCheckoutSummary>
 
-                        {!ticketTotal && metodosDisponibles.length > 0 && (
+                        {checkoutMethods.length > 0 && (
                             <>
                                 <div
                                     style={{
@@ -3030,12 +3091,15 @@ export default function BookingFlow(props: any) {
                                 </div>
 
                                 <PagoBlock
-                                    metodos={metodosDisponibles}
-                                    seleccionado={metodo}
-                                    onSelect={(k: MetodoKey) => {
-                                        setMetodo((prev) =>
-                                            prev === k ? "" : k
-                                        )
+                                    metodos={checkoutMethods}
+                                    seleccionado={checkoutMethod}
+                                    onSelect={(k: CheckoutMethod) => {
+                                        if (k === "tickets") {
+                                            setUsarTickets(true)
+                                        } else {
+                                            setUsarTickets(false)
+                                            setMetodo(k === "sin_pago" || checkoutMethod === k ? "" : k)
+                                        }
                                         if (k !== "transferencia") {
                                             setComprobante(null)
                                             setErrorArchivo("")
@@ -3091,6 +3155,7 @@ export default function BookingFlow(props: any) {
                         >
                             {submitEstado === "loading"
                                 ? "Procesando..."
+                                : canjeCarrito ? "Confirmar con tickets"
                                 : ticketTotal ? (ticketCharge > 0 ? bookingPaymentLabel("mercadopago", "Confirmar reserva") : "Confirmar con tickets")
                                 : bookingPaymentLabel(
                                     browseOfferId ? "mercadopago" : metodoPagoRequerido && Number(totalServicioYExtras) > 0 ? metodo : "",
@@ -3131,10 +3196,10 @@ export default function BookingFlow(props: any) {
                             }}
                             onRemove={() => removeBasketItem(item.id)}
                         />)}
-                        {!pagoGrupoDisponible && <p style={{fontSize:13,color:"#6b7280"}}>Para pagar varios turnos juntos, este negocio necesita tener Mercado Pago habilitado.</p>}
-                        <button type="button" disabled={basket.length>=8 || !pagoGrupoDisponible} onClick={addOtherService} style={{width:"100%",padding:15,border:`1px solid ${accent}`,borderRadius:12,background:"#fff",color:accent,fontWeight:700,fontSize:14,cursor:"pointer",opacity:basket.length>=8 || !pagoGrupoDisponible ? .5 : 1}}>+ Agregar otro servicio</button>
+                        {!pagoGrupoDisponible && <p style={{fontSize:13,color:"#6b7280"}}>Las reservas múltiples requieren tickets, reserva sin pago o pago online. Transferencia y efectivo se coordinan de a un turno.</p>}
+                        <button type="button" disabled={basket.length>=limiteCarrito || !pagoGrupoDisponible} onClick={addOtherService} style={{width:"100%",padding:15,border:`1px solid ${accent}`,borderRadius:12,background:"#fff",color:accent,fontWeight:700,fontSize:14,cursor:"pointer",opacity:basket.length>=limiteCarrito || !pagoGrupoDisponible ? .5 : 1}}>+ Agregar otro servicio</button>
                         <div style={{display:"flex",justifyContent:"space-between",padding:"20px 2px",fontWeight:700}}><span>{ticketTotal ? "Total de la reserva" : "Total de los servicios"}</span><span>{ticketTotal ? `${ticketLabel}${ticketCharge ? ` + ${formatearMoneda(ticketCharge)}` : ""}` : formatearMoneda(basket.reduce((sum,item)=>sum+item.precio,0))}</span></div>
-                        <button type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}} style={{width:"100%",padding:15,border:0,borderRadius:12,background:accent,color:"#fff",fontWeight:700,cursor:"pointer"}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? ticketTotal && !ticketCharge ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
+                        <button type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}} style={{width:"100%",padding:15,border:0,borderRadius:12,background:accent,color:"#fff",fontWeight:700,cursor:"pointer"}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? canjeCarrito || (ticketTotal && !ticketCharge) ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
                     </div>
                 </OverlayFade>}</AnimatePresence>
             </>}
@@ -5329,7 +5394,7 @@ export function PagoBlock({
     const [avisoCbu, setAvisoCbu] = React.useState("")
     if (metodos.length === 0) return null
     const transferenciaActiva = seleccionado === "transferencia"
-    const visibles = transferenciaActiva
+    const visibles = transferenciaActiva && !metodos.some((m: any) => m.key === "tickets")
         ? metodos.filter((m: any) => m.key === "transferencia")
         : metodos
     const hayDatosBancarios =
@@ -5396,7 +5461,7 @@ export function PagoBlock({
                                     flexShrink: 0,
                                 }}
                             >
-                                {logos[m.key] ? (
+                                {m.icon ?? (logos[m.key] ? (
                                     <img
                                         src={logos[m.key]}
                                         alt={m.label}
@@ -5410,7 +5475,7 @@ export function PagoBlock({
                                     <span style={{ fontSize: 17 }}>
                                         {m.emoji}
                                     </span>
-                                )}
+                                ))}
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <div

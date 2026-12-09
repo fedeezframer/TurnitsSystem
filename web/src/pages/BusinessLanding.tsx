@@ -1,15 +1,19 @@
+import { PublicationDialog, usePublicationBlock, type Publication, type PublicationReview } from "../components/PublicationDialog"
 import BusinessLocations from "../components/BusinessLocations"
 import { MembershipCatalog, type Membership } from "./MembershipCatalog"
-import BookingLogin from "../components/BookingLogin"
+import BookingLogin, { readBookingToken } from "../components/BookingLogin"
 import * as React from "react"
 import { Link, useParams } from "react-router"
+import AgendaClosed, { MissingPage } from "./AgendaClosed"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { appConfig } from "../config"
 import BrandPreloader from "../components/BrandPreloader"
 import { SocialIcon } from "../components/SocialIcon"
 import whatsappLogo from "../components/whatsapp-icon.svg"
+import repeatBookingIcon from "../components/iconmind_save-for-later-outline-thin.svg"
 import arrowUpRightIcon from "../components/bi_arrow-up-short.svg"
 import { enlacesPublicos } from "../shared/socials.js"
+import { bookingTheme } from "../shared/appearance.js"
 import { promoAppliesOn, promoDaysLabel } from "../shared/promotions.js"
 import "./BusinessLanding.css"
 
@@ -17,7 +21,6 @@ import "./BusinessLanding.css"
 // Reúne lo que más impacta en la reserva (Offer por subasta, combos y
 // promociones) con datos que el negocio ya configura desde el panel.
 
-const DEFAULT_COLOR = "#196b1f"
 const money = (value: number) => `$${Number(value || 0).toLocaleString("es-AR")}`
 const maskedIcon = (source: string): React.CSSProperties => ({ maskImage: `url("${source}")`, WebkitMaskImage: `url("${source}")` })
 
@@ -53,8 +56,9 @@ interface Promo {
 }
 interface Service { id: string; nombre: string; precio: number; duracion: number; descripcion?: string; imagen_url?: string | null; reservas_90d?: number; orden?: number }
 interface Member { id: string; nombre: string; apellido?: string; color?: string; foto_url?: string | null }
-interface Review { id: string; nombre: string; comentario?: string; puntuacion: number; created_at?: string }
-interface Branch { id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
+type Review = PublicationReview & { created_at?: string }
+interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
+interface Branch { equipo_ids?: string[]; id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
 function LoopingWorkList({ children, active, duration }: { children: (group: number) => React.ReactNode; active: boolean; duration: number }) {
   const list = React.useRef<HTMLDivElement>(null)
@@ -124,25 +128,14 @@ function offerLink(slug: string, offer: Offer) {
   return `/agenda/${encodeURIComponent(slug)}?${params}`
 }
 
-function NotFound({ message, detail }: { message: string; detail: string }) {
-  return (
-    <main className="app-page">
-      <section className="app-card">
-        <img className="app-brand" src={appConfig.logoUrl} alt="Turnits" />
-        <h1>{message}</h1>
-        <p>{detail}</p>
-        <Link className="app-button" to="/">Ir a Turnits</Link>
-      </section>
-    </main>
-  )
-}
-
 export default function BusinessLanding() {
   const slug = (useParams().slug || "").trim().toLowerCase()
   const [state, setState] = React.useState<"loading" | "ready" | "missing" | "paused">("loading")
   const [negocio, setNegocio] = React.useState<any>(null)
   const [perfil, setPerfil] = React.useState<any>(null)
   const [reviews, setReviews] = React.useState({ promedio: 0, cantidad: 0 })
+  const [selectedPublication, setSelectedPublication] = React.useState<{ slug: string; item: Publication } | null>(null)
+  const { blocked: publicationsBlocked, setBlocked: setPublicationsBlocked } = usePublicationBlock(slug)
   const [reviewItems, setReviewItems] = React.useState<Review[]>([])
   const [memberships, setMemberships] = React.useState<Membership[]>([])
   const [promos, setPromos] = React.useState<Promo[]>([])
@@ -152,8 +145,26 @@ export default function BusinessLanding() {
     }
   }, [memberships.length])
   const [services, setServices] = React.useState<Service[]>([])
+  const [memberServiceIds, setMemberServiceIds] = React.useState<Record<string, string[]>>({})
   const [members, setMembers] = React.useState<Member[]>([])
   const [branches, setBranches] = React.useState<Branch[]>([])
+  const [bookingToken, setBookingToken] = React.useState(readBookingToken)
+  const [repeatBooking, setRepeatBooking] = React.useState<{slug: string; turno: RepeatBooking} | null>(null)
+  React.useEffect(() => {
+    setRepeatBooking(null)
+    if (!slug || !bookingToken) return
+    const controller = new AbortController()
+    fetch(`${appConfig.apiUrl}/browse/mi-cuenta/repetir?slug=${encodeURIComponent(slug)}`, {
+      headers: { Authorization: `Bearer ${bookingToken}` }, cache: "no-store", signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) return
+      const data = await response.json()
+      if (!controller.signal.aborted && readBookingToken() === bookingToken && data.success && data.turno) {
+        setRepeatBooking({ slug, turno: data.turno })
+      }
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [bookingToken, slug])
   const [locationsOpen, setLocationsOpen] = React.useState(false)
   const [availability, setAvailability] = React.useState<Record<string, { date: string; time: string } | null>>({})
   const [todaySlots, setTodaySlots] = React.useState<number | null>(null)
@@ -184,7 +195,7 @@ export default function BusinessLanding() {
   React.useEffect(() => {
     if (!slug) return
     const controller = new AbortController()
-    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMembers([]); setBranches([]); setLocationsOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
+    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMemberServiceIds({}); setMembers([]); setBranches([]); setLocationsOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
     const s = encodeURIComponent(slug)
     getJson(`/negocio/${s}`, controller.signal).then(data => {
       if (controller.signal.aborted) return
@@ -215,11 +226,27 @@ export default function BusinessLanding() {
       const memberList: Member[] = team.equipo || []
       const base: Service[] = srv.servicios || []
       const byMember = await Promise.all(memberList.map(member => getJson(`/servicios/${s}?equipo_id=${encodeURIComponent(member.id)}`, controller.signal).catch(() => ({ servicios: [] }))))
-      if (!controller.signal.aborted) showServices([...base, ...byMember.flatMap(data => data.servicios || [])])
+      if (controller.signal.aborted) return
+      setMemberServiceIds(Object.fromEntries(memberList.map((member, index) => [
+        member.id, (byMember[index].servicios || []).map((service: Service) => service.id),
+      ])))
+      showServices([...base, ...byMember.flatMap(data => data.servicios || [])])
     })
     return () => controller.abort()
   }, [slug])
 
+  const repeat = repeatBooking?.slug === slug ? repeatBooking.turno : null
+  const repeatBranch = repeat && branches.find(branch => branch.id === (repeat.sucursal_id || "principal"))
+  const repeatMember = repeat && members.find(member => member.id === repeat.equipo_id)
+  const repeatLink = repeat && services.some(service => service.id === repeat.servicio_id) &&
+    (repeatMember || (!repeat.equipo_id && !members.length)) && (repeatBranch || (!branches.length && !repeat.sucursal_id)) &&
+    (!repeatBranch || !repeatMember || repeatBranch.equipo_ids?.includes(repeatMember.id)) &&
+    (!repeatMember || memberServiceIds[repeatMember.id]?.includes(repeat.servicio_id))
+    ? `/agenda/${encodeURIComponent(slug)}?${new URLSearchParams({
+        servicio_id: repeat.servicio_id, repetir: "1",
+        ...(repeatBranch ? { sucursal_id: repeatBranch.id } : {}),
+        ...(repeatMember ? { equipo_id: repeatMember.id } : {}),
+      })}` : ""
   const hasServices = services.length > 0
   React.useEffect(() => {
     if (state !== "ready" || !members.length || !hasServices) return
@@ -324,11 +351,11 @@ export default function BusinessLanding() {
     if (offers.length && offers.some(o => Date.parse(o.cierre) <= serverNow)) loadOffers()
   }, [serverNow > 0 && offers.some(o => Date.parse(o.cierre) <= serverNow), loadOffers])
 
-  if (!slug || state === "missing") return <NotFound message="No encontramos este negocio" detail="Revisá el enlace o buscá el negocio desde Turnits." />
-  if (state === "paused") return <NotFound message="Agenda no disponible por ahora" detail="Este negocio pausó temporalmente sus reservas." />
+  if (!slug || state === "missing") return <MissingPage />
+  if (state === "paused") return <AgendaClosed />
   if (state === "loading") return <BrandPreloader />
 
-  const color = /^#[0-9a-f]{6}$/i.test(negocio?.tema?.acento || "") ? negocio.tema.acento : /^#[0-9a-f]{6}$/i.test(negocio?.tema?.primario || "") ? negocio.tema.primario : DEFAULT_COLOR
+  const color = bookingTheme(negocio?.tema, negocio?.plan !== "gratis").acento
   const style = { "--bl-color": color, "--bl-ink": readableAccent(color) } as React.CSSProperties
   const name = title || "Negocio"
   const logo = !logoFailed && (perfil?.foto_perfil_url || negocio?.logo_url)
@@ -338,7 +365,7 @@ export default function BusinessLanding() {
   const locality = [perfil?.ciudad, perfil?.provincia].filter(Boolean).join(", ")
   const address = [branchAddress || perfil?.direccion, locality && (!branchAddress || !perfil?.ciudad || !branchAddress.toLocaleLowerCase("es-AR").includes(String(perfil.ciudad).toLocaleLowerCase("es-AR"))) ? locality : ""].filter(Boolean)
   const socials = perfil ? enlacesPublicos(perfil) : []
-  const works = (Array.isArray(perfil?.fotos) ? perfil.fotos : []).filter((url: unknown): url is string => typeof url === "string" && !!url).map((url: string) => ({ url, post: perfil?.publicaciones?.[url], description: perfil?.publicaciones?.[url]?.descripcion || perfil?.titulos_fotos?.[url] || "" }))
+  const works = publicationsBlocked ? [] : (Array.isArray(perfil?.fotos) ? perfil.fotos : []).filter((url: unknown): url is string => typeof url === "string" && !!url).map((url: string) => ({ url, post: perfil?.publicaciones?.[url], description: perfil?.publicaciones?.[url]?.descripcion || perfil?.titulos_fotos?.[url] || "" }))
   const rankedMembers = [...members].sort((a, b) => {
     const left = availability[a.id], right = availability[b.id]
     return (left ? `${left.date}T${left.time}` : "9999").localeCompare(right ? `${right.date}T${right.time}` : "9999")
@@ -411,7 +438,7 @@ export default function BusinessLanding() {
           <div style={{ background: "linear-gradient(110deg, color-mix(in srgb, var(--bl-color) 10%, white), white 55%)", color: "var(--bl-ink)" }}>
             <div style={{ width: "min(calc(100% - 34px), 1160px)", margin: "0 auto", padding: "9px 0", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px 16px" }}>
               <img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" style={{ width: "clamp(68px, 24vw, 108px)", height: 28, objectFit: "contain", objectPosition: "left" }} />
-              <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" />
+              <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" onSession={setBookingToken} />
             </div>
           </div>
           <div className="bl-bar" style={{ position: "relative" }}>
@@ -441,7 +468,7 @@ export default function BusinessLanding() {
                 <span>{address.map((line, i) => <React.Fragment key={i}>{i > 0 && <br />}{line}</React.Fragment>)}</span>
               </a>
             )}
-            {reviews.cantidad >= 5 && reviewItems.length > 0 && <a className="bl-info-item bl-reviews" href="#bl-reviews" aria-label={`${reviews.cantidad} reseñas, calificación ${reviews.promedio.toLocaleString("es-AR")} de 5`}>
+            {reviewItems.length > 0 && <a className="bl-info-item bl-reviews" href="#bl-reviews" aria-label={`${reviews.cantidad} reseñas, calificación ${reviews.promedio.toLocaleString("es-AR")} de 5`}>
               <strong className="bl-review-score">{reviews.promedio.toLocaleString("es-AR")}</strong>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.500 2.900 6 6.600.8-4.900 4.500 1.300 6.500L12 17l-5.900 3.300 1.300-6.500L2.500 9.300l6.600-.8z" /></svg>
               <span>{reviews.cantidad} {reviews.cantidad === 1 ? "reseña" : "reseñas"}</span>
@@ -451,6 +478,11 @@ export default function BusinessLanding() {
           <button className="bl-share" type="button" onClick={sharePage}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m0 0L7.5 7.5M12 3l4.5 4.5M5 13.5v5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-5" /></svg>Compartir página</button>
           {shareStatus && <span className="bl-share-status" role="status">{shareStatus}</span>}
         </section>
+
+        {bookingToken && repeatLink && <Link className="bl-repeat-booking" to={repeatLink}>
+          <i className="bl-mask-icon" style={maskedIcon(repeatBookingIcon)} aria-hidden="true" />
+          Reservar lo mismo
+        </Link>}
 
         <nav className="bl-nav" aria-label="Explorar este negocio">
           {services.length > 0 && <a href="#bl-services">Servicios</a>}
@@ -493,9 +525,9 @@ export default function BusinessLanding() {
         {members.length > 0 && services.length > 0 && <section className="bl-section bl-availability"><div className="bl-section-heading"><div><h2>Tu próximo turno, más cerca</h2><p>Una vista rápida de los horarios de nuestro equipo.</p></div><Link to={`/agenda/${enc}`}>Ver agenda</Link></div><div className="bl-list">{rankedMembers.slice(0, 6).map((member) => {
           const next = availability[member.id], initials = `${member.nombre?.[0] || ""}${member.apellido?.[0] || ""}`.toUpperCase()
           const memberColor = /^#[0-9a-f]{6}$/i.test(member.color || "") ? member.color : color
-          return <Link className="bl-member" key={member.id} to={`/agenda/${enc}?equipo_id=${encodeURIComponent(member.id)}`}>
+          return <Link className="bl-member" key={member.id} to={`/agenda/${enc}?${new URLSearchParams({ equipo_id: member.id, proximo_turno: "1" })}`}>
             <span className="bl-avatar" style={{ "--member-color": memberColor } as React.CSSProperties}>{member.foto_url ? <img src={member.foto_url} alt="" /> : initials || member.nombre?.[0]}</span>
-            <span className="bl-member-copy"><strong>{member.nombre} {member.apellido}</strong><small>{next ? <>Disponible <b>{timeUntil(next.date, next.time)}</b></> : "Ver disponibilidad"}</small></span>
+            <span className="bl-member-copy"><strong>{member.nombre} {member.apellido}</strong><small>{next ? <>Disponible <b>{timeUntil(next.date, next.time)}</b></> : "Ver disponibilidad"}</small><span className="bl-member-next">Agendar próximo turno</span></span>
             <span className="bl-member-arrow" aria-hidden="true"><i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} /></span>
           </Link>
         })}</div></section>}
@@ -509,10 +541,11 @@ export default function BusinessLanding() {
           </article>
         })}</div></section>}
 
+        {publicationsBlocked && <section className="bl-section"><p>Bloqueaste las publicaciones de este negocio.</p><button type="button" onClick={() => setPublicationsBlocked(false)}>Desbloquear autor</button></section>}
         {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList active={works.length > 1} duration={Math.ceil(4 / works.length) * works.length * 12}>{group => Array.from({ length: works.length > 1 ? Math.ceil(4 / works.length) : 1 }, () => works).flat().map(({ url, post, description }, index) => {
           const linked = services.find(service => service.id === post?.servicio_id)
           const duplicate = group !== 1 || index >= works.length
-          return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><div className="bl-work-photo"><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></div><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
+          return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={() => setSelectedPublication({ slug, item: { url, post, description } })}><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></button><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
         })}</LoopingWorkList></section>}
 
         {rankedPromos.length > 0 && <section id="bl-promos" className="bl-section bl-promotions"><div className="bl-section-heading"><div><h2>Más para vos, por menos</h2><p>Combos y beneficios para tu próxima visita.</p></div></div><div className="bl-promo-grid">{rankedPromos.map(promoCard)}</div></section>}
@@ -524,7 +557,7 @@ export default function BusinessLanding() {
           )} />
         </section>}
 
-        {reviews.cantidad >= 5 && reviewItems.length > 0 && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Lo dicen quienes ya vinieron</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</p></div></div><div className="bl-review-list">{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</div></section>}
+        {reviewItems.length > 0 && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} {reviews.cantidad === 1 ? "reseña" : "reseñas"}</p></div></div><div className="bl-review-list">{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</div></section>}
 
         <section className="bl-final-cta"><h2>¿Ya sabés cuándo venís?</h2><p>Elegí el servicio y reservá en pocos pasos.</p><Link to={`/agenda/${enc}`}>Encontrar mi turno</Link></section>
 
@@ -533,6 +566,16 @@ export default function BusinessLanding() {
 
         <footer className="bl-footer"><img src="/assets/turnits-logo-completo.png" alt="Turnits" /></footer>
       </div>
+      {selectedPublication?.slug === slug && !publicationsBlocked && <PublicationDialog
+        key={selectedPublication.item.url}
+        publication={selectedPublication.item}
+        author={name}
+        serviceName={services.find(service => service.id === selectedPublication.item.post?.servicio_id)?.nombre || selectedPublication.item.post?.servicio_nombre}
+        api={appConfig.apiUrl}
+        slug={slug}
+        onBlock={() => { setPublicationsBlocked(true); setSelectedPublication(null) }}
+        onClose={() => setSelectedPublication(null)}
+      />}
     </main>
   )
 }
