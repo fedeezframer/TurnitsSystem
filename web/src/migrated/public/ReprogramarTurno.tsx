@@ -3,7 +3,6 @@ import { bookingTheme } from "../../shared/appearance.js"
 import { readableAccent } from "../../shared/readable-accent"
 import * as React from "react"
 
-import { motion, AnimatePresence } from "framer-motion"
 
 // ─────────────────────────────────────────────────────────────
 // ReprogramarTurno — página standalone (llega vía link del mail).
@@ -176,7 +175,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
 
     // ── 2) Precalcular días llenos del mes visible ─────────────
     React.useEffect(() => {
-        if (estado !== "form" || modo !== "reprogramar") return
+        if (estado !== "form" || modo !== "reprogramar" || nuevaFecha) return
         if (!slug || Object.keys(horarios).length === 0) return
         const controller = new AbortController()
 
@@ -241,7 +240,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
         }
         void run()
         return () => controller.abort()
-    }, [baseUrl, estado, excepciones, horarios, hoyBA, modo, monthOffset, slug])
+    }, [baseUrl, estado, excepciones, horarios, hoyBA, modo, monthOffset, nuevaFecha, slug])
 
     // ── 3) Fetch horarios del día elegido ──────────────────────
     React.useEffect(() => {
@@ -337,12 +336,6 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
     const unidad = minutosCancelacion % 1440 === 0 ? "day" : minutosCancelacion % 60 === 0 ? "hour" : "minute"
     const plazo = new Intl.NumberFormat("es-AR", { style: "unit", unit: unidad, unitDisplay: "long" })
         .format(minutosCancelacion / (unidad === "day" ? 1440 : unidad === "hour" ? 60 : 1))
-    const volver = () => {
-        setSubmitError("")
-        setModo("gestionar")
-    }
-    const showBack = turno && (estado === "form" || estado === "pendiente_ya") && modo !== "gestionar"
-
     function contenido() {
         if (estado === "error") return <Status title="No pudimos abrir tu turno" text={errorMsg} />
         if (estado === "cancelado") return <Status title="Turno cancelado" text={canceladoAhora
@@ -357,14 +350,18 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
                 ? "Si pagaste una seña, la devolución depende de las condiciones del negocio."
                 : `El plazo para cancelar es de ${plazo} antes del turno. Contactá al negocio para pedir una cancelación.`} />
             {submitError && <p role="alert" className="rs-error">{submitError}</p>}
-            {puedeCancelar && <button type="button" className="rs-button rs-danger" disabled={submitting} onClick={cancelarTurno}>
-                {submitting ? "Cancelando…" : "Confirmar cancelación"}
-            </button>}
+            <div className="rs-actions">
+                <button type="button" className="rs-button rs-outline" disabled={submitting}
+                    onClick={() => { setSubmitError(""); setModo("gestionar") }}>Mantener mi turno</button>
+                {puedeCancelar && <button type="button" className="rs-button rs-danger" disabled={submitting} onClick={cancelarTurno}>
+                    {submitting ? "Cancelando…" : "Confirmar cancelación"}
+                </button>}
+            </div>
         </>
 
         if (estado === "pendiente_ya") return <>
             <Status title="Reprogramación pendiente" text="El negocio todavía tiene que confirmar el cambio. Tu turno actual sigue vigente." />
-            {puedeCancelar && modo === "gestionar" && <button type="button" className="rs-button rs-outline" onClick={abrirCancelacion}>Cancelar turno</button>}
+            {puedeCancelar && <button type="button" className="rs-button rs-outline" onClick={abrirCancelacion}>Cancelar turno</button>}
         </>
         if (estado === "no_disponible") return <Status title="El turno ya no se puede reprogramar" text={errorMsg} />
         if (modo === "gestionar") return <>
@@ -375,6 +372,34 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
             </div>
         </>
 
+        if (nuevaFecha) return <>
+            <p className="rs-step">Paso 2 de 2</p>
+            <h1>Elegí un horario</h1>
+            <div className="rs-date-selection">
+                <p className="rs-description">{formatDate(nuevaFecha)}</p>
+                <button type="button" className="rs-change-date" disabled={submitting} onClick={() => {
+                    setNuevaFecha("")
+                    setNuevaHora("")
+                    setSubmitError("")
+                }}>Cambiar fecha</button>
+            </div>
+            <section className="rs-times" aria-label="Horarios disponibles">
+                {slotsLoading ? <p role="status">Buscando horarios…</p>
+                    : slotsDisponibles.length === 0 ? <p role="status">No hay horarios libres ese día. Probá otra fecha.</p>
+                    : <div className="rs-slots">
+                        {slotsDisponibles.map(slot => <button type="button" key={slot.hora} className="rs-slot" disabled={submitting}
+                            aria-pressed={nuevaHora === slot.hora} onClick={() => { setSubmitError(""); setNuevaHora(slot.hora) }}>
+                            {slot.hora}
+                        </button>)}
+                    </div>}
+            </section>
+            {submitError && <p role="alert" className="rs-error">{submitError}</p>}
+            <button type="button" className="rs-button rs-primary rs-submit" onClick={handleSubmit}
+                disabled={!nuevaHora || slotsLoading || submitting}>
+                {submitting ? "Enviando…" : "Solicitar reprogramación"}
+            </button>
+        </>
+
         const displayDate = new Date(hoyBA.getFullYear(), hoyBA.getMonth() + monthOffset, 1)
         const year = displayDate.getFullYear()
         const month = displayDate.getMonth()
@@ -383,8 +408,9 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
         const monthLabel = displayDate.toLocaleString("es-AR", { month: "long", year: "numeric" })
 
         return <>
-            <h1>Reprogramá tu turno</h1>
-            <p className="rs-description">Elegí una nueva fecha y horario para enviarle la solicitud al negocio.</p>
+            <p className="rs-step">Paso 1 de 2</p>
+            <h1>Elegí una fecha</h1>
+            <p className="rs-description">Seleccioná el día al que querés mover tu turno.</p>
             <section className="rs-calendar" aria-label="Elegí una fecha">
                 <div className="rs-month">
                     <button type="button" className="rs-nav" aria-label="Mes anterior" disabled={monthOffset <= 0 || submitting}
@@ -417,26 +443,6 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
                     })}
                 </div>
             </section>
-            <AnimatePresence initial={false}>
-                {nuevaFecha && <motion.section className="rs-times" key="horarios"
-                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} aria-label="Horarios disponibles">
-                    <h2>Elegí un horario</h2>
-                    <p className="rs-description">{formatDate(nuevaFecha)}</p>
-                    {slotsLoading ? <p role="status">Buscando horarios…</p>
-                        : slotsDisponibles.length === 0 ? <p role="status">No hay horarios libres ese día. Probá otra fecha.</p>
-                        : <div className="rs-slots">
-                            {slotsDisponibles.map(slot => <button type="button" key={slot.hora} className="rs-slot" disabled={submitting}
-                                aria-pressed={nuevaHora === slot.hora} onClick={() => { setSubmitError(""); setNuevaHora(slot.hora) }}>
-                                {slot.hora}
-                            </button>)}
-                        </div>}
-                </motion.section>}
-            </AnimatePresence>
-            {submitError && <p role="alert" className="rs-error">{submitError}</p>}
-            <button type="button" className="rs-button rs-primary rs-submit" onClick={handleSubmit}
-                disabled={!nuevaFecha || !nuevaHora || slotsLoading || submitting}>
-                {submitting ? "Enviando…" : "Solicitar reprogramación"}
-            </button>
         </>
     }
 
@@ -456,10 +462,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
                 {negocio?.business_name && <p>{negocio.business_name}</p>}
                 <p className="rs-current-date">{formatDate(turno.fecha)} · {turno.hora} h</p>
             </aside>}
-            <div className="rs-card" key={`${estado}-${modo}`}>
-                {showBack && <button type="button" className="rs-back" disabled={submitting} onClick={volver}>
-                    <span aria-hidden="true">←</span> Volver al turno
-                </button>}
+            <div className="rs-card" key={`${estado}-${modo}-${Boolean(nuevaFecha)}`}>
                 {contenido()}
             </div>
         </div>

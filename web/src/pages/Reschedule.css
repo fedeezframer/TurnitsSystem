@@ -77,17 +77,31 @@
   color: var(--rs-accent);
   font-weight: 650;
 }
-.rs-back {
-  display: inline-flex;
+.rs-step {
+  margin: 0 0 9px;
+  color: var(--rs-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+.rs-date-selection {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  margin: -6px 0 13px;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.rs-date-selection .rs-description { margin: 0; }
+.rs-change-date {
+  flex: none;
+  min-height: 38px;
   padding: 0;
-  background: transparent;
   border: 0;
+  background: transparent;
   color: var(--rs-accent);
   font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
