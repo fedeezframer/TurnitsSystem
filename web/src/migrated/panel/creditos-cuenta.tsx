@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { BackButton } from "../../components/BackButton"
-import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
-import "./creditos-agenda.css"
+import { createPortal } from "react-dom"
+import { fetchPanelRead } from "../../shared/panel-requests"
+import "./creditos-cuenta.css"
 
 type Paquete = { creditos: number; precio_ars: number }
 type Creditos = {
@@ -14,16 +15,30 @@ const pesos = new Intl.NumberFormat("es-AR", {
     style: "currency", currency: "ARS", maximumFractionDigits: 0,
 })
 
-export default function CreditosAgenda({ baseUrl, revision }: { baseUrl: string; revision: number }) {
+function creditosUrl(baseUrl: string, slug: string) {
+    return baseUrl.replace(/\/+$/, "") + "/admin/creditos/" + encodeURIComponent(slug)
+}
+
+export async function cargarCreditos(baseUrl: string, slug: string, token: string, signal?: AbortSignal): Promise<Creditos> {
+    const response = await fetchPanelRead(creditosUrl(baseUrl, slug), {
+        headers: { Authorization: "Bearer " + token }, cache: "no-store", signal,
+    })
+    if (!response.ok) throw Error("No pudimos consultar el saldo.")
+    return response.json()
+}
+
+export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
+    baseUrl: string; slug: string; token: string; onClose: () => void
+}) {
     const [datos, setDatos] = useState<Creditos>()
     const [compra, setCompra] = useState<number>()
     const [aviso, setAviso] = useState("")
     const [error, setError] = useState("")
     const dialogo = useRef<HTMLDialogElement>(null)
     const bloqueado = useRef(false)
-    const slug = AgendaPanel_getSlug()
-    const token = AgendaPanel_getToken()
-    const url = baseUrl.replace(/\/+$/, "") + "/admin/creditos/" + encodeURIComponent(slug)
+    const url = creditosUrl(baseUrl, slug)
+
+    useEffect(() => { dialogo.current?.showModal() }, [])
 
     useEffect(() => {
         if (!slug || !token) return
@@ -33,8 +48,8 @@ export default function CreditosAgenda({ baseUrl, revision }: { baseUrl: string;
         const id = params.get("compra_creditos")
         let timer: number | undefined
         const cargar = async () => {
-            const response = await fetch(url, { headers, cache: "no-store", signal: controller.signal })
-            if (response.ok) setDatos(await response.json())
+            const saldo = await cargarCreditos(baseUrl, slug, token, controller.signal)
+            if (!controller.signal.aborted) setDatos(saldo)
         }
         const consultarCompra = async (intento: number) => {
             try {
@@ -56,10 +71,10 @@ export default function CreditosAgenda({ baseUrl, revision }: { baseUrl: string;
                 if (!controller.signal.aborted) setAviso("No pudimos consultar el pago. Volvé a abrir la agenda para revisar el saldo.")
             }
         }
-        void cargar().catch(() => {})
+        void cargar().catch(() => { if (!controller.signal.aborted) setError("No pudimos consultar el saldo.") })
         if (id && params.get("estado_creditos") !== "cancelada") void consultarCompra(1)
         return () => { controller.abort(); window.clearTimeout(timer) }
-    }, [url, slug, token, revision])
+    }, [baseUrl, url, slug, token])
 
     async function comprar(paquete: Paquete) {
         if (bloqueado.current) return
@@ -84,34 +99,32 @@ export default function CreditosAgenda({ baseUrl, revision }: { baseUrl: string;
         }
     }
 
-    if (!datos) return aviso ? <p role="status">{aviso}</p> : null
-    const { incluidos, adicionales, cupo } = datos.saldo
-    return <div className="turnits-creditos">
-        <div>
-            <strong>{incluidos + adicionales} créditos para turnos manuales</strong>
-            <p>{incluidos} de {cupo} incluidos este mes · {adicionales} adicionales</p>
-        </div>
-        {datos.compra_disponible && <button className="agenda-add" type="button"
-            onClick={() => { setError(""); dialogo.current?.showModal() }}>Comprar créditos</button>}
-        {aviso && <p role="status" className="turnits-creditos-aviso">{aviso}</p>}
-        <dialog ref={dialogo} className="agenda-manual-dialog" aria-labelledby="agenda-creditos-title">
-            <div className="agenda-manual-content">
+    return createPortal(
+        <dialog ref={dialogo} className="turnits-creditos-dialog" aria-labelledby="cuenta-creditos-title"
+            onCancel={event => { event.preventDefault(); onClose() }}
+            onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+            <div className="turnits-creditos-content">
                 <header>
-                    <h2 id="agenda-creditos-title">Comprar créditos</h2>
-                    <BackButton onClick={() => dialogo.current?.close()} aria-label="Cerrar compra" />
+                    <h2 id="cuenta-creditos-title">Créditos</h2>
+                    <BackButton onClick={onClose} aria-label="Cerrar créditos" />
                 </header>
-                <p>Los créditos adicionales se acumulan y no vencen. Tu plan sigue igual.</p>
+                {datos ? <p><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> restantes</p>
+                    : !error && <p role="status">Consultando saldo…</p>}
+                {aviso && <p role="status">{aviso}</p>}
+                {datos?.compra_disponible && <>
+                <h3>Comprar créditos</h3>
                 <ul className="turnits-creditos-paquetes">
                     {datos.paquetes.map(paquete => <li key={paquete.creditos}>
                         <div><strong>{paquete.creditos} créditos</strong><span>{pesos.format(paquete.precio_ars)}</span></div>
-                        <button className="agenda-add" type="button" disabled={compra !== undefined}
+                        <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
                             onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
                             {compra === paquete.creditos ? "Abriendo…" : "Comprar"}
                         </button>
                     </li>)}
                 </ul>
+                </>}
                 {error && <p role="alert">{error}</p>}
             </div>
-        </dialog>
-    </div>
+        </dialog>, document.body
+    )
 }

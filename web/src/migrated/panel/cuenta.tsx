@@ -15,6 +15,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
 import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaLoadMpSdk, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
+import CreditosCuenta, { cargarCreditos } from "./creditos-cuenta"
 import { TurnitsPlanIcon } from "./shared"
 import { UserGreeting, PlanEstado, BotonNotificaciones, NotificacionesPanel } from "./inicio"
 
@@ -1167,6 +1168,18 @@ function MenuCuentaPagoRetorno({ api, logo }: { api: string; logo?: string }) {
     return createPortal(<AnimatePresence>{visible && (graciasDemo ? <MenuCuentaGraciasDemo key="thank-you" api={api} logo={logo} onClose={() => { const url = new URL(window.location.href); url.searchParams.delete("gracias"); url.searchParams.delete("status"); window.history.replaceState(window.history.state, "", url.toString()); setVisible(false); setGraciasDemo(false) }} /> : <MenuCuentaPlanesModal key="checkout" api={String(api).replace(/\/+$/, "")} checkoutLogo={logo} planInicial={planInicial} onClose={() => { const url = new URL(window.location.href); url.searchParams.delete("status"); url.searchParams.delete("planes"); window.history.replaceState(window.history.state, "", url.toString()); setVisible(false); setPlanInicial(undefined) }} />)}</AnimatePresence>, document.body)
 }
 
+export function MenuCuentaCreditosRetorno({ api }: { api: string }) {
+    const [visible, setVisible] = useState(() => new URLSearchParams(window.location.search).has("compra_creditos"))
+    if (!visible) return null
+    return <CreditosCuenta baseUrl={api} slug={MenuFooter_getSlug()} token={MenuFooter_getToken()} onClose={() => {
+        const url = new URL(window.location.href)
+        url.searchParams.delete("compra_creditos")
+        url.searchParams.delete("estado_creditos")
+        window.history.replaceState(window.history.state, "", url)
+        setVisible(false)
+    }} />
+}
+
 function MenuCuenta({
     baseUrl,
     logoutUrl,
@@ -1200,6 +1213,18 @@ function MenuCuenta({
     const [email, setEmail] = React.useState("")
     const [plan, setPlan] = React.useState("")
     const [borrarAbierto, setBorrarAbierto] = React.useState(false)
+    const [saldoCreditos, setSaldoCreditos] = React.useState<number>()
+    const [creditosAbierto, setCreditosAbierto] = React.useState(false)
+    const slugCreditos = MenuFooter_getSlug()
+    const tokenCreditos = MenuFooter_getToken()
+    useEffect(() => {
+        if (!abierto || !slugCreditos || !tokenCreditos) return
+        const controller = new AbortController()
+        cargarCreditos(api, slugCreditos, tokenCreditos, controller.signal)
+            .then(({ saldo }) => { if (!controller.signal.aborted) setSaldoCreditos(saldo.incluidos + saldo.adicionales) })
+            .catch(() => { if (!controller.signal.aborted) setSaldoCreditos(undefined) })
+        return () => controller.abort()
+    }, [abierto, api, slugCreditos, tokenCreditos])
     const [planesAbierto, setPlanesAbierto] = React.useState(false)
 
     const triggerRef = React.useRef<HTMLButtonElement>(null)
@@ -1350,6 +1375,10 @@ function MenuCuenta({
 
     return (
         <>
+            {creditosAbierto && <CreditosCuenta baseUrl={api} slug={slugCreditos} token={tokenCreditos} onClose={() => {
+                setCreditosAbierto(false)
+                window.requestAnimationFrame(() => triggerRef.current?.focus())
+            }} />}
             <style>{`.tn-cuenta-name > div { overflow: hidden; text-overflow: ellipsis; }`}</style>
             <button
                 ref={triggerRef}
@@ -1450,14 +1479,6 @@ function MenuCuenta({
                                         }}
                                     />
                                     <MenuCuentaItem
-                                        icon={MenuCuentaIconPlanes}
-                                        label="Planes"
-                                        onClick={() => {
-                                            cerrar()
-                                            navigate("/app/cuenta?seccion=plan")
-                                        }}
-                                    />
-                                    <MenuCuentaItem
                                         innerRef={subRowRef}
                                         icon={MenuCuentaIconInfo}
                                         label="Más información"
@@ -1489,6 +1510,20 @@ function MenuCuenta({
                                         </div>
                                     )}
 
+                                    <MenuCuentaItem
+                                        icon={<img src="/assets/account/akar-icons_ticket.svg" width={18} height={18} alt="" />}
+                                        label="Créditos"
+                                        right={<span aria-label={saldoCreditos === undefined ? "Saldo pendiente" : saldoCreditos + " restantes"}>{saldoCreditos ?? "—"}</span>}
+                                        onClick={() => { cerrar(); setCreditosAbierto(true) }}
+                                    />
+                                    <MenuCuentaItem
+                                        icon={MenuCuentaIconPlanes}
+                                        label="Planes"
+                                        onClick={() => {
+                                            cerrar()
+                                            navigate("/app/cuenta?seccion=plan")
+                                        }}
+                                    />
                                     {MenuCuentaDivider}
                                     <MenuCuentaItem
                                         danger

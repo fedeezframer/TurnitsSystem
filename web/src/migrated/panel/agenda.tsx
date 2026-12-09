@@ -17,7 +17,6 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import "./agenda-manual.css"
-import CreditosAgenda from "./creditos-agenda"
 import './perfil.css'
 import { AgendaPanel_useContainerWidth, AgendaPanel_getSlug, AgendaPanel_getToken, AgendaPanel_filtrarPasados, AgendaPanel_esPendienteAprobacion, AgendaPanel_hoyISO, AgendaPanel_cleanTel, AgendaPanel_formatFecha, AgendaPanel_wrapperBase, AgendaPanel_mockDias, AgendaPanel_globalCSS, AgendaPanel_FONT_BODY, AgendaPanel_SURFACE, AgendaPanel_HAIRLINE, AgendaPanel_INK, AgendaPanel_FONT_DISPLAY, AgendaPanel_SLATE, AgendaPanel_tieneExtras, AgendaPanel_GHOST, AgendaPanel_extrasLabel, AgendaPanel_metodoPagoLabel, AgendaPanel_formatMonto, AgendaPanel_estadoPagoLabel, AgendaPanel_labelStyle, AgendaPanel_inputStyle, AgendaPanel_tieneReprogramacionPendiente, AgendaPanel_faltaProfesional, AgendaPanel_formatFechaParts } from "./common"
 
@@ -125,7 +124,6 @@ function AgendaPanel(props: any) {
     const [nuevoConflicto, setNuevoConflicto] = React.useState(false)
     const [nuevoOk, setNuevoOk] = React.useState(false)
     const [gestionUrl, setGestionUrl] = useState("")
-    const [revisionCreditos, setRevisionCreditos] = useState(0)
     const [linkCopiado, setLinkCopiado] = useState(false)
     const nuevoGuardandoRef = React.useRef(false)
 
@@ -695,7 +693,6 @@ function AgendaPanel(props: any) {
             if (res.ok && data.success) {
                 setNuevoOk(true)
                 setGestionUrl(data.gestion_url || "")
-                setRevisionCreditos(revision => revision + 1)
                 if (Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now()) {
                     setFechaConsulta(nuevo.fecha)
                 }
@@ -709,7 +706,9 @@ function AgendaPanel(props: any) {
                 setNuevoConflicto(true)
                 setNuevoError(data.error || "Ya hay un turno en ese horario.")
             } else {
-                setNuevoError(data.error || "No se pudo agendar el turno.")
+                setNuevoError(data.codigo === "sin_creditos"
+                    ? "Revisá tu saldo en el menú de la cuenta para registrar otro turno manual."
+                    : data.error || "No se pudo agendar el turno.")
             }
         } catch {
             setNuevoError("Error de conexión.")
@@ -796,7 +795,6 @@ function AgendaPanel(props: any) {
 
     return (
         <>
-            {!branchAdmin && <CreditosAgenda baseUrl={baseUrl} revision={revisionCreditos} />}
             {!fechaConsulta && turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
                 <p role="status">El turno seleccionado ya no está disponible.</p>}
             {sucursales.length > 0 && <div className="agenda-actions">
@@ -1847,7 +1845,6 @@ function AgendaPanel(props: any) {
                                 })
                             }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
                     </> : <>
-                        <p>Registrar este turno usa 1 crédito.</p>
                         <div className="agenda-manual-fields">
                             {servicios.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Servicio

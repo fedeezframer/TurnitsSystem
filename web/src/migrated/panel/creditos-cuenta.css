@@ -1,0 +1,22 @@
+.turnits-creditos-dialog {
+    width: min(440px, calc(100% - 32px));
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    border: 1px solid #e8e8e4;
+    border-radius: 22px;
+    background: #fff;
+    color: #181818;
+    box-shadow: 0 18px 50px rgba(18, 19, 26, 0.14);
+    font-family: system-ui, sans-serif;
+}
+.turnits-creditos-dialog::backdrop { background: rgba(18, 19, 26, 0.4); }
+.turnits-creditos-content { padding: clamp(16px, 5vw, 26px); }
+.turnits-creditos-content header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.turnits-creditos-content h2 { margin: 0; font-size: 21px; }
+.turnits-creditos-content h3 { font-size: 16px; margin: 24px 0 0; }
+.turnits-creditos-paquetes { list-style: none; padding: 0; display: grid; gap: 10px; }
+.turnits-creditos-paquetes li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid #eee; padding-top: 10px; }
+.turnits-creditos-paquetes li span { display: block; color: #555; }
+.turnits-creditos-buy { background: #1b6b1a; border: 0; border-radius: 10px; padding: 9px 14px; color: white; font: inherit; cursor: pointer; }
+.turnits-creditos-buy:disabled { opacity: .6; cursor: default; }

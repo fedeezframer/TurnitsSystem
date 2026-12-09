@@ -24,7 +24,7 @@ import { useSearchParams } from "react-router"
 import { SeccionId, Turnits_useElementWidth, TurnitsGlobalSaveManager_get, MenuFooter_getSlug, MenuFooter_getToken, NAV_ITEMS, SeccionHeader } from "./common"
 import { TurnitsBetaInstallPrompt, QrFlotante, TurnitsGlobalSaveBar } from "./interfaz"
 import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
-import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, NotificacionesFlotantes } from "./cuenta"
+import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, MenuCuentaCreditosRetorno, NotificacionesFlotantes } from "./cuenta"
 import { SeccionInicio, TurnitsDashboardSidePanel } from "./dashboard"
 
 import { CopyTurnosButton } from "./inicio"
@@ -661,7 +661,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 )}
             </AnimatePresence>
 
-            <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /></OwnerOnly>
+            <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /><MenuCuentaCreditosRetorno api={baseUrl} /></OwnerOnly>
             {/* Botón flotante de notificaciones + overlay (fuera del menú) */}
             <NotificacionesFlotantes
                 baseUrl={baseUrl}
