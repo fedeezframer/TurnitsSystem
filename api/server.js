@@ -603,6 +603,12 @@ function obtenerIntervalosDia(horarios, excepciones, fecha) {
 // no rompe la DB pero rompe silenciosamente el cálculo de slots.
 // Estas funciones validan la forma esperada antes de guardar.
 // ══════════════════════════════════════════════════════════════
+function esFechaAgenda(fecha) {
+  if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha.startsWith("0000-")) return false;
+  const dia = new Date(fecha + "T00:00:00Z");
+  return Number.isFinite(dia.getTime()) && dia.toISOString().slice(0, 10) === fecha;
+}
+
 const HORA_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DIAS_SEMANA_VALIDOS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 
@@ -4586,7 +4592,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     if (!slugClean) return res.status(400).json({ success: false, error: "Falta el negocio." });
 
     const nombreClean = typeof nombre === "string" ? nombre.trim() : "";
-    if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(new Date(fecha + "T12:00:00").getTime())) {
+    if (!esFechaAgenda(fecha)) {
       return res.status(400).json({ success: false, error: "Fecha inválida." });
     }
     if (typeof hora !== "string" || !HORA_REGEX.test(hora)) {
@@ -4596,13 +4602,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, error: "Servicio inválido." });
     }
 
-    // No se puede anotar en el pasado (horario de Argentina, mismo criterio que /slots-disponibles).
-    const ahoraArg = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
-    const hoyISO   = ahoraArg.toISOString().split("T")[0];
-    const horaAhora = `${String(ahoraArg.getHours()).padStart(2, "0")}:${String(ahoraArg.getMinutes()).padStart(2, "0")}`;
-    if (fecha < hoyISO || (fecha === hoyISO && hora <= horaAhora)) {
-      return res.status(400).json({ success: false, error: "Ese horario ya pasó. Elegí uno a futuro." });
-    }
+    const esPasado = Date.parse(fecha + "T" + hora + ":00-03:00") <= Date.now();
 
     const { data: user, error: userError } = await supabase.from("usuarios")
       .select("activo, duracion_turno, capacidad_por_turno, plan, estado_suscripcion, telefono, business_name, horarios, excepciones, agenda_sin_pagos, mp_access_token").eq("slug", slugClean).maybeSingle();
@@ -4643,7 +4643,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       miembroManual = miembro;
     }
 
-    if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
+    if (!esPasado && req.auth?.rol === "empleado" && !req.sucursalAdmin) {
       const configEmpleado = configNegocioParaEquipo(user, miembroManual);
       if (!horaDentroDeIntervalos(configEmpleado.horarios, configEmpleado.excepciones, fecha, hora)) {
         return res.status(400).json({ success: false, error: "Ese horario no está dentro de tu disponibilidad." });
@@ -4749,7 +4749,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     res.status(201).json({
       success: true,
       turno_id: turno.id,
-      gestion_url: turno.gestion_token ? armarReprogramarUrl(turno.id, turno.gestion_token, slugClean) : null,
+      gestion_url: !esPasado && turno.gestion_token ? armarReprogramarUrl(turno.id, turno.gestion_token, slugClean) : null,
     });
   } catch (e) {
     console.error("Error en POST /admin/turnos/manual:", e.code || "", e.message);
@@ -4769,6 +4769,11 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const hasta    = new Date(ahoraArg); hasta.setDate(hasta.getDate() + 30);
     const hastaISO = hasta.toISOString().split("T")[0];
 
+    const fechaConsulta = req.query.fecha;
+    if (fechaConsulta !== undefined && !esFechaAgenda(fechaConsulta)) {
+      return res.status(400).json({ success: false, error: "Fecha inválida." });
+    }
+
     const agendaFields = [
       "id", "created_at", "fecha_pago", "fecha", "hora", "nombre", "apellido",
       "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
@@ -4777,17 +4782,20 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       "monto_extras", "tc_gastados",
     ].join(",");
 
-    const upcoming = branchPanel.from(req, "turnos").select(agendaFields)
-      .eq("slug", slug).gte("fecha", hoyISO).lte("fecha", hastaISO).neq("estado", "cancelado")
+    const turnosAgenda = branchPanel.from(req, "turnos").select(agendaFields)
+      .eq("slug", slug).neq("estado", "cancelado")
       .order("fecha", { ascending: true }).order("hora", { ascending: true });
+    const upcoming = fechaConsulta
+      ? turnosAgenda.eq("fecha", fechaConsulta)
+      : turnosAgenda.gte("fecha", hoyISO).lte("fecha", hastaISO);
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-    const recentPayments = req.query.vista === "turnos" ? branchPanel.from(req, "turnos").select(agendaFields)
+    const recentPayments = !fechaConsulta && req.query.vista === "turnos" ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
       .gte("fecha_pago", since).order("fecha_pago", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
     const pendingReschedules = branchPanel.from(req, "reprogramaciones")
       .select("turno_id, fecha_propuesta, hora_propuesta, id")
       .eq("slug", slug).eq("estado", "pendiente");
-    const solicitado = UUID_REGEX.test(String(req.query.turno_id || ""))
+    const solicitado = !fechaConsulta && UUID_REGEX.test(String(req.query.turno_id || ""))
       ? branchPanel.from(req, "turnos").select(agendaFields).eq("slug", slug).eq("id", req.query.turno_id)
         .neq("estado", "cancelado").maybeSingle() : Promise.resolve({ data: null });
     const [future, recent, { data: pendientesReprog }, seleccionado] = await Promise.all([
@@ -6019,12 +6027,17 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
       return res.status(403).json({ success: false, error: "No autorizado para este perfil." });
     }
 
+    const fechaConsulta = req.query.fecha;
+    if (fechaConsulta !== undefined && !esFechaAgenda(fechaConsulta)) {
+      return res.status(400).json({ success: false, error: "Fecha inválida." });
+    }
+
     const hoyEmpleado = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
     const [anioEmpleado, mesEmpleado] = hoyEmpleado.slice(0, 7).split("-");
     const inicioMesEmpleado = `${anioEmpleado}-${mesEmpleado}-01`;
     const finMesEmpleado = new Date(Date.UTC(Number(anioEmpleado), Number(mesEmpleado), 0)).toISOString().slice(0, 10);
     const columnasTurnoEmpleado = "id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, notas, precio_cobrado, monto_pagado, metodo_pago, pago_estado, tipo_cobro, porcentaje_sena, extras, equipo_nombre, comprobante_path, tc_gastados";
-    const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes, cobroTurno] = await Promise.all([
+    const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes, cobroTurno, turnosFechaRes] = await Promise.all([
       supabase.from("turnos").select(columnasTurnoEmpleado)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .gte("fecha", hoyEmpleado).order("fecha", { ascending: true }).order("hora", { ascending: true }).limit(150),
@@ -6036,7 +6049,11 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .gte("fecha", inicioMesEmpleado).lte("fecha", finMesEmpleado).limit(1000),
       cargarCobroTurno(supabase, slug),
+      fechaConsulta ? supabase.from("turnos").select(columnasTurnoEmpleado)
+        .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
+        .eq("fecha", fechaConsulta).order("hora", { ascending: true }) : Promise.resolve({ data: null }),
     ]);
+    if (turnosFechaRes.error) throw turnosFechaRes.error;
     if (turnosFuturosRes.error) throw turnosFuturosRes.error;
     if (turnosPasadosRes.error) throw turnosPasadosRes.error;
     if (vinculosRes.error) throw vinculosRes.error;
@@ -6122,7 +6139,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         puede_recibir_pagos_personales: !!miembro.puede_recibir_pagos_personales,
         puede_crear_servicios: !!miembro.puede_crear_servicios,
       },
-      turnos: (turnos || []).map((turno) => ({
+      turnos: (turnosFechaRes.data ?? turnos).map((turno) => ({
         id: turno.id,
         fecha: turno.fecha,
         hora: String(turno.hora || "").slice(0, 5),
