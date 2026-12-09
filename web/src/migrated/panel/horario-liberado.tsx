@@ -16,7 +16,7 @@ export type HorarioDisponible = {
     sucursal_id: string | null
     liberado_at: string
     vence_at: string
-    descuentos: boolean
+    oferta_id: string | null
 }
 
 const zona = "America/Argentina/Buenos_Aires"
@@ -32,7 +32,7 @@ function tiempoRestante(ms: number) {
     return minutos + " min"
 }
 
-export default function HorarioLiberado({ api, onDescuento }: { api: string; onDescuento?: (horario: HorarioDisponible) => void }) {
+export default function HorarioLiberado({ api, onDescuento }: { api: string; onDescuento?: (ofertaId: string) => void }) {
     const slug = MenuFooter_getSlug()
     const token = MenuFooter_getToken()
     const [horario, setHorario] = React.useState<HorarioDisponible | null>(null)
@@ -134,7 +134,7 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
                 <strong className="horario-liberado-hora">{horario.hora}</strong>
                 <p className="horario-liberado-detalle">{[horario.servicio, horario.duracion + " min", horario.profesional && "Con " + horario.profesional].filter(Boolean).join(" · ")}</p>
                 <button className="horario-liberado-compartir" type="button" onClick={() => void compartir()}>Compartir horario</button>
-                {horario.descuentos && onDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => onDescuento(horario)}>Descuentos de último momento</button>}
+                {horario.oferta_id && onDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => { if (horario.oferta_id) onDescuento(horario.oferta_id) }}>Descuentos de último momento</button>}
                 {mensaje && <p className="horario-liberado-mensaje" role="status">{mensaje}</p>}
                 {linkVisible && link && <input className="horario-liberado-link" aria-label="Link del horario" readOnly value={link.href} onFocus={event => event.currentTarget.select()} />}
             </section>
