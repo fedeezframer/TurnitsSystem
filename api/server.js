@@ -34,6 +34,7 @@ import { sendNotificationEmail } from "./notification-email.js";
 import { sendAccountEmail, sendRegistrationCode } from "./account-email.js";
 import { createBookingReminders } from "./booking-reminders.js";
 import { registerAccountPasswordCode } from "./account-password-code.js";
+import { PAQUETES_CREDITOS_MANUALES, registerManualCredits } from "./manual-credits.js";
 import { diasHastaVencer, permiteRecuperarPlan, planTieneFuncionesPremium, planVencido, vencimientoPlanMs } from "./plan-access.js";
 import { createReferenceCleanup } from "./quote-references.js";
 import { validateEnvironment, stagingMiddleware } from "./environment.js";
@@ -1581,10 +1582,10 @@ app.get("/panel-version", (_, res) => res.json({ success: true, version: PANEL_V
 // REGISTRO — PASO 1
 // POST /registro/iniciar
 // ══════════════════════════════════════════════════════════════
-app.get("/planes", (_req,res) => res.json({success:true, moneda:"ARS", dias_prueba_basico:DIAS_PRUEBA, dias_prueba_premium:DIAS_PRUEBA, comision_trial:{minima:0,tasa:0}, comision_trial_por_plan:{basico:configComisionPlan("basico","trial"),premium:configComisionPlan("premium","trial")}, planes:[
-  {id:"gratis",nombre:"Gratis",precio_mensual:0,miembros_adicionales:0,comision_minima:300,comision_tasa:0.02,comision_umbral_ars:0,clientes_visibles:10,finanzas:true,temas:false,promociones:true,pagos_directos:false,sin_cobro:false,sucursales:false,limites:{servicios:5,productos:5,promociones:3,suscripciones:1},soporte:"lista_espera"},
-  {id:"basico",nombre:"Básico",precio_mensual:PRECIO_BASICO,precio_anual:precioAnualPlan("basico"),descuento_anual:33,dias_anual:365,miembros_adicionales:2,comision_minima:0,comision_tasa:0,clientes_visibles:50,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:false,limites:{servicios:10,productos:10,promociones:10,suscripciones:5},soporte:"lista_espera"},
-  {id:"premium",nombre:"Premium",precio_mensual:PRECIO_PREMIUM,precio_anual:precioAnualPlan("premium"),descuento_anual:33,dias_anual:365,miembros_adicionales:null,comision_minima:0,comision_tasa:0,comision_umbral_ars:0,clientes_visibles:null,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:true,soporte:"prioritario"}
+app.get("/planes", (_req,res) => res.json({success:true, moneda:"ARS", dias_prueba_basico:DIAS_PRUEBA, dias_prueba_premium:DIAS_PRUEBA, comision_trial:{minima:0,tasa:0}, comision_trial_por_plan:{basico:configComisionPlan("basico","trial"),premium:configComisionPlan("premium","trial")}, creditos_manual_paquetes:PAQUETES_CREDITOS_MANUALES, planes:[
+  {id:"gratis",creditos_manual_incluidos:50,nombre:"Gratis",precio_mensual:0,miembros_adicionales:0,comision_minima:300,comision_tasa:0.02,comision_umbral_ars:0,clientes_visibles:10,finanzas:true,temas:false,promociones:true,pagos_directos:false,sin_cobro:false,sucursales:false,limites:{servicios:5,productos:5,promociones:3,suscripciones:1},soporte:"lista_espera"},
+  {id:"basico",creditos_manual_incluidos:125,nombre:"Básico",precio_mensual:PRECIO_BASICO,precio_anual:precioAnualPlan("basico"),descuento_anual:33,dias_anual:365,miembros_adicionales:2,comision_minima:0,comision_tasa:0,clientes_visibles:50,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:false,limites:{servicios:10,productos:10,promociones:10,suscripciones:5},soporte:"lista_espera"},
+  {id:"premium",creditos_manual_incluidos:500,nombre:"Premium",precio_mensual:PRECIO_PREMIUM,precio_anual:precioAnualPlan("premium"),descuento_anual:33,dias_anual:365,miembros_adicionales:null,comision_minima:0,comision_tasa:0,comision_umbral_ars:0,clientes_visibles:null,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:true,soporte:"prioritario"}
 ]}));
 
 app.post("/registro/iniciar", limiterAuth, async (req, res) => {
@@ -4570,17 +4571,21 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 // panel le pregunta al dueño y, si confirma, reenvía con forzar:true
 // (el dueño puede querer sobreagendar a propósito).
 // ══════════════════════════════════════════════════════════════
+registerManualCredits({
+  app, supabase, requireAuth, limiterBooking, cleanSlug,
+  paymentToken: MP_PLATFORM_TOKEN, apiUrl: API_URL, panelUrl: PANEL_URL,
+});
+
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
-    const { nombre, fecha, hora, servicio_id, forzar } = req.body || {};
+    const { nombre, telefono, email, fecha, hora, servicio_id, forzar } = req.body || {};
+    const solicitud = req.body?.solicitud_id || crypto.randomUUID();
+    if (typeof solicitud !== "string" || !UUID_REGEX.test(solicitud)) return res.status(400).json({ error: "Solicitud inválida." });
     let { equipo_id } = req.body || {};
     const slugClean = cleanSlug(req.body?.slug || req.auth?.slug || "");
     if (!slugClean) return res.status(400).json({ success: false, error: "Falta el negocio." });
 
     const nombreClean = typeof nombre === "string" ? nombre.trim() : "";
-    if (nombreClean.length < 2 || nombreClean.length > 80) {
-      return res.status(400).json({ success: false, error: "Ingresá el nombre del cliente (2 a 80 caracteres)." });
-    }
     if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(new Date(fecha + "T12:00:00").getTime())) {
       return res.status(400).json({ success: false, error: "Fecha inválida." });
     }
@@ -4604,6 +4609,22 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     if (userError) throw userError;
     if (!user) return res.status(404).json({ success: false, error: "Negocio no encontrado." });
     if (user.plan === "gratis" && !user.mp_access_token) return res.status(403).json({ success: false, error: "Conectá Mercado Pago para usar la agenda en Gratis." });
+
+    const permiteContacto = planTieneFuncionesPremium(user.plan);
+    const telefonoClean = typeof telefono === "string" ? telefono.trim() : "";
+    const emailClean = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (!permiteContacto && (telefonoClean || emailClean)) {
+      return res.status(403).json({ success: false, error: "El teléfono y el correo están disponibles en Básico y Premium." });
+    }
+    if ((!permiteContacto || nombreClean) && (nombreClean.length < 2 || nombreClean.length > 80)) {
+      return res.status(400).json({ success: false, error: "Ingresá un nombre de 2 a 80 caracteres." });
+    }
+    if (telefonoClean && (telefonoClean.length > 30 || !/^\+?[\d ().-]+$/.test(telefonoClean) || !/^\d{7,15}$/.test(telefonoClean.replace(/\D/g, "")))) {
+      return res.status(400).json({ success: false, error: "Ingresá un teléfono válido." });
+    }
+    if (emailClean && (emailClean.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailClean))) {
+      return res.status(400).json({ success: false, error: "Ingresá un correo válido." });
+    }
 
     let miembroManual = null;
     if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
@@ -4669,43 +4690,18 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       }
     }
 
-    // Chequeo de solapamiento (misma lógica que /slots-disponibles).
-    if (forzar !== true) {
-      const toMin = (t) => { const [h, m] = String(t).slice(0, 5).split(":").map(Number); return h * 60 + m; };
-      let queryTurnosDia = branchPanel.from(req, "turnos").select("hora, servicio_id")
-          .eq("slug", slugClean).eq("fecha", fecha).in("estado", ["confirmado", "pendiente"]);
-      if (miembroManual?.es_dueño) queryTurnosDia = queryTurnosDia.or(`equipo_id.eq.${miembroManual.id},equipo_id.is.null`);
-      else if (miembroManual) queryTurnosDia = queryTurnosDia.eq("equipo_id", miembroManual.id);
-      const [{ data: turnosDia }, { data: todosServicios }] = await Promise.all([
-        queryTurnosDia,
-        branchPanel.from(req, "servicios").select("id, duracion").eq("slug", slugClean),
-      ]);
-      const duracionPorServicio = Object.fromEntries((todosServicios || []).map((s) => [s.id, s.duracion]));
-      const ini = toMin(hora), fin = ini + duracion;
-      const solapados = (turnosDia || []).filter((t) => {
-        const tIni = toMin(t.hora);
-        const tFin = tIni + ((t.servicio_id && duracionPorServicio[t.servicio_id]) || user.duracion_turno || 30);
-        return ini < tFin && fin > tIni;
-      }).length;
-      if (solapados >= capacidad) {
-        return res.status(409).json({
-          success: false, conflicto: true,
-          error: "Ya hay un turno en ese horario. ¿Querés agendarlo igual?",
-        });
-      }
-    }
-
     const filaTurno = {
       slug:            slugClean,
       equipo_id:       miembroManual?.id || null,
       equipo_nombre:   miembroManual ? `${miembroManual.nombre}${miembroManual.apellido ? " " + miembroManual.apellido : ""}` : null,
-      nombre:          nombreClean,
-      telefono:        null,
-      email:           null,
+      nombre:          nombreClean || "Sin nombre",
+      telefono:        telefonoClean || null,
+      email:           emailClean || null,
       fecha,
       hora,
       servicio_id:     servicio_id || null,
       servicio_nombre: servicioNombre,
+      duracion_reservada: duracion,
       precio_cobrado:  precio,
       extras:          [],
       monto_extras:    0,
@@ -4721,44 +4717,40 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       ...(precio > 0 ? { fecha_pago: new Date().toISOString() } : {}),
     };
 
-    let { data: turno, error: insertError } = await branchPanel.from(req, "turnos")
-      .insert([filaTurno]).select().single();
-
-    // Si la tabla exige teléfono/email (NOT NULL), reintentamos con texto
-    // vacío. Todo el código trata "" igual que null (se chequea por
-    // truthiness), así que el turno sigue sin contacto y sin avisos.
-    if (insertError?.code === "23502") {
-      console.warn(`⚠️  turnos exige NOT NULL (${insertError.message}). Reintento con telefono/email vacíos.`);
-      ({ data: turno, error: insertError } = await branchPanel.from(req, "turnos")
-        .insert([{ ...filaTurno, telefono: "", email: "" }]).select().single());
-    }
+    const comision = importeComisionTurnits > 0 ? {
+      telefono_negocio: user.telefono || null,
+      nombre_negocio: user.business_name || slugClean,
+      servicio: servicioNombre || "Turno",
+      metodo_pago: "efectivo",
+      base_calculo: precio,
+      tasa: configComisionPlan(user.plan, user.estado_suscripcion).tasa,
+      importe: importeComisionTurnits,
+      periodo: periodoArgentina(),
+    } : null;
+    const { data: turno, error: insertError } = await supabase.rpc("crear_turno_con_credito", {
+      p_turno: filaTurno,
+      p_comision: comision,
+      p_solicitud: solicitud,
+      p_forzar: forzar === true,
+      p_capacidad: capacidad,
+      p_duracion_default: user.duracion_turno || 30,
+    });
     if (insertError) throw insertError;
-
-    if (importeComisionTurnits > 0) {
-      const { error: comisionError } = await supabase.from("turnits_comisiones").insert([{
-        slug: slugClean,
-        turno_id: turno.id,
-        telefono_negocio: user.telefono || null,
-        nombre_negocio: user.business_name || slugClean,
-        fecha_turno: fecha,
-        servicio: servicioNombre || "Turno",
-        // Mismo método con el que se asienta el turno manual (cobro en persona).
-        metodo_pago: "efectivo",
-        base_calculo: precio,
-        tasa: configComisionPlan(user.plan, user.estado_suscripcion).tasa,
-        importe: importeComisionTurnits,
-        periodo: periodoArgentina(),
-      }]);
-      if (comisionError) {
-        // No dejar el turno agendado sin su cargo asociado.
-        await branchPanel.from(req, "turnos").delete().eq("id", turno.id).eq("slug", slugClean);
-        throw comisionError;
-      }
+    if (turno?.error === "sin_creditos") {
+      return res.status(409).json({ success: false, codigo: "sin_creditos", error: "Te quedaste sin créditos para registrar turnos manuales." });
     }
+    if (turno?.error === "conflicto") {
+      return res.status(409).json({ success: false, conflicto: true, error: "Ya hay un turno en ese horario. ¿Querés agendarlo igual?" });
+    }
+    if (!turno?.id) return res.status(409).json({ success: false, error: "Volvé a abrir el formulario para registrar otro turno." });
 
     invalidateCache(slugClean);
     console.log(`✅ Turno manual ${turno.id} (${slugClean}) ${fecha} ${hora}`);
-    res.status(201).json({ success: true, turno_id: turno.id });
+    res.status(201).json({
+      success: true,
+      turno_id: turno.id,
+      gestion_url: turno.gestion_token ? armarReprogramarUrl(turno.id, turno.gestion_token, slugClean) : null,
+    });
   } catch (e) {
     console.error("Error en POST /admin/turnos/manual:", e.code || "", e.message);
     res.status(500).json({ success: false, error: "No se pudo agendar el turno." });
@@ -5167,11 +5159,9 @@ app.post("/reprogramar/cancelar", limiterBooking, async (req, res) => {
     if (turno.estado === "cancelado") return res.json({ success: true });
     if (!clientePuedeCancelarTurno(turno, await anticipacionCancelacion(slugClean))) return fueraDePlazo();
 
-    const { data: cancelado, error: cancelError } = await supabase.from("turnos")
-      .update({ estado: "cancelado" })
-      .eq("id", turno.id).eq("slug", slugClean).eq("gestion_token", turno.gestion_token)
-      .eq("fecha", turno.fecha).eq("hora", turno.hora).eq("estado", turno.estado)
-      .select("id").maybeSingle();
+    const { data: cancelado, error: cancelError } = await supabase.rpc("cancelar_turno_cliente_con_credito", {
+      p_turno: { ...turno, slug: slugClean },
+    });
     if (cancelError) throw cancelError;
     if (!cancelado) {
       return res.status(409).json({
@@ -6874,6 +6864,88 @@ app.delete("/finanzas/:slug/gastos/:id", requireAuth, async (req, res) => {
 // ADMIN STATS
 // GET /admin-stats/:slug
 // ══════════════════════════════════════════════════════════════
+app.get("/admin/analisis/:slug", requireAuth, async (req, res) => {
+  const slug = cleanSlug(req.params.slug);
+  if (req.auth.rol === "empleado") return res.sendStatus(403);
+  const hoy = fechaArgentinaISO();
+  const desde = sumarDiasISO(hoy, -90);
+  const hasta = sumarDiasISO(hoy, 6);
+  try {
+    const turnosPromise = (async () => {
+      const filas = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await supabase.from("turnos")
+          .select("id,fecha,hora,estado,consumidor_id,email,telefono,servicio_id,duracion_reservada,sucursal_id")
+          .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
+          .in("estado", ["confirmado", "pendiente"]).order("id").range(offset, offset + 499);
+        if (error) throw error;
+        filas.push(...data);
+        if (data.length < 500) return filas;
+      }
+    })();
+    const [negocio, servicios, turnos] = await Promise.all([
+      supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
+      supabase.from("servicios").select("id,duracion").eq("slug", slug),
+      turnosPromise,
+    ]);
+    if (negocio.error || servicios.error) throw negocio.error || servicios.error;
+
+    const duraciones = new Map(servicios.data.map(servicio => [servicio.id, servicio.duracion]));
+    const dias = Array.from({ length: 7 }, (_, indice) => {
+      const fecha = sumarDiasISO(hoy, indice);
+      const intervalos = obtenerIntervalosDia(negocio.data.horarios, negocio.data.excepciones, fecha) || [];
+      const turnosDia = turnos.filter(turno => turno.fecha === fecha && !turno.sucursal_id);
+      const disponibles = new Uint8Array(1440);
+      const ocupados = new Uint8Array(1440);
+      for (const [inicio, fin] of intervalos) disponibles.fill(1, inicio, fin);
+      for (const turno of turnosDia) {
+        const [hora, minuto] = turno.hora.split(":").map(Number);
+        const inicio = hora * 60 + minuto;
+        const duracion = turno.duracion_reservada || duraciones.get(turno.servicio_id) || negocio.data.duracion_turno || 30;
+        ocupados.fill(1, inicio, inicio + duracion);
+      }
+      const franjas = Array.from({ length: 24 }, (_, hora) => {
+        let disponible = 0;
+        let ocupado = 0;
+        for (let minuto = hora * 60; minuto < (hora + 1) * 60; minuto++) {
+          disponible += disponibles[minuto];
+          ocupado += disponibles[minuto] * ocupados[minuto];
+        }
+        return { disponible, ocupado };
+      });
+      return { fecha, franjas };
+    });
+
+    const confirmados = turnos.filter(turno => turno.estado === "confirmado" && turno.fecha < hoy);
+    const fechasPorCliente = new Map();
+    let sinIdentificar = 0;
+    for (const turno of confirmados) {
+      const telefono = turno.telefono?.replace(/\D/g, "");
+      const correo = turno.email?.trim().toLowerCase();
+      const clave = correo ? "email:" + correo : telefono ? "tel:" + telefono : turno.consumidor_id ? "id:" + turno.consumidor_id : "";
+      if (!clave) {
+        sinIdentificar++;
+        continue;
+      }
+      if (!fechasPorCliente.has(clave)) fechasPorCliente.set(clave, new Set());
+      fechasPorCliente.get(clave).add(turno.fecha);
+    }
+    let elegibles = 0;
+    let volvieron = 0;
+    for (const fechas of fechasPorCliente.values()) {
+      const [primera, segunda] = [...fechas].sort();
+      const limite = sumarDiasISO(primera, 30);
+      if (limite >= hoy) continue;
+      elegibles++;
+      if (segunda && segunda <= limite) volvieron++;
+    }
+    res.json({ success: true, dias, retorno: { elegibles, volvieron, sinIdentificar } });
+  } catch (error) {
+    console.error("Error calculando análisis:", error.message);
+    res.status(500).json({ success: false, error: "No pudimos calcular el análisis." });
+  }
+});
+
 app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
