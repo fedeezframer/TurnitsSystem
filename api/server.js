@@ -4278,7 +4278,7 @@ app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
         id: turno.id, fecha: turno.fecha, hora, duracion, servicio_id: servicio.id, servicio: servicio.nombre,
         equipo_id: miembro.id, profesional: [miembro.nombre, miembro.apellido].filter(Boolean).join(" "),
         sucursal_id: turno.sucursal_id, liberado_at: turno.liberado_at, vence_at: new Date(vence).toISOString(),
-        oferta_id,
+        oferta_id, oferta_cierre_at: oferta_id ? new Date(cierre).toISOString() : null,
       } });
     }
     res.json({ success: true, horario: null });
