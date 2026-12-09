@@ -108,7 +108,6 @@ function TurnitsPanel_Inner(props: any) {
     const vistaPagos = ["mp_success","mp_error"].includes(searchParams.get("status") || "") ? "metodos" : seccionesPagos.find(s => s.id === searchParams.get("vista"))?.id || "metodos"
     const vistaAgenda: VistaAgenda = searchParams.get("vista") === "turnos" ? "turnos" : "calendario"
     const [menuExpandido, setMenuExpandido] = React.useState<SeccionId | null>(["pagos", "equipo", "perfil", "horarios", "agenda"].includes(seccionActiva) ? seccionActiva : null)
-    const [crearSuscripcionAlEntrar, setCrearSuscripcionAlEntrar] = React.useState(false)
     const [serviciosVistaInicial, setServiciosVistaInicial] = React.useState<"servicios" | "extras" | "promociones" | "suscripciones" | "offers">("servicios")
     // ─── Pestaña "Equipo": función Básico (prueba gratis o activo).
     // Arranca oculta y solo se muestra si confirmamos que el plan es
@@ -238,8 +237,7 @@ function TurnitsPanel_Inner(props: any) {
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
     ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(b.id))
 
-    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", crearSuscripcion = false) => {
-        setCrearSuscripcionAlEntrar(crearSuscripcion)
+    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers") => {
         setServiciosVistaInicial(vista)
         setMenuExpandido("servicios")
         irA("servicios")
@@ -757,8 +755,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
-                    <PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
-                        onSuscripcion={branchAdmin ? undefined : () => abrirCatalogo("suscripciones", true)} />
                     <SectionLoadingBoundary>
                     <SeccionInicio
                         baseUrl={baseUrl}
@@ -767,6 +763,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         iconos={iconos}
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
+                        pendientes={<PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
+                            onVerTodos={() => irA("agenda", "turnos")} />}
                         referidosPromoBg={referidosPromoBg}
                         referidosPromoBgDesde={referidosPromoBgDesde}
                         referidosPromoBgHasta={referidosPromoBgHasta}
@@ -805,8 +803,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
-                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor}
-                            crearAlEntrar={crearSuscripcionAlEntrar} onAbrirCreacion={() => setCrearSuscripcionAlEntrar(false)} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
+                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
                             baseUrl,
                             accentColor,
                             iconoPlaceholderUrl: iconos.servicioPlaceholder,

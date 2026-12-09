@@ -2386,6 +2386,7 @@ function TurnitsDashboard_Fetch({
     isMobile,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2517,6 +2518,7 @@ function TurnitsDashboard_Fetch({
             isMobile={isMobile}
             onOpenPanel={onOpenPanel}
             onNavigate={onNavigate}
+            pendientes={pendientes}
             referidosPromoBg={referidosPromoBg}
             referidosPromoBgDesde={referidosPromoBgDesde}
             referidosPromoBgHasta={referidosPromoBgHasta}
@@ -2651,6 +2653,7 @@ function TurnitsDashboard_Content({
     isMobile,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2803,12 +2806,15 @@ function TurnitsDashboard_Content({
                     gap: 12,
                 }}
             >
-                <TurnitsDashboard_Upcoming
-                    stats={stats}
-                    accentColor={accentColor}
-                    onNavigate={onNavigate}
-                    ilustracionVacia={ilustracionProximosTurnosVacio}
-                />
+                <div className="inicio-proximos-columna">
+                    {pendientes}
+                    <TurnitsDashboard_Upcoming
+                        stats={stats}
+                        accentColor={accentColor}
+                        onNavigate={onNavigate}
+                        ilustracionVacia={ilustracionProximosTurnosVacio}
+                    />
+                </div>
                 <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
             </div>
 
@@ -2890,6 +2896,7 @@ function SeccionInicio({
     iconos,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2912,6 +2919,7 @@ function SeccionInicio({
             isMobile={isMobile}
             onOpenPanel={onOpenPanel}
             onNavigate={onNavigate}
+            pendientes={pendientes}
             referidosPromoBg={referidosPromoBg}
             referidosPromoBgDesde={referidosPromoBgDesde}
             referidosPromoBgHasta={referidosPromoBgHasta}
