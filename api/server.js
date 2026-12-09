@@ -16,6 +16,7 @@ import webpush        from "web-push";
 import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDate } from "../web/src/shared/promotions.js";
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
+import { registerCashClose } from "./cash-close.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
@@ -6556,6 +6557,8 @@ function cobroTurno(turno) {
   const bruto = Math.round(cobrado * 100);
   return { bruto, mp, turnits, neto: bruto - mp - turnits, faltaComisionMp };
 }
+
+registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today: promoHoyArgentina });
 
 app.get("/finanzas/:slug", requireAuth, async (req, res) => {
   try {
