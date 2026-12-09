@@ -38,6 +38,7 @@ export function branchRouteAllowed(req) {
       /^\/admin\/equipo\/[^/]+\/(servicios-disponibles|promociones-disponibles|neto|config)$/,
       /^\/admin\/rendimiento-equipo(?:-resumen)?\/[^/]+$/,
       /^\/admin\/turnos-pendientes\/[^/]+$/,
+      /^\/admin\/horarios-liberados\/[^/]+$/,
       /^\/admin\/turnos\/[^/]+\/comprobante$/,
       /^\/admin\/reprogramaciones\/[^/]+$/,
       /^\/finanzas\/[^/]+$/,

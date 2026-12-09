@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const quoteBookingEnabled = process.env.QUOTE_BOOKING_ENABLED === "true" && process.env.QUOTE_BOOKING_ROLLOUT_ENABLED === "true";
 const active = (v) => v === true || v === "true";
-const offersAllowed = (plan) => plan === "basico" || plan === "premium";
+export const offersAllowed = (plan) => plan === "basico" || plan === "premium";
 const result = (r) => {
   if (r.error) throw r.error;
   return r.data;
@@ -66,7 +66,7 @@ export function offerWindowAllowed(windows, date, time, duration) {
   if (!Array.isArray(windows) || !windows.length) return true;
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
   const start = offerMinutes(time);
-  return windows.some(w => Number(w.dia) === day && start >= offerMinutes(w.desde) && start + duration <= offerMinutes(w.hasta));
+  return windows.some(w => (!w.fecha || w.fecha === date) && Number(w.dia) === day && start >= offerMinutes(w.desde) && start + duration <= offerMinutes(w.hasta));
 }
 export function createBrowse({
   app,
@@ -1113,6 +1113,9 @@ export function createBrowse({
         const franjas = o.franjas ?? [];
         if (!Array.isArray(franjas) || franjas.length > 21 || franjas.some(w =>
           !Number.isInteger(w?.dia) || w.dia < 0 || w.dia > 6 ||
+          (w.fecha != null && (typeof w.fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(w.fecha) ||
+            !Number.isFinite(Date.parse(w.fecha + "T12:00:00Z")) || new Date(w.fecha + "T12:00:00Z").getUTCDay() !== w.dia ||
+            new Date(w.fecha + "T12:00:00Z").toISOString().slice(0,10) !== w.fecha)) ||
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.desde || "") ||
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.hasta || "") ||
           offerMinutes(w.desde) >= offerMinutes(w.hasta)

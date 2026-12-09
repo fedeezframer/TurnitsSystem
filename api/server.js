@@ -25,7 +25,7 @@ import { registerBookingAccountMenu } from "./booking-account-menu.js";
 import { registerMembershipPayments } from "./membresia-pagos.js";
 import { registerMembresias } from "./membresias.js";
 import { validCategories } from "../web/src/shared/categories.js";
-import { createBrowse } from "./browse.js";
+import { createBrowse, offersAllowed } from "./browse.js";
 import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
@@ -739,12 +739,15 @@ function horarioDeReprogramacionVigente(fecha, hora) {
   return fechaHoraArgentinaEnMinutos(fecha, hora) > ahoraArgentinaEnMinutos();
 }
 
-function cumpleAnticipacionReserva(fecha, hora, anticipacionMinutos) {
+function anticipacionEfectiva(anticipacionMinutos) {
   const valor = Number(anticipacionMinutos);
-  const limite = Number.isInteger(valor) && valor >= 1
+  return Number.isInteger(valor) && valor >= 1
     ? Math.min(valor, ANTICIPACION_MINUTOS_MAX)
     : ANTICIPACION_MINUTOS_DEFAULT;
-  return fechaHoraArgentinaEnMinutos(fecha, hora) >= ahoraArgentinaEnMinutos() + limite;
+}
+
+function cumpleAnticipacionReserva(fecha, hora, anticipacionMinutos) {
+  return fechaHoraArgentinaEnMinutos(fecha, hora) >= ahoraArgentinaEnMinutos() + anticipacionEfectiva(anticipacionMinutos);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -4191,6 +4194,72 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
 app.get("/turnos/publico/:id", receiptAccess.handler());
 app.post("/turnos/publico/:id/resena", limiterBooking, receiptAccess.handler());
 app.get("/turnos/by-payment", receiptAccess.handler(true));
+
+app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const slug = cleanSlug(req.params.slug);
+    const ahora = Date.now();
+    const hoy = promoHoyArgentina();
+    const { data: turnos, error: turnosError } = await branchPanel.from(req, "turnos")
+      .select("id,fecha,hora,servicio_id,equipo_id,sucursal_id,liberado_at").eq("slug", slug).eq("estado", "cancelado")
+      .not("liberado_at", "is", null).not("servicio_id", "is", null).gte("fecha", hoy)
+      .order("fecha").order("hora").order("liberado_at", { ascending: false });
+    if (turnosError) throw turnosError;
+    if (!turnos?.length) return res.json({ success: true, horario: null });
+    const { data: user, error } = await supabase.from("usuarios").select("*").eq("slug", slug).maybeSingle();
+    if (error) throw error;
+    if (!user || !isActivo(user.activo) || user.modo_agenda === "presupuesto" || user.estado_suscripcion === "suspendido" ||
+        (user.fecha_vencimiento && diasHastaVencer(user.fecha_vencimiento) <= 0) || await agendaPausadaPorComisiones(slug, user.plan)) {
+      return res.json({ success: true, horario: null });
+    }
+    for (const turno of turnos || []) {
+      const hora = String(turno.hora).slice(0,5);
+      const inicio = Date.parse(turno.fecha + "T" + hora + ":00-03:00");
+      if (inicio <= ahora) continue;
+      const equipo = supabase.from("equipo").select("*").eq("slug", slug).eq("activo", true);
+      const [profesional, catalogo] = await Promise.all([
+        (turno.equipo_id ? equipo.eq("id", turno.equipo_id) : equipo.eq("es_dueño", true)).maybeSingle(),
+        supabase.from("servicios").select("id,nombre,activo,owner_equipo_id,duracion,capacidad").eq("slug", slug).eq("id", turno.servicio_id).maybeSingle(),
+      ]);
+      if (profesional.error || catalogo.error) throw profesional.error || catalogo.error;
+      const miembro = profesional.data, servicio = catalogo.data;
+      if (!miembro || !servicio || !isActivo(servicio.activo) || (servicio.owner_equipo_id && servicio.owner_equipo_id !== miembro.id) ||
+          (turno.sucursal_id || null) !== (miembro.sucursal_id || null)) continue;
+      const config = configNegocioParaEquipo(user, miembro);
+      // Public booking accepts the final eligible minute in its entirety.
+      const vence = inicio - (anticipacionEfectiva(config.anticipacion_minutos) - 1) * 60000;
+      if (vence <= ahora || !cumpleAnticipacionReserva(turno.fecha, hora, config.anticipacion_minutos)) continue;
+      const { data: vinculo, error: linkError } = await supabase.from("servicio_equipo").select("id")
+        .eq("servicio_id", servicio.id).eq("equipo_id", miembro.id).maybeSingle();
+      if (linkError) throw linkError;
+      if (!vinculo) continue;
+      const duracion = Number(servicio.duracion || user.duracion_turno || 30);
+      const capacidad = Number(servicio.capacidad || user.capacidad_por_turno || 1);
+      const minutos = Number(hora.slice(0,2)) * 60 + Number(hora.slice(3,5));
+      const intervalos = obtenerIntervalosDia(config.horarios, config.excepciones, turno.fecha) || [];
+      if (!intervalos.some(([desde, hasta]) => minutos >= desde && minutos + duracion <= hasta && (minutos - desde) % duracion === 0)) continue;
+      try {
+        await sucursalesApp.validarEquipoReserva(slug, miembro.id);
+        await promoDisponibilidad(slug, turno.fecha, hora, { duracion, capacidad }, config, miembro, servicio.id);
+      } catch (error) {
+        if (error.promoValidacion || error instanceof Error && /no est[aá] disponible/.test(error.message)) continue;
+        throw error;
+      }
+      const fin = minutos + duracion;
+      return res.json({ success: true, ahora, horario: {
+        id: turno.id, fecha: turno.fecha, hora, duracion, servicio_id: servicio.id, servicio: servicio.nombre,
+        equipo_id: miembro.id, profesional: [miembro.nombre, miembro.apellido].filter(Boolean).join(" "),
+        sucursal_id: turno.sucursal_id, liberado_at: turno.liberado_at, vence_at: new Date(vence).toISOString(),
+        descuentos: !req.sucursalAdmin && offersAllowed(user.plan) && fin < 1440,
+      } });
+    }
+    res.json({ success: true, horario: null });
+  } catch (error) {
+    console.error("Horarios liberados:", error.code || error.name);
+    res.status(500).json({ success: false, error: "No pudimos consultar los horarios liberados." });
+  }
+});
 
 app.get("/admin/turnos-pendientes/:slug", requireAuth, async (req, res) => {
   try {
