@@ -4196,7 +4196,7 @@ app.get("/admin/turnos-pendientes/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { data, error } = await branchPanel.from(req, "turnos")
-      .select("id, nombre, apellido, telefono, email, fecha, hora, servicio_nombre, precio_cobrado, metodo_pago, pago_estado, comprobante_path, created_at")
+      .select("id, nombre, apellido, telefono, email, fecha, hora, servicio_id, servicio_nombre, precio_cobrado, metodo_pago, pago_estado, comprobante_path, created_at")
       .eq("slug", slug).eq("estado", "pendiente").in("metodo_pago", ["transferencia", "efectivo"])
       .order("fecha", { ascending: true }).order("hora", { ascending: true });
     if (error) throw error;
@@ -5217,7 +5217,7 @@ app.get("/admin/reprogramaciones/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { data, error } = await branchPanel.from(req, "reprogramaciones")
-      .select("id, turno_id, fecha_actual, hora_actual, fecha_propuesta, hora_propuesta, created_at, turnos!inner(nombre, apellido, telefono, email, servicio_nombre)")
+      .select("id, turno_id, fecha_actual, hora_actual, fecha_propuesta, hora_propuesta, created_at, turnos!inner(nombre, apellido, telefono, email, servicio_id, servicio_nombre)")
       .eq("slug", slug).eq("estado", "pendiente")
       .order("created_at", { ascending: true });
     if (error) throw error;
@@ -5232,6 +5232,7 @@ app.get("/admin/reprogramaciones/:slug", requireAuth, async (req, res) => {
         telefono: s.turnos?.telefono, email: s.turnos?.email,
       },
       servicio: s.turnos?.servicio_nombre,
+      servicio_id: s.turnos?.servicio_id,
     }));
  
     res.json({ success: true, solicitudes });
