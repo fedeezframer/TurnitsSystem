@@ -25,7 +25,7 @@ import { registerBookingAccountMenu } from "./booking-account-menu.js";
 import { registerMembershipPayments } from "./membresia-pagos.js";
 import { registerMembresias } from "./membresias.js";
 import { validCategories } from "../web/src/shared/categories.js";
-import { createBrowse, offersAllowed } from "./browse.js";
+import { createBrowse, offersAllowed, offerWindowAllowed } from "./browse.js";
 import { createQuoteBooking } from "./quote-booking.js";
 import { createQuotePayments } from "./quote-payments.js";
 import { registerPlanRenewals } from "./plan-renewals.js";
@@ -4236,7 +4236,7 @@ app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
       const equipo = supabase.from("equipo").select("*").eq("slug", slug).eq("activo", true);
       const [profesional, catalogo] = await Promise.all([
         (turno.equipo_id ? equipo.eq("id", turno.equipo_id) : equipo.eq("es_dueño", true)).maybeSingle(),
-        supabase.from("servicios").select("id,nombre,activo,owner_equipo_id,duracion,capacidad").eq("slug", slug).eq("id", turno.servicio_id).maybeSingle(),
+        supabase.from("servicios").select("id,nombre,activo,owner_equipo_id,duracion,capacidad,precio").eq("slug", slug).eq("id", turno.servicio_id).maybeSingle(),
       ]);
       if (profesional.error || catalogo.error) throw profesional.error || catalogo.error;
       const miembro = profesional.data, servicio = catalogo.data;
@@ -4248,7 +4248,7 @@ app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
       const vence = cierre + 60_000;
       if (vence <= ahora || !cumpleAnticipacionReserva(turno.fecha, hora, config.anticipacion_minutos)) continue;
       if (turno.reprogramado && Date.parse(turno.liberado_at) < cierre - ventanaReprogramacion) continue;
-      const { data: vinculo, error: linkError } = await supabase.from("servicio_equipo").select("id")
+      const { data: vinculo, error: linkError } = await supabase.from("servicio_equipo").select("id,precio_override")
         .eq("servicio_id", servicio.id).eq("equipo_id", miembro.id).maybeSingle();
       if (linkError) throw linkError;
       if (!vinculo) continue;
@@ -4264,12 +4264,21 @@ app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
         if (error.promoValidacion || error instanceof Error && /no est[aá] disponible/.test(error.message)) continue;
         throw error;
       }
-      const fin = minutos + duracion;
+      let oferta_id = null;
+      if (!req.sucursalAdmin && offersAllowed(user.plan) && !config.agenda_sin_pagos && config.mp_access_token) {
+        const { data: ofertas, error: ofertasError } = await supabase.from("turnits_offers")
+          .select("id,franjas,precio_minimo").eq("slug", slug).eq("servicio_id", servicio.id)
+          .eq("equipo_id", miembro.id).eq("activo", true).order("updated_at", { ascending: false }).order("id");
+        if (ofertasError) console.error("Ofertas para horario liberado:", ofertasError.code || ofertasError.name);
+        const precio = Number(vinculo.precio_override ?? servicio.precio);
+        oferta_id = ofertas?.find(oferta => Number(oferta.precio_minimo) > 0 && Number(oferta.precio_minimo) < precio &&
+          offerWindowAllowed(oferta.franjas, turno.fecha, hora, duracion))?.id ?? null;
+      }
       return res.json({ success: true, ahora, horario: {
         id: turno.id, fecha: turno.fecha, hora, duracion, servicio_id: servicio.id, servicio: servicio.nombre,
         equipo_id: miembro.id, profesional: [miembro.nombre, miembro.apellido].filter(Boolean).join(" "),
         sucursal_id: turno.sucursal_id, liberado_at: turno.liberado_at, vence_at: new Date(vence).toISOString(),
-        descuentos: !req.sucursalAdmin && offersAllowed(user.plan) && fin < 1440,
+        oferta_id,
       } });
     }
     res.json({ success: true, horario: null });
