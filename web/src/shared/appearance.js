@@ -16,11 +16,11 @@ export const DEFAULT_APPEARANCE = {
 };
 export const TURNITS_GREEN = "#1B6B1A";
 export const DEFAULT_BOOKING_THEME = {
-  primario: TURNITS_GREEN,
-  secundario: "#6B7280",
+  primario: "#292929",
+  secundario: "#666666",
   fondo: "#FFFFFF",
-  texto: "#111827",
-  acento: TURNITS_GREEN,
+  texto: "#181818",
+  acento: "#292929",
 };
 
 const legacyBookingTheme = {
