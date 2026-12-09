@@ -63,7 +63,9 @@ const countServices = (plan: Pick<Plan, "servicio_ids" | "cantidades_servicios">
 const countLabel = (count: number) => `${count} ${count === 1 ? "servicio" : "servicios"} al mes`
 const row: React.CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }
 
-export function SuscripcionesPanel({ api, accentColor }: { api: string; accentColor: string }) {
+export function SuscripcionesPanel({ api, accentColor, crearAlEntrar, onAbrirCreacion }: {
+    api: string; accentColor: string; crearAlEntrar?: boolean; onAbrirCreacion?: () => void
+}) {
     const slug = MenuFooter_getSlug()
     const token = MenuFooter_getToken()
     const [catalog, setCatalog] = React.useState<Catalog | null>(null)
@@ -103,6 +105,11 @@ export function SuscripcionesPanel({ api, accentColor }: { api: string; accentCo
     }, [request, retry])
 
     const formOpen = form !== null
+    React.useEffect(() => {
+        if (!catalog || !crearAlEntrar) return
+        open(null)
+        onAbrirCreacion?.()
+    }, [catalog, crearAlEntrar, onAbrirCreacion])
     React.useEffect(() => { if (formOpen) titleRef.current?.focus() }, [formOpen])
 
     const change = <Key extends keyof Form>(key: Key, value: Form[Key]) =>
