@@ -29,3 +29,18 @@
 .inicio-pendientes-tarjeta[data-compacta="true"] ul { margin-top:25px; margin-bottom:13px; }
 .inicio-pendientes-avatar { position:relative; overflow:hidden; }
 .inicio-pendientes-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.inicio-reprogramaciones { position:relative; isolation:isolate; padding-inline:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 43%,#80e9ed 0%,#a5eff2 40%,#cff6f7 72%,#edfcfc 100%); }
+.inicio-reprogramaciones::before,.inicio-reprogramaciones::after { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; opacity:0; transition:opacity 180ms ease; }
+.inicio-reprogramaciones::before { background:radial-gradient(ellipse at 50% 45%,#63d590,#a7ebbb 55%,#ebfbef 100%); }
+.inicio-reprogramaciones::after { background:radial-gradient(ellipse at 50% 45%,#f48f96,#fac0be 55%,#fff0ef 100%); }
+.inicio-reprogramaciones[data-gesto="aprobar"]::before,.inicio-reprogramaciones[data-gesto="rechazar"]::after { opacity:1; }
+.inicio-reprogramaciones>p { min-height:2.8em; color:#324a4b; }
+.inicio-reprogramaciones-contenido { display:grid; flex:1; }
+.inicio-reprogramaciones-gesto { display:flex; flex-direction:column; align-items:center; justify-content:center; color:#071315; touch-action:pan-x; cursor:grab; user-select:none; padding:10px 0 26px; }
+.inicio-reprogramaciones-gesto:active { cursor:grabbing; }
+.inicio-reprogramaciones-gesto strong { font-size:18px; line-height:1.2; overflow-wrap:anywhere; }
+.inicio-reprogramaciones-gesto span { font-size:14px; line-height:1.2; }
+.inicio-reprogramaciones-gesto svg { margin:12px 0; }
+.inicio-reprogramaciones-acciones { display:grid; grid-template-columns:32px 1fr 32px; gap:8px; align-items:center; margin:0 auto; width:min(100%,230px); }
+.inicio-reprogramaciones-acciones .inicio-pendientes-ver { margin:0; }
+@media(prefers-reduced-motion:reduce) { .inicio-reprogramaciones::before,.inicio-reprogramaciones::after { transition:none; } }

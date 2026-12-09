@@ -6,21 +6,22 @@ import "./pendientes-inicio.css"
 
 type Turno = { id: string; fecha: string; hora: string; nombre: string; apellido?: string; servicio_nombre?: string; servicio_id?: string }
 type Reprogramacion = {
-    id: string; turno_id: string; fecha_actual: string; hora_actual: string
+    id: string; turno_id: string; created_at?: string; fecha_actual: string; hora_actual: string
     fecha_propuesta: string; hora_propuesta: string; cliente?: { nombre?: string; apellido?: string }; servicio?: string; servicio_id?: string
 }
 type Item = { id: string; turnoId: string; cliente: string; detalle: string; servicioId?: string }
+type Cambio = Item & { horaActual: string; horaPropuesta: string }
 type Grupo = "turnos" | "reprogramaciones"
+type Pendientes = { turnos: Item[]; reprogramaciones: Cambio[] }
 type Accion = "aprobar" | "rechazar"
 
 const horaCorta = (hora: string) => hora.slice(0, 5)
 const instante = (fecha: string, hora: string) => Date.parse(fecha + "T" + horaCorta(hora) + ":00-03:00")
 const nombre = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" ") || "Cliente"
-const fechaCorta = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "America/Argentina/Buenos_Aires" })
-const tipos = [
-    { id: "turnos", titulo: <>Tienes turnos<br />por confirmar</>, descripcion: "Estos clientes esperan" },
-    { id: "reprogramaciones", titulo: <>Tienes reprogramaciones<br />por revisar</>, descripcion: "Estos clientes esperan una respuesta" },
-] as const
+function horario(fecha: string, hora: string) {
+    const [, mes, dia] = fecha.split("-")
+    return dia + "/" + mes + " " + horaCorta(hora)
+}
 
 export function PendientesInicio({ api, onTurno, onVerTodos }: {
     api: string
@@ -30,12 +31,14 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
     const slug = MenuFooter_getSlug()
     const token = MenuFooter_getToken()
     const base = api.replace(/\/+$/, "")
-    const [grupos, setGrupos] = React.useState<Record<Grupo, Item[]>>({ turnos: [], reprogramaciones: [] })
+    const [grupos, setGrupos] = React.useState<Pendientes>({ turnos: [], reprogramaciones: [] })
     const [ocupado, setOcupado] = React.useState<string | null>(null)
     const [error, setError] = React.useState("")
-    const [expandido, setExpandido] = React.useState<Grupo | null>(null)
+    const [expandido, setExpandido] = React.useState(false)
     const [imagenes, setImagenes] = React.useState<Record<string, string>>({})
     const hayPendientes = Boolean(grupos.turnos.length || grupos.reprogramaciones.length)
+    const hayTurnos = grupos.turnos.length > 0
+    const cambioActual = grupos.reprogramaciones[0]
     const reducirMovimiento = useReducedMotion()
     const bloqueo = React.useRef(false)
     const revision = React.useRef(0)
@@ -73,8 +76,10 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
                 reprogramaciones: cambios.status === "fulfilled" && Array.isArray(cambios.value.solicitudes)
                     ? (cambios.value.solicitudes as Reprogramacion[]).filter(c =>
                         instante(c.fecha_actual, c.hora_actual) > ahora && instante(c.fecha_propuesta, c.hora_propuesta) > ahora)
+                        .sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "") || a.id.localeCompare(b.id))
                         .map(c => ({ id: c.id, turnoId: c.turno_id, servicioId: c.servicio_id, cliente: nombre(c.cliente?.nombre, c.cliente?.apellido),
-                            detalle: [c.servicio, fechaCorta.format(instante(c.fecha_propuesta, "12:00")), horaCorta(c.hora_propuesta)].filter(Boolean).join(" · ") }))
+                            detalle: c.servicio || "Turno", horaActual: horario(c.fecha_actual, c.hora_actual),
+                            horaPropuesta: horario(c.fecha_propuesta, c.hora_propuesta) }))
                     : prev.reprogramaciones,
             }))
         }
@@ -91,7 +96,7 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
     }, [base, slug, token])
 
     React.useEffect(() => {
-        if (!hayPendientes || !slug || !token) return
+        if (!hayTurnos || !slug || !token) return
         const controller = new AbortController()
         fetch(base + "/admin/servicios/" + encodeURIComponent(slug), {
             headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: controller.signal,
@@ -101,7 +106,7 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
                 [servicio.id, ServiciosManager_parseDesc(servicio.descripcion).imagen])))
         }).catch(() => {})
         return () => controller.abort()
-    }, [base, slug, token, hayPendientes])
+    }, [base, slug, token, hayTurnos])
 
     async function resolver(grupo: Grupo, item: Item, accion: Accion) {
         if (bloqueo.current) return
@@ -110,10 +115,9 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
         setError("")
         try {
             const turno = grupo === "turnos"
-            if (accion === "rechazar" && !await confirmAction(
-                turno ? "Se cancelará el turno pendiente de confirmación." : "El turno conservará su horario actual.",
-                "Rechazar", turno ? "¿Rechazar el turno?" : "¿Rechazar la reprogramación?", true,
-            )) return
+            if (turno && accion === "rechazar" && !await confirmAction(
+                "Se cancelará el turno pendiente de confirmación.", "Rechazar", "¿Rechazar el turno?", true,
+            )) return false
             const path = turno ? "/turnos/" : "/admin/reprogramaciones/"
             const body = turno ? { slug, estado: accion === "aprobar" ? "confirmado" : "cancelado" } : { slug, accion }
             const response = await fetch(base + path + encodeURIComponent(item.id), {
@@ -125,8 +129,10 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
             revision.current++
             setGrupos(prev => ({ ...prev, [grupo]: prev[grupo].filter(current => current.id !== item.id) }))
             window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id: item.turnoId } }))
+            return true
         } catch (err) {
             setError(err instanceof Error ? err.message : "No pudimos actualizar la solicitud.")
+            return false
         } finally {
             bloqueo.current = false
             setOcupado(null)
@@ -141,15 +147,15 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
             animate={{ opacity: 1, y: 0, height: "auto" }}
             exit={{ opacity: 0, y: reducirMovimiento ? 0 : -7, height: 0 }} transition={transicion}>
             <AnimatePresence>
-            {tipos.map(({ id, titulo, descripcion }) => grupos[id].length > 0 && <motion.section key={id} layout={reducirMovimiento ? false : "size"}
+            {hayTurnos && <motion.section key="turnos" layout={reducirMovimiento ? false : "size"}
                 initial={{ opacity: 0, scale: reducirMovimiento ? 1 : .98 }} animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: reducirMovimiento ? 1 : .98 }} transition={transicion}
-                className="inicio-pendientes-tarjeta" data-compacta={grupos[id].length === 1} aria-labelledby={"inicio-pendientes-" + id}>
-                <h2 id={"inicio-pendientes-" + id}>{titulo}</h2>
-                <p>{descripcion}</p>
+                className="inicio-pendientes-tarjeta" data-compacta={grupos.turnos.length === 1} aria-labelledby="inicio-pendientes-turnos">
+                <h2 id="inicio-pendientes-turnos">{grupos.turnos.length === 1 ? "Tienes un turno" : "Tienes turnos"}<br />por confirmar</h2>
+                <p>{grupos.turnos.length === 1 ? "Este cliente espera" : "Estos clientes esperan"}</p>
                 <ul>
                     <AnimatePresence initial={false}>
-                    {grupos[id].slice(0, expandido === id ? undefined : 2).map(item => <motion.li key={item.id}
+                    {grupos.turnos.slice(0, expandido ? undefined : 2).map(item => <motion.li key={item.id}
                         layout={!reducirMovimiento} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transicion}>
                         <button type="button" className="inicio-pendientes-cliente" onClick={() => onTurno(item.turnoId)}>
                             <span className="inicio-pendientes-avatar" aria-hidden="true">
@@ -160,21 +166,89 @@ export function PendientesInicio({ api, onTurno, onVerTodos }: {
                             <span><strong>{item.cliente}</strong><small>{item.detalle}</small></span>
                         </button>
                         <button type="button" className="inicio-pendientes-confirmar" aria-label={"Aprobar solicitud de " + item.cliente}
-                            disabled={ocupado !== null} onClick={() => void resolver(id, item, "aprobar")}><Icon confirmar /></button>
+                            disabled={ocupado !== null} onClick={() => void resolver("turnos", item, "aprobar")}><Icon confirmar /></button>
                         <button type="button" className="inicio-pendientes-rechazar" aria-label={"Rechazar solicitud de " + item.cliente}
-                            disabled={ocupado !== null} onClick={() => void resolver(id, item, "rechazar")}><Icon /></button>
+                            disabled={ocupado !== null} onClick={() => void resolver("turnos", item, "rechazar")}><Icon /></button>
                     </motion.li>)}
                     </AnimatePresence>
                 </ul>
                 <button type="button" className="inicio-pendientes-ver" onClick={() => {
-                    if (grupos[id].length > 2) setExpandido(expandido === id ? null : id)
+                    if (grupos.turnos.length > 2) setExpandido(value => !value)
                     else onVerTodos()
-                }}>{expandido === id ? "Ver menos" : "Ver todos"}</button>
-            </motion.section>)}
+                }}>{expandido && grupos.turnos.length > 2 ? "Ver menos" : "Ver todos"}</button>
+            </motion.section>}
+            {cambioActual && <ColaReprogramaciones key="reprogramaciones" cambio={cambioActual} ocupado={ocupado !== null}
+                reducido={Boolean(reducirMovimiento)} onResolver={accion => resolver("reprogramaciones", cambioActual, accion)}
+                onVerTodos={onVerTodos} />}
             </AnimatePresence>
             {error && <p className="inicio-pendientes-error" role="alert">{error}</p>}
         </motion.div>}
     </AnimatePresence>
+}
+
+function ColaReprogramaciones({ cambio, ocupado, reducido, onResolver, onVerTodos }: {
+    cambio: Cambio
+    ocupado: boolean
+    reducido: boolean
+    onResolver: (accion: Accion) => Promise<boolean | undefined>
+    onVerTodos: () => void
+}) {
+    const [direccion, setDireccion] = React.useState<Accion | null>(null)
+    const [identidad, setIdentidad] = React.useState(cambio.id)
+    const [listo, setListo] = React.useState(false)
+    const gesto = direccion && identidad === cambio.id ? direccion : null
+    const transicion = { duration: reducido ? 0 : .22, ease: "easeOut" as const }
+
+    async function ejecutar(accion: Accion) {
+        if (ocupado) return
+        setIdentidad(cambio.id)
+        setDireccion(accion)
+        if (!await onResolver(accion)) {
+            setDireccion(null)
+            setListo(false)
+        }
+    }
+
+    return <motion.section className="inicio-pendientes-tarjeta inicio-reprogramaciones" data-gesto={gesto ?? undefined}
+        aria-labelledby="inicio-reprogramaciones-titulo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transicion}>
+        <h2 id="inicio-reprogramaciones-titulo">Gestiona las<br />reprogramaciones</h2>
+        <p id="inicio-reprogramaciones-indicacion">{ocupado && gesto ? "Guardando…" : gesto && listo ? (gesto === "aprobar" ? "Suelta para aprobar" : "Suelta para rechazar") : "Desliza abajo para aprobar y arriba para rechazar"}</p>
+        <div className="inicio-reprogramaciones-contenido">
+            <AnimatePresence mode="wait" custom={direccion}>
+                <motion.div className="inicio-reprogramaciones-gesto" key={cambio.id} role="group" aria-describedby="inicio-reprogramaciones-indicacion"
+                    initial={{ opacity: 0, y: reducido ? 0 : 10 }} animate={{ opacity: 1, y: 0 }}
+                    exit="salida" variants={{ salida: (accion: Accion | null) => ({
+                        opacity: 0, y: reducido || !accion ? 0 : accion === "aprobar" ? 55 : -55,
+                    }) }}
+                    transition={transicion} drag={!ocupado ? "y" : false} dragMomentum={false} dragSnapToOrigin
+                    dragConstraints={{ top: -54, bottom: 54 }} dragElastic={.24}
+                    onDragStart={() => { setIdentidad(cambio.id); setDireccion(null); setListo(false) }}
+                    onDrag={(_, { offset }) => {
+                        setDireccion(offset.y > 18 ? "aprobar" : offset.y < -18 ? "rechazar" : null)
+                        setListo(Math.abs(offset.y) >= 48)
+                    }}
+                    onDragEnd={(event, { offset }) => {
+                        if (event.type !== "pointercancel" && Math.abs(offset.y) >= 48) {
+                            void ejecutar(offset.y > 0 ? "aprobar" : "rechazar")
+                        } else {
+                            setDireccion(null)
+                            setListo(false)
+                        }
+                    }}>
+                    <strong>{cambio.cliente}</strong>
+                    <span>{cambio.detalle}</span>
+                    <span aria-label={"Horario actual: " + cambio.horaActual}>{cambio.horaActual}</span>
+                    <svg width="22" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7" /></svg>
+                    <strong aria-label={"Horario propuesto: " + cambio.horaPropuesta}>{cambio.horaPropuesta}</strong>
+                </motion.div>
+            </AnimatePresence>
+        </div>
+        <div className="inicio-reprogramaciones-acciones">
+            <button type="button" className="inicio-pendientes-rechazar" aria-label="Rechazar reprogramación" disabled={ocupado} onClick={() => void ejecutar("rechazar")}><Icon /></button>
+            <button type="button" className="inicio-pendientes-ver" onClick={onVerTodos}>Ver todos</button>
+            <button type="button" className="inicio-pendientes-confirmar" aria-label="Aprobar reprogramación" disabled={ocupado} onClick={() => void ejecutar("aprobar")}><Icon confirmar /></button>
+        </div>
+    </motion.section>
 }
 
 function Icon({ confirmar }: { confirmar?: boolean }) {
