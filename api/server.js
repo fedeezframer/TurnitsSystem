@@ -1600,7 +1600,7 @@ app.post("/registro/iniciar", limiterAuth, async (req, res) => {
   try {
     if (!process.env.RESEND_API_KEY)
       return res.status(503).json({ success: false, error: "El correo de verificación no está disponible ahora." });
-    const { nombre_persona, apellido, email, telefono, business_name, password, horarios, duracion_turno, plan, ref, codigo_referido } = req.body;
+    const { nombre_persona, apellido, email, telefono, business_name, password, horarios, duracion_turno, plan, codigo_referido } = req.body;
     const modoAgenda = req.body.modo_agenda || "normal";
     if (!["normal", "presupuesto"].includes(modoAgenda) || (modoAgenda === "presupuesto" && !quoteBookingEnabled)) return res.status(400).json({success:false,error:"Este tipo de agenda todavía no está habilitado."});
     const rubros = req.body.rubros === undefined ? null : validCategories(req.body.rubros, false);
@@ -1655,7 +1655,7 @@ app.post("/registro/iniciar", limiterAuth, async (req, res) => {
       if(taken) return res.status(409).json({success:false,error:"Ese usuario ya está en uso. Elegí otro."});
     }
 
-    let codigoReferido = normalizarReferralCode(ref);
+    let codigoReferido = null;
     if (codigo_referido !== undefined) {
       codigoReferido = typeof codigo_referido === "string" ? normalizarReferralCode(codigo_referido) : null;
       if (!codigoReferido) return res.status(400).json({ success: false, error: "Revisá el código de referido." });
@@ -10098,7 +10098,6 @@ const REFERIDOS_TURNOS_MIN  = Math.max(75, parseInt(process.env.REFERIDOS_TURNOS
 const REFERIDOS_DIAS_PREMIO = parseInt(process.env.REFERIDOS_DIAS_PREMIO || "30");
 // Página de registro donde llega el invitado (tiene que leer ?ref= y mandarlo
 // como "ref" a POST /registro/iniciar).
-const REFERIDOS_REGISTRO_URL = process.env.REFERIDOS_REGISTRO_URL || "https://turnits.com/register";
 
 // Para pruebas: permite que el invitado use el mismo teléfono/email que quien lo invita.
 // En producción dejar sin definir (evita que alguien se invite a sí mismo).
@@ -10360,7 +10359,6 @@ app.get("/referidos/:slug", requireAuth, async (req, res) => {
     res.json({
       success: true,
       codigo,
-      link: `${REFERIDOS_REGISTRO_URL}?ref=${codigo}`,
       reglas: { grupo: REFERIDOS_GRUPO_SIZE, turnos_min: REFERIDOS_TURNOS_MIN, dias_premio: REFERIDOS_DIAS_PREMIO },
       como_invitado: comoInvitado,
       total_invitados: (invitados || []).length,
