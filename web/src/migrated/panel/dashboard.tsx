@@ -139,8 +139,9 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
     // para que llene todo el espacio y los textos se vean a tamaño real.
     const wrapRef = React.useRef<HTMLDivElement>(null)
     const wrapW = Turnits_useElementWidth(wrapRef, 760)
+    const hoy = stats?.fecha_ingresos || new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
     const data = React.useMemo(() => {
-        const now = new Date()
+        const now = new Date(hoy + "T12:00:00Z")
         if (range === "year") {
             const byMonth = new Map<string, number>(
                 (Array.isArray(stats?.ventasPorMesAnio) ? stats.ventasPorMesAnio : Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : []).map((item: any) => [
@@ -148,41 +149,41 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
                 ])
             )
             return Array.from({ length: 12 }, (_, month) => {
-                const date = new Date(now.getFullYear(), month, 1, 12)
-                const key = `${now.getFullYear()}-${String(month + 1).padStart(2, "0")}`
+                const date = new Date(Date.UTC(now.getUTCFullYear(), month, 1, 12))
+                const key = `${now.getUTCFullYear()}-${String(month + 1).padStart(2, "0")}`
                 return {
-                    label: date.toLocaleDateString("es-AR", { month: "short" }).replace(".", ""),
-                    detailLabel: date.toLocaleDateString("es-AR", { month: "long", year: "numeric" }),
+                    label: date.toLocaleDateString("es-AR", { timeZone: "UTC", month: "short" }).replace(".", ""),
+                    detailLabel: date.toLocaleDateString("es-AR", { timeZone: "UTC", month: "long", year: "numeric" }),
                     value: byMonth.get(key) || 0,
                 }
             })
         }
         const map = stats?.ventasPorDia || {}
-        const days = range === "week" ? 7 : new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-        const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12)
+        const days = range === "week" ? 7 : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
+        const weekStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7), 12))
         return Array.from({ length: days }, (_, i) => {
             const d = range === "week"
-                ? new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i, 12)
-                : new Date(now.getFullYear(), now.getMonth(), i + 1, 12)
+                ? new Date(Date.UTC(weekStart.getUTCFullYear(), weekStart.getUTCMonth(), weekStart.getUTCDate() + i, 12))
+                : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), i + 1, 12))
             const iso = d.toISOString().slice(0, 10)
             return {
                 label: range === "week"
-                    ? d.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "")
+                    ? d.toLocaleDateString("es-AR", { timeZone: "UTC", weekday: "short" }).replace(".", "")
                     : i === 0
-                      ? `${d.getDate()} ${d.toLocaleDateString("es-AR", { month: "short" }).replace(".", "")}`
-                      : String(d.getDate()),
-                detailLabel: d.toLocaleDateString("es-AR", { day: "numeric", month: "short" }).replace(".", ""),
+                      ? `${d.getUTCDate()} ${d.toLocaleDateString("es-AR", { timeZone: "UTC", month: "short" }).replace(".", "")}`
+                      : String(d.getUTCDate()),
+                detailLabel: d.toLocaleDateString("es-AR", { timeZone: "UTC", day: "numeric", month: "short" }).replace(".", ""),
                 value: Number(map?.[iso]?.volumen || 0),
             }
         })
-    }, [stats, range])
+    }, [stats, range, hoy])
 
     const fmtValue = (n: number) => TurnitsDashboard_shortMoney(n)
 
     const values = data.map((d: any) => d.value)
     const hasActivity = values.some((value: number) => value > 0)
     const totalSeries = values.reduce((sum: number, value: number) => sum + value, 0)
-    const year = new Date().getFullYear()
+    const year = Number(hoy.slice(0, 4))
     const previousYearTotal = (Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : [])
         .filter((item: any) => String(item.label).startsWith(`${year - 1}-`))
         .reduce((sum: number, item: any) => sum + Number(item.volumen || 0), 0)
@@ -205,7 +206,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
             ease: [0.22, 1, 0.36, 1],
             onUpdate: (value) => {
                 animatedRevenueRef.current = value
-                setAnimatedRevenue(Math.round(value))
+                setAnimatedRevenue(Math.round(value * 100) / 100)
             },
         })
         return () => controls.stop()
@@ -306,7 +307,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
                 <span className="turnits-dashboard-revenue-label">{revenueLabel}</span>
                 <div className="turnits-dashboard-revenue-hero-value">
                     <strong className="turnits-dashboard-revenue-value">
-                        {TurnitsDashboard_money(animatedRevenue)}
+                        {animatedRevenue.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                     </strong>
                 </div>
                 {showRevenueTrend && (
@@ -2598,7 +2599,7 @@ function TurnitsDashboard_Content({
                     monthRevenue={ingresosActuales}
                     range={range}
                     onRangeChange={employee ? undefined : setRange}
-                    revenueLabel={employee ? "Ingresos por comisión" : "Ingresos"}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Ingresos brutos"}
                 />
             </div>
             <div
