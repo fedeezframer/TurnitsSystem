@@ -48,6 +48,14 @@
     margin: 8px 10px;
 }
 .manual-catalog-products summary {
-    padding: 8px 0;
-    cursor: pointer;
+    list-style: none;
+}
+.manual-catalog-products summary::-webkit-details-marker {
+    display: none;
+}
+.manual-catalog-products .manual-catalog-list {
+    margin-top: 6px;
+}
+.manual-catalog-products[open] .manual-catalog-chevron {
+    transform: rotate(180deg);
 }
