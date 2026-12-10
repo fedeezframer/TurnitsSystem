@@ -3,7 +3,7 @@
 .agenda-actions .negocio-field { flex:1 1 170px; max-width:320px; min-width:0; margin-right:auto; }
 .agenda-actions select { box-sizing:border-box; min-height:42px; }
 .svc-toolbar.agenda-turn-toolbar { display:flex; justify-content:flex-start; flex-wrap:wrap; margin-bottom:12px; }
-.agenda-turn-toolbar .agenda-add { margin-left:0; flex-shrink:0; }
+.agenda-turn-toolbar .agenda-add { margin-left:auto; flex-shrink:0; }
 .agenda-calendar-layout { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,0fr); row-gap:16px; column-gap:0; align-items:start; transition:grid-template-columns .24s ease, column-gap .24s ease; }
 .agenda-calendar,.agenda-day-reservations,.agenda-turn-list { min-width:0; padding:clamp(12px,2cqw,22px); background:white; border:1px solid #dfe8dd; border-radius:18px; box-shadow:0 5px 16px #17231908; }
 .agenda-calendar-head,.agenda-day-reservations header,.agenda-reservation-dialog header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px 12px; margin-bottom:14px; }
