@@ -43,12 +43,21 @@ function fidelizacion(visitas, historicas, desde, dias) {
   }
   const primera = new Map();
   const periodo = new Set();
-  const porDia = new Map(dias.map(fecha => [fecha, new Set()]));
+  const semanaPorDia = new Map();
+  const semanas = [];
+  for (const fecha of dias) {
+    if (semanas.length === 0 || new Date(fecha + "T12:00:00Z").getUTCDay() === 1) {
+      semanas.push({ fecha, hasta: fecha, clientes: new Set() });
+    }
+    const semana = semanas.at(-1);
+    semana.hasta = fecha;
+    semanaPorDia.set(fecha, semana);
+  }
   for (const visita of identificadas) {
     const id = raiz(visita.identificador);
     if (!primera.has(id)) primera.set(id, visita.fecha);
     if (visita.fecha >= desde) periodo.add(id);
-    porDia.get(visita.fecha)?.add(id);
+    semanaPorDia.get(visita.fecha)?.clientes.add(id);
   }
   const resumen = (clientes, comienza) => {
     let nuevos = 0;
@@ -58,7 +67,7 @@ function fidelizacion(visitas, historicas, desde, dias) {
   return {
     ...resumen(periodo, desde),
     sinIdentificar: visitas.filter(t => t.fecha >= desde && !clavesCliente(t).length).length,
-    evolucion: [...porDia].map(([fecha, clientes]) => ({ fecha, mes: fecha.slice(0, 7), ...resumen(clientes, desde) })),
+    evolucion: semanas.map(({ fecha, hasta, clientes }) => ({ fecha, hasta, ...resumen(clientes, desde) })),
   };
 }
 
