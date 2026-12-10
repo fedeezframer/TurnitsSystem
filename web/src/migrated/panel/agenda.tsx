@@ -167,7 +167,7 @@ function AgendaPanel(props: any) {
     const borradorTurno = useRef<typeof nuevo>(null)
     const [porcentajeSena, setPorcentajeSena] = useState(30)
     const dialogoNuevo = useRef<HTMLDialogElement>(null)
-    const [permiteContacto, setPermiteContacto] = useState<boolean | null>(null)
+    const [permiteCorreo, setPermiteCorreo] = useState<boolean | null>(null)
     const [nuevoGuardando, setNuevoGuardando] = React.useState(false)
     const [nuevoError, setNuevoError] = React.useState("")
     const [nuevoConflicto, setNuevoConflicto] = React.useState(false)
@@ -659,7 +659,7 @@ function AgendaPanel(props: any) {
 
     const abrirNuevo = (fecha = fechaConsulta || AgendaPanel_hoyISO()) => {
         if (dialogoNuevo.current?.open) return
-        setPermiteContacto(null)
+        setPermiteCorreo(null)
         setGestionUrl("")
         setLinkCopiado(false)
         const slug = AgendaPanel_getSlug()
@@ -669,9 +669,9 @@ function AgendaPanel(props: any) {
                 headers: { Authorization: "Bearer " + token },
             }).then(response => response.ok ? response.json() : null).then(data => {
                 setPorcentajeSena(Number(data?.settings?.porcentaje_sena) || 30)
-                setPermiteContacto(["basico", "premium"].includes(data?.settings?.plan))
-            }).catch(() => setPermiteContacto(false))
-        } else setPermiteContacto(false)
+                setPermiteCorreo(["basico", "premium"].includes(data?.settings?.plan))
+            }).catch(() => setPermiteCorreo(false))
+        } else setPermiteCorreo(false)
         setNuevoError("")
         setNuevoConflicto(false)
         setNuevoOk(false)
@@ -718,9 +718,9 @@ function AgendaPanel(props: any) {
 
     const handleCrearManual = async (forzar = false) => {
         if (!nuevo) return
-        if (serviciosCargando || permiteContacto === null || nuevoGuardandoRef.current) return
+        if (serviciosCargando || permiteCorreo === null || nuevoGuardandoRef.current) return
 
-        if ((!permiteContacto || nuevo.nombre.trim()) && nuevo.nombre.trim().length < 2) {
+        if ((!permiteCorreo || nuevo.nombre.trim()) && nuevo.nombre.trim().length < 2) {
             setNuevoError("Ingresá el nombre del cliente.")
             return
         }
@@ -754,7 +754,8 @@ function AgendaPanel(props: any) {
                     slug,
                     solicitud_id: nuevo.solicitud_id,
                     nombre: nuevo.nombre.trim(),
-                    ...(permiteContacto && { telefono: nuevo.telefono.trim(), email: nuevo.email.trim() }),
+                    telefono: nuevo.telefono.trim(),
+                    ...(permiteCorreo && { email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
                     medio_cobro: nuevo.recibido.modo === "none" ? "none" : nuevo.recibido.medio,
@@ -2017,25 +2018,23 @@ function AgendaPanel(props: any) {
                                 </select>
                             </label>}
                             <label style={AgendaPanel_labelStyle}>
-                                {permiteContacto ? "Nombre (opcional)" : "Nombre"}
-                                <input required={permiteContacto === false} type="text" value={nuevo.nombre} maxLength={80}
+                                {permiteCorreo ? "Nombre (opcional)" : "Nombre"}
+                                <input required={permiteCorreo === false} type="text" value={nuevo.nombre} maxLength={80}
                                     style={AgendaPanel_inputStyle} onChange={event => setCampoNuevo("nombre", event.target.value)} />
                             </label>
-                            {permiteContacto && <>
-                                <label style={AgendaPanel_labelStyle}>
-                                    Teléfono (opcional)
-                                    <input type="tel" value={nuevo.telefono} maxLength={30} style={AgendaPanel_inputStyle}
-                                        onChange={event => setCampoNuevo("telefono", event.target.value)} />
-                                </label>
-                                <label style={AgendaPanel_labelStyle}>
-                                    Correo (opcional)
+                            <label style={AgendaPanel_labelStyle}>
+                                Teléfono (opcional)
+                                <input type="tel" autoComplete="tel" value={nuevo.telefono} maxLength={30} style={AgendaPanel_inputStyle}
+                                    onChange={event => setCampoNuevo("telefono", event.target.value)} />
+                            </label>
+                            {permiteCorreo && <label style={AgendaPanel_labelStyle}>
+                                Correo (opcional)
                                     <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
                                         onChange={event => setCampoNuevo("email", event.target.value)} />
-                                </label>
-                            </>}
+                            </label>}
                         </div>
                         {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
-                        <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteContacto === null}
+                        <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteCorreo === null}
                             style={{ background: nuevoConflicto ? "#9a4b07" : "#1b6b1a" }}>
                             {nuevoGuardando ? "Agendando…" : nuevoConflicto ? "Agendar igual" : "Agendar turno"}
                         </button>

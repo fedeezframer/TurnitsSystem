@@ -150,6 +150,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     }>({ url: "", loading: false, error: "" })
     const [manualAbierto, setManualAbierto] = React.useState(false)
     const [manualNombre, setManualNombre] = React.useState("")
+    const [manualTelefono, setManualTelefono] = React.useState("")
     const [fechaConsulta, setFechaConsulta] = React.useState("")
     const fechaConsultaActual = React.useRef("")
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
@@ -511,6 +512,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 body: JSON.stringify({
                     slug,
                     nombre: manualNombre.trim(),
+                    telefono: manualTelefono.trim(),
                     fecha: manualFecha,
                     hora: manualHora,
                     medio_cobro: manualRecibido.modo === "none" ? "none" : manualRecibido.medio,
@@ -540,6 +542,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 throw new Error(body.error || "No se pudo agendar el turno.")
             setManualAbierto(false)
             setManualNombre("")
+                                        setManualTelefono("")
             setManualHora("")
             setManualServicio("")
             if (Date.parse(manualFecha + "T" + manualHora + ":00-03:00") <= Date.now()) {
@@ -1208,6 +1211,11 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         placeholder="Nombre"
                                         style={AgendaPanel_inputStyle}
                                     />
+                                </label>
+                                <label style={AgendaPanel_labelStyle}>
+                                    Teléfono (opcional)
+                                    <input type="tel" autoComplete="tel" value={manualTelefono} maxLength={30} style={AgendaPanel_inputStyle}
+                                        onChange={event => setManualTelefono(event.target.value)} />
                                 </label>
                                 {(data?.servicios || []).length > 0 && (
                                     <ManualServicePicker services={data.servicios} value={manualServicio}
