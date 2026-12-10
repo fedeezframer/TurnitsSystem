@@ -112,3 +112,11 @@
 }
 .agenda-secondary-button:not(:disabled):hover { background: #eef6eb; border-color: #a5cba2; }
 .agenda-secondary-button:disabled { opacity: .55; cursor: wait; }
+
+.agenda-cobro.agenda-reservation-facts { display: block; }
+.agenda-cobro-resumen { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 0 0 12px; }
+.agenda-historial-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.agenda-historial-header h2 { margin: 0; font-size: 20px; }
+.agenda-historial-dias { display: grid; gap: 18px; margin-top: 12px; }
+.agenda-historial-dias h3 { margin: 0 0 8px; color: #576957; font-size: 13px; text-transform: capitalize; }
+.agenda-ver-historial { margin-top: 12px; }

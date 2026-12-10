@@ -105,6 +105,7 @@ function AgendaPanel(props: any) {
 
     const [fechaConsulta, setFechaConsulta] = useState("")
     const [today,setToday] = React.useState(AgendaPanel_hoyISO)
+    const [historial, setHistorial] = React.useState(false)
     const [dias, setDias] = React.useState<any[]>([])
     const [sucursales,setSucursales]=React.useState<any[]>([])
     const [sucursalFiltro,setSucursalFiltro]=React.useState('todas')
@@ -215,6 +216,7 @@ function AgendaPanel(props: any) {
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const params = new URLSearchParams()
+            if (historial) params.set("historial", "1")
             if (!calendario || fechaConsulta) {
                 params.set("vista", "turnos")
                 params.set("estados", "1")
@@ -252,7 +254,7 @@ function AgendaPanel(props: any) {
         } finally {
             if (requestId === agendaRequestId.current) setLoading(false)
         }
-    }, [baseUrl, calendario, fechaConsulta, turnoInicial])
+    }, [baseUrl, calendario, historial, fechaConsulta, turnoInicial])
 
     React.useEffect(() => {
         if (false) {
@@ -838,13 +840,13 @@ function AgendaPanel(props: any) {
     const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
         slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
-        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
+        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
         editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
-        onCobro={cobrado_centavos => {
+        onCobro={(cobrado_centavos, computado_centavos, estado_cobro) => {
             const id = modal.turno.id
-            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos: Math.max(cobrado_centavos, modal.turno.computado_centavos ?? 0) } } : actual)
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos, estado_cobro } } : actual)
             setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
-                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos: Math.max(cobrado_centavos, modal.turno.computado_centavos ?? 0) } : turno) })))
+                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos, estado_cobro } : turno) })))
             window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
         }} />
 
@@ -925,7 +927,7 @@ function AgendaPanel(props: any) {
             >
                 {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
-                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={calendario ? undefined : () => abrirNuevo()} membership={membershipPayments} includeMembership={!calendario && !fechaConsulta && sucursalFiltro === "todas"}
+                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={calendario ? undefined : () => abrirNuevo()} membership={membershipPayments} includeMembership={!calendario && !fechaConsulta && sucursalFiltro === "todas"}
                         fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
                         onAccion={calendario ? undefined : ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
