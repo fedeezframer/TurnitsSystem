@@ -100,25 +100,31 @@ export function ManualProductPicker({ url, token, professionalId, value, onChang
         (!product.owner_equipo_id || product.owner_equipo_id === professionalId)
     )
     return (
-        <details className="manual-catalog-products">
-            <summary>Productos comprados {value.length > 0 && "(" + value.length + ")"}</summary>
-            <div className="manual-catalog-list">
-                {error && <p role="status">No se pudieron cargar los productos.</p>}
-                {!error && !products && <p role="status">Cargando productos…</p>}
-                {products?.length === 0 && <p>No hay productos disponibles.</p>}
-                {products?.map((product) => (
-                    <label key={product.id} className="manual-catalog-row">
-                        <CatalogItem item={product} />
-                        <input
-                            type="checkbox"
-                            checked={value.includes(product.id)}
-                            onChange={(event) => onChange(event.target.checked
-                                ? [...value, product.id]
-                                : value.filter((id) => id !== product.id))}
-                        />
-                    </label>
-                ))}
-            </div>
-        </details>
+        <div style={AgendaPanel_labelStyle}>
+            <span>Productos comprados</span>
+            <details className="manual-catalog-products">
+                <summary className="manual-catalog-row manual-catalog-trigger" style={AgendaPanel_inputStyle}>
+                    <span>{value.length === 0 ? "Elegí productos" : value.length === 1 ? "1 producto seleccionado" : `${value.length} productos seleccionados`}</span>
+                    <span className="manual-catalog-chevron" aria-hidden="true">⌄</span>
+                </summary>
+                <div className="manual-catalog-list">
+                    {error && <p role="status">No se pudieron cargar los productos.</p>}
+                    {!error && !products && <p role="status">Cargando productos…</p>}
+                    {products?.length === 0 && <p>No hay productos disponibles.</p>}
+                    {products?.map((product) => (
+                        <label key={product.id} className="manual-catalog-row">
+                            <CatalogItem item={product} />
+                            <input
+                                type="checkbox"
+                                checked={value.includes(product.id)}
+                                onChange={(event) => onChange(event.target.checked
+                                    ? [...value, product.id]
+                                    : value.filter((id) => id !== product.id))}
+                            />
+                        </label>
+                    ))}
+                </div>
+            </details>
+        </div>
     )
 }
