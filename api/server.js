@@ -4636,13 +4636,13 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     if (!user) return res.status(404).json({ success: false, error: "Negocio no encontrado." });
     if (user.plan === "gratis" && !user.mp_access_token) return res.status(403).json({ success: false, error: "Conectá Mercado Pago para usar la agenda en Gratis." });
 
-    const permiteContacto = planTieneFuncionesPremium(user.plan);
+    const permiteCorreo = planTieneFuncionesPremium(user.plan);
     const telefonoClean = typeof telefono === "string" ? telefono.trim() : "";
     const emailClean = typeof email === "string" ? email.trim().toLowerCase() : "";
-    if (!permiteContacto && (telefonoClean || emailClean)) {
-      return res.status(403).json({ success: false, error: "El teléfono y el correo están disponibles en Básico y Premium." });
+    if (!permiteCorreo && emailClean) {
+      return res.status(403).json({ success: false, error: "El correo está disponible en Básico y Premium." });
     }
-    if ((!permiteContacto || nombreClean) && (nombreClean.length < 2 || nombreClean.length > 80)) {
+    if ((!permiteCorreo || nombreClean) && (nombreClean.length < 2 || nombreClean.length > 80)) {
       return res.status(400).json({ success: false, error: "Ingresá un nombre de 2 a 80 caracteres." });
     }
     if (telefonoClean && (telefonoClean.length > 30 || !/^\+?[\d ().-]+$/.test(telefonoClean) || !/^\d{7,15}$/.test(telefonoClean.replace(/\D/g, "")))) {
