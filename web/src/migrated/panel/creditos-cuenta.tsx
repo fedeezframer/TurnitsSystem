@@ -9,6 +9,8 @@ const pesos = new Intl.NumberFormat("es-AR", {
     style: "currency", currency: "ARS", maximumFractionDigits: 0,
 })
 
+const precioUnitario = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 })
+
 export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
     baseUrl: string; slug: string; token: string; onClose: () => void
 }) {
@@ -87,25 +89,36 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
             onCancel={event => { event.preventDefault(); onClose() }}
             onClick={event => { if (event.target === event.currentTarget) onClose() }}>
             <div className="turnits-creditos-content">
-                <header>
-                    <h2 id="cuenta-creditos-title">Créditos</h2>
+                <header className="turnits-creditos-header">
+                    <div>
+                        <h2 id="cuenta-creditos-title">Créditos</h2>
+                        <p>Para registrar turnos manuales.</p>
+                    </div>
                     <BackButton onClick={onClose} aria-label="Cerrar créditos" />
                 </header>
-                {datos ? <p><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> restantes</p>
-                    : !error && <p role="status">Consultando saldo…</p>}
+                {datos ? <p className="turnits-creditos-saldo">
+                    <img src="/assets/account/akar-icons_ticket.svg" width="18" height="18" alt="" />
+                    <span><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> créditos disponibles</span>
+                </p> : !error && <p role="status">Consultando saldo…</p>}
                 {aviso && <p role="status">{aviso}</p>}
-                {datos?.compra_disponible && <>
-                <h3>Comprar créditos</h3>
-                <ul className="turnits-creditos-paquetes">
-                    {datos.paquetes.map(paquete => <li key={paquete.creditos}>
-                        <div><strong>{paquete.creditos} créditos</strong><span>{pesos.format(paquete.precio_ars)}</span></div>
-                        <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
-                            onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
-                            {compra === paquete.creditos ? "Abriendo…" : "Comprar"}
-                        </button>
-                    </li>)}
-                </ul>
-                </>}
+                {datos?.compra_disponible && datos.paquetes.length > 0 && <section aria-labelledby="creditos-paquetes-titulo">
+                    <h3 id="creditos-paquetes-titulo">Comprar créditos</h3>
+                    <ul className="turnits-creditos-paquetes">
+                        {datos.paquetes.map(paquete => <li key={paquete.creditos} data-recomendado={paquete.creditos === 125}>
+                            {paquete.creditos === 125 && <span className="turnits-creditos-destacado">Recomendado</span>}
+                            <div className="turnits-creditos-paquete">
+                                <h4>{paquete.creditos} créditos</h4>
+                                <strong>{pesos.format(paquete.precio_ars)}</strong>
+                                <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
+                            </div>
+                            <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
+                                onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
+                                {compra === paquete.creditos ? "Abriendo…" : "Comprar"}
+                            </button>
+                        </li>)}
+                    </ul>
+                    <p className="turnits-creditos-pago">Pago único por Mercado Pago.</p>
+                </section>}
                 {error && <p role="alert">{error}</p>}
             </div>
         </dialog>, document.body
