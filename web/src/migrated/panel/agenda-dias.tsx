@@ -158,10 +158,22 @@ type Activity = { timestamp: number; pending: boolean } & (
     { kind: "suscripcion"; payment: MembershipPayment }
 )
 
-function AccionesReserva({ turno, asistenciaDisponible, ocupado, onAccion }: {
-    turno: Turno; asistenciaDisponible: boolean; ocupado: boolean; onAccion: (accion: "asistencia" | "cancelar") => void
+const horas24 = 24 * 60 * 60 * 1000
+
+export function accionesTurno(turno: Turno, fecha: string, asistenciaHabilitada: boolean, ahora = Date.now()) {
+    const edad = ahora - Date.parse(fecha + "T" + turno.hora.slice(0, 5) + ":00-03:00")
+    if (!Number.isFinite(edad)) return { asistencia: false, cancelar: false, motivo: "No pudimos verificar el horario." }
+    if (edad >= horas24) return { asistencia: false, cancelar: false, motivo: "Pasaron más de 24 horas desde el inicio del turno." }
+    const cancelar = turno.estado !== "cancelado"
+    const asistencia = asistenciaHabilitada && edad >= 0 && ["confirmado", "completado"].includes(turno.estado || "")
+    return { asistencia, cancelar, motivo: edad < 0 ? "La asistencia se registra desde el inicio del turno." : "" }
+}
+
+function AccionesReserva({ turno, fecha, asistenciaHabilitada, ocupado, onAccion }: {
+    turno: Turno; fecha: string; asistenciaHabilitada: boolean; ocupado: boolean; onAccion: (accion: "asistencia" | "cancelar") => void
 }) {
     const [abierto, setAbierto] = React.useState(false)
+    const permiso = accionesTurno(turno, fecha, asistenciaHabilitada)
     const anchor = React.useRef<HTMLButtonElement>(null)
     const primeraAccion = React.useRef<HTMLButtonElement>(null)
 
@@ -198,10 +210,11 @@ function AccionesReserva({ turno, asistenciaDisponible, ocupado, onAccion }: {
         <button ref={anchor} type="button" className="svc-more-button" aria-label={"Más opciones para " + nameOf(turno)}
             aria-expanded={abierto} aria-disabled={ocupado} onClick={() => { if (!ocupado) setAbierto(value => !value) }}>•••</button>
         <AnimatePresence>{abierto && <ServiciosManager_RowMenu anchor={anchor}>
-            <button ref={asistenciaDisponible ? primeraAccion : undefined} type="button" disabled={!asistenciaDisponible} onClick={() => elegir("asistencia")}>
+            <button ref={permiso.asistencia ? primeraAccion : undefined} type="button" disabled={!permiso.asistencia} onClick={() => elegir("asistencia")}>
                 {turno.ausente ? "Quitar ausencia" : "Ausente"}
             </button>
-            <button ref={asistenciaDisponible ? undefined : primeraAccion} type="button" className="is-danger" onClick={() => elegir("cancelar")}>Cancelar turno</button>
+            <button ref={permiso.asistencia ? undefined : primeraAccion} type="button" className="is-danger" disabled={!permiso.cancelar} onClick={() => elegir("cancelar")}>Cancelar turno</button>
+            {permiso.motivo && <span className="agenda-action-note">{permiso.motivo}</span>}
         </ServiciosManager_RowMenu>}</AnimatePresence>
     </div>
 }
@@ -244,14 +257,14 @@ function estadoFiltro(turno: Turno) {
     return turno.estado === "confirmado" || turno.estado === "completado" ? "confirmados" : undefined
 }
 
-export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, puedeRegistrarAsistencia, onAccion }: ReservasProps & {
+export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, asistenciaHabilitada, onAccion }: ReservasProps & {
     onCreateTurno: () => void
     includeMembership: boolean
     fechaConsulta: string
     onFechaConsulta: (fecha: string) => void
     accion: { id?: string; mensaje?: string; error?: boolean }
-    puedeRegistrarAsistencia: (turno: Turno, fecha: string) => boolean
-    onAccion: (turno: Turno, accion: "asistencia" | "cancelar") => void
+    asistenciaHabilitada: boolean
+    onAccion: (turno: Turno, fecha: string, accion: "asistencia" | "cancelar") => void
     membership: ReturnType<typeof useAgendaMembershipPayments>
 }) {
     const [filtro, setFiltro] = React.useState<(typeof filtrosTurnos)[number]["id"]>("todos")
@@ -294,8 +307,8 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
             {visible.map(entry => {
                 if (entry.kind === "reserva") return <ReservaRow key={`reserva-${entry.turno.id}`} turno={entry.turno} fecha={entry.fecha}
                     showDate onClick={() => onTurnoClick(entry.turno, entry.fecha)}
-                    acciones={entry.turno.estado !== "cancelado" && <AccionesReserva turno={entry.turno} asistenciaDisponible={puedeRegistrarAsistencia(entry.turno, entry.fecha)}
-                        ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(entry.turno, tipo)} />} />
+                    acciones={entry.turno.estado !== "cancelado" && <AccionesReserva turno={entry.turno} fecha={entry.fecha} asistenciaHabilitada={asistenciaHabilitada}
+                        ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(entry.turno, entry.fecha, tipo)} />} />
                 const { payment, timestamp, pending } = entry
                 return <AgendaRow key={`suscripcion-${payment.id}`}
                     date={timestamp ? listDate.format(timestamp) : undefined} time={timestamp ? activityTime.format(timestamp) : undefined}

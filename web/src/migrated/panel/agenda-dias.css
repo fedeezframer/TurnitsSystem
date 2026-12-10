@@ -97,3 +97,6 @@
     font-weight: 600;
 }
 .agenda-asistencia p { width: 100%; color: #b42318; margin: 0; }
+
+.agenda-action-note { display:block; padding:7px 8px; max-width:190px; color:#546455; font-size:11px; line-height:1.4; }
+.agenda-date-options input[type="date"] { width:100%; }

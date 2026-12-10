@@ -25,3 +25,44 @@
 @media(max-width:860px){.panel-message-fab{flex-basis:40px;width:40px;height:40px;min-height:40px;box-shadow:0 6px 18px #142b1424}.panel-message-fab svg{width:19px;height:19px}.panel-message-notice{top:64px;right:12px;width:min(340px,calc(100vw - 24px))}}
 .turnits-messages-active .panel-message-fab,.turnits-messages-active .panel-message-notice{display:none}
 @media(prefers-reduced-motion:reduce){.panel-message-fab,.panel-message-notice{animation:none;transition:none}}
+
+/* Date and time fields share Turnits styling and retain the platform picker. */
+input:is([type="date"], [type="time"], [type="datetime-local"]) {
+  color-scheme: light;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding-inline: 10px !important;
+  border: 1px solid var(--turnits-date-border, #c9d9c9) !important;
+  border-radius: 10px !important;
+  background: var(--turnits-date-surface, #f7faf6) !important;
+  color: var(--turnits-date-ink, #243b28) !important;
+  font-variant-numeric: tabular-nums;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"]):focus {
+  border-color: #41824a !important;
+  outline: 2px solid #41824a48 !important;
+  outline-offset: 1px;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"]):disabled {
+  opacity: .6;
+  cursor: default;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"])::-webkit-datetime-edit {
+  padding: 0;
+  text-align: start;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"])::-webkit-calendar-picker-indicator {
+  margin-inline-start: 5px;
+  padding: 4px;
+  border-radius: 6px;
+  background-color: var(--turnits-date-icon, #e2efe0);
+  cursor: pointer;
+}
+html[data-turnits-ui-theme="dark"] input:is([type="date"], [type="time"], [type="datetime-local"]) {
+  color-scheme: dark;
+  --turnits-date-border: #455948;
+  --turnits-date-surface: #222c23;
+  --turnits-date-ink: #e8f2e7;
+  --turnits-date-icon: #364c39;
+}

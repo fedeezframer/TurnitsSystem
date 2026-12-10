@@ -1,5 +1,5 @@
 import { useAgendaMembershipPayments } from "./membership-payment-review"
-import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno } from "./agenda-dias"
+import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno } from "./agenda-dias"
 import { confirmDeletion } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
@@ -37,7 +37,10 @@ async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean
         method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ ausente }),
     })
-    if (!response.ok) throw Error("No pudimos actualizar la asistencia.")
+    if (!response.ok) {
+        const data = await response.json().catch(() => null)
+        throw Error(data?.error || "No pudimos actualizar la asistencia.")
+    }
 }
 
 function AsistenciaTurno({ baseUrl, id, ausente, onChange }: {
@@ -52,7 +55,7 @@ function AsistenciaTurno({ baseUrl, id, ausente, onChange }: {
         try {
             await registrarAsistencia(baseUrl, id, !ausente)
             onChange(!ausente)
-        } catch { setError("No pudimos actualizar la asistencia.") }
+        } catch (err) { setError(err instanceof Error ? err.message : "No pudimos actualizar la asistencia.") }
         finally { setGuardando(false) }
     }
     return <div className="agenda-asistencia">
@@ -373,6 +376,8 @@ function AgendaPanel(props: any) {
 
     const handleCancelar = async () => {
         if (!modal || cancelandoRef.current) return
+        const permiso = accionesTurno(modal.turno, modal.fecha, !branchAdmin)
+        if (!permiso.cancelar) { setCancelError(permiso.motivo); return }
         const id = modal.turno.id
         cancelandoRef.current = true
         setCancelando(true)
@@ -810,9 +815,7 @@ function AgendaPanel(props: any) {
     // por la app siempre traen teléfono).
     const modalManual = !!modal && !modal.turno.telefono && !modal.turno.email
 
-    const puedeRegistrarAsistencia = (turno: Turno, fecha: string) =>
-        !branchAdmin && fecha < today && typeof turno.ausente === "boolean"
-        && ["confirmado", "completado"].includes(turno.estado || "")
+    const permisosModal = modal && accionesTurno(modal.turno, modal.fecha, !branchAdmin)
 
     function actualizarAsistencia(id: string, ausente: boolean) {
         setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ausente } } : actual)
@@ -820,8 +823,10 @@ function AgendaPanel(props: any) {
             turno.id === id ? { ...turno, ausente } : turno) })))
     }
 
-    async function ejecutarAccion(turno: Turno, accion: "asistencia" | "cancelar") {
+    async function ejecutarAccion(turno: Turno, fecha: string, accion: "asistencia" | "cancelar") {
         if (cancelandoRef.current) return
+        const permiso = accionesTurno(turno, fecha, !branchAdmin)
+        if (!permiso[accion]) { setAccionTurno({ mensaje: permiso.motivo, error: true }); return }
         cancelandoRef.current = true
         setAccionTurno({ id: turno.id })
         try {
@@ -845,7 +850,7 @@ function AgendaPanel(props: any) {
         }
     }
 
-    const asistencia = modal && puedeRegistrarAsistencia(modal.turno, modal.fecha) && <AsistenciaTurno
+    const asistencia = modal && permisosModal.asistencia && <AsistenciaTurno
         key={modal.turno.id} baseUrl={baseUrl} id={modal.turno.id} ausente={modal.turno.ausente}
         onChange={ausente => actualizarAsistencia(modal.turno.id, ausente)} />
 
@@ -887,7 +892,7 @@ function AgendaPanel(props: any) {
                 {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} />
                     : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={!fechaConsulta && sucursalFiltro === "todas"}
-                        fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} puedeRegistrarAsistencia={puedeRegistrarAsistencia}
+                        fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
                         onAccion={ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
@@ -1701,7 +1706,8 @@ function AgendaPanel(props: any) {
                                                     </button>
                                                     <button
                                                         onClick={handleCancelar}
-                                                        disabled={cancelando}
+                                                        disabled={cancelando || !permisosModal.cancelar}
+                                                        title={permisosModal.motivo || undefined}
                                                         style={{
                                                             display: "flex",
                                                             alignItems:
@@ -1805,7 +1811,8 @@ function AgendaPanel(props: any) {
                                                     )}
                                                     <button
                                                         onClick={handleCancelar}
-                                                        disabled={cancelando}
+                                                        disabled={cancelando || !permisosModal.cancelar}
+                                                        title={permisosModal.motivo || undefined}
                                                         style={{
                                                             display: "flex",
                                                             alignItems:
