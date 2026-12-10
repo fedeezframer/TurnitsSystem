@@ -1014,7 +1014,7 @@ async function requireAuth(req, res, next) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, slug, nombre, apellido, rol, activo, foto_url, es_dueño, sucursal_id, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio")
+        .select("id, slug, nombre, apellido, rol, activo, foto_url, es_dueño, sucursal_id, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio")
         .eq("id", payload.equipoId).eq("slug", payload.slug).eq("es_dueño", false).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro || !isActivo(miembro.activo) || !miembro.login_activado) {
@@ -4647,6 +4647,9 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       if (req.empleado?.slug !== slugClean || String(equipo_id || "") !== String(req.empleado.id)) {
         return res.status(403).json({ success: false, error: "Sólo podés agendar turnos para tu propio perfil." });
       }
+      if (!req.empleado.puede_registrar_turnos_manuales) {
+        return res.status(403).json({ success: false, error: "El titular no habilitó el registro de turnos manuales." });
+      }
       miembroManual = req.empleado;
       equipo_id = miembroManual.id;
     } else if (equipo_id) {
@@ -5642,7 +5645,7 @@ app.get("/admin/equipo/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { data, error } = await branchPanel.from(req, "equipo")
-      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio")
+      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio")
       .eq("slug", slug)
       .order("es_dueño", { ascending: false })
 .order("created_at", { ascending: true });
@@ -5672,6 +5675,7 @@ app.post(["/admin/equipo","/empleado/:slug/sucursal/miembros"], requireAuth, suc
       puede_configurar_horarios: req.body.puede_configurar_horarios === true,
       puede_recibir_pagos_personales: req.body.puede_recibir_pagos_personales === true,
       puede_crear_servicios: req.body.puede_crear_servicios === true,
+      puede_registrar_turnos_manuales: !req.sucursalAdmin && req.body.puede_registrar_turnos_manuales === true,
     };
     const slugClean = req.sucursalAdmin?.slug || cleanSlug(slug || req.auth.slug);
 
@@ -5736,7 +5740,7 @@ app.post(["/admin/equipo","/empleado/:slug/sucursal/miembros"], requireAuth, suc
       ...permisos,
       comision_por_servicio: comision,
       ...(req.sucursalAdmin ? {sucursal_id:sucursalesApp.idEquipoSede(req.sucursalAdmin),puede_configurar_horarios:false,puede_recibir_pagos_personales:false,puede_crear_servicios:false} : {}),
-    }]).select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio").single();
+    }]).select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio").single();
 
     if (error) throw error;
     if (loginEmail && emailEnabled) {
@@ -5805,6 +5809,13 @@ app.put(["/admin/equipo/:id","/empleado/:slug/sucursal/miembros/:id"], requireAu
       }
     }
 
+    if (!actual.es_dueño && !req.sucursalAdmin && req.body.puede_registrar_turnos_manuales !== undefined) {
+      if (typeof req.body.puede_registrar_turnos_manuales !== "boolean") {
+        return res.status(400).json({ success: false, error: "Permiso de turnos manuales inválido." });
+      }
+      update.puede_registrar_turnos_manuales = req.body.puede_registrar_turnos_manuales;
+    }
+
     if (!actual.es_dueño && req.body.comision_por_servicio !== undefined) {
       const comision = req.body.comision_por_servicio;
       if (!comisionIntegranteValida(comision)) {
@@ -5819,7 +5830,7 @@ app.put(["/admin/equipo/:id","/empleado/:slug/sucursal/miembros/:id"], requireAu
 
     const { data, error } = await branchPanel.from(req, "equipo")
       .update(update).eq("id", id).eq("slug", slugClean)
-      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, comision_por_servicio").single();
+      .select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio").single();
 
     if (error) throw error;
     // Cambiar permisos altera la disponibilidad y el perfil que consumen el
@@ -6162,6 +6173,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         puede_configurar_horarios: !!miembro.puede_configurar_horarios,
         puede_recibir_pagos_personales: !!miembro.puede_recibir_pagos_personales,
         puede_crear_servicios: !!miembro.puede_crear_servicios,
+        puede_registrar_turnos_manuales: !!miembro.puede_registrar_turnos_manuales,
       },
       turnos: (turnosFechaRes.data ?? turnos).map((turno) => ({
         id: turno.id,
