@@ -83,7 +83,7 @@
 .agenda-cobro-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .agenda-cobro-form label { display: grid; gap: 5px; color: #576957; font-size: 13px; }
 .agenda-cobro-form :is(input,select) { width: 100%; min-width: 0; min-height: 38px; padding: 6px 8px; border: 1px solid #d7e5d5; border-radius: 8px; background: white; color: #244629; font: inherit; }
-.agenda-cobro-form .agenda-payment-actions { grid-column: 1 / -1; margin-top: 0; }
+.agenda-cobro-sena { align-self: end; padding-bottom: 10px; color: #576957; }
 
 .agenda-cobro.agenda-reservation-facts { display: block; }
 .agenda-cobro-resumen { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 0 0 12px; }
@@ -92,3 +92,15 @@
 .agenda-historial-dias { display: grid; gap: 18px; margin-top: 12px; }
 .agenda-historial-dias h3 { margin: 0 0 8px; color: #576957; font-size: 13px; text-transform: capitalize; }
 .agenda-ver-historial { margin-top: 12px; }
+
+.agenda-cobro-form .agenda-manual-custom { overflow: hidden; }
+.agenda-cobro-form .agenda-manual-currency { position: relative; display: block; }
+.agenda-cobro-form .agenda-manual-currency > span {
+    position: absolute;
+    left: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #666;
+    pointer-events: none;
+}
