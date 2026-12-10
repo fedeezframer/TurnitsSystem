@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { BackButton } from "../../components/BackButton"
 import { createPortal } from "react-dom"
-import { cargarCreditos, creditosUrl, type Creditos, type Paquete } from "./creditos-saldo"
-import "./creditos-cuenta.css"
+import { cargarCreditos, creditosActualizados, creditosUrl, type Creditos, type Paquete } from "./creditos-saldo"
 
 const pesos = new Intl.NumberFormat("es-AR", {
     style: "currency", currency: "ARS", maximumFractionDigits: 0,
@@ -42,6 +41,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
                 if (data.estado === "acreditada") {
                     setAviso("Se acreditaron " + data.creditos + " créditos.")
                     await cargar()
+                    if (!controller.signal.aborted) window.dispatchEvent(new Event(creditosActualizados))
                 } else if (data.estado === "revocada") {
                     setAviso("El pago fue revertido.")
                 } else {

@@ -1,5 +1,7 @@
 import { fetchPanelRead } from "../../shared/panel-requests"
 
+export const creditosActualizados = "creditos_actualizados"
+
 export type Paquete = { creditos: number; precio_ars: number }
 export type Creditos = {
     saldo: { incluidos: number; adicionales: number; cupo: number }
