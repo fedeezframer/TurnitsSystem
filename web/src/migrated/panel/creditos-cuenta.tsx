@@ -117,7 +117,6 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
                             </button>
                         </li>)}
                     </ul>
-                    <p className="turnits-creditos-pago">Pago único por Mercado Pago.</p>
                 </section>}
                 {error && <p role="alert">{error}</p>}
             </div>

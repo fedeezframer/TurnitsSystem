@@ -14,7 +14,7 @@
 .turnits-creditos-content { padding: clamp(16px, 4vw, 30px); }
 .turnits-creditos-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .turnits-creditos-header h2 { margin: 0; font-size: 26px; letter-spacing: -.03em; }
-.turnits-creditos-header p, .turnits-creditos-pago { margin: 5px 0 0; color: #59675a; font-size: 13px; }
+.turnits-creditos-header p { margin: 5px 0 0; color: #59675a; font-size: 13px; }
 .turnits-creditos-saldo {
     display: inline-flex;
     gap: 8px;
