@@ -4817,9 +4817,20 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const turnosAgenda = branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).order("fecha", { ascending: true }).order("hora", { ascending: true });
     if (!incluirEstados) turnosAgenda.neq("estado", "cancelado");
-    const upcoming = fechaConsulta
+    const rangoAgenda = fechaConsulta
       ? turnosAgenda.eq("fecha", fechaConsulta)
       : turnosAgenda.gte("fecha", historial ? sumarDiasISO(hoyISO, -30) : hoyISO).lte("fecha", hastaISO);
+    const upcoming = historial ? (async () => {
+      const data = [];
+      const pagina = 500;
+      rangoAgenda.order("id");
+      for (let desde = 0; ; desde += pagina) {
+        const resultado = await rangoAgenda.range(desde, desde + pagina - 1);
+        if (resultado.error) return resultado;
+        data.push(...resultado.data);
+        if (resultado.data.length < pagina) return { data };
+      }
+    })() : rangoAgenda;
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
     const recentPayments = !historial && !fechaConsulta && vistaTurnos ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
