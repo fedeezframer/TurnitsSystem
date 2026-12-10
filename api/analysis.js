@@ -121,17 +121,26 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
   app.get("/admin/analisis/:slug/resumen", requireAuth, titular, async (req, res) => {
     const slug = cleanSlug(req.params.slug);
     const hoy = fechaArgentinaISO();
-    const desde = sumarDiasISO(hoy, -30);
     const mesActual = hoy.slice(0, 7);
-    const [año, mes] = mesActual.split("-").map(Number);
-    const meses = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(año, mes - 6 + i, 1)).toISOString().slice(0, 7));
+    const mesSeleccionado = req.query.mes ?? mesActual;
+    const desde = typeof mesSeleccionado === "string" ? mesSeleccionado + "-01" : "";
+    if (!esFechaAgenda(desde) || mesSeleccionado > mesActual) {
+      return res.status(400).json({ error: "Elegí un mes válido." });
+    }
+    const siguiente = sumarDiasISO(desde, 32).slice(0, 7) + "-01";
+    const limite = siguiente < hoy ? siguiente : hoy;
+    const meses = Array.from({ length: 6 }, (_, i) => {
+      const fecha = new Date(desde + "T00:00:00Z");
+      fecha.setUTCMonth(fecha.getUTCMonth() + i - 5);
+      return fecha.toISOString().slice(0, 7);
+    }).filter(mes => esFechaAgenda(mes + "-01"));
     const comienzo = meses[0] + "-01";
     try {
       const [cuenta, listaServicios, turnos, historicas] = await Promise.all([
         supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
         leerPaginas(() => servicioQuery(slug)),
         leerPaginas(() => supabase.from("turnos").select("id,estado,ausente,consumidor_id,telefono,email,servicio_nombre,sucursal_id," + camposIngreso + "," + camposCobroConComisiones)
-          .eq("slug", slug).in("estado", estados).gte("fecha", comienzo).lt("fecha", hoy)),
+          .eq("slug", slug).in("estado", estados).gte("fecha", comienzo).lt("fecha", limite)),
         leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
           .in("estado", visitasValidas).eq("ausente", false).lt("fecha", comienzo)),
       ]);
@@ -149,8 +158,8 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       }
       const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
       res.json({
-        desde, hasta: sumarDiasISO(hoy, -1),
-        ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy, sumarDiasISO, obtenerIntervalosDia }),
+        mes: mesSeleccionado, mesActual, desde, hasta: sumarDiasISO(limite, -1),
+        ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy: limite, sumarDiasISO, obtenerIntervalosDia }),
         clientes: fidelizacion(visitas, historicas, desde, meses),
         servicios: {
           ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado"), 4),
