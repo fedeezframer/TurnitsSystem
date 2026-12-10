@@ -20,11 +20,19 @@ export function montoDelTurno(turno) {
   return ajuste ? Math.max(turno.metodo_pago === "mercadopago" ? pagado : 0, ajuste.centavos) : pagado;
 }
 
+export function ingresoDelTurno(turno, finalizado) {
+  const recibido = montoDelTurno(turno);
+  if (finalizado && !turno.ausente && !turno.ajuste_cobro && ["confirmado", "completado"].includes(turno.estado)) {
+    return Math.max(recibido, centavos(turno.precio_cobrado));
+  }
+  return recibido;
+}
+
 export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) {
   const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
   return turno => {
     const finalizado = finTurno(turno, duraciones, duracionDefault) <= ahora;
-    const bruto = montoDelTurno(turno);
+    const bruto = ingresoDelTurno(turno, finalizado);
     const mp = centavos(turno.comision_mp);
     const cargos = turno.turnits_comisiones;
     const filas = Array.isArray(cargos) ? cargos : cargos ? [cargos] : [];

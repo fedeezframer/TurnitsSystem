@@ -19,7 +19,7 @@ import { createBranchPanel } from "./branch-panel.js";
 import { registerCashClose } from "./cash-close.js";
 import { registerAnalysis } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
-import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, montoDelTurno, pagoAprobado } from "./booking-income.js";
+import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, ingresoDelTurno, montoDelTurno, pagoAprobado } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
@@ -4597,6 +4597,7 @@ registerManualCredits({
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
     const { nombre, telefono, email, fecha, hora, servicio_id, forzar } = req.body || {};
+    const senaCentavos = req.body?.sena_centavos;
     const medio = req.body?.medio_cobro === undefined ? "efectivo" : req.body.medio_cobro;
     if (!["none", "efectivo", "transferencia"].includes(medio)) {
       return res.status(400).json({ success: false, error: "Elegí un medio de pago válido." });
@@ -4709,6 +4710,9 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       }
     }
 
+    if (senaCentavos != null && (medio === "none" || !Number.isSafeInteger(senaCentavos) || senaCentavos < 1 || senaCentavos >= Math.round(precio * 100))) {
+      return res.status(400).json({ success: false, error: "La seña tiene que ser mayor a cero y menor que el precio del servicio." });
+    }
     const cobrado = precio > 0 && medio !== "none";
     const filaTurno = {
       slug:            slugClean,
@@ -4725,7 +4729,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       precio_cobrado:  precio,
       extras:          [],
       monto_extras:    0,
-      monto_pagado:    cobrado ? precio : 0,
+      monto_pagado:    cobrado ? (senaCentavos != null ? senaCentavos / 100 : precio) : 0,
       estado:          "confirmado",
       metodo_pago:     cobrado ? medio : "none",
       pago_estado:     cobrado ? "aprobado" : "sin_pago",
@@ -4794,7 +4798,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
       "precio_cobrado", "presupuesto_detalle", "monto_pagado", "tipo_cobro", "porcentaje_sena",
       "pago_estado", "metodo_pago", "comprobante_path", "estado", "email", "telefono", "notas", "extras",
-      "monto_extras", "tc_gastados", "ausente", "ajuste_cobro",
+      "monto_extras", "tc_gastados", "ausente", "ajuste_cobro", "duracion_reservada",
     ].join(",");
 
     const vistaTurnos = req.query.vista === "turnos";
@@ -4833,6 +4837,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     (pendientesReprog || []).forEach((r) => { reprogPorTurno[r.turno_id] = r; });
 
     const porFecha = {};
+    const ahoraAgenda = Date.now();
     (turnos || []).forEach((t) => {
       if (!porFecha[t.fecha]) porFecha[t.fecha] = [];
       porFecha[t.fecha].push({
@@ -4858,6 +4863,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         estado:         t.estado,
         ausente:        t.ausente,
         cobrado_centavos: montoDelTurno(t),
+        computado_centavos: ingresoDelTurno(t, finTurno(t) <= ahoraAgenda),
         tiene_comprobante: Boolean(t.comprobante_path),
         email:          t.email,
         telefono:       t.telefono,
@@ -6769,7 +6775,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     });
     const turnos = turnosDelPeriodo.filter(t => t.estado !== "cancelado" && t.estado !== "pendiente");
     const importeEstimado = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Number(turno.precio_cobrado || 0) : 0), 0);
-    const saldoPendiente = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Math.max(0, Number(turno.precio_cobrado || 0) - montoDelTurno(turno) / 100) : 0), 0);
+    const saldoPendiente = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Math.max(0, Number(turno.precio_cobrado || 0) - cobroTurno(turno).bruto / 100) : 0), 0);
     const gastos = [];
     for (const g of gastosDb || []) {
       const inicio = String(g.fecha).slice(0, 10);

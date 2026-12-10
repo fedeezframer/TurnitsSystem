@@ -30,17 +30,17 @@ async function cobrosDelDia(branchPanel, req, { slug, fecha }) {
 
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await branchPanel.from(req, "turnos")
-      .select("id,servicio_nombre,metodo_pago,monto_pagado,fecha_pago,tipo_cobro").eq("slug", slug).eq("pago_estado", "aprobado")
+      .select("id,servicio_nombre,metodo_pago,monto_pagado,fecha_pago,tipo_cobro,precio_cobrado,ajuste_cobro").eq("slug", slug).eq("pago_estado", "aprobado")
       .gt("monto_pagado", 0).gte("fecha_pago", desde.toISOString()).lt("fecha_pago", hasta.toISOString())
       .order("fecha_pago").order("id").range(offset, offset + PAGE_SIZE - 1);
     if (error) throw error;
     for (const row of data) {
       const method = TOTAL_KEYS.includes(row.metodo_pago) ? row.metodo_pago : "otros";
-      const centavos = toCents(row.monto_pagado);
+      const centavos = row.ajuste_cobro?.corrige_sena ? (row.ajuste_cobro.base_centavos ?? row.ajuste_cobro.centavos) : toCents(row.monto_pagado);
       totals[method] += centavos;
       movimientos.push({
         id: `cobro-${row.id}`, servicio: row.servicio_nombre, momento: row.fecha_pago,
-        tipo: row.tipo_cobro === "sena" ? "sena" : "cobro", medio: method, centavos,
+        tipo: row.tipo_cobro === "sena" || centavos < toCents(row.precio_cobrado) ? "sena" : "cobro", medio: method, centavos,
       });
       totals.cantidad++;
     }
@@ -122,7 +122,7 @@ function vistaTurno(turno, cobroTurno) {
   return {
     id: turno.id, hora: turno.hora, servicio: turno.servicio_nombre,
     cliente: [turno.nombre, turno.apellido].filter(Boolean).join(" "), estado: turno.estado,
-    importe: cobro.bruto, finalizado: cobro.finalizado, precio: centavos(turno.precio_cobrado),
+    importe: montoDelTurno(turno), finalizado: cobro.finalizado, precio: centavos(turno.precio_cobrado),
     pago_registrado: pagoAprobado(turno), pago_verificado: turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0,
     sena_sugerida: turno.tipo_cobro === "sena" ? pagoAprobado(turno) || Math.round(centavos(turno.precio_cobrado) * Number(turno.porcentaje_sena || 0) / 100) : 0,
     ajuste: turno.ajuste_cobro,
@@ -206,6 +206,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     const fecha = new Date(now()).toISOString();
     const actualizado = { tipo: cobrado === precio ? "total" : "sena", centavos: cobrado,
       base_centavos: ajuste?.base_centavos ?? montoDelTurno(turno),
+      ...(ajuste?.corrige_sena ? { corrige_sena: true } : {}),
       ultimo_pago: fecha, pagos: [...pagos, { id: operacion, medio, centavos: importe, fecha }] };
     const query = branchPanel.from(req, "turnos").update({ ajuste_cobro: actualizado })
       .eq("slug", slug).eq("id", id).eq("estado", turno.estado).eq("precio_cobrado", turno.precio_cobrado);
@@ -220,7 +221,8 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     res.json({ cobrado_centavos: cobrado });
   }));
 
-  app.put(path + "/:id", requireAuth, route(async (req, res, { slug, fecha }) => {
+  app.put(path + "/:id", requireAuth, route(async (req, res, context) => {
+    const { slug } = context;
     const id = req.params.id;
     if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
       return res.status(400).json({ success: false, error: "Turno inválido." });
@@ -230,15 +232,28 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
         (tipo === "sena" && (!Number.isSafeInteger(importe) || importe < 1 || importe > MAX_INPUT_CENTS))) {
       return res.status(400).json({ success: false, error: "Revisá el importe de la seña." });
     }
-    const { data: turno, error } = await branchPanel.from(req, "turnos").select(camposActividad)
-      .eq("slug", slug).eq("id", id).eq("fecha", fecha).maybeSingle();
+    const desdeTurnos = req.body?.desde_turnos === true && tipo === "sena";
+    const consulta = branchPanel.from(req, "turnos").select(camposActividad).eq("slug", slug).eq("id", id);
+    if (!desdeTurnos) consulta.eq("fecha", context.fecha);
+    const { data: turno, error } = await consulta.maybeSingle();
     if (error) throw error;
     if (!turno) return res.status(404).json({ success: false, error: "Este turno ya no figura en la actividad de hoy." });
     if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
       return res.status(409).json({ success: false, error: "El estado del turno no permite registrar un cobro." });
     }
 
-    if (turno.ajuste_cobro?.pagos?.length) return res.status(409).json({ error: "El turno tiene cobros registrados desde Agenda." });
+    if (turno.ajuste_cobro?.pagos?.length) {
+      if (desdeTurnos && montoDelTurno(turno) === importe && importe < centavos(turno.precio_cobrado)) {
+        return res.json({ success: true, turno: { importe } });
+      }
+      return res.status(409).json({ error: "El turno tiene cobros registrados desde Agenda." });
+    }
+    if (desdeTurnos) {
+      const caja = { ...context, fecha: turno.fecha };
+      if (await getCierre(supabase, caja) || (caja.alcance !== "negocio" && await getCierre(supabase, { ...caja, alcance: "negocio" }))) {
+        return res.status(409).json({ error: "La caja de la fecha del turno está cerrada." });
+      }
+    }
     const cobroTurno = await cargarCobroTurno(supabase, slug, now());
     const vista = vistaTurno(turno, cobroTurno);
     const monto = tipo === "sena" ? importe : tipo === "total" ? vista.precio : 0;
@@ -248,16 +263,24 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     if (tipo !== "automatico" && monto < vista.pago_verificado) {
       return res.status(409).json({ success: false, error: "El importe es menor que el pago confirmado por Mercado Pago." });
     }
-    const ajuste_cobro = tipo === "automatico" ? null : { tipo, centavos: monto };
+    if (desdeTurnos && monto > pagoAprobado(turno)) {
+      return res.status(409).json({ success: false, error: "El importe supera el pago registrado. Usá Registrar otro pago para cargar la diferencia." });
+    }
+    const ajuste_cobro = tipo === "automatico" ? null : { tipo, centavos: monto, ...(desdeTurnos ? { corrige_sena: true } : {}) };
     const actualizacion = branchPanel.from(req, "turnos")
-      .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", fecha).eq("estado", turno.estado).eq("hora", turno.hora);
+      .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", turno.fecha).eq("estado", turno.estado).eq("hora", turno.hora);
     if (turno.ajuste_cobro == null) actualizacion.is("ajuste_cobro", null);
     else actualizacion.eq("ajuste_cobro", JSON.stringify(turno.ajuste_cobro));
+    for (const campo of ["monto_pagado", "pago_estado", "metodo_pago", "ausente"]) {
+      if (turno[campo] == null) actualizacion.is(campo, null);
+      else actualizacion.eq(campo, turno[campo]);
+    }
     if (turno.precio_cobrado == null) actualizacion.is("precio_cobrado", null);
     else actualizacion.eq("precio_cobrado", turno.precio_cobrado);
     const { data: actualizado, error: updateError } = await actualizacion.select(camposActividad).maybeSingle();
     if (updateError) throw updateError;
     if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió. Volvé a abrirlo e intentá de nuevo." });
+    invalidateCache(slug);
     res.json({ success: true, turno: vistaTurno(actualizado, cobroTurno) });
   }));
 
