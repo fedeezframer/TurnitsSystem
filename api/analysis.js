@@ -1,3 +1,4 @@
+import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { camposIngreso, camposCobroConComisiones, centavos, crearCobroTurno } from "./booking-income.js";
 
 const visitasValidas = ["confirmado", "completado"];
@@ -185,7 +186,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
 
   app.get("/admin/analisis/:slug/asistencia", requireAuth, titular, async (req, res) => {
     const { fecha } = req.query;
-    if (!esFechaAgenda(fecha) || fecha >= fechaArgentinaISO()) return res.status(400).json({ error: "Elegí un día anterior a hoy." });
+    if (!esFechaAgenda(fecha) || fecha > fechaArgentinaISO()) return res.status(400).json({ error: "Elegí hoy o un día anterior." });
     const slug = cleanSlug(req.params.slug);
     try {
       const filas = await leerPaginas(() => supabase.from("turnos").select("id,nombre,apellido,hora,servicio_nombre,ausente")
@@ -201,10 +202,18 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
     const { id } = req.params;
     const { ausente } = req.body || {};
     if (!UUID_REGEX.test(id) || typeof ausente !== "boolean") return res.sendStatus(400);
-    const { data, error } = await supabase.from("turnos").update({ ausente }).eq("slug", cleanSlug(req.params.slug))
-      .eq("id", id).lt("fecha", fechaArgentinaISO()).in("estado", visitasValidas).select("id").maybeSingle();
+    const slug = cleanSlug(req.params.slug);
+    const { data: turno, error: consultaError } = await supabase.from("turnos")
+      .select("fecha,hora").eq("slug", slug).eq("id", id).in("estado", visitasValidas).maybeSingle();
+    if (consultaError) return res.status(500).json({ error: "No pudimos consultar el turno." });
+    if (!turno) return res.status(404).json({ error: "No encontramos un turno con asistencia editable." });
+    const edad = edadTurno(turno.fecha, turno.hora);
+    if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
+    if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ error: ERROR_PLAZO_TURNO });
+    const { data, error } = await supabase.from("turnos").update({ ausente }).eq("slug", slug)
+      .eq("id", id).eq("fecha", turno.fecha).eq("hora", turno.hora).in("estado", visitasValidas).select("id").maybeSingle();
     if (error) return res.status(500).json({ error: "No pudimos registrar la asistencia." });
-    if (!data) return res.sendStatus(404);
+    if (!data) return res.status(409).json({ error: "El turno cambió. Actualizá la agenda y volvé a intentar." });
     res.json({ success: true });
   });
 

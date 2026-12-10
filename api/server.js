@@ -18,6 +18,7 @@ import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { registerCashClose } from "./cash-close.js";
 import { registerAnalysis } from "./analysis.js";
+import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, pagoAprobado } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
@@ -4393,6 +4394,14 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       return res.status(403).json({ success: false, error: "Sólo podés aprobar o rechazar turnos pendientes asignados a tu perfil." });
     }
 
+    const cambiaAsistenciaOCancela = estado === "cancelado" || estado === "no_asistio";
+    if (cambiaAsistenciaOCancela) {
+      const edad = edadTurno(turnoExistente.fecha, turnoExistente.hora);
+      if (!Number.isFinite(edad)) return res.status(409).json({ success: false, error: "No pudimos verificar el horario del turno." });
+      if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ success: false, error: ERROR_PLAZO_TURNO });
+      if (estado === "no_asistio" && edad < 0) return res.status(409).json({ success: false, error: "El turno todavía no empezó." });
+    }
+
     // Aprobación de un turno manual (transferencia/efectivo) pendiente
     const esAprobacionManual =
       estado === "confirmado" &&
@@ -4457,9 +4466,11 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       updateData.fecha_pago   = new Date().toISOString();
     }
 
-    const { data: turnoActualizado, error: updateError } = await branchPanel.from(req, "turnos").update(updateData).eq("id", id).eq("slug", slugClean).select().single();
-
+    const actualizar = branchPanel.from(req, "turnos").update(updateData).eq("id", id).eq("slug", slugClean);
+    if (cambiaAsistenciaOCancela) actualizar.eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora).eq("estado", turnoExistente.estado);
+    const { data: turnoActualizado, error: updateError } = await actualizar.select().maybeSingle();
     if (updateError) throw updateError;
+    if (!turnoActualizado) return res.status(409).json({ success: false, error: "El turno cambió. Actualizá la agenda y volvé a intentar." });
 
     if (esAprobacionManual && usuarioComision && planCobraComision(usuarioComision.plan, usuarioComision.estado_suscripcion) && comisionManualNueva > 0) {
       const datosComision = {
@@ -4795,9 +4806,10 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const recentPayments = !fechaConsulta && vistaTurnos ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
       .gte("fecha_pago", since).order("fecha_pago", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
+    const ayer = sumarDiasISO(hoyISO, -1);
     const historicoEstados = !fechaConsulta && incluirEstados ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).gte("fecha", since.slice(0, 10)).lt("fecha", hoyISO)
-      .or("estado.in.(cancelado,no_asistio),ausente.eq.true")
+      .or("estado.in.(cancelado,no_asistio),ausente.eq.true,and(fecha.gte." + ayer + ",estado.in.(confirmado,completado))")
       .order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
     const pendingReschedules = branchPanel.from(req, "reprogramaciones")
       .select("turno_id, fecha_propuesta, hora_propuesta, id")
