@@ -153,3 +153,12 @@ html[data-turnits-ui-theme="dark"] .turnits-creditos-inline :is(.turnits-credito
     opacity: 1;
     box-shadow: inset 0 2px 4px #0b280d66;
 }
+
+.turnits-creditos-precio-pendiente {
+    display: inline-block;
+    width: 3.25em;
+    height: .72em;
+    border-radius: .35em;
+    background: #92a89230;
+}
+.turnits-creditos-paquete small .turnits-creditos-precio-pendiente { width: 7.5em; }

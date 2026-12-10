@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { BackButton } from "../../components/BackButton"
 import { createPortal } from "react-dom"
-import { cargarCreditos, creditosActualizados, creditosUrl, type Creditos, type Paquete } from "./creditos-saldo"
+import { cargarCreditos, creditosActualizados, creditosUrl, type Creditos } from "./creditos-saldo"
 
 import "./creditos-cuenta.css"
 
@@ -10,6 +10,8 @@ const pesos = new Intl.NumberFormat("es-AR", {
 })
 
 const precioUnitario = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 })
+
+const paquetesIniciales: { creditos: number; precio_ars?: number }[] = [50, 125, 250].map(creditos => ({ creditos }))
 
 export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
     baseUrl: string; slug: string; token: string; onClose?: () => void
@@ -37,6 +39,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
         const params = new URLSearchParams(window.location.search)
         const id = params.get("compra_creditos")
         let timer: number | undefined
+        let frame: number
         const cargar = async () => {
             const saldo = await cargarCreditos(baseUrl, slug, token, controller.signal)
             if (!controller.signal.aborted) setDatos(saldo)
@@ -62,21 +65,34 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
                 if (!controller.signal.aborted) setAviso("No pudimos consultar el pago. Volvé a abrir Créditos para revisar el saldo.")
             }
         }
-        void cargar().catch(() => { if (!controller.signal.aborted) setError("No pudimos consultar el saldo.") })
-        if (id && params.get("estado_creditos") !== "cancelada") void consultarCompra(1)
-        return () => { controller.abort(); window.clearTimeout(timer) }
+        frame = window.requestAnimationFrame(() => {
+            frame = window.requestAnimationFrame(() => {
+                void cargar()
+                    .catch(() => { if (!controller.signal.aborted) setError("No pudimos consultar el saldo.") })
+                    .then(() => {
+                        if (!controller.signal.aborted && id && params.get("estado_creditos") !== "cancelada") {
+                            void consultarCompra(1)
+                        }
+                    })
+            })
+        })
+        return () => {
+            window.cancelAnimationFrame(frame)
+            controller.abort()
+            window.clearTimeout(timer)
+        }
     }, [baseUrl, url, slug, token])
 
-    async function comprar(paquete: Paquete) {
-        if (bloqueado.current) return
+    async function comprar(creditos: number) {
+        if (bloqueado.current || !datos?.compra_disponible) return
         bloqueado.current = true
-        setCompra(paquete.creditos)
+        setCompra(creditos)
         setError("")
         try {
             const response = await fetch(url + "/compra", {
                 method: "POST",
                 headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-                body: JSON.stringify({ creditos: paquete.creditos, ...(inline && { origen: "cuenta" }) }),
+                body: JSON.stringify({ creditos, ...(inline && { origen: "cuenta" }) }),
             })
             const data = await response.json()
             if (!response.ok) throw Error(data.error)
@@ -90,6 +106,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
         }
     }
 
+    const paquetes = datos ? (datos.compra_disponible ? datos.paquetes : []) : paquetesIniciales
     const content = <div className="turnits-creditos-content">
         <header className="turnits-creditos-header">
             <div>
@@ -103,9 +120,9 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
             <span><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> créditos disponibles</span>
         </p> : !error && <p role="status">Consultando saldo…</p>}
         {aviso && <p role="status">{aviso}</p>}
-        {datos?.compra_disponible && datos.paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos">
-            {datos.paquetes.map(paquete => {
-                const ultimaCompra = paquete.creditos === datos.ultima_compra?.creditos
+        {paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos" aria-busy={!datos && !error}>
+            {paquetes.map(paquete => {
+                const ultimaCompra = paquete.creditos === datos?.ultima_compra?.creditos
                 const recomendado = paquete.creditos === 125 && !ultimaCompra
                 return <li key={paquete.creditos} data-recomendado={recomendado} data-ultima-compra={ultimaCompra}>
                     {(ultimaCompra || recomendado) && <span className="turnits-creditos-destacado">
@@ -113,12 +130,17 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
                     </span>}
                     <div className="turnits-creditos-paquete">
                         <h3>{paquete.creditos} créditos</h3>
-                        <strong>{pesos.format(paquete.precio_ars)}</strong>
-                        <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
+                        {paquete.precio_ars === undefined ? <>
+                            <strong><span className="turnits-creditos-precio-pendiente" aria-hidden="true" /></strong>
+                            <small><span className="turnits-creditos-precio-pendiente" aria-hidden="true" /></small>
+                        </> : <>
+                            <strong>{pesos.format(paquete.precio_ars)}</strong>
+                            <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
+                        </>}
                     </div>
-                    <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
+                    <button className="turnits-creditos-buy" type="button" disabled={!datos || compra !== undefined}
                         data-procesando={compra === paquete.creditos} aria-busy={compra === paquete.creditos}
-                        onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
+                        onClick={() => void comprar(paquete.creditos)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
                         Comprar
                     </button>
                 </li>
