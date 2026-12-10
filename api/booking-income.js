@@ -22,7 +22,10 @@ export function montoDelTurno(turno) {
 
 export function ingresoDelTurno(turno, finalizado) {
   const recibido = montoDelTurno(turno);
-  if (finalizado && !turno.ausente && !turno.ajuste_cobro && ["confirmado", "completado"].includes(turno.estado)) {
+  const ajuste = turno.ajuste_cobro;
+  const ajusteDeCaja = ajuste && !ajuste.pagos?.length && !ajuste.corrige_sena;
+  const completado = turno.estado === "completado" || (turno.estado === "confirmado" && finalizado);
+  if (completado && !turno.ausente && !ajusteDeCaja) {
     return Math.max(recibido, centavos(turno.precio_cobrado));
   }
   return recibido;

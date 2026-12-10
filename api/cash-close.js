@@ -122,7 +122,7 @@ function vistaTurno(turno, cobroTurno) {
   return {
     id: turno.id, hora: turno.hora, servicio: turno.servicio_nombre,
     cliente: [turno.nombre, turno.apellido].filter(Boolean).join(" "), estado: turno.estado,
-    importe: montoDelTurno(turno), finalizado: cobro.finalizado, precio: centavos(turno.precio_cobrado),
+    importe: montoDelTurno(turno), computado_centavos: cobro.bruto, finalizado: cobro.finalizado || turno.estado === "completado", precio: centavos(turno.precio_cobrado),
     pago_registrado: pagoAprobado(turno), pago_verificado: turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0,
     sena_sugerida: turno.tipo_cobro === "sena" ? pagoAprobado(turno) || Math.round(centavos(turno.precio_cobrado) * Number(turno.porcentaje_sena || 0) / 100) : 0,
     ajuste: turno.ajuste_cobro,
