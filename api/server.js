@@ -19,7 +19,7 @@ import { createBranchPanel } from "./branch-panel.js";
 import { registerCashClose } from "./cash-close.js";
 import { registerAnalysis } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
-import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, pagoAprobado } from "./booking-income.js";
+import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, montoDelTurno, pagoAprobado } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
@@ -4791,7 +4791,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
       "precio_cobrado", "presupuesto_detalle", "monto_pagado", "tipo_cobro", "porcentaje_sena",
       "pago_estado", "metodo_pago", "estado", "email", "telefono", "notas", "extras",
-      "monto_extras", "tc_gastados", "ausente",
+      "monto_extras", "tc_gastados", "ausente", "ajuste_cobro",
     ].join(",");
 
     const vistaTurnos = req.query.vista === "turnos";
@@ -4854,6 +4854,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         metodo_pago:    t.metodo_pago     || "none",
         estado:         t.estado,
         ausente:        t.ausente,
+        cobrado_centavos: montoDelTurno(t),
         email:          t.email,
         telefono:       t.telefono,
         notas:          t.notas || null,
@@ -6719,7 +6720,7 @@ app.delete('/admin/equipo/:id/promociones/:promocionId',requireAuth,promocionesA
 }));
 
 // Solo se descuentan las comisiones registradas. Un valor nulo indica que falta el dato.
-registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today: promoHoyArgentina });
+registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today: promoHoyArgentina, invalidateCache });
 
 app.get("/finanzas/:slug", requireAuth, async (req, res) => {
   try {
@@ -6754,6 +6755,8 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       return fecha >= desde && fecha <= hasta;
     });
     const turnos = turnosDelPeriodo.filter(t => t.estado !== "cancelado" && t.estado !== "pendiente");
+    const importeEstimado = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Number(turno.precio_cobrado || 0) : 0), 0);
+    const saldoPendiente = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Math.max(0, Number(turno.precio_cobrado || 0) - montoDelTurno(turno) / 100) : 0), 0);
     const gastos = [];
     for (const g of gastosDb || []) {
       const inicio = String(g.fecha).slice(0, 10);
@@ -6778,7 +6781,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       id: m.id, nombre: [m.nombre, m.apellido].filter(Boolean).join(" "), servicios: new Map(),
     }]));
     let cobrado = 0, mp = 0, turnosSinComisionMp = 0;
-    for (const turno of turnos) {
+    for (const turno of turnosDelPeriodo) {
       const cobro = cobroTurno(turno);
       cobrado += cobro.bruto;
       mp += cobro.mp;
@@ -6821,7 +6824,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const ratioVariable = ingresosBrutos > 0 ? gastosVariables / ingresosBrutos : null;
     const puntoEquilibrio = ratioVariable !== null && ratioVariable < 1 ? gastosFijos / (1 - ratioVariable) : null;
     res.json({ success: true, periodo: mes, summary: {
-      ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
+      importeEstimado, saldoPendiente, ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
       categorias: categorias.map(c => ({ ...c, porcentajeIngresos: ingresosBrutos > 0 ? Number(c.total) / ingresosBrutos * 100 : null, label: etiquetas[c.categoria] || c.categoria })),

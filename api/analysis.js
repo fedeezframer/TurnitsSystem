@@ -151,7 +151,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       const [cuenta, listaServicios, turnos, historicas] = await Promise.all([
         supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
         leerPaginas(() => servicioQuery(slug)),
-        leerPaginas(() => supabase.from("turnos").select("id,estado,ausente,consumidor_id,telefono,email,servicio_nombre,sucursal_id," + camposIngreso + "," + camposCobroConComisiones)
+        leerPaginas(() => supabase.from("turnos").select("id,estado,consumidor_id,telefono,email,servicio_nombre,sucursal_id," + camposIngreso + "," + camposCobroConComisiones)
           .eq("slug", slug).in("estado", estados).gte("fecha", desde).lt("fecha", limite)),
         leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
           .in("estado", visitasValidas).eq("ausente", false).lt("fecha", desde)),

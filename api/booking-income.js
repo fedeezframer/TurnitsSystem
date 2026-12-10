@@ -1,4 +1,4 @@
-export const camposIngreso = "fecha,hora,servicio_id,duracion_reservada,precio_cobrado,ajuste_cobro";
+export const camposIngreso = "fecha,hora,servicio_id,duracion_reservada,precio_cobrado,ajuste_cobro,ausente";
 export const camposCobroTurno = "metodo_pago,pago_estado,monto_pagado,comision_mp,comision_plataforma";
 export const camposCobroConComisiones = camposCobroTurno + ",turnits_comisiones(importe,estado)";
 export const centavos = value => Math.round((Number(value) || 0) * 100);
@@ -10,20 +10,21 @@ export function finTurno(turno, duraciones = new Map(), duracionDefault = 30) {
   return Date.parse(`${turno.fecha}T${turno.hora}-03:00`) + minutos * 60000;
 }
 
-export function montoDelTurno(turno, finalizado) {
+export function montoDelTurno(turno) {
   const pagado = pagoAprobado(turno);
-  const verificado = turno.metodo_pago === "mercadopago" ? pagado : 0;
-  if (turno.estado === "cancelado" || turno.estado === "pendiente") return 0;
-  if (turno.ajuste_cobro) return Math.max(verificado, turno.ajuste_cobro.centavos);
-  if (!finalizado || !["confirmado", "completado"].includes(turno.estado)) return pagado;
-  return Math.max(pagado, centavos(turno.precio_cobrado));
+  const ajuste = turno.ajuste_cobro;
+  if (ajuste?.pagos?.length) {
+    const base = Math.max(ajuste.base_centavos, turno.metodo_pago === "mercadopago" ? pagado : 0);
+    return base + ajuste.pagos.reduce((total, pago) => total + pago.centavos, 0);
+  }
+  return ajuste ? Math.max(turno.metodo_pago === "mercadopago" ? pagado : 0, ajuste.centavos) : pagado;
 }
 
 export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) {
   const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
   return turno => {
     const finalizado = finTurno(turno, duraciones, duracionDefault) <= ahora;
-    const bruto = montoDelTurno(turno, finalizado);
+    const bruto = montoDelTurno(turno);
     const mp = centavos(turno.comision_mp);
     const cargos = turno.turnits_comisiones;
     const filas = Array.isArray(cargos) ? cargos : cargos ? [cargos] : [];

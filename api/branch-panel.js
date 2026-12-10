@@ -52,7 +52,7 @@ export function branchRouteAllowed(req) {
       /^\/admin\/equipo\/[^/]+\/(servicios|promociones)$/,
       /^\/admin\/turnos\/manual$/,
       /^\/finanzas\/[^/]+\/gastos$/,
-      /^\/finanzas\/[^/]+\/caja$/,
+      /^\/finanzas\/[^/]+\/caja(?:\/[^/]+\/cobros)?$/,
       /^\/push\/subscribe$/,
     ],
     PUT: [
