@@ -43,9 +43,11 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
   }
   const primera = new Map();
   const periodo = new Set();
+  const clientesPorDia = new Map();
   const semanaPorDia = new Map();
   const semanas = [];
   for (const fecha of dias) {
+    clientesPorDia.set(fecha, new Set());
     const diaSemana = new Date(fecha + "T12:00:00Z").getUTCDay();
     if (semanas.length === 0 || diaSemana === 1) {
       const domingo = sumarDiasISO(fecha, (7 - diaSemana) % 7);
@@ -57,6 +59,7 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
     const id = raiz(visita.identificador);
     if (!primera.has(id)) primera.set(id, visita.fecha);
     if (visita.fecha >= desde) periodo.add(id);
+    clientesPorDia.get(visita.fecha)?.add(id);
     semanaPorDia.get(visita.fecha)?.clientes.add(id);
   }
   const resumen = (clientes, comienza) => {
@@ -67,6 +70,7 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
   return {
     ...resumen(periodo, desde),
     sinIdentificar: visitas.filter(t => t.fecha >= desde && !clavesCliente(t).length).length,
+    evolucionDiaria: dias.map(fecha => ({ fecha, ...resumen(clientesPorDia.get(fecha), desde) })),
     evolucion: semanas.map(({ fecha, hasta, clientes }) => ({ fecha, hasta, ...resumen(clientes, desde) })),
   };
 }
@@ -167,7 +171,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
         ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy: limite, sumarDiasISO, obtenerIntervalosDia }),
         clientes: fidelizacion(visitas, historicas, desde, dias, sumarDiasISO(siguiente, -1), sumarDiasISO),
         servicios: {
-          ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado"), 4),
+          ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado")),
           mejor: rendimiento(visitas.filter(t => t.fecha >= desde), servicios, negocio),
         },
         catalogo: servicios.map(({ id, nombre, costo_por_turno }) => ({ id, nombre, costo: costo_por_turno })).sort((a,b) => a.nombre.localeCompare(b.nombre)),
