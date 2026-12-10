@@ -194,7 +194,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         {error && <p className="fin-caja-error" role="status">{error}</p>}
         {mensaje && <p role="status">{mensaje}</p>}
         {!data && !error && slug && token && <p role="status">Cargando actividad…</p>}
-        {data && (data.actividad.length ? <ul className="fin-caja-turnos">
+        {data && (data.actividad.length ? <ul className="fin-caja-turnos" aria-label="Turnos de hoy">
             {data.actividad.map(turno => <li key={turno.id}>
                 <button type="button" className="fin-caja-turno" aria-expanded={abierto === turno.id}
                     disabled={guardando} onClick={() => abrir(turno)}>
@@ -235,6 +235,6 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                     </div>
                 </div>
             </li>)}
-        </ul> : <p>Todavía no hay turnos para hoy.</p>)}
+        </ul> : <p className="fin-caja-vacio">Todavía no hay turnos para hoy.</p>)}
     </section>
 }

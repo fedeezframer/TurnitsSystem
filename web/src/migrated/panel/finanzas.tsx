@@ -383,7 +383,6 @@ function FinanzasPanel({
                 color: "#172033",
             }}
         >
-            <CajaDeHoy key={slug} api={api} slug={slug} token={token} onChange={cargar} />
             <div className="fin-toolbar"
                 style={{
                     ...card,
@@ -414,18 +413,12 @@ function FinanzasPanel({
                     {error}
                 </div>
             )}
+            <div className="fin-overview">
+                <CajaDeHoy key={slug} api={api} slug={slug} token={token} onChange={cargar} />
             {cargando || (data && data.periodo !== mes && !error) ? (
                 <div style={{...card, padding: 0}}><LoadingRunner label="Cargando finanzas…" /></div>
             ) : (
-                <>
-                    <div
-                        style={{
-                            display: "grid",
-                            gridTemplateColumns:
-                                "repeat(auto-fit,minmax(190px,1fr))",
-                            gap: 12,
-                        }}
-                    >
+                    <div className="fin-kpis">
                         {[
                             ["Valor de reservas", summary.importeEstimado ?? null, "#172033"],
                             ["Saldo pendiente", summary.saldoPendiente ?? null, "#876019"],
@@ -479,9 +472,13 @@ function FinanzasPanel({
                                           ? money(value)
                                           : value}
                                 </div>
+                                {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
                             </div>
                         ))}
                     </div>
+            )}
+            </div>
+            {!(cargando || (data && data.periodo !== mes && !error)) && <>
                     <div
                         style={{
                             display: "grid",
@@ -742,8 +739,7 @@ function FinanzasPanel({
                         cancelados y el balance solo descuenta gastos
                         registrados y comisiones de Turnits conocidas.
                     </div>
-                </>
-            )}
+            </>}
             {modalPresence.visible && createPortal(
                 <div
                     className="panel-modal-overlay"
