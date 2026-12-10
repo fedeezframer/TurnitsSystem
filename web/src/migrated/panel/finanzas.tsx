@@ -427,13 +427,15 @@ function FinanzasPanel({
                         }}
                     >
                         {[
+                            ["Valor de reservas", summary.importeEstimado ?? null, "#172033"],
+                            ["Saldo pendiente", summary.saldoPendiente ?? null, "#876019"],
                             [
-                                "Ingresos brutos",
+                                "Ingresos cobrados",
                                 summary.ingresosBrutos,
                                 "#172033",
                             ],
                             [
-                                "Ingresos netos contabilizados",
+                                "Ingresos netos",
                                 summary.ingresosNetos ?? null,
                                 "#18732a",
                             ],
@@ -500,7 +502,7 @@ function FinanzasPanel({
                         >
                             <div
                                 role="img"
-                                aria-label={ingresos <= 0 ? "Sin ingresos para calcular proporciones" : balance < 0 ? "Los gastos superan el valor de los turnos" : `Distribución sobre el valor de los turnos. Balance estimado: ${porcentajeIngresos(balance)}`}
+                                aria-label={ingresos <= 0 ? "Sin ingresos para calcular proporciones" : balance < 0 ? "Los gastos superan el valor de los turnos" : `Distribución sobre los ingresos cobrados. Balance estimado: ${porcentajeIngresos(balance)}`}
                                 style={{
                                     width: 220,
                                     height: 220,
@@ -556,7 +558,7 @@ function FinanzasPanel({
                                 >
                                     Distribución del valor de los turnos
                                 </div>
-                                <p style={{fontSize:11,lineHeight:1.5,color:"#738096",margin:"0 0 6px"}}>Porcentajes sobre el precio completo de los turnos del mes, incluida la parte que se paga en el local.</p>
+                                <p style={{fontSize:11,lineHeight:1.5,color:"#738096",margin:"0 0 6px"}}>Porcentajes sobre los ingresos cobrados de los turnos del mes.</p>
                                 <div
                                     style={{
                                         borderBottom: "1px solid #e5e7eb",
@@ -628,7 +630,7 @@ function FinanzasPanel({
                                     ["Resultado promedio por turno", indicadores.resultadoTurno, "Balance del período dividido por los turnos. Refleja la mezcla real de servicios, sin proyectar reservas futuras."],
                                     ["Costos fijos", indicadores.fijos, "Gastos marcados como fijos y gastos que se repiten mensualmente."],
                                     ["Costos variables", indicadores.variables, "Otros gastos y comisiones asociados a la actividad del período."],
-                                    ["Comisiones sobre ingresos", indicadores.comisionIngresos == null ? null : indicadores.comisionIngresos.toLocaleString("es-AR",{maximumFractionDigits:1}) + "%", "Comisiones de Turnits y Mercado Pago sobre el valor completo de los turnos, no sólo sobre las señas."],
+                                    ["Comisiones sobre ingresos", indicadores.comisionIngresos == null ? null : indicadores.comisionIngresos.toLocaleString("es-AR",{maximumFractionDigits:1}) + "%", "Comisiones de Turnits y Mercado Pago respecto de los ingresos cobrados."],
                                 ].map(([label, value, help]: any) => (
                                     <div className="fin-indicator" key={label} style={{ padding: 15, background: "#f8fafc", borderRadius: 12, minWidth: 0 }}>
                                         <div style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>{label}</div>

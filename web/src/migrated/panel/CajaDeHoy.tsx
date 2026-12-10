@@ -9,13 +9,16 @@ type Turno = {
     estado: string
     importe: number
     finalizado: boolean
+    ausente?: boolean
     precio: number
     pago_registrado: number
     pago_verificado: number
     sena_sugerida: number
-    ajuste: { tipo: Exclude<Tipo, "automatico">; centavos: number } | null
+    ajuste: { tipo: Exclude<Tipo, "automatico">; centavos: number; pagos?: unknown[] } | null
 }
-type Actividad = { fecha: string; alcance: string; actividad: Turno[] }
+type Actividad = { fecha: string; alcance: string; actividad: Turno[]; cobros?: Record<"efectivo" | "transferencia" | "mercadopago" | "otros", number> }
+
+const medios = { efectivo: "Efectivo", transferencia: "Transferencia", mercadopago: "Mercado Pago", otros: "Otros" } as const
 
 const opciones: Record<Tipo, string> = {
     automatico: "Automático", sena: "Solo seña", total: "Cobro completo", sin_cobro: "Sin cobro",
@@ -23,14 +26,16 @@ const opciones: Record<Tipo, string> = {
 const currency = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" })
 const money = (cents: number) => currency.format(cents / 100)
 const fechaLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: "America/Argentina/Buenos_Aires" })
-const editable = (turno: Turno) => ["confirmado", "completado", "no_asistio"].includes(turno.estado)
+const editable = (turno: Turno) => !turno.ajuste?.pagos?.length && ["confirmado", "completado", "no_asistio"].includes(turno.estado)
 
 function estado(turno: Turno) {
     if (turno.estado === "cancelado") return "Cancelado"
     if (turno.estado === "pendiente") return "Pendiente de confirmación"
+    if (turno.ausente) return "No asistió"
+    if (turno.ajuste?.pagos?.length) return "Cobro registrado en Agenda"
     if (turno.ajuste) return opciones[turno.ajuste.tipo]
     if (turno.estado === "no_asistio") return "No asistió"
-    if (turno.finalizado) return "Finalizado · automático"
+    if (turno.finalizado) return "Finalizado"
     if (turno.pago_registrado) return turno.sena_sugerida ? "Seña registrada" : "Pago registrado"
     return "Confirmado"
 }
@@ -81,7 +86,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 }
                 if (controller.signal.aborted || version !== revision.current) return
                 const actividad = json as Actividad
-                const firma = JSON.stringify([actividad.fecha, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe])])
+                const firma = JSON.stringify([actividad.fecha, actividad.cobros, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe])])
                 if (actividadAnterior && firma !== actividadAnterior) void actualizarResumen.current(true)
                 actividadAnterior = firma
                 setData(actividad)
@@ -98,11 +103,13 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         const interval = window.setInterval(consultar, 30_000)
         document.addEventListener("visibilitychange", consultar)
         window.addEventListener("focus", consultar)
+        window.addEventListener("turno_actualizado", consultar)
         return () => {
             controller.abort()
             window.clearInterval(interval)
             document.removeEventListener("visibilitychange", consultar)
             window.removeEventListener("focus", consultar)
+            window.removeEventListener("turno_actualizado", consultar)
         }
     }, [url, slug, token])
 
@@ -180,8 +187,10 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 <h2 id="fin-caja-title">Actividad de hoy</h2>
                 {data && <p>{fechaLabel.format(new Date(`${data.fecha}T12:00:00-03:00`))} · {data.alcance}</p>}
             </div>
-            {data && <div className="fin-caja-total"><p>Ingreso contabilizado</p><strong>{money(data.actividad.reduce((total, turno) => total + turno.importe, 0))}</strong></div>}
+            {data && <div className="fin-caja-total"><p>Cobros de hoy</p><strong>{money(data.cobros ? Object.keys(medios).reduce((total, medio) => total + data.cobros![medio as keyof typeof medios], 0) : data.actividad.reduce((total, turno) => total + turno.importe, 0))}</strong></div>}
         </header>
+        {data?.cobros && <dl className="fin-caja-medios">{Object.entries(medios).map(([medio, nombre]) =>
+            <div key={medio}><dt>{nombre}</dt><dd>{money(data.cobros![medio as keyof typeof medios])}</dd></div>)}</dl>}
         {error && <p className="fin-caja-error" role="status">{error}</p>}
         {mensaje && <p role="status">{mensaje}</p>}
         {!data && !error && slug && token && <p role="status">Cargando actividad…</p>}
@@ -218,7 +227,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                                         onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur() }} />
                                     <small>Se guarda al salir del campo.</small>
                                 </label>}
-                                {tipo === "automatico" && <p>Al finalizar el turno se contabiliza el precio completo.</p>}
+                                {tipo === "automatico" && <p>Se contabiliza únicamente el pago confirmado.</p>}
                                 {errorAjuste && abierto === turno.id && <p role="alert" className="fin-caja-error">{errorAjuste}</p>}
                                 {guardando && abierto === turno.id && <p role="status">Guardando…</p>}
                             </div>}

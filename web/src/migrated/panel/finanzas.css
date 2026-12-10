@@ -57,3 +57,12 @@
 @media(max-width:520px) { .fin-caja-total { text-align:left; } }
 
 @media(prefers-reduced-motion:reduce) { .fin-caja-desplegable,.fin-caja-chevron { transition:none; } }
+
+.fin-caja-medios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin: 0 0 14px;
+    font-size: 13px;
+}
+.fin-caja-medios dd { margin: 3px 0 0; font-weight: 650; }

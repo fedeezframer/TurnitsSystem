@@ -1,3 +1,4 @@
+import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno } from "./agenda-dias"
 import { confirmDeletion } from "../../components/confirmDeletion"
@@ -815,6 +816,19 @@ function AgendaPanel(props: any) {
     // por la app siempre traen teléfono).
     const modalManual = !!modal && !modal.turno.telefono && !modal.turno.email
 
+    const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
+        key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
+        slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
+        cobrado={modal.turno.cobrado_centavos}
+        editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
+        onCobro={cobrado_centavos => {
+            const id = modal.turno.id
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos } } : actual)
+            setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
+                turno.id === id ? { ...turno, cobrado_centavos } : turno) })))
+            window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
+        }} />
+
     const permisosModal = modal && accionesTurno(modal.turno, modal.fecha, !branchAdmin)
 
     function actualizarAsistencia(id: string, ausente: boolean) {
@@ -899,7 +913,7 @@ function AgendaPanel(props: any) {
             </div>
 
             {modal && (calendario || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
-                comprobante={comprobante} asistencia={asistencia} onClose={() => setModal(null)} />}
+                comprobante={comprobante} asistencia={asistencia} cobro={cobro} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
             <AnimatePresence>
@@ -1889,6 +1903,7 @@ function AgendaPanel(props: any) {
                                     )}
                                 </div>
                             )}
+                            {cobro}
                             {asistencia}
                         </motion.div>
                     </motion.div>

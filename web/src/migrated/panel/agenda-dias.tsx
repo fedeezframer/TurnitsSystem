@@ -14,7 +14,7 @@ export type VistaAgenda = "calendario" | "turnos"
 export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
-    metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number
+    metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number
     reprogramacion_pendiente?: { id: string } | null
 }
 type Dia = { fecha: string; turnos: Turno[] }
@@ -74,7 +74,7 @@ function AgendaRow({ date, time, name, description, status, pending, amount, onC
 
 function ReservaRow({ turno, fecha, showDate, onClick, acciones }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void; acciones?: React.ReactNode }) {
     const pending = Boolean(turno.reprogramacion_pendiente || AgendaPanel_esPendienteAprobacion(turno))
-    const paid = Number(turno.monto_pagado) || 0
+    const paid = turno.cobrado_centavos === undefined ? Number(turno.monto_pagado) || 0 : turno.cobrado_centavos / 100
     const deposit = turno.tipo_cobro === "sena"
     const expected = deposit ? Math.round(turno.precio_cobrado * (turno.porcentaje_sena || 30) / 100) : turno.precio_cobrado
     const amount = paid > 0 ? `${paid < turno.precio_cobrado ? "Abonado" : "Cobrado"} ${AgendaPanel_formatMonto(paid)}`
@@ -322,7 +322,7 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
     </section>
 }
 
-export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; asistencia?: React.ReactNode; onClose: () => void }) {
+export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, cobro, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; asistencia?: React.ReactNode; cobro?: React.ReactNode; onClose: () => void }) {
     const dialog = React.useRef<HTMLDialogElement>(null)
     const title = React.useId()
     const finishClose = useNativeDialogExit(onClose)
@@ -354,6 +354,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, on
             {comprobante.error && <span role="status">{comprobante.error}</span>}
             {comprobante.url && <a href={comprobante.url} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
         </div>}
+        {cobro}
         {asistencia}
         <details className="agenda-receipt">
             <summary>Comprobante de reserva</summary>
