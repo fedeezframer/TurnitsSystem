@@ -8,6 +8,8 @@ type Punto = { mes: string; nuevos: number; recurrentes: number }
 type Servicio = { id: string; nombre: string; costo: number | null }
 type Asistencia = { id: string; nombre: string; hora: string; servicio: string | null; ausente: boolean }
 type Analisis = {
+    mes: string
+    mesActual: string
     desde: string
     hasta: string
     ocupacion: { hora: number; dias: Franja[] }[]
@@ -21,11 +23,21 @@ type RequestAnalysis = (ruta: string, options?: RequestInit) => Promise<any>
 const dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 const colores = { azul: "#4e95f1", verde: "#68c478", naranja: "#f28b57" }
 const mesCorto = new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: "UTC" })
+const mesLargo = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
 const pesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 })
-const horaLabel = (hora: number) => String(hora).padStart(2, "0") + ":00"
+const rangoHora = (hora: number) => {
+    const inicio = String(hora).padStart(2, "0")
+    return inicio + ":00–" + inicio + ":59"
+}
+const mesLabel = (mes: string) => mesLargo.format(new Date(mes + "-01T12:00:00Z"))
+function moverMes(mes: string, cantidad: number) {
+    const fecha = new Date(mes + "-01T12:00:00Z")
+    fecha.setUTCMonth(fecha.getUTCMonth() + cantidad)
+    return fecha.toISOString().slice(0, 7)
+}
 const porcentaje = (parte: number, total: number) => total ? Math.round(100 * parte / total) : 0
 
-function Tarjeta({ titulo, subtitulo = "Últimos 30 días", children }: { titulo: string; subtitulo?: string; children: ReactNode }) {
+function Tarjeta({ titulo, subtitulo, children }: { titulo: string; subtitulo: string; children: ReactNode }) {
     return <section className="analisis-card" aria-label={titulo}>
         <h2>{titulo}</h2>
         <p className="analisis-subtitle">{subtitulo}</p>
@@ -33,32 +45,24 @@ function Tarjeta({ titulo, subtitulo = "Últimos 30 días", children }: { titulo
     </section>
 }
 
-function Ocupacion({ franjas }: { franjas: Analisis["ocupacion"] }) {
-    const [seleccion, setSeleccion] = useState<{ dia: number; hora: number }>()
-    const detalle = seleccion && franjas.find(franja => franja.hora === seleccion.hora)?.dias[seleccion.dia]
-    return <Tarjeta titulo="Ocupación de tu agenda" subtitulo="Últimos 30 días · Sede principal · Por día y horario">
+function Ocupacion({ franjas, periodo }: { franjas: Analisis["ocupacion"]; periodo: string }) {
+    return <Tarjeta titulo="Ocupación de tu agenda" subtitulo={periodo + " · Sede principal"}>
         {franjas.length ? <>
             <table className="analisis-heatmap">
                 <thead><tr><th scope="col">Horario</th>{dias.map((dia, indice) =>
                     <th key={dia} scope="col" aria-label={dia}>{["L", "M", "X", "J", "V", "S", "D"][indice]}</th>)}</tr></thead>
                 <tbody>{franjas.map(franja => <tr key={franja.hora}>
-                    <th scope="row">{horaLabel(franja.hora)}</th>
+                    <th scope="row">{rangoHora(franja.hora)}</th>
                     {franja.dias.map((celda, dia) => {
                         const razon = porcentaje(celda.ocupado, celda.disponible)
-                        const etiqueta = dias[dia] + " " + horaLabel(franja.hora) + (celda.disponible ? " · " + razon + "% ocupado" : " · Fuera de atención")
-                        return <td key={dias[dia]}>{celda.disponible ? <button type="button"
-                            aria-label={etiqueta} title={etiqueta} data-intensidad={razon === 0 ? "libre" : razon <= 35 ? "baja" : razon <= 70 ? "media" : "alta"}
-                            aria-pressed={seleccion?.dia === dia && seleccion?.hora === franja.hora}
-                            onClick={() => setSeleccion({ dia, hora: franja.hora })} /> :
-                            <span title={etiqueta} aria-label={etiqueta} />}</td>
+                        if (!celda.disponible) return <td key={dias[dia]}><span title="Fuera de atención" aria-label="Fuera de atención">—</span></td>
+                        const intensidad = razon === 0 ? "libre" : razon <= 35 ? "baja" : razon <= 70 ? "media" : "alta"
+                        return <td key={dias[dia]}><span data-intensidad={intensidad}>{razon}%</span></td>
                     })}
                 </tr>)}</tbody>
             </table>
-            <p className="analisis-note" aria-live="polite">{detalle && seleccion
-                ? dias[seleccion.dia] + " " + horaLabel(seleccion.hora) + " · " + porcentaje(detalle.ocupado, detalle.disponible) +
-                    "% ocupado (" + detalle.ocupado + " de " + detalle.disponible + " min)."
-                : "Tocá una franja para ver el detalle. Se usan los horarios configurados y sus excepciones."}</p>
-        </> : <p className="analisis-note">Configurá tus horarios de atención para ver la ocupación.</p>}
+            <p className="analisis-note">Porcentaje del horario de atención que estuvo reservado. El guion indica que no hubo atención.</p>
+        </> : <p className="analisis-note">Todavía no hay franjas de atención para mostrar en este mes.</p>}
     </Tarjeta>
 }
 
@@ -110,10 +114,10 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
     </>
 }
 
-function Fidelizacion({ clientes }: { clientes: Analisis["clientes"] }) {
+function Fidelizacion({ clientes, periodo }: { clientes: Analisis["clientes"]; periodo: string }) {
     const total = clientes.nuevos + clientes.recurrentes
     const recurrentes = porcentaje(clientes.recurrentes, total)
-    return <Tarjeta titulo="Fidelización de clientes">
+    return <Tarjeta titulo="Fidelización de clientes" subtitulo={periodo}>
         <div className="analisis-metricas">
             <div><strong>{total ? recurrentes + "%" : "—"}</strong><span>Clientes recurrentes</span></div>
             <div><strong>{total ? 100 - recurrentes + "%" : "—"}</strong><span>Clientes nuevos</span></div>
@@ -164,7 +168,7 @@ function Costos({ catalogo, request, actualizar }: { catalogo: Servicio[]; reque
 function Servicios({ analisis, request, actualizar }: { analisis: Analisis; request: RequestAnalysis; actualizar: () => void }) {
     const { ranking, mejor } = analisis.servicios
     const mayor = ranking[0]?.cantidad || 1
-    return <Tarjeta titulo="Tus servicios más solicitados">
+    return <Tarjeta titulo="Tus servicios más solicitados" subtitulo={mesLabel(analisis.mes)}>
         {ranking.length ? <ol className="analisis-servicios">{ranking.map(servicio => <li key={servicio.nombre}>
             <div><strong>{servicio.nombre}</strong><span>{servicio.cantidad} {servicio.cantidad === 1 ? "reserva" : "reservas"}</span></div>
             <div className="analisis-barra" aria-hidden="true"><span style={{ width: porcentaje(servicio.cantidad, mayor) + "%" }} /></div>
@@ -230,7 +234,7 @@ function EstadoReservas({ analisis, request, actualizar }: { analisis: Analisis;
         const fin = Math.max(inicio, angulo - 1.3)
         return [estado.color + " " + inicio + "deg " + fin + "deg", "#f9f9f9 " + fin + "deg " + angulo + "deg"]
     })
-    return <Tarjeta titulo="Estado de tus reservas">
+    return <Tarjeta titulo="Estado de tus reservas" subtitulo={mesLabel(analisis.mes)}>
         <p className="analisis-note">{total ? "Distribución de " + total + (total === 1 ? " reserva." : " reservas.") : "Todavía no hay reservas con resultado en este período."}</p>
         <div className="analisis-dona" role="img" aria-label={estados.map(e => e.valor + " " + e.nombre.toLowerCase()).join(", ")}
             style={{ background: total ? "conic-gradient(" + segmentos.join(", ") + ")" : "#eeeeee" }} />
@@ -241,7 +245,7 @@ function EstadoReservas({ analisis, request, actualizar }: { analisis: Analisis;
         </div>
         <p className="analisis-note">Completadas incluye los turnos ya transcurridos que siguen confirmados y no tienen ausencia registrada.
             {!!pendientes && " Pendientes fuera del gráfico: " + pendientes + "."}</p>
-        <Ausencias desde={analisis.desde} hasta={analisis.hasta} request={request} actualizar={actualizar} />
+        {analisis.hasta >= analisis.desde && <Ausencias desde={analisis.desde} hasta={analisis.hasta} request={request} actualizar={actualizar} />}
     </Tarjeta>
 }
 
@@ -249,6 +253,8 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
     const [analisis, setAnalisis] = useState<Analisis>()
     const [error, setError] = useState("")
     const [revision, setRevision] = useState(0)
+    const [mes, setMes] = useState("")
+    const [cargandoMes, setCargandoMes] = useState(false)
     const actualizar = () => setRevision(numero => numero + 1)
     const request: RequestAnalysis = useCallback(async (ruta, options) => {
         const slug = AgendaPanel_getSlug()
@@ -264,20 +270,27 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
     useEffect(() => {
         const controller = new AbortController()
         setError("")
-        request("/resumen", { signal: controller.signal }).then(data => {
+        setCargandoMes(true)
+        const parametros = mes ? "?" + new URLSearchParams({ mes }) : ""
+        request("/resumen" + parametros, { signal: controller.signal }).then(data => {
             if (!controller.signal.aborted) setAnalisis(data)
         }).catch(() => {
             if (!controller.signal.aborted) setError("No pudimos cargar el análisis.")
-        })
+        }).finally(() => { if (!controller.signal.aborted) setCargandoMes(false) })
         return () => controller.abort()
-    }, [request, revision])
+    }, [request, revision, mes])
     return <div className="turnits-analisis">
         {error && <p role="alert">{error} <button type="button" onClick={actualizar}>Reintentar</button></p>}
         {analisis ? <>
-            <Ocupacion franjas={analisis.ocupacion} />
-            <Fidelizacion clientes={analisis.clientes} />
-            <Servicios analisis={analisis} request={request} actualizar={actualizar} />
-            <EstadoReservas analisis={analisis} request={request} actualizar={actualizar} />
+            <div className="analisis-periodo" role="group" aria-label="Mes de análisis" aria-busy={cargandoMes}>
+                <button type="button" aria-label="Mes anterior" disabled={cargandoMes || analisis.mes === "0001-01"} onClick={() => setMes(moverMes(analisis.mes, -1))}>‹</button>
+                <strong aria-live="polite">{mesLabel(analisis.mes)}</strong>
+                <button type="button" aria-label="Mes siguiente" disabled={cargandoMes || analisis.mes >= analisis.mesActual} onClick={() => setMes(moverMes(analisis.mes, 1))}>›</button>
+            </div>
+            <Ocupacion franjas={analisis.ocupacion} periodo={mesLabel(analisis.mes)} />
+            <Fidelizacion clientes={analisis.clientes} periodo={mesLabel(analisis.mes)} />
+            <Servicios key={"servicios-" + analisis.mes} analisis={analisis} request={request} actualizar={actualizar} />
+            <EstadoReservas key={"estado-" + analisis.mes} analisis={analisis} request={request} actualizar={actualizar} />
         </> : !error && <LoadingRunner card />}
     </div>
 }
