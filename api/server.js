@@ -10150,21 +10150,27 @@ async function asegurarReferralCode(slug) {
 async function contarReservasReferidos(slug, emailDueno, telefonoDueno, ahora = Date.now()) {
   const emailD = String(emailDueno || "").trim().toLowerCase();
   const telD = telefonoDueno ? cleanPhone(String(telefonoDueno)) : "";
+  const hoy = new Date(ahora).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
   let cumplidas = 0;
   const pagina = 250;
   for (let offset = 0; cumplidas < REFERIDOS_TURNOS_MIN; offset += pagina) {
     const { data, error } = await supabase.from("turnos")
-      .select("id,estado,fecha,hora,duracion_reservada,email,telefono")
+      .select("id,estado,fecha,hora,duracion_reservada,email,telefono,metodo_pago,pago_estado,payment_id,monto_pagado,comision_plataforma,turnits_comisiones(importe,estado)")
       .eq("slug", slug).in("estado", ["confirmado", "completado"])
-      .eq("metodo_pago", "mercadopago").eq("pago_estado", "aprobado")
-      .not("payment_id", "is", null).gt("monto_pagado", 0).gt("comision_plataforma", 0)
+      .lte("fecha", hoy)
       .or("ausente.is.null,ausente.eq.false")
       .order("fecha").order("id").range(offset, offset + pagina - 1);
     if (error) throw error;
     for (const turno of data) {
       const email = String(turno.email || "").trim().toLowerCase();
       const tel = turno.telefono ? cleanPhone(String(turno.telefono)) : "";
-      if ((!email && !tel) || (emailD && email === emailD) || (telD && tel === telD)) continue;
+      if ((emailD && email === emailD) || (telD && tel === telD)) continue;
+      const cargoOnline = turno.metodo_pago === "mercadopago" && turno.pago_estado === "aprobado" &&
+        turno.payment_id && Number(turno.monto_pagado) > 0 && Number(turno.comision_plataforma) > 0;
+      const cargos = turno.turnits_comisiones;
+      const comisiones = Array.isArray(cargos) ? cargos : cargos ? [cargos] : [];
+      const cargoEnCuenta = comisiones.some(cargo => cargo.estado !== "anulada" && Number(cargo.importe) > 0);
+      if (!cargoOnline && !cargoEnCuenta) continue;
       if (finTurno(turno) <= ahora) cumplidas++;
     }
     if (data.length < pagina) break;
@@ -10229,7 +10235,7 @@ async function otorgarMesGratis(slug) {
     slug,
     tipo: "sistema",
     titulo: "¡Ganaste 1 mes de Básico!",
-    mensaje: `Tu grupo de referidos completó las ${REFERIDOS_TURNOS_MIN} reservas válidas. Tu Básico gratis vence el ${nuevaFecha}.`,
+    mensaje: `Tu grupo de referidos completó las ${REFERIDOS_TURNOS_MIN} turnos válidos. Tu Básico gratis vence el ${nuevaFecha}.`,
     data: { nuevaFecha, seccion: "pagos", clave: "referidos_premio" },
   });
   console.log(`🎁 Referidos: +${REFERIDOS_DIAS_PREMIO} días Básico para ${slug} (vence ${nuevaFecha})`);
@@ -10316,7 +10322,7 @@ async function registrarReferido(nuevo, pendiente) {
     slug: nuevo.slug,
     tipo: "sistema",
     titulo: "Tenés 1 mes de Básico en juego",
-    mensaje: `Cuando los ${REFERIDOS_GRUPO_SIZE} negocios de tu grupo completen ${REFERIDOS_TURNOS_MIN} reservas con pago verificado y comisión de Turnits, cada uno gana ${REFERIDOS_DIAS_PREMIO} días de Básico.`,
+    mensaje: `Cuando los ${REFERIDOS_GRUPO_SIZE} negocios de tu grupo completen ${REFERIDOS_TURNOS_MIN} turnos (manuales o reservados) que generen comisión para Turnits, cada uno gana ${REFERIDOS_DIAS_PREMIO} días de Básico.`,
     data: { clave: "referido_bienvenida", seccion: "inicio" },
   });
   console.log(`🤝 Referido: ${nuevo.slug} → ${referidor.slug} (grupo ${grupoNro})`);
