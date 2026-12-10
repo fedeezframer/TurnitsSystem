@@ -107,6 +107,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [data, setData] = React.useState<any>(null)
     const puedeHorarios = !!data?.perfil?.puede_configurar_horarios
     const puedePagos = !!data?.perfil?.puede_recibir_pagos_personales
+    const puedeRegistrarTurnos = data?.perfil?.puede_registrar_turnos_manuales === true
     const puedeServicios = !!data?.perfil?.puede_crear_servicios
     const secciones = {
         inicio: true,
@@ -470,8 +471,12 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             setAprobandoTurno(false)
         }
     }
+    React.useEffect(() => {
+        if (!puedeRegistrarTurnos) setManualAbierto(false)
+    }, [puedeRegistrarTurnos])
+
     const crearTurnoManualEmpleado = async (forzar = false) => {
-        if (manualGuardando) return
+        if (manualGuardando || !puedeRegistrarTurnos) return
         if (
             manualNombre.trim().length < 2 ||
             !manualFecha ||
@@ -849,11 +854,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             marginTop: 3,
                                         }}
                                     >
-                                        También podés cargar un turno acordado
-                                        por fuera de la app.
+                                        {puedeRegistrarTurnos && "También podés cargar un turno acordado por fuera de la app."}
                                     </div>
                                 </div>
-                                <button
+                                {puedeRegistrarTurnos && <button
                                     type="button"
                                     onClick={() => {
                                         setManualFecha(fechaConsulta || AgendaPanel_hoyISO())
@@ -877,7 +881,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     }}
                                 >
                                     + Agregar turno
-                                </button>
+                                </button>}
                             </div>
                             <label style={AgendaPanel_labelStyle}>
                                 Buscar turnos por fecha
@@ -1116,7 +1120,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 </div>
             </main>
             <AnimatePresence>
-                {manualAbierto && createPortal(
+                {puedeRegistrarTurnos && manualAbierto && createPortal(
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}

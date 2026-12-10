@@ -3809,6 +3809,7 @@ interface TeamManager_Miembro {
     es_dueño: boolean
     login_email?: string | null
     login_activado?: boolean
+    puede_registrar_turnos_manuales?: boolean
     puede_configurar_horarios?: boolean
     puede_recibir_pagos_personales?: boolean
     puede_crear_servicios?: boolean
@@ -3828,6 +3829,7 @@ interface TeamManager_FormData {
     rol: string
     foto_url: string
     login_email: string
+    puede_registrar_turnos_manuales: boolean
     puede_configurar_horarios: boolean
     puede_recibir_pagos_personales: boolean
     puede_crear_servicios: boolean
@@ -3870,6 +3872,7 @@ const TeamManager_FORM_EMPTY: TeamManager_FormData = {
     rol: "colaborador",
     foto_url: "",
     login_email: "",
+    puede_registrar_turnos_manuales: false,
     puede_configurar_horarios: false,
     puede_recibir_pagos_personales: false,
     puede_crear_servicios: false,

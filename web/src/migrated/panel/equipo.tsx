@@ -1111,6 +1111,11 @@ function TeamManager_MiembroForm({
                         {(
                             [
                                 [
+                                    "puede_registrar_turnos_manuales",
+                                    "Permitir que registre turnos manualmente",
+                                    "Puede agendar en su propia agenda. Cada turno usa un crédito del negocio.",
+                                ],
+                                [
                                     "puede_configurar_horarios",
                                     "Puede configurar sus horarios",
                                     "Su disponibilidad y excepciones solo afectan su agenda.",
@@ -1887,7 +1892,7 @@ function TeamManager(props: any) {
                     puede_recibir_pagos_personales:
                         form.puede_recibir_pagos_personales,
                     puede_crear_servicios: form.puede_crear_servicios,
-                    ...(branch ? {} : { comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio) }),
+                    ...(branch ? {} : { puede_registrar_turnos_manuales: !!form.puede_registrar_turnos_manuales, comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio) }),
                 }),
             })
             const data = await respuestaEquipo(res)
@@ -1934,6 +1939,7 @@ function TeamManager(props: any) {
                     ...(editando.es_dueño || branch
                         ? {}
                         : {
+                              puede_registrar_turnos_manuales: !!form.puede_registrar_turnos_manuales,
                               puede_configurar_horarios:
                                   form.puede_configurar_horarios,
                               puede_recibir_pagos_personales:
@@ -2078,6 +2084,7 @@ function TeamManager(props: any) {
               rol: editando.rol,
               foto_url: editando.foto_url || "",
               login_email: editando.login_email || "",
+              puede_registrar_turnos_manuales: !!editando.puede_registrar_turnos_manuales,
               puede_configurar_horarios: !!editando.puede_configurar_horarios,
               puede_recibir_pagos_personales:
                   !!editando.puede_recibir_pagos_personales,
