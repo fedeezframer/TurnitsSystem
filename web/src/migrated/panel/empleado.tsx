@@ -1,3 +1,4 @@
+import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
@@ -155,6 +156,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [manualHora, setManualHora] = React.useState("")
     const [manualRecibido, setManualRecibido] = React.useState(recibidoVacio)
     const [manualServicio, setManualServicio] = React.useState("")
+    const [manualProductos, setManualProductos] = React.useState<string[]>([])
+    const [manualTotalProductos, setManualTotalProductos] = React.useState(0)
     const [manualGuardando, setManualGuardando] = React.useState(false)
     const [manualError, setManualError] = React.useState("")
     const rootRef = React.useRef<HTMLDivElement>(null)
@@ -475,7 +478,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         if (!puedeRegistrarTurnos) setManualAbierto(false)
     }, [puedeRegistrarTurnos])
 
-    const precioManual = Number(data?.servicios?.find((servicio: any) => servicio.id === manualServicio)?.precio || 0)
+    const precioManual = Number(data?.servicios?.find((servicio: any) => servicio.id === manualServicio)?.precio || 0) + manualTotalProductos
     const porcentajeManual = Number(data?.perfil?.porcentaje_sena) || 30
 
     const crearTurnoManualEmpleado = async (forzar = false) => {
@@ -513,6 +516,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     medio_cobro: manualRecibido.modo === "none" ? "none" : manualRecibido.medio,
                     sena_centavos: parcial,
                     servicio_id: manualServicio || null,
+                    extra_ids: manualProductos,
                     equipo_id: data?.perfil?.id,
                     forzar,
                 }),
@@ -877,6 +881,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             data?.servicios?.[0]?.id || ""
                                         )
                                         setManualError("")
+                                        setManualProductos([])
+                                        setManualTotalProductos(0)
                                         setManualAbierto(true)
                                     }}
                                     style={{
@@ -1203,29 +1209,23 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     />
                                 </label>
                                 {(data?.servicios || []).length > 0 && (
-                                    <label style={AgendaPanel_labelStyle}>
-                                        Servicio
-                                        <select
-                                            value={manualServicio}
-                                            onChange={event => {
-                                                setManualServicio(event.target.value)
-                                                setManualRecibido(recibidoVacio)
-                                            }}
-                                            style={AgendaPanel_inputStyle}
-                                        >
-                                            {(data.servicios || []).map(
-                                                (s: any) => (
-                                                    <option
-                                                        key={s.id}
-                                                        value={s.id}
-                                                    >
-                                                        {s.nombre}
-                                                    </option>
-                                                )
-                                            )}
-                                        </select>
-                                    </label>
+                                    <ManualServicePicker services={data.servicios} value={manualServicio}
+                                        onChange={id => {
+                                            setManualServicio(id)
+                                            setManualRecibido(recibidoVacio)
+                                        }} />
                                 )}
+                                <ManualProductPicker
+                                    url={api + "/empleado/" + slug + "/extras"}
+                                    token={token}
+                                    professionalId={data?.perfil?.id}
+                                    value={manualProductos}
+                                    onChange={(ids, total) => {
+                                        setManualProductos(ids)
+                                        setManualTotalProductos(total)
+                                        setManualRecibido(recibidoVacio)
+                                    }}
+                                />
                                 <div
                                     style={{
                                         display: "grid",
@@ -1257,7 +1257,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </label>
                                 </div>
                             </div>
-                            <TurnoManualPago pago={manualRecibido} onChange={setManualRecibido} disabled={!manualServicio}
+                            <TurnoManualPago pago={manualRecibido} onChange={setManualRecibido} disabled={precioManual <= 0}
                                 total={precioManual} porcentaje={porcentajeManual} />
                             {manualError && (
                                 <div
