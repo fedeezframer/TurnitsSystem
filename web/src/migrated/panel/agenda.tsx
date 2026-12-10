@@ -1,4 +1,4 @@
-import { TurnoManualPago } from "./TurnoManualPago"
+import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno } from "./agenda-dias"
@@ -159,6 +159,8 @@ function AgendaPanel(props: any) {
     const resaltarSinProfesional = equipo.length > 1
 
     const [nuevo, setNuevo] = React.useState<any>(null)
+    const borradorTurno = useRef<typeof nuevo>(null)
+    const [porcentajeSena, setPorcentajeSena] = useState(30)
     const dialogoNuevo = useRef<HTMLDialogElement>(null)
     const [permiteContacto, setPermiteContacto] = useState<boolean | null>(null)
     const [nuevoGuardando, setNuevoGuardando] = React.useState(false)
@@ -639,16 +641,16 @@ function AgendaPanel(props: any) {
             fetchPanelRead(baseUrl.replace(/\/+$/, "") + "/settings/" + slug, {
                 headers: { Authorization: "Bearer " + token },
             }).then(response => response.ok ? response.json() : null).then(data => {
+                setPorcentajeSena(Number(data?.settings?.porcentaje_sena) || 30)
                 setPermiteContacto(["basico", "premium"].includes(data?.settings?.plan))
             }).catch(() => setPermiteContacto(false))
         } else setPermiteContacto(false)
         setNuevoError("")
         setNuevoConflicto(false)
         setNuevoOk(false)
-        setNuevo({
+        setNuevo(borradorTurno.current ?? {
             solicitud_id: crypto.randomUUID(),
-            medio_cobro: "none",
-            sena_centavos: null,
+            recibido: recibidoVacio,
             nombre: "",
             telefono: "",
             email: "",
@@ -667,6 +669,7 @@ function AgendaPanel(props: any) {
 
     const cerrarNuevo = () => {
         if (nuevoGuardandoRef.current) return
+        borradorTurno.current = nuevoOk ? null : nuevo
         dialogoNuevo.current?.close()
         setNuevo(null)
         setNuevoError("")
@@ -675,11 +678,13 @@ function AgendaPanel(props: any) {
     }
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
-    const setCampoNuevo = (campo: string, valor: string | number | null) => {
+    const setCampoNuevo = (campo: string, valor: unknown) => {
         setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
         setNuevoError("")
         setNuevoConflicto(false)
     }
+
+    const precioManual = Number(servicios.find(servicio => servicio.id === nuevo?.servicio_id)?.precio || 0)
 
     const handleCrearManual = async (forzar = false) => {
         if (!nuevo) return
@@ -722,8 +727,8 @@ function AgendaPanel(props: any) {
                     ...(permiteContacto && { telefono: nuevo.telefono.trim(), email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
-                    medio_cobro: nuevo.servicio_id ? nuevo.medio_cobro : "none",
-                    sena_centavos: nuevo.servicio_id ? nuevo.sena_centavos : null,
+                    medio_cobro: nuevo.recibido.modo === "none" ? "none" : nuevo.recibido.medio,
+                    sena_centavos: importeParcial(nuevo.recibido, precioManual, porcentajeSena),
                     servicio_id: nuevo.servicio_id || null,
                     equipo_id: nuevo.equipo_id || null,
                     forzar,
@@ -731,6 +736,7 @@ function AgendaPanel(props: any) {
             })
             const data = await res.json()
             if (res.ok && data.success) {
+                borradorTurno.current = null
                 setNuevoOk(true)
                 setGestionUrl(data.gestion_url || "")
                 if (Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now()) {
@@ -1947,8 +1953,7 @@ function AgendaPanel(props: any) {
                                 <select required autoFocus value={nuevo.servicio_id} style={AgendaPanel_inputStyle}
                                     onChange={event => {
                                         setCampoNuevo("servicio_id", event.target.value)
-                                        setCampoNuevo("medio_cobro", "none")
-                                        setCampoNuevo("sena_centavos", null)
+                                        setCampoNuevo("recibido", recibidoVacio)
                                     }}>
                                     <option value="">Elegí un servicio</option>
                                     {servicios.map(servicio => <option key={servicio.id} value={servicio.id}>{servicio.nombre}</option>)}
@@ -1966,10 +1971,8 @@ function AgendaPanel(props: any) {
                                         onChange={event => setCampoNuevo("hora", event.target.value)} />
                                 </label>
                             </div>
-                            <TurnoManualPago key={nuevo.servicio_id} value={nuevo.medio_cobro} disabled={!nuevo.servicio_id}
-                                total={Number(servicios.find(servicio => servicio.id === nuevo.servicio_id)?.precio)}
-                                onChange={valor => setCampoNuevo("medio_cobro", valor)}
-                                onSenaChange={valor => setCampoNuevo("sena_centavos", valor)} />
+                            <TurnoManualPago pago={nuevo.recibido} disabled={!nuevo.servicio_id}
+                                total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
                             {equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
                                 <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}

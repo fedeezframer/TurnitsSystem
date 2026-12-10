@@ -1,4 +1,4 @@
-import { TurnoManualPago } from "./TurnoManualPago"
+import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
@@ -153,8 +153,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const fechaConsultaActual = React.useRef("")
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
     const [manualHora, setManualHora] = React.useState("")
-    const [manualSena, setManualSena] = React.useState<number | null>(null)
-    const [manualMedio, setManualMedio] = React.useState("none")
+    const [manualRecibido, setManualRecibido] = React.useState(recibidoVacio)
     const [manualServicio, setManualServicio] = React.useState("")
     const [manualGuardando, setManualGuardando] = React.useState(false)
     const [manualError, setManualError] = React.useState("")
@@ -476,6 +475,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         if (!puedeRegistrarTurnos) setManualAbierto(false)
     }, [puedeRegistrarTurnos])
 
+    const precioManual = Number(data?.servicios?.find((servicio: any) => servicio.id === manualServicio)?.precio || 0)
+    const porcentajeManual = Number(data?.perfil?.porcentaje_sena) || 30
+
     const crearTurnoManualEmpleado = async (forzar = false) => {
         if (manualGuardando || !puedeRegistrarTurnos) return
         if (
@@ -489,8 +491,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             )
             return
         }
-        if (manualSena !== null && manualSena < 1) {
-            setManualError("Ingresá el importe de la seña.")
+        const parcial = importeParcial(manualRecibido, precioManual, porcentajeManual)
+        if (parcial !== null && (parcial < 1 || parcial >= Math.round(precioManual * 100))) {
+            setManualError("Ingresá un importe mayor a cero y menor que el total.")
             return
         }
         setManualGuardando(true)
@@ -507,8 +510,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     nombre: manualNombre.trim(),
                     fecha: manualFecha,
                     hora: manualHora,
-                    medio_cobro: manualServicio ? manualMedio : "none",
-                    sena_centavos: manualServicio ? manualSena : null,
+                    medio_cobro: manualRecibido.modo === "none" ? "none" : manualRecibido.medio,
+                    sena_centavos: parcial,
                     servicio_id: manualServicio || null,
                     equipo_id: data?.perfil?.id,
                     forzar,
@@ -869,8 +872,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         setManualFecha(fechaConsulta || AgendaPanel_hoyISO())
                                         setManualNombre("")
                                         setManualHora("")
-                                        setManualMedio("none")
-                                        setManualSena(null)
+                                        setManualRecibido(recibidoVacio)
                                         setManualServicio(
                                             data?.servicios?.[0]?.id || ""
                                         )
@@ -1207,8 +1209,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             value={manualServicio}
                                             onChange={event => {
                                                 setManualServicio(event.target.value)
-                                                setManualMedio("none")
-                                                setManualSena(null)
+                                                setManualRecibido(recibidoVacio)
                                             }}
                                             style={AgendaPanel_inputStyle}
                                         >
@@ -1256,9 +1257,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </label>
                                 </div>
                             </div>
-                            <TurnoManualPago key={manualServicio} value={manualMedio} onChange={setManualMedio} disabled={!manualServicio}
-                                total={Number(data?.servicios?.find((servicio: any) => servicio.id === manualServicio)?.precio)}
-                                onSenaChange={setManualSena} />
+                            <TurnoManualPago pago={manualRecibido} onChange={setManualRecibido} disabled={!manualServicio}
+                                total={precioManual} porcentaje={porcentajeManual} />
                             {manualError && (
                                 <div
                                     style={{

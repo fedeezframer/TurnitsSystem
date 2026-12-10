@@ -1,7 +1,8 @@
 .agenda-manual-dialog {
     position: fixed;
-    inset: 0;
-    margin: auto;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    margin: 0;
     box-sizing: border-box;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -75,12 +76,24 @@
     border: 1px solid #dfe8dd;
     border-radius: 12px;
 }
-.agenda-manual-payment legend {
-    padding: 0 4px;
-    font-size: 13px;
-    font-weight: 700;
-}
 .agenda-manual-payment small {
     color: #536458;
     line-height: 1.4;
+}
+
+.agenda-manual-custom {
+    overflow: hidden;
+}
+.agenda-manual-currency {
+    position: relative;
+    display: block;
+}
+.agenda-manual-currency > span {
+    position: absolute;
+    left: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #666;
+    pointer-events: none;
 }
