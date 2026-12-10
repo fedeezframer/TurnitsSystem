@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { InlineLoading } from "../../components/LoadingRunner"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import * as React from "react"
@@ -10,9 +11,9 @@ import "./agenda-dias.css"
 
 export type VistaAgenda = "calendario" | "turnos"
 type Turno = {
-    id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string
+    id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
-    metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number
+    metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number
     reprogramacion_pendiente?: { id: string } | null
 }
 type Dia = { fecha: string; turnos: Turno[] }
@@ -67,17 +68,31 @@ function AgendaRow({ date, time, name, description, status, pending, amount, onC
     </li>
 }
 
+function abonado(turno: Turno) {
+    return turno.cobrado_centavos === undefined ? Number(turno.monto_pagado) || 0 : turno.cobrado_centavos / 100
+}
+
+function saldoPendiente(turno: Turno) {
+    if (turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado") return null
+    const computado = turno.computado_centavos === undefined ? abonado(turno) : turno.computado_centavos / 100
+    return Math.max(0, turno.precio_cobrado - computado)
+}
+
 function ReservaRow({ turno, fecha, showDate, onClick }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void }) {
     const pending = Boolean(turno.reprogramacion_pendiente || AgendaPanel_esPendienteAprobacion(turno))
-    const paid = Number(turno.monto_pagado) || 0
+    const pagado = abonado(turno)
+    const saldo = saldoPendiente(turno)
     const deposit = turno.tipo_cobro === "sena"
     const expected = deposit ? Math.round(turno.precio_cobrado * (turno.porcentaje_sena || 30) / 100) : turno.precio_cobrado
-    const amount = paid > 0 ? `${paid < turno.precio_cobrado ? "Abonado" : "Cobrado"} ${AgendaPanel_formatMonto(paid)}`
-        : AgendaPanel_esPendienteAprobacion(turno) ? `${deposit ? "Seña por cobrar" : "Por cobrar"} ${AgendaPanel_formatMonto(expected)}` : undefined
+    const amount = saldo === 0 && turno.precio_cobrado > 0 ? "Pago completo"
+        : saldo !== null && AgendaPanel_esPendienteAprobacion(turno) && pagado === 0
+            ? (deposit ? "Seña por cobrar " : "Por cobrar ") + AgendaPanel_formatMonto(expected)
+            : saldo !== null && saldo > 0 ? "Saldo " + AgendaPanel_formatMonto(saldo)
+                : pagado > 0 ? "Abonado " + AgendaPanel_formatMonto(pagado) : undefined
     const status = statusOf(turno)
     return <AgendaRow date={showDate ? listDate.format(toDate(fecha)) : undefined} time={turno.hora}
         name={nameOf(turno)} description={[turno.servicio, turno.equipo_nombre].filter(Boolean).join(" · ") || "Reserva"}
-        status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={showDate ? amount : undefined} onClick={onClick} />
+        status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={amount} onClick={onClick} />
 }
 
 export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps & { today: string }) {
@@ -219,35 +234,44 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
             onClick={() => selectPayment(payment)} />
     }
 
-    return <section className="agenda-turn-list" aria-label="Listado de turnos">
-        {historial && <header className="agenda-historial-header">
-            <BackButton onClick={() => { onFechaConsulta(""); onHistorial(false) }} aria-label="Volver a los turnos recientes" />
-            <h2>Historial de turnos</h2>
-        </header>}
-        <div className="svc-toolbar agenda-turn-toolbar">
-            <div className="agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
-                <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
-                <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
+    const reducirMovimiento = useReducedMotion()
+    const enfocarHistorial = React.useCallback((titulo: HTMLHeadingElement | null) => titulo?.focus(), [])
+
+    return <AnimatePresence mode="wait" initial={false}>
+        <motion.section key={historial ? "historial" : "recientes"} className="agenda-turn-list" aria-label="Listado de turnos"
+            initial={{ opacity: 0, x: reducirMovimiento ? 0 : historial ? 16 : -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: reducirMovimiento ? 0 : historial ? 16 : -16 }}
+            transition={{ duration: reducirMovimiento ? 0 : 0.16 }}>
+            {historial && <header className="agenda-historial-header">
+                <BackButton onClick={() => { onFechaConsulta(""); onHistorial(false) }} aria-label="Volver a los turnos recientes" />
+                <h2 tabIndex={-1} ref={enfocarHistorial}>Historial de turnos</h2>
+            </header>}
+            <div className="svc-toolbar agenda-turn-toolbar">
+                <div className="agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
+                    <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
+                    <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
+                </div>
+                {historial && <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />}
+                <button className="agenda-add" type="button" onClick={onCreateTurno}>
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
+                    Crear turno
+                </button>
             </div>
-            {historial && <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />}
-            <button className="agenda-add" type="button" onClick={onCreateTurno}>
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
-                Crear turno
-            </button>
-        </div>
-        {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
-        {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}
-        {visible.length === 0 && !loading && !error &&
-            <PanelEmptyState fullPage>{pendingOnly ? "No hay reservas ni cobros pendientes de revisión." : "No hay reservas ni cobros para mostrar."}</PanelEmptyState>}
-        {historial ? <HistorialTurnos entradas={visible} renderEntrada={renderEntrada} /> : <>
-            {visible.length > 0 && <ul className="agenda-appointment-list">
-                {visible.slice(0, 10).map(entry => renderEntrada(entry, true))}
-            </ul>}
-            <button type="button" className="svc-edit-button agenda-ver-historial" onClick={() => onHistorial(true)}>Ver historial de turnos</button>
-        </>}
-        {selectedPayment && <MembershipPaymentReview payment={selectedPayment} request={membership.request}
-            review={membership.review} onClose={() => selectPayment(null)} />}
-    </section>
+            {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
+            {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}
+            {visible.length === 0 && !loading && !error &&
+                <PanelEmptyState fullPage>{pendingOnly ? "No hay reservas ni cobros pendientes de revisión." : "No hay reservas ni cobros para mostrar."}</PanelEmptyState>}
+            {historial ? <HistorialTurnos entradas={visible} renderEntrada={renderEntrada} /> : <>
+                {visible.length > 0 && <ul className="agenda-appointment-list">
+                    {visible.slice(0, 10).map(entry => renderEntrada(entry, true))}
+                </ul>}
+                <button type="button" className="svc-edit-button agenda-ver-historial" onClick={() => onHistorial(true)}>Ver historial de turnos</button>
+            </>}
+            {selectedPayment && <MembershipPaymentReview payment={selectedPayment} request={membership.request}
+                review={membership.review} onClose={() => selectPayment(null)} />}
+        </motion.section>
+    </AnimatePresence>
 }
 
 
@@ -276,6 +300,7 @@ function HistorialTurnos({ entradas, renderEntrada }: {
 }
 
 export function AgendaReservaDetalle({ turno, fecha, comprobante, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; onClose: () => void }) {
+    const saldo = saldoPendiente(turno)
     const dialog = React.useRef<HTMLDialogElement>(null)
     const title = React.useId()
     const finishClose = useNativeDialogExit(onClose)
@@ -298,7 +323,8 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, onClose }: { t
             {statusOf(turno) && <div><dt>Estado del turno</dt><dd>{statusOf(turno)}</dd></div>}
             {turno.metodo_pago && turno.metodo_pago !== "none" && <div><dt>Medio de pago</dt><dd>{AgendaPanel_metodoPagoLabel(turno.metodo_pago)}</dd></div>}
             <div><dt>Total</dt><dd>{AgendaPanel_formatMonto(turno.precio_cobrado)}</dd></div>
-            <div><dt>Abonado</dt><dd>{AgendaPanel_formatMonto(turno.monto_pagado)}</dd></div>
+            <div><dt>Abonado</dt><dd>{AgendaPanel_formatMonto(abonado(turno))}</dd></div>
+            {saldo !== null && <div><dt>Saldo pendiente</dt><dd>{AgendaPanel_formatMonto(saldo)}</dd></div>}
             {turno.notas && <div><dt>Notas</dt><dd>{turno.notas}</dd></div>}
         </dl>
         {turno.metodo_pago === "transferencia" && <div className="agenda-proof">
