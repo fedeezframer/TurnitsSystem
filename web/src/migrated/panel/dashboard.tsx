@@ -1028,8 +1028,8 @@ function TurnitsDashboard_ReferralPromo({
                         maxWidth: 420,
                     }}
                 >
-                    Invitá a otros negocios a Turnits. Cuando tu grupo llega a
-                    25 turnos cada uno, todos ganan 30 días de Básico.
+                    Compartí tu código con otros negocios. Cuando cada uno completa
+                    75 reservas con pago verificado y comisión de Turnits, todos ganan 30 días de Básico.
                 </div>
             </div>
             <div style={{ position: "relative" }}>
@@ -1049,7 +1049,7 @@ function TurnitsDashboard_ReferralPromo({
                         cursor: "pointer",
                     }}
                 >
-                    Ver mi link de referidos
+                    Ver mi código de referido
                 </button>
             </div>
         </div>
@@ -1492,7 +1492,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
             setData({
                 codigo: "K7M2QX9P",
                 link: "https://turnits.com/register?ref=K7M2QX9P",
-                reglas: { grupo: 3, turnos_min: 10, dias_premio: 30 },
+                reglas: { grupo: 3, turnos_min: 75, dias_premio: 30 },
                 como_invitado: {
                     completo: false,
                     faltan_invitados: 1,
@@ -1555,7 +1555,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
         setTimeout(() => setCopiado(""), 1600)
     }
 
-    const reglas = data?.reglas || { grupo: 3, turnos_min: 10, dias_premio: 30 }
+    const reglas = data?.reglas || { grupo: 3, turnos_min: 75, dias_premio: 30 }
 
     const renderGrupo = (titulo: string, g: any) => (
         <div
@@ -1773,7 +1773,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                 }}
             >
                 Cuando los {reglas.grupo} negocios de un grupo llegan a{" "}
-                {reglas.turnos_min} turnos, cada uno gana {reglas.dias_premio}{" "}
+                {reglas.turnos_min} reservas completadas con pago verificado y comisión de Turnits, cada uno gana {reglas.dias_premio}{" "}
                 días de Básico.
             </div>
 
@@ -1817,8 +1817,11 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                         </span>
                     </div>
                     <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                        {botonCopiar(data.link, "link", "Copiar link")}
+                        {botonCopiar(data.codigo, "codigo", "Copiar código")}
+                        {data.link && botonCopiar(data.link, "link", "Copiar enlace")}
                     </div>
+
+                    <p style={{ fontSize: 11, color: "#64748b" }}>Tus invitados pueden ingresarlo al final del registro de su negocio.</p>
 
                     {data.resumen?.registrados > 0 && (
                         <div
