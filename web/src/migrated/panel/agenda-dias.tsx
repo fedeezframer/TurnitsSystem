@@ -257,13 +257,13 @@ function estadoFiltro(turno: Turno) {
 }
 
 export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, asistenciaHabilitada, onAccion }: ReservasProps & {
-    onCreateTurno: () => void
+    onCreateTurno?: () => void
     includeMembership: boolean
     fechaConsulta: string
     onFechaConsulta: (fecha: string) => void
     accion: { id?: string; mensaje?: string; error?: boolean }
     asistenciaHabilitada: boolean
-    onAccion: (turno: Turno, fecha: string, accion: "asistencia" | "cancelar") => void
+    onAccion?: (turno: Turno, fecha: string, accion: "asistencia" | "cancelar") => void
     membership: ReturnType<typeof useAgendaMembershipPayments>
 }) {
     const [filtro, setFiltro] = React.useState<(typeof filtrosTurnos)[number]["id"]>("todos")
@@ -293,9 +293,9 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
                         aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{label}</button>)}
             </div>
             <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />
-            <button className="svc-create-button" type="button" onClick={onCreateTurno}>
+            {onCreateTurno && <button className="svc-create-button" type="button" onClick={onCreateTurno}>
                 Crear turno <span aria-hidden="true">+</span>
-            </button>
+            </button>}
         </div>
         {accion.mensaje && <p className="agenda-empty-note" role={accion.error ? "alert" : "status"}>{accion.mensaje}</p>}
         {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
@@ -306,7 +306,7 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
             {visible.map(entry => {
                 if (entry.kind === "reserva") return <ReservaRow key={`reserva-${entry.turno.id}`} turno={entry.turno} fecha={entry.fecha}
                     showDate onClick={() => onTurnoClick(entry.turno, entry.fecha)}
-                    acciones={entry.turno.estado !== "cancelado" && <AccionesReserva turno={entry.turno} fecha={entry.fecha} asistenciaHabilitada={asistenciaHabilitada}
+                    acciones={onAccion && entry.turno.estado !== "cancelado" && <AccionesReserva turno={entry.turno} fecha={entry.fecha} asistenciaHabilitada={asistenciaHabilitada}
                         ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(entry.turno, entry.fecha, tipo)} />} />
                 const { payment, timestamp, pending } = entry
                 return <AgendaRow key={`suscripcion-${payment.id}`}

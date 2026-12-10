@@ -911,9 +911,9 @@ function AgendaPanel(props: any) {
             >
                 {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
-                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={!fechaConsulta && sucursalFiltro === "todas"}
+                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={calendario ? undefined : () => abrirNuevo()} membership={membershipPayments} includeMembership={!calendario && !fechaConsulta && sucursalFiltro === "todas"}
                         fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
-                        onAccion={ejecutarAccion} />}
+                        onAccion={calendario ? undefined : ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 
