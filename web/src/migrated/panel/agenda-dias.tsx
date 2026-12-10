@@ -248,15 +248,14 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
                 <h2 tabIndex={-1} ref={enfocarHistorial}>Historial de turnos</h2>
             </header>}
             <div className="svc-toolbar agenda-turn-toolbar">
+                <button className="svc-create-button agenda-add" type="button" onClick={onCreateTurno}>
+                    Crear turno <span aria-hidden="true">+</span>
+                </button>
                 <div className="agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
                     <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
                     <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
                 </div>
                 {historial && <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />}
-                <button className="agenda-add" type="button" onClick={onCreateTurno}>
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
-                    Crear turno
-                </button>
             </div>
             {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
             {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}

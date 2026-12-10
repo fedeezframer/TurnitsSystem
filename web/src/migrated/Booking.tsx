@@ -1,3 +1,4 @@
+import "./booking-transfer.css"
 import { InlineLoading } from "../components/LoadingRunner"
 import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
@@ -5391,7 +5392,19 @@ export function PagoBlock({
     subscription = false,
     disabled = false,
 }: any) {
-    const [avisoCbu, setAvisoCbu] = React.useState("")
+    const [copiaCbu, setCopiaCbu] = React.useState<{ cbu: string; estado: "copiado" | "error" } | null>(null)
+    const cbu = datosBancarios?.cbu
+    const estadoCopiaCbu = copiaCbu?.cbu === cbu ? copiaCbu?.estado : undefined
+
+    async function copiarCbu() {
+        if (!cbu) return
+        try {
+            await navigator.clipboard.writeText(cbu)
+            setCopiaCbu({ cbu, estado: "copiado" })
+        } catch {
+            setCopiaCbu({ cbu, estado: "error" })
+        }
+    }
     if (metodos.length === 0) return null
     const transferenciaActiva = seleccionado === "transferencia"
     const visibles = transferenciaActiva && !metodos.some((m: any) => m.key === "tickets")
@@ -5617,15 +5630,25 @@ export function PagoBlock({
                                         {datosBancarios.alias}
                                     </span>
                                 )}
-                                {datosBancarios.cbu && (
-                                    <span>
-                                        <strong>CBU:</strong>{" "}
-                                        •••• {String(datosBancarios.cbu).slice(-4)}{" "}
-                                        <button type="button" onClick={async () => {
-                                            try { await navigator.clipboard.writeText(datosBancarios.cbu); setAvisoCbu("CBU copiado") }
-                                            catch { setAvisoCbu("El navegador bloqueó la copia del CBU.") }
-                                        }}>Copiar CBU</button> <small role="status">{avisoCbu}</small>
-                                    </span>
+                                {cbu && (
+                                    <div className="bf-transfer-cbu">
+                                        <strong>CBU <span>•••• {cbu.slice(-4)}</span></strong>
+                                        <button type="button" className="bf-copy-cbu" onClick={copiarCbu}
+                                            data-copied={estadoCopiaCbu === "copiado"}>
+                                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                                {estadoCopiaCbu === "copiado" ? <path d="m5 12 4 4L19 6" /> : <>
+                                                    <rect x="8" y="8" width="12" height="12" rx="2" />
+                                                    <path d="M16 4H6a2 2 0 0 0-2 2v10" />
+                                                </>}
+                                            </svg>
+                                            {estadoCopiaCbu === "copiado" ? "Copiado" : "Copiar CBU"}
+                                        </button>
+                                        <span className="bf-copy-cbu-status" role="status">
+                                            {estadoCopiaCbu === "copiado" && <span className="bf-copy-cbu-announcement">CBU copiado</span>}
+                                            {estadoCopiaCbu === "error" && "El navegador bloqueó la copia del CBU."}
+                                        </span>
+                                    </div>
                                 )}
                             </div>
                         )}
