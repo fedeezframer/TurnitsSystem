@@ -24,7 +24,7 @@ function clavesCliente(t) {
   ].filter(Boolean);
 }
 
-function fidelizacion(visitas, historicas, desde, dias) {
+function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
   const alias = new Map();
   function raiz(clave) {
     while (alias.has(clave)) clave = alias.get(clave);
@@ -46,12 +46,12 @@ function fidelizacion(visitas, historicas, desde, dias) {
   const semanaPorDia = new Map();
   const semanas = [];
   for (const fecha of dias) {
-    if (semanas.length === 0 || new Date(fecha + "T12:00:00Z").getUTCDay() === 1) {
-      semanas.push({ fecha, hasta: fecha, clientes: new Set() });
+    const diaSemana = new Date(fecha + "T12:00:00Z").getUTCDay();
+    if (semanas.length === 0 || diaSemana === 1) {
+      const domingo = sumarDiasISO(fecha, (7 - diaSemana) % 7);
+      semanas.push({ fecha, hasta: domingo < finMes ? domingo : finMes, clientes: new Set() });
     }
-    const semana = semanas.at(-1);
-    semana.hasta = fecha;
-    semanaPorDia.set(fecha, semana);
+    semanaPorDia.set(fecha, semanas.at(-1));
   }
   for (const visita of identificadas) {
     const id = raiz(visita.identificador);
@@ -165,7 +165,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       res.json({
         mes: mesSeleccionado, mesActual, desde, hasta: sumarDiasISO(limite, -1),
         ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy: limite, sumarDiasISO, obtenerIntervalosDia }),
-        clientes: fidelizacion(visitas, historicas, desde, dias),
+        clientes: fidelizacion(visitas, historicas, desde, dias, sumarDiasISO(siguiente, -1), sumarDiasISO),
         servicios: {
           ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado"), 4),
           mejor: rendimiento(visitas.filter(t => t.fecha >= desde), servicios, negocio),
