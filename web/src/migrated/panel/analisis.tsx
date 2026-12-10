@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import "./analisis.css"
@@ -72,21 +72,20 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
     const ultimo = indice === undefined ? undefined : puntos[indice]
     const maximo = Math.max(4, ...puntos.flatMap(p => [p.nuevos, p.recurrentes]))
     const paso = Math.max(1, Math.ceil(maximo / 4))
-    const x = (i: number) => puntos.length === 1 ? 360 : 47 + i / (puntos.length - 1) * 624
+    const x = (i: number) => puntos.length === 1 ? 346 : 66 + i / (puntos.length - 1) * 560
     const y = (v: number) => 207 - v / (paso * 4) * 184
     const rango = (item: Punto) => {
         const desde = Number(item.fecha.slice(8, 10))
         const hasta = Number(item.hasta.slice(8, 10))
         return desde === hasta ? String(desde) : desde + "–" + hasta
     }
-    const anchoCelda = 624 / Math.max(1, puntos.length - 1)
+    const anchoCelda = 560 / Math.max(1, puntos.length - 1)
     const series = [
         { nombre: "Nuevos", color: colores.azul, clave: "nuevos" },
         { nombre: "Recurrentes", color: colores.verde, clave: "recurrentes" },
     ] as const
     return <>
         <h3>Evolución de clientes</h3>
-        <p className="analisis-note">Clientes únicos por semana · lunes a domingo</p>
         <div className="analisis-grafico">
             <svg viewBox="0 0 692 235" role="group" aria-label="Evolución semanal de clientes">
                 {[0, 1, 2, 3, 4].map(i => <g key={i} className="analisis-axis">
@@ -107,7 +106,7 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
                     <text x={x(i)} y="229" textAnchor="middle">{rango(p)}</text>
                 </g>)}
             </svg>
-            {ultimo && indice !== undefined && <div className="analisis-tooltip" style={{ left: Math.min(68, 8 + 72 * indice / Math.max(1, puntos.length - 1)) + "%" }}>
+            {ultimo && indice !== undefined && <div className="analisis-tooltip" style={{ "--analisis-tooltip-anchor": (100 * x(indice) / 692) + "%" } as CSSProperties}>
                 <strong>Semana {rango(ultimo)}</strong><Leyenda items={series.map(serie => ({ ...serie, valor: ultimo[serie.clave] }))} />
             </div>}
         </div>

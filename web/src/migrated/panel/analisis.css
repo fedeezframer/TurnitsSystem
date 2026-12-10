@@ -44,14 +44,29 @@
 .analisis-metricas strong { display: block; font-size: 24px; font-weight: 650; }
 .analisis-metricas span { display: block; margin-top: 9px; font-size: 12px; color: #5c5c5c; }
 .analisis-grafico { position: relative; margin-top: 15px; }
-.analisis-grafico svg { display: block; width: 100%; overflow: visible; }
+.analisis-grafico svg { display: block; width: 100%; }
 .analisis-axis line { stroke: #e6e6e6; stroke-dasharray: 2 3; }
 .analisis-grafico text { fill: #606060; font-size: 13px; }
 .analisis-punto { cursor: pointer; }
 .analisis-punto:focus-visible rect { stroke: #646464; stroke-dasharray: 2 3; }
-.analisis-tooltip { position: absolute; top: 50%; background: #f2f2f2; padding: 8px 12px; border: 1px solid #e5e5e5; border-radius: 9px; box-shadow: 0 2px 4px #0001; pointer-events: none; font-size: 12px; }
+.analisis-tooltip {
+    --analisis-tooltip-width: min(145px, calc(100% - 12px));
+    position: absolute;
+    top: 8px;
+    left: clamp(6px, calc(var(--analisis-tooltip-anchor) - var(--analisis-tooltip-width) / 2), calc(100% - var(--analisis-tooltip-width) - 6px));
+    width: var(--analisis-tooltip-width);
+    box-sizing: border-box;
+    background: #f2f2f2;
+    padding: 8px 12px;
+    border: 1px solid #e5e5e5;
+    border-radius: 9px;
+    box-shadow: 0 2px 4px #0001;
+    pointer-events: none;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
 .analisis-tooltip .analisis-leyenda { display: grid; gap: 4px; margin: 4px 0 0; }
-.analisis-tooltip .analisis-leyenda li { font-size: 11px; }
+.analisis-tooltip .analisis-leyenda li { font-size: 11px; min-width: 0; }
 .analisis-leyenda { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px 26px; margin: 16px 0; padding: 0; list-style: none; }
 .analisis-leyenda li { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .analisis-leyenda li i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
