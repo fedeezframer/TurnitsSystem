@@ -19,7 +19,7 @@
     display: inline-flex;
     gap: 8px;
     align-items: center;
-    margin: 14px 0 0;
+    margin: 18px 0 0;
     padding: 7px 12px;
     border-radius: 99px;
     background: #eef5ed;
@@ -27,13 +27,12 @@
     font-size: 13px;
     font-variant-numeric: tabular-nums;
 }
-.turnits-creditos-content h3 { font-size: 16px; margin: 22px 0 0; }
 .turnits-creditos-paquetes {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 13px;
+    gap: 20px;
     list-style: none;
-    margin: 20px 0 12px;
+    margin: 30px 0 12px;
     padding: 0;
 }
 .turnits-creditos-paquetes li {
@@ -65,7 +64,7 @@
     white-space: nowrap;
 }
 .turnits-creditos-paquete { display: grid; gap: 4px; text-align: center; }
-.turnits-creditos-paquete h4 { margin: 0; font-size: 14px; font-weight: 650; }
+.turnits-creditos-paquete h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .turnits-creditos-paquete strong { font-size: clamp(21px, 4vw, 28px); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .turnits-creditos-paquete small { color: #59675a; font-size: 12px; }
 .turnits-creditos-buy {
@@ -86,7 +85,7 @@
 .turnits-creditos-buy:disabled { opacity: .6; cursor: default; }
 
 @media (max-width: 620px) {
-    .turnits-creditos-paquetes { grid-template-columns: 1fr; gap: 13px; }
+    .turnits-creditos-paquetes { grid-template-columns: 1fr; gap: 18px; }
     .turnits-creditos-paquetes li { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; align-items: center; gap: 8px; padding: 12px; }
     .turnits-creditos-paquete { text-align: left; }
     .turnits-creditos-destacado { left: 12px; transform: none; }
@@ -115,12 +114,12 @@
 }
 
 .turnits-creditos-inline {
-    margin-top: 32px;
+    margin-top: 44px;
     border-top: 1px solid var(--account-border, #dde6dd);
     scroll-margin-top: 20px;
     color: var(--account-text, #212d22);
 }
-.turnits-creditos-inline .turnits-creditos-content { padding: 24px 0 0; }
+.turnits-creditos-inline .turnits-creditos-content { padding: 30px 0 0; }
 .turnits-creditos-paquetes li[data-ultima-compra="true"] {
     border-color: #8b9cb1;
     background: linear-gradient(180deg, #f0f4f9, #fff 65%);
@@ -144,4 +143,13 @@ html[data-turnits-ui-theme="dark"] .turnits-creditos-inline .turnits-creditos-pa
 }
 html[data-turnits-ui-theme="dark"] .turnits-creditos-inline :is(.turnits-creditos-header p,.turnits-creditos-paquete small) {
     color: var(--account-muted, #c2d0c2);
+}
+
+.turnits-creditos-buy:active:not(:disabled),
+.turnits-creditos-buy[data-procesando="true"] {
+    background: #104516;
+    border-color: #104516;
+    color: #fff;
+    opacity: 1;
+    box-shadow: inset 0 2px 4px #0b280d66;
 }

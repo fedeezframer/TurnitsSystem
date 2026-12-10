@@ -15,7 +15,6 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
     baseUrl: string; slug: string; token: string; onClose?: () => void
 }) {
     const titulo = useId()
-    const paquetesTitulo = useId()
     const inline = !onClose
     const [datos, setDatos] = useState<Creditos>()
     const [compra, setCompra] = useState<number>()
@@ -104,29 +103,27 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
             <span><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> créditos disponibles</span>
         </p> : !error && <p role="status">Consultando saldo…</p>}
         {aviso && <p role="status">{aviso}</p>}
-        {datos?.compra_disponible && datos.paquetes.length > 0 && <section aria-labelledby={paquetesTitulo}>
-            <h3 id={paquetesTitulo}>Comprar créditos</h3>
-            <ul className="turnits-creditos-paquetes">
-                {datos.paquetes.map(paquete => {
-                    const ultimaCompra = paquete.creditos === datos.ultima_compra?.creditos
-                    const recomendado = paquete.creditos === 125 && !ultimaCompra
-                    return <li key={paquete.creditos} data-recomendado={recomendado} data-ultima-compra={ultimaCompra}>
-                        {(ultimaCompra || recomendado) && <span className="turnits-creditos-destacado">
-                            {ultimaCompra ? "Última compra" : "Recomendado"}
-                        </span>}
-                        <div className="turnits-creditos-paquete">
-                            <h4>{paquete.creditos} créditos</h4>
-                            <strong>{pesos.format(paquete.precio_ars)}</strong>
-                            <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
-                        </div>
-                        <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
-                            onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
-                            {compra === paquete.creditos ? "Abriendo…" : "Comprar"}
-                        </button>
-                    </li>
-                })}
-            </ul>
-        </section>}
+        {datos?.compra_disponible && datos.paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos">
+            {datos.paquetes.map(paquete => {
+                const ultimaCompra = paquete.creditos === datos.ultima_compra?.creditos
+                const recomendado = paquete.creditos === 125 && !ultimaCompra
+                return <li key={paquete.creditos} data-recomendado={recomendado} data-ultima-compra={ultimaCompra}>
+                    {(ultimaCompra || recomendado) && <span className="turnits-creditos-destacado">
+                        {ultimaCompra ? "Última compra" : "Recomendado"}
+                    </span>}
+                    <div className="turnits-creditos-paquete">
+                        <h3>{paquete.creditos} créditos</h3>
+                        <strong>{pesos.format(paquete.precio_ars)}</strong>
+                        <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
+                    </div>
+                    <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
+                        data-procesando={compra === paquete.creditos} aria-busy={compra === paquete.creditos}
+                        onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
+                        Comprar
+                    </button>
+                </li>
+            })}
+        </ul>}
         {error && <p role="alert">{error}</p>}
     </div>
 
