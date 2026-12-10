@@ -2545,7 +2545,7 @@ const { data: user, error } = await supabase.from("usuarios")
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function resolverExtras(slugClean, servicioId, extraIdsRaw, cantidadesRaw, equipoId = null) {
+async function resolverExtras(slugClean, servicioId, extraIdsRaw, cantidadesRaw, equipoId = null, req = null) {
   let cantidades=cantidadesRaw || {};
   if(typeof cantidades === "string"){try{cantidades=JSON.parse(cantidades)}catch{cantidades={}}}
   if(!cantidades || typeof cantidades!=="object" || Array.isArray(cantidades))cantidades={};
@@ -2554,8 +2554,10 @@ async function resolverExtras(slugClean, servicioId, extraIdsRaw, cantidadesRaw,
     : [];
   if (ids.length === 0) return { extras: [], montoExtras: 0 };
 
-  const { data: extrasDB } = await supabase.from("extras")
+  const extrasQuery = req ? branchPanel.from(req, "extras") : supabase.from("extras");
+  const { data: extrasDB, error } = await extrasQuery
     .select("id, nombre, precio, owner_equipo_id").eq("slug", slugClean).eq("activo", true).in("id", ids);
+  if (req && error) throw error;
   if (!extrasDB?.length) return { extras: [], montoExtras: 0 };
 
   let permitidos = new Set(extrasDB.map((e) => e.id));
@@ -4603,7 +4605,7 @@ registerManualCredits({
 
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
-    const { nombre, telefono, email, fecha, hora, servicio_id, forzar } = req.body || {};
+    const { nombre, telefono, email, fecha, hora, servicio_id, forzar, extra_ids = [] } = req.body || {};
     const senaCentavos = req.body?.sena_centavos;
     const medio = req.body?.medio_cobro === undefined ? "efectivo" : req.body.medio_cobro;
     if (!["none", "efectivo", "transferencia"].includes(medio)) {
@@ -4677,6 +4679,14 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       }
     }
 
+    if (!Array.isArray(extra_ids) || extra_ids.some((id) => typeof id !== "string" || !UUID_REGEX.test(id))) {
+      return res.status(400).json({ success: false, error: "Seleccioná productos válidos." });
+    }
+    const { extras, montoExtras } = await resolverExtras(slugClean, null, extra_ids, null, miembroManual?.id, req);
+    if (extras.length !== new Set(extra_ids).size) {
+      return res.status(400).json({ success: false, error: "Algún producto ya no está disponible para este turno." });
+    }
+
     let servicioNombre = null;
     let precio         = 0;
     let duracion       = user.duracion_turno      || 30;
@@ -4717,10 +4727,11 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       }
     }
 
-    if (senaCentavos != null && (medio === "none" || !Number.isSafeInteger(senaCentavos) || senaCentavos < 1 || senaCentavos >= Math.round(precio * 100))) {
-      return res.status(400).json({ success: false, error: "La seña tiene que ser mayor a cero y menor que el precio del servicio." });
+    const total = Math.round((precio + montoExtras) * 100) / 100;
+    if (senaCentavos != null && (medio === "none" || !Number.isSafeInteger(senaCentavos) || senaCentavos < 1 || senaCentavos >= Math.round(total * 100))) {
+      return res.status(400).json({ success: false, error: "La seña tiene que ser mayor a cero y menor que el total del turno." });
     }
-    const cobrado = precio > 0 && medio !== "none";
+    const cobrado = total > 0 && medio !== "none";
     const filaTurno = {
       slug:            slugClean,
       equipo_id:       miembroManual?.id || null,
@@ -4733,10 +4744,10 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       servicio_id:     servicio_id || null,
       servicio_nombre: servicioNombre,
       duracion_reservada: duracion,
-      precio_cobrado:  precio,
-      extras:          [],
-      monto_extras:    0,
-      monto_pagado:    cobrado ? (senaCentavos != null ? senaCentavos / 100 : precio) : 0,
+      precio_cobrado:  total,
+      extras,
+      monto_extras:    montoExtras,
+      monto_pagado:    cobrado ? (senaCentavos != null ? senaCentavos / 100 : total) : 0,
       estado:          "confirmado",
       metodo_pago:     cobrado ? medio : "none",
       pago_estado:     cobrado ? "aprobado" : "sin_pago",
