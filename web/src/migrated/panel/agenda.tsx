@@ -17,6 +17,7 @@ import {
     useCallback,
     useLayoutEffect,
 } from "react"
+import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import "./agenda-manual.css"
@@ -927,7 +928,7 @@ function AgendaPanel(props: any) {
                 comprobante={comprobante} asistencia={calendario ? undefined : asistencia} cobro={calendario ? undefined : cobro} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
-            <AnimatePresence>
+            {createPortal(<AnimatePresence>
                 {!calendario && modal && modal.turno.estado !== "cancelado" && (
                     <motion.div
                         initial={{ opacity: 0 }}
@@ -947,15 +948,19 @@ function AgendaPanel(props: any) {
                             inset: 0,
                             background: "rgba(18,19,26,0.4)",
                             display: "flex",
-                            alignItems: "center",
+                            alignItems: "flex-start",
                             justifyContent: "center",
-                            zIndex: 9999,
+                            zIndex: 10020,
                             backdropFilter: "blur(3px)",
-                            padding: isMobile ? "16px" : 0,
+                            padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))",
+                            boxSizing: "border-box",
                         }}
                     >
                         <motion.div
                             className="agenda-turno-modal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label="Detalle del turno"
                             initial={{ opacity: 0, scale: 0.94, y: 10 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.94, y: 10 }}
@@ -974,12 +979,8 @@ function AgendaPanel(props: any) {
                                 width: isMobile ? "100%" : "min(92vw, 820px)",
                                 maxWidth: isMobile ? 360 : 820,
                                 boxSizing: "border-box",
-                                // PC: 100vh andaba perfecto, se deja fijo.
-                                // Mobile: "svh" (small viewport height) en vez
-                                // de "dvh" — no se recalcula cuando la barra
-                                // de direcciones aparece/desaparece durante el
-                                // scroll, así no hay saltos de layout.
-                                maxHeight: isMobile ? "88svh" : "90vh",
+                                maxHeight: "calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)))",
+                                overscrollBehavior: "contain",
                                 overflowY: "auto",
                                 boxShadow: "0 18px 50px rgba(18,19,26,0.14)",
                                 border: `1px solid ${AgendaPanel_HAIRLINE}`,
@@ -1921,7 +1922,7 @@ function AgendaPanel(props: any) {
                         </motion.div>
                     </motion.div>
                 )}
-            </AnimatePresence>
+            </AnimatePresence>, document.body)}
 
             <dialog ref={dialogoNuevo} className="agenda-manual-dialog" aria-labelledby="agenda-manual-title"
                 onCancel={event => { event.preventDefault(); cerrarNuevo() }}

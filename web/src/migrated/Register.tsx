@@ -95,6 +95,7 @@ export default function Register({
       ? value
       : "gratis";
   });
+  const [codigoReferido, setCodigoReferido] = useState("");
   const [referral] = useState(() => {
     try {
       const value =
@@ -190,7 +191,7 @@ export default function Register({
               business_name: fields.usuario,
               ...(appConfig.quoteBookingEnabled ? { modo_agenda: "normal" } : {}),
               plan,
-              ref: referral,
+              ...(codigoReferido ? { codigo_referido: codigoReferido } : { ref: referral }),
             },
       );
       if (mounted.current) {
@@ -510,6 +511,12 @@ export default function Register({
                 .
               </p>
             </div>
+            {type === "negocio" && <label className="registration-field registration-referral">
+              <span>Código de referido <small>(opcional)</small></span>
+              <input type="text" value={codigoReferido} autoComplete="off" autoCapitalize="characters"
+                spellCheck={false} maxLength={12} placeholder={referral || "Ingresá tu código"}
+                onChange={event => setCodigoReferido(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
+            </label>}
           </form>
         )}
         {step === 2 && type === "usuario" && <p className="registration-business-link">¿Tenés un negocio? <Link to="/registro/negocio">Registralo desde acá</Link></p>}
