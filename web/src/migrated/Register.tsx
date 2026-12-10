@@ -97,19 +97,6 @@ export default function Register({
       : "gratis";
   });
   const [codigoReferido, setCodigoReferido] = useState("");
-  const [referral] = useState(() => {
-    try {
-      const value =
-        new URLSearchParams(window.location.search).get("ref") ||
-        localStorage.getItem("turnits_ref") ||
-        "";
-      if (!/^[a-z0-9]{6,12}$/i.test(value)) return "";
-      localStorage.setItem("turnits_ref", value);
-      return value;
-    } catch {
-      return "";
-    }
-  });
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -192,7 +179,7 @@ export default function Register({
               business_name: fields.usuario,
               ...(appConfig.quoteBookingEnabled ? { modo_agenda: "normal" } : {}),
               plan,
-              ...(codigoReferido ? { codigo_referido: codigoReferido } : { ref: referral }),
+              ...(codigoReferido ? { codigo_referido: codigoReferido } : {}),
             },
       );
       if (mounted.current) {
@@ -245,7 +232,6 @@ export default function Register({
         result.business_name || fields.usuario,
       );
       localStorage.setItem("just_registered", "1");
-      localStorage.removeItem("turnits_ref");
     }
     setFields((values) => ({ ...values, password: "" }));
     const requestedReturn = new URLSearchParams(window.location.search).get("volver") || "";
@@ -516,7 +502,7 @@ export default function Register({
             {type === "negocio" && <label className="registration-field registration-referral">
               <span>Código de referido <small>(opcional)</small></span>
               <input type="text" value={codigoReferido} autoComplete="off" autoCapitalize="characters"
-                spellCheck={false} maxLength={12} placeholder={referral || "Ingresá tu código"}
+                spellCheck={false} maxLength={12} placeholder="Ingresá tu código"
                 onChange={event => setCodigoReferido(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
             </label>}
           </form>
