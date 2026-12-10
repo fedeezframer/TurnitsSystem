@@ -1,3 +1,4 @@
+import { emptyManualPhone, manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { CobroTurno } from "./CobroTurno"
@@ -679,7 +680,7 @@ function AgendaPanel(props: any) {
             solicitud_id: crypto.randomUUID(),
             recibido: recibidoVacio,
             nombre: "",
-            telefono: "",
+            telefono: emptyManualPhone,
             email: "",
             fecha,
             hora: "",
@@ -737,6 +738,12 @@ function AgendaPanel(props: any) {
             return
         }
 
+        const telefono = manualPhoneNumber(nuevo.telefono)
+        if (nuevo.telefono.digits && !telefono) {
+            setNuevoError("Revisá el teléfono y el país seleccionado.")
+            return
+        }
+
         nuevoGuardandoRef.current = true
         setNuevoGuardando(true)
         setNuevoError("")
@@ -754,7 +761,7 @@ function AgendaPanel(props: any) {
                     slug,
                     solicitud_id: nuevo.solicitud_id,
                     nombre: nuevo.nombre.trim(),
-                    telefono: nuevo.telefono.trim(),
+                    telefono,
                     ...(permiteCorreo && { email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
@@ -2022,11 +2029,7 @@ function AgendaPanel(props: any) {
                                 <input required={permiteCorreo === false} type="text" value={nuevo.nombre} maxLength={80}
                                     style={AgendaPanel_inputStyle} onChange={event => setCampoNuevo("nombre", event.target.value)} />
                             </label>
-                            <label style={AgendaPanel_labelStyle}>
-                                Teléfono (opcional)
-                                <input type="tel" autoComplete="tel" value={nuevo.telefono} maxLength={30} style={AgendaPanel_inputStyle}
-                                    onChange={event => setCampoNuevo("telefono", event.target.value)} />
-                            </label>
+                            <ManualPhoneField value={nuevo.telefono} onChange={value => setCampoNuevo("telefono", value)} />
                             {permiteCorreo && <label style={AgendaPanel_labelStyle}>
                                 Correo (opcional)
                                     <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
