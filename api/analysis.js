@@ -128,7 +128,7 @@ function rendimiento(turnos, servicios, negocio) {
 export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
   obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX }) {
   const titular = (req, res, next) => req.auth.rol === "empleado" ? res.sendStatus(403) : next();
-  const estados = ["confirmado", "completado", "cancelado", "pendiente"];
+  const estados = ["confirmado", "completado", "cancelado", "pendiente", "no_asistio"];
   const nombre = t => [t.nombre, t.apellido].filter(Boolean).join(" ") || "Cliente";
   const servicioQuery = slug => supabase.from("servicios").select("id,nombre,duracion,analisis_costos_servicio(costo)").eq("slug", slug);
 
@@ -142,7 +142,9 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       return res.status(400).json({ error: "Elegí un mes válido." });
     }
     const siguiente = sumarDiasISO(desde, 32).slice(0, 7) + "-01";
-    const limite = siguiente < hoy ? siguiente : hoy;
+    const limite = siguiente <= hoy ? siguiente : sumarDiasISO(hoy, 1);
+    const limiteOcupacion = siguiente < hoy ? siguiente : hoy;
+    const ahora = Date.now();
     const dias = [];
     for (let fecha = desde; fecha < limite; fecha = sumarDiasISO(fecha, 1)) dias.push(fecha);
     try {
@@ -157,23 +159,23 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       if (cuenta.error) throw cuenta.error;
       const negocio = cuenta.data;
       const servicios = listaServicios.map(({ analisis_costos_servicio, ...s }) => ({ ...s, costo_por_turno: analisis_costos_servicio?.costo ?? null }));
-      const recientes = turnos.filter(t => t.fecha >= desde);
-      const visitas = turnos.filter(t => !t.ausente && visitasValidas.includes(t.estado));
+      const recientes = turnos.filter(t => t.fecha >= desde && (t.fecha < hoy || edadTurno(t.fecha, t.hora, ahora) >= 0));
+      const visitas = recientes.filter(t => !t.ausente && visitasValidas.includes(t.estado));
       const resultados = { completadas: 0, canceladas: 0, ausentes: 0, pendientes: 0 };
       for (const t of recientes) {
         if (t.estado === "cancelado") resultados.canceladas++;
         else if (t.estado === "pendiente") resultados.pendientes++;
-        else if (t.ausente) resultados.ausentes++;
+        else if (t.ausente || t.estado === "no_asistio") resultados.ausentes++;
         else resultados.completadas++;
       }
       const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
       res.json({
         mes: mesSeleccionado, mesActual, desde, hasta: sumarDiasISO(limite, -1),
-        ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy: limite, sumarDiasISO, obtenerIntervalosDia }),
+        ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy: limiteOcupacion, sumarDiasISO, obtenerIntervalosDia }),
         clientes: fidelizacion(visitas, historicas, desde, dias, sumarDiasISO(siguiente, -1), sumarDiasISO),
         servicios: {
           ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado")),
-          mejor: rendimiento(visitas.filter(t => t.fecha >= desde), servicios, negocio),
+          mejor: rendimiento(visitas, servicios, negocio),
         },
         catalogo: servicios.map(({ id, nombre, costo_por_turno }) => ({ id, nombre, costo: costo_por_turno })).sort((a,b) => a.nombre.localeCompare(b.nombre)),
         resultados,
