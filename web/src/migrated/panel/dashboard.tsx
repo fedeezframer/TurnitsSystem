@@ -663,133 +663,6 @@ function TurnitsDashboard_Upcoming({
     )
 }
 
-function TurnitsDashboard_ServicesMostRequested({
-    stats,
-    accentColor,
-    isMobile,
-}: any) {
-    const servicios = stats?.serviciosMasPedidos || []
-    const max = Math.max(
-        ...servicios.map((s: any) => Number(s.cantidad || 0)),
-        1
-    )
-    return (
-        <div className="turnits-dashboard-services"
-            style={{
-                background: "var(--turnits-surface)",
-                border: "1px solid #e8edf2",
-                borderRadius: 16,
-                padding: 18,
-                boxShadow: "0 1px 2px rgba(15,23,42,.02)",
-            }}
-        >
-            <div
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 10,
-                }}
-            >
-                <div>
-                    <div
-                        style={{
-                            fontSize: 15,
-                            fontWeight: 750,
-                            color: "var(--turnits-ink)",
-                        }}
-                    >
-                        Servicios más pedidos
-                    </div>
-                    <div
-                        style={{
-                            fontSize: 11.5,
-                            color: "#94a3b8",
-                            marginTop: 3,
-                        }}
-                    >
-                        Los servicios con más reservas este mes
-                    </div>
-                </div>
-                <div
-                    style={{
-                        fontSize: 10.5,
-                        color: accentColor,
-                        fontWeight: 750,
-                    }}
-                >
-                    Este mes
-                </div>
-            </div>
-            <div
-                style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 11,
-                    marginTop: 15,
-                }}
-            >
-                {servicios.map((s: any) => (
-                    <div key={s.nombre}>
-                        <div
-                            style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: 8,
-                                marginBottom: 5,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    fontSize: 11,
-                                    color: "#475569",
-                                    fontWeight: 700,
-                                    minWidth: 0,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                }}
-                            >
-                                {s.nombre}
-                            </div>
-                            <div
-                                style={{
-                                    fontSize: 10.5,
-                                    color: "#94a3b8",
-                                    fontWeight: 750,
-                                    flexShrink: 0,
-                                }}
-                            >
-                                {s.cantidad} · {s.porcentaje}%
-                            </div>
-                        </div>
-                        <div
-                            style={{
-                                height: 8,
-                                borderRadius: 99,
-                                background: "#eef2f4",
-                                overflow: "hidden",
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: `${Math.max(4, (Number(s.cantidad || 0) / max) * 100)}%`,
-                                    height: "100%",
-                                    borderRadius: 99,
-                                    background: accentColor,
-                                }}
-                            />
-                        </div>
-                    </div>
-                ))}
-                {!servicios.length && (
-                    <PanelEmptyState>Todavía no hay reservas suficientes para mostrar los servicios más pedidos.</PanelEmptyState>
-                )}
-            </div>
-        </div>
-    )
-}
-
 function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
     const dias = stats?.diasConMasTurnos || []
     const total = dias.reduce(
@@ -2879,11 +2752,6 @@ function TurnitsDashboard_Content({
                 accentColor={accentColor}
             />
 
-            <TurnitsDashboard_ServicesMostRequested
-                stats={stats}
-                accentColor={accentColor}
-                isMobile={isMobile}
-            />
             </>}
         </div>
     )
@@ -2938,4 +2806,4 @@ function SeccionInicio({
     )
 }
 
-export { TurnitsDashboard_MetricCard, TurnitsDashboard_Sparkline, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming, TurnitsDashboard_ServicesMostRequested, TurnitsDashboard_BusinessMetrics, TurnitsDashboard_ReferralPromo, TurnitsDashboard_RecentClients, TurnitsDashboard_WeeklySummary, TurnitsDashboard_ReferralCard, TurnitsDashboard_Achievements, TurnitsDashboardSidePanel, TurnitsDashboard_Fetch, TurnitsDashboard_Loading, TurnitsDashboard_Error, TurnitsDashboard_CopyAgendaLink, TurnitsDashboard_Content, SeccionInicio }
+export { TurnitsDashboard_MetricCard, TurnitsDashboard_Sparkline, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming, TurnitsDashboard_BusinessMetrics, TurnitsDashboard_ReferralPromo, TurnitsDashboard_RecentClients, TurnitsDashboard_WeeklySummary, TurnitsDashboard_ReferralCard, TurnitsDashboard_Achievements, TurnitsDashboardSidePanel, TurnitsDashboard_Fetch, TurnitsDashboard_Loading, TurnitsDashboard_Error, TurnitsDashboard_CopyAgendaLink, TurnitsDashboard_Content, SeccionInicio }

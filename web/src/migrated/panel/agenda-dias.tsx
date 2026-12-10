@@ -1,6 +1,8 @@
 import { InlineLoading } from "../../components/LoadingRunner"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import * as React from "react"
+import { AnimatePresence } from "framer-motion"
+import { ServiciosManager_RowMenu } from "./servicios"
 import { BackButton } from "../../components/BackButton"
 import BookingReceipt from "../../components/BookingReceipt"
 import { useNativeDialogExit } from "../../components/useNativeDialogExit"
@@ -9,7 +11,7 @@ import { MembershipPaymentReview, type MembershipPayment, type useAgendaMembersh
 import "./agenda-dias.css"
 
 export type VistaAgenda = "calendario" | "turnos"
-type Turno = {
+export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
     metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number
@@ -46,11 +48,11 @@ function statusOf(turno: Turno) {
     if (AgendaPanel_esPendienteAprobacion(turno)) return "Por aprobar"
     return { confirmado: "Confirmado", completado: "Completado", pendiente: "Pendiente", no_asistio: "No asistió" }[turno.estado || ""] || ""
 }
-function AgendaRow({ date, time, name, description, status, pending, amount, onClick }: {
+function AgendaRow({ date, time, name, description, status, pending, amount, onClick, acciones }: {
     date?: string; time?: string; name: string; description: string; status: string
-    pending: boolean; amount?: string; onClick: () => void
+    pending: boolean; amount?: string; onClick: () => void; acciones?: React.ReactNode
 }) {
-    return <li>
+    return <li className={acciones ? "agenda-appointment-with-actions" : undefined}>
         <button type="button" className="agenda-appointment" onClick={onClick}>
             <span className="agenda-appointment-time">
                 {time && <time>{time}</time>}
@@ -65,10 +67,11 @@ function AgendaRow({ date, time, name, description, status, pending, amount, onC
                 {amount && <span>{amount}</span>}
             </span>}
         </button>
+        {acciones}
     </li>
 }
 
-function ReservaRow({ turno, fecha, showDate, onClick }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void }) {
+function ReservaRow({ turno, fecha, showDate, onClick, acciones }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void; acciones?: React.ReactNode }) {
     const pending = Boolean(turno.reprogramacion_pendiente || AgendaPanel_esPendienteAprobacion(turno))
     const paid = Number(turno.monto_pagado) || 0
     const deposit = turno.tipo_cobro === "sena"
@@ -78,7 +81,7 @@ function ReservaRow({ turno, fecha, showDate, onClick }: { turno: Turno; fecha: 
     const status = statusOf(turno)
     return <AgendaRow date={showDate ? listDate.format(toDate(fecha)) : undefined} time={turno.hora}
         name={nameOf(turno)} description={[turno.servicio, turno.equipo_nombre].filter(Boolean).join(" · ") || "Reserva"}
-        status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={showDate ? amount : undefined} onClick={onClick} />
+        status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={showDate ? amount : undefined} onClick={onClick} acciones={acciones} />
 }
 
 export function AgendaPanel_Layout({ dias, today, onTurnoClick, onCreateTurno }: ReservasProps & { today: string; onCreateTurno?: (fecha: string) => void }) {
@@ -154,9 +157,61 @@ type Activity = { timestamp: number; pending: boolean } & (
     { kind: "suscripcion"; payment: MembershipPayment }
 )
 
-export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership }: ReservasProps & {
+function AccionesReserva({ turno, asistenciaDisponible, ocupado, onAccion }: {
+    turno: Turno; asistenciaDisponible: boolean; ocupado: boolean; onAccion: (accion: "asistencia" | "cancelar") => void
+}) {
+    const [abierto, setAbierto] = React.useState(false)
+    const anchor = React.useRef<HTMLButtonElement>(null)
+    const primeraAccion = React.useRef<HTMLButtonElement>(null)
+
+    React.useEffect(() => {
+        if (!abierto) return
+        const frame = requestAnimationFrame(() => primeraAccion.current?.focus({ preventScroll: true }))
+        function alPulsar(event: PointerEvent) {
+            if (event.target instanceof Element && !anchor.current?.contains(event.target) && !event.target.closest(".svc-row-menu")) {
+                setAbierto(false)
+            }
+        }
+        function alPresionar(event: KeyboardEvent) {
+            if (event.key === "Escape") {
+                setAbierto(false)
+                anchor.current?.focus()
+            }
+        }
+        document.addEventListener("pointerdown", alPulsar)
+        document.addEventListener("keydown", alPresionar)
+        return () => {
+            cancelAnimationFrame(frame)
+            document.removeEventListener("pointerdown", alPulsar)
+            document.removeEventListener("keydown", alPresionar)
+        }
+    }, [abierto])
+
+    function elegir(accion: "asistencia" | "cancelar") {
+        setAbierto(false)
+        anchor.current?.focus()
+        onAccion(accion)
+    }
+
+    return <div className="svc-row-menu-anchor">
+        <button ref={anchor} type="button" className="svc-more-button" aria-label={"Más opciones para " + nameOf(turno)}
+            aria-expanded={abierto} aria-disabled={ocupado} onClick={() => { if (!ocupado) setAbierto(value => !value) }}>•••</button>
+        <AnimatePresence>{abierto && <ServiciosManager_RowMenu anchor={anchor}>
+            <button ref={asistenciaDisponible ? primeraAccion : undefined} type="button" disabled={!asistenciaDisponible} onClick={() => elegir("asistencia")}>
+                {turno.ausente ? "Quitar ausencia" : "Ausente"}
+            </button>
+            <button ref={asistenciaDisponible ? undefined : primeraAccion} type="button" className="is-danger" onClick={() => elegir("cancelar")}>Cancelar turno</button>
+        </ServiciosManager_RowMenu>}</AnimatePresence>
+    </div>
+}
+
+export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership, filtros, accion, puedeRegistrarAsistencia, onAccion }: ReservasProps & {
     onCreateTurno: () => void
     includeMembership: boolean
+    filtros: React.ReactNode
+    accion: { id?: string; mensaje?: string; error?: boolean }
+    puedeRegistrarAsistencia: (turno: Turno, fecha: string) => boolean
+    onAccion: (turno: Turno, accion: "asistencia" | "cancelar") => void
     membership: ReturnType<typeof useAgendaMembershipPayments>
 }) {
     const [pendingOnly, setPendingOnly] = React.useState(false)
@@ -179,16 +234,18 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
     const loading = includeMembership && membership.loading
     const error = includeMembership ? membership.error : ""
     return <section className="agenda-turn-list" aria-label="Listado de turnos">
-        <div className="agenda-turn-toolbar">
-            <div className="agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
-                <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
-                <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
+        <div className="svc-toolbar agenda-turn-toolbar">
+            <div className="svc-toolbar-filters agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
+                <button type="button" className="svc-filter-button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
+                <button type="button" className="svc-filter-button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
             </div>
+            {filtros}
             <button className="agenda-add" type="button" onClick={onCreateTurno}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
                 Crear turno
             </button>
         </div>
+        {accion.mensaje && <p className="agenda-empty-note" role={accion.error ? "alert" : "status"}>{accion.mensaje}</p>}
         {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
         {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}
         {visible.length === 0 && !loading && !error &&
@@ -196,7 +253,9 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
         {visible.length > 0 && <ul className="agenda-appointment-list">
             {visible.map(entry => {
                 if (entry.kind === "reserva") return <ReservaRow key={`reserva-${entry.turno.id}`} turno={entry.turno} fecha={entry.fecha}
-                    showDate onClick={() => onTurnoClick(entry.turno, entry.fecha)} />
+                    showDate onClick={() => onTurnoClick(entry.turno, entry.fecha)}
+                    acciones={<AccionesReserva turno={entry.turno} asistenciaDisponible={puedeRegistrarAsistencia(entry.turno, entry.fecha)}
+                        ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(entry.turno, tipo)} />} />
                 const { payment, timestamp, pending } = entry
                 return <AgendaRow key={`suscripcion-${payment.id}`}
                     date={timestamp ? listDate.format(timestamp) : undefined} time={timestamp ? activityTime.format(timestamp) : undefined}

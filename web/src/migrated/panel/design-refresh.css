@@ -63,7 +63,6 @@
 .turnits-dashboard-metric,
 .turnits-dashboard-chart,
 .turnits-dashboard-upcoming,
-.turnits-dashboard-services,
 .turnits-dashboard-business,
 .turnits-dashboard-clients,
 .turnits-dashboard-weekly {
@@ -87,7 +86,6 @@
 
 .turnits-dashboard-chart,
 .turnits-dashboard-upcoming,
-.turnits-dashboard-services,
 .turnits-dashboard-business,
 .turnits-dashboard-clients,
 .turnits-dashboard-weekly {
@@ -96,7 +94,6 @@
 
 .turnits-dashboard-chart > div:first-child,
 .turnits-dashboard-upcoming > div:first-child,
-.turnits-dashboard-services > div:first-child,
 .turnits-dashboard-business > div:first-child,
 .turnits-dashboard-clients > div:first-child,
 .turnits-dashboard-weekly > div:first-child {
@@ -187,7 +184,6 @@
 
   .turnits-dashboard-chart,
   .turnits-dashboard-upcoming,
-  .turnits-dashboard-services,
   .turnits-dashboard-business,
   .turnits-dashboard-clients,
   .turnits-dashboard-weekly {
@@ -536,7 +532,6 @@
 
 .turnits-dashboard-metric,
 .turnits-dashboard-upcoming,
-.turnits-dashboard-services,
 .turnits-dashboard-business,
 .turnits-dashboard-clients,
 .turnits-dashboard-weekly {

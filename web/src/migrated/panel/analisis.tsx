@@ -11,7 +11,7 @@ type Analisis = {
     desde: string
     hasta: string
     ocupacion: { hora: number; dias: Franja[] }[]
-    clientes: { nuevos: number; recurrentes: number; sinIdentificar: number; evolucion: Punto[] }
+    clientes: { nuevos: number; recurrentes: number; sinIdentificar: number; evolucion: Punto[]; evolucionDiaria?: Punto[] }
     servicios: { ranking: { nombre: string; cantidad: number }[]; mejor: { nombre: string; margen: number } | null }
     resultados: { completadas: number; canceladas: number; ausentes: number; pendientes: number }
 }
@@ -67,14 +67,17 @@ function Leyenda({ items }: { items: { nombre: string; color: string; valor?: nu
         <li key={nombre}><i style={{ background: color }} aria-hidden="true" />{nombre}{valor !== undefined && <span>{valor}</span>}</li>)}</ul>
 }
 
-function Evolucion({ puntos }: { puntos: Punto[] }) {
+function Evolucion({ puntos, diaria }: { puntos: Punto[]; diaria: boolean }) {
     const [indice, setIndice] = useState<number>()
     const ultimo = indice === undefined ? undefined : puntos[indice]
     const maximo = Math.max(4, ...puntos.flatMap(p => [p.nuevos, p.recurrentes]))
     const paso = Math.max(1, Math.ceil(maximo / 4))
     const x = (i: number) => puntos.length === 1 ? 346 : 66 + i / (puntos.length - 1) * 560
     const y = (v: number) => 207 - v / (paso * 4) * 184
-    const etiqueta = (i: number) => "Sem " + (i + 1)
+    const dia = (i: number) => Number(puntos[i].fecha.slice(8, 10))
+    const etiqueta = (i: number) => diaria ? "Día " + dia(i) : "Sem " + (i + 1)
+    const ultimoIndice = puntos.length - 1
+    const mostrarMarca = (i: number) => !diaria || i === 0 || i === ultimoIndice || (i % 7 === 0 && ultimoIndice - i >= 3)
     const anchoCelda = 560 / Math.max(1, puntos.length - 1)
     const series = [
         { nombre: "Nuevos", color: colores.azul, clave: "nuevos" },
@@ -83,7 +86,7 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
     return <>
         <h3>Evolución de clientes</h3>
         <div className="analisis-grafico">
-            <svg viewBox="0 0 692 235" role="group" aria-label="Evolución semanal de clientes">
+            <svg viewBox="0 0 692 235" role="group" aria-label={diaria ? "Evolución diaria de clientes" : "Evolución semanal de clientes"}>
                 {[0, 1, 2, 3, 4].map(i => <g key={i} className="analisis-axis">
                     <line x1="44" x2="676" y1={y(i * paso)} y2={y(i * paso)} />
                     <text x="32" y={y(i * paso) + 4} textAnchor="end">{i * paso}</text>
@@ -91,7 +94,7 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
                 {series.map(serie => <g key={serie.clave} aria-hidden="true">
                     <polyline fill="none" stroke={serie.color} strokeWidth="2" vectorEffect="non-scaling-stroke"
                         points={puntos.map((p, i) => [x(i),y(p[serie.clave])].join(",")).join(" ")} />
-                    {puntos.map((p,i) => <circle key={p.fecha} cx={x(i)} cy={y(p[serie.clave])} r={indice === i ? 4.5 : 3.5}
+                    {puntos.map((p,i) => <circle key={p.fecha} cx={x(i)} cy={y(p[serie.clave])} r={indice === i ? 4.5 : diaria ? 2.5 : 3.5}
                         fill={serie.color} stroke="#f9f9f9" strokeWidth="1.5" />)}
                 </g>)}
                 {puntos.map((p,i) => <g className="analisis-punto" key={p.fecha} tabIndex={0} role="button"
@@ -99,7 +102,7 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
                     onPointerEnter={() => setIndice(i)} onFocus={() => setIndice(i)} onClick={() => setIndice(i)}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setIndice(i) } }}>
                     <rect x={Math.max(34, x(i) - anchoCelda / 2)} y="14" width={Math.min(anchoCelda, 676 - Math.max(34, x(i) - anchoCelda / 2))} height="201" fill="transparent" />
-                    <text x={x(i)} y="229" textAnchor="middle">{etiqueta(i)}</text>
+                    {mostrarMarca(i) && <text x={x(i)} y="229" textAnchor="middle">{diaria ? dia(i) : etiqueta(i)}</text>}
                 </g>)}
             </svg>
             {ultimo && indice !== undefined && <div className="analisis-tooltip" style={{ "--analisis-tooltip-anchor": (100 * x(indice) / 692) + "%" } as CSSProperties}>
@@ -111,6 +114,7 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
 }
 
 function Fidelizacion({ clientes, periodo }: { clientes: Analisis["clientes"]; periodo: string }) {
+    const puntos = clientes.evolucionDiaria ?? clientes.evolucion
     const total = clientes.nuevos + clientes.recurrentes
     const recurrentes = porcentaje(clientes.recurrentes, total)
     return <Tarjeta titulo="Fidelización de clientes" subtitulo={periodo}>
@@ -121,7 +125,7 @@ function Fidelizacion({ clientes, periodo }: { clientes: Analisis["clientes"]; p
         <p className="analisis-note">{total ? "Recurrentes son quienes ya tenían un turno anterior al inicio del período."
             : "Todavía no hay clientes identificados en este período."}
             {!!clientes.sinIdentificar && " Turnos sin cliente identificado: " + clientes.sinIdentificar + "."}</p>
-        {clientes.evolucion.length > 0 && <Evolucion puntos={clientes.evolucion} />}
+        {puntos.length > 0 && <Evolucion puntos={puntos} diaria={clientes.evolucionDiaria !== undefined} />}
     </Tarjeta>
 }
 

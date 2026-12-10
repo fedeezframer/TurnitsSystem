@@ -2,7 +2,14 @@
 .agenda-actions { display:flex; align-items:flex-end; justify-content:flex-end; flex-wrap:wrap; gap:12px; }
 .agenda-actions .negocio-field { flex:1 1 170px; max-width:320px; min-width:0; margin-right:auto; }
 .agenda-actions select { box-sizing:border-box; min-height:42px; }
-.agenda-turn-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+.svc-toolbar.agenda-turn-toolbar, .svc-toolbar.agenda-calendar-filters { display:flex; flex-wrap:wrap; justify-content:flex-start; margin-bottom:12px; }
+.agenda-turn-toolbar > .agenda-add { margin-left:auto; }
+.svc-search.agenda-date-filter { flex:0 1 auto; width:auto; gap:8px; flex-wrap:wrap; max-width:100%; min-width:0; }
+.agenda-date-filter span { color:var(--turnits-ink,#171b18); font-size:12px; font-weight:600; }
+.agenda-date-filter input[type="date"] { width:auto; min-width:0; color:inherit; }
+.agenda-appointment-with-actions { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px; }
+.agenda-appointment-with-actions .svc-more-button { width:36px; height:36px; }
+.svc-row-menu button:disabled { opacity:.45; cursor:default; }
 .agenda-turn-toolbar .agenda-add { display:inline-flex;align-items:center;gap:7px;min-height:42px;white-space:nowrap;padding:9px 13px;border:0;border-radius:11px;background:#1b6b1a;color:white;font:inherit;font-size:14px;font-weight:700;cursor:pointer; }
 .agenda-turn-toolbar .agenda-add:hover { background:#145415; }
 .agenda-calendar-layout { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,0fr); row-gap:16px; column-gap:0; align-items:start; transition:grid-template-columns .24s ease, column-gap .24s ease; }
@@ -14,8 +21,8 @@
 .agenda-day-reservations { overflow:clip; animation:agenda-day-enter .24s ease both; }
 .agenda-day-reservations header { flex-wrap:nowrap; }
 .agenda-day-reservations header p,.agenda-reservation-dialog header p { margin:4px 0 0; color:#586859; font-size:14px; }
-.agenda-calendar-controls,.agenda-turn-filters { display:flex; gap:6px; flex-wrap:wrap; }
-.agenda-calendar-controls button,.agenda-turn-filters button { display:inline-flex; align-items:center; justify-content:center; min-width:36px; min-height:36px; padding:0 8px; color:#244629; background:white; border:1px solid #d7e5d5; border-radius:9px; font:inherit; font-size:13px; font-weight:650; cursor:pointer; }
+.agenda-calendar-controls { display:flex; gap:6px; flex-wrap:wrap; }
+.agenda-calendar-controls button { display:inline-flex; align-items:center; justify-content:center; min-width:36px; min-height:36px; padding:0 8px; color:#244629; background:white; border:1px solid #d7e5d5; border-radius:9px; font:inherit; font-size:13px; font-weight:650; cursor:pointer; }
 .agenda-calendar-controls button:disabled { opacity:.36; cursor:default; }
 .agenda-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
 .agenda-weekday { color:#586859; font-size:12px; font-weight:650; text-align:center; padding:4px 0 8px; }
@@ -39,8 +46,7 @@
 .agenda-status[data-action=true] { background:#fff3d9; color:#745717; }
 .agenda-day-reservations .agenda-appointment { grid-template-columns:48px minmax(0,1fr); }
 
-.agenda-turn-filters button { gap:7px; padding-inline:12px; }
-.agenda-turn-filters button[aria-pressed=true] { background:#e8f4e6; border-color:#aacaab; color:#195821; }
+.agenda-turn-filters button { gap:7px; }
 .agenda-turn-filters span { font-variant-numeric:tabular-nums; }
 .agenda-empty-note { padding:16px 6px; margin:0; color:#586859; font-size:14px; }
 .agenda-reservation-dialog { box-sizing:border-box; width:min(550px,calc(100% - 24px)); max-height:min(88dvh,780px); overflow:auto; padding:clamp(16px,4vw,26px); color:#1c2b1d; background:white; border:1px solid #dfe8dd; border-radius:20px; }

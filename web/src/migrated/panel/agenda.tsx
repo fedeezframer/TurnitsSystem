@@ -1,5 +1,6 @@
 import { useAgendaMembershipPayments } from "./membership-payment-review"
-import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos } from "./agenda-dias"
+import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno } from "./agenda-dias"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import BookingReceipt from "../../components/BookingReceipt"
@@ -28,6 +29,17 @@ function reprogramacionVencida(modal: any, ahora = Date.now()) {
         || instante(propuesta.fecha_propuesta, propuesta.hora_propuesta) <= ahora
 }
 
+async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean) {
+    const slug = AgendaPanel_getSlug()
+    const token = AgendaPanel_getToken()
+    const url = baseUrl.replace(/\/+$/, "") + "/admin/turnos/" + encodeURIComponent(slug) + "/" + encodeURIComponent(id) + "/asistencia"
+    const response = await fetch(url, {
+        method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ ausente }),
+    })
+    if (!response.ok) throw Error("No pudimos actualizar la asistencia.")
+}
+
 function AsistenciaTurno({ baseUrl, id, ausente, onChange }: {
     baseUrl: string; id: string; ausente: boolean; onChange: (ausente: boolean) => void
 }) {
@@ -38,14 +50,7 @@ function AsistenciaTurno({ baseUrl, id, ausente, onChange }: {
         setGuardando(true)
         setError("")
         try {
-            const slug = AgendaPanel_getSlug()
-            const token = AgendaPanel_getToken()
-            const url = baseUrl.replace(/\/+$/, "") + "/admin/turnos/" + encodeURIComponent(slug) + "/" + encodeURIComponent(id) + "/asistencia"
-            const response = await fetch(url, {
-                method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-                body: JSON.stringify({ ausente: !ausente }),
-            })
-            if (!response.ok) throw Error()
+            await registrarAsistencia(baseUrl, id, !ausente)
             onChange(!ausente)
         } catch { setError("No pudimos actualizar la asistencia.") }
         finally { setGuardando(false) }
@@ -126,6 +131,7 @@ function AgendaPanel(props: any) {
     const [cancelando, setCancelando] = React.useState(false)
     const [cancelOk, setCancelOk] = React.useState(false)
     const [cancelError, setCancelError] = React.useState("")
+    const [accionTurno, setAccionTurno] = useState<{ id?: string; mensaje?: string; error?: boolean }>({})
 
     // ─── NUEVO: alta manual de turnos (los que se acuerdan por fuera
     // de la app: WhatsApp, en persona, teléfono). Solo nombre, día,
@@ -342,52 +348,38 @@ function AgendaPanel(props: any) {
         }
     }, [modal, nuevo])
 
-    const handleCancelar = async () => {
-        if (!modal) return
-        if (false) return
-        if (cancelandoRef.current) return
-        cancelandoRef.current = true
-        setCancelando(true)
-        setCancelError("")
+    const cancelarTurno = async (id: string) => {
         const slug = AgendaPanel_getSlug()
         const token = AgendaPanel_getToken()
         const api = baseUrl.replace(/\/+$/, "")
+        const res = await fetch(api + "/turnos/" + encodeURIComponent(id), {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+            body: JSON.stringify({ estado: "cancelado", slug }),
+        })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data?.success) throw Error(data?.error || "No se pudo cancelar el turno.")
+        setDias(anteriores => anteriores.map(dia => ({
+            ...dia, turnos: dia.turnos.filter((turno: Turno) => turno.id !== id),
+        })).filter(dia => dia.turnos.length))
+        window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
+    }
+
+    const handleCancelar = async () => {
+        if (!modal || cancelandoRef.current) return
+        const id = modal.turno.id
+        cancelandoRef.current = true
+        setCancelando(true)
+        setCancelError("")
         try {
-            const res = await fetch(`${api}/turnos/${modal.turno.id}`, {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({ estado: "cancelado", slug }),
-            })
-            const data = await res.json()
-            if (res.ok && data.success) {
-                setCancelOk(true)
-                setDias((prev) =>
-                    prev
-                        .map((d) => ({
-                            ...d,
-                            turnos: d.turnos.filter(
-                                (t: any) => t.id !== modal.turno.id
-                            ),
-                        }))
-                        .filter((d) => d.turnos.length > 0)
-                )
-                window.dispatchEvent(
-                    new CustomEvent("turno_actualizado", {
-                        detail: { id: modal.turno.id },
-                    })
-                )
-                setTimeout(() => {
-                    setModal(null)
-                    setCancelOk(false)
-                }, 1400)
-            } else {
-                setCancelError(data.error || "No se pudo cancelar el turno.")
-            }
-        } catch {
-            setCancelError("Error de conexión.")
+            await cancelarTurno(id)
+            setCancelOk(true)
+            setTimeout(() => {
+                setModal((actual: any) => actual?.turno.id === id ? null : actual)
+                setCancelOk(false)
+            }, 1400)
+        } catch (error) {
+            setCancelError(error instanceof Error ? error.message : "No se pudo cancelar el turno.")
         } finally {
             setCancelando(false)
             cancelandoRef.current = false
@@ -812,15 +804,58 @@ function AgendaPanel(props: any) {
     // por la app siempre traen teléfono).
     const modalManual = !!modal && !modal.turno.telefono && !modal.turno.email
 
-    const asistencia = !branchAdmin && modal && modal.fecha < today && typeof modal.turno.ausente === "boolean"
-        && ["confirmado", "completado"].includes(modal.turno.estado) && <AsistenciaTurno
+    const puedeRegistrarAsistencia = (turno: Turno, fecha: string) =>
+        !branchAdmin && fecha < today && typeof turno.ausente === "boolean"
+        && ["confirmado", "completado"].includes(turno.estado || "")
+
+    function actualizarAsistencia(id: string, ausente: boolean) {
+        setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ausente } } : actual)
+        setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
+            turno.id === id ? { ...turno, ausente } : turno) })))
+    }
+
+    async function ejecutarAccion(turno: Turno, accion: "asistencia" | "cancelar") {
+        if (cancelandoRef.current) return
+        cancelandoRef.current = true
+        setAccionTurno({ id: turno.id })
+        try {
+            if (accion === "cancelar") {
+                if (!await confirmDeletion("El turno se quitará de la agenda.", "Cancelar turno", "¿Cancelar este turno?")) {
+                    setAccionTurno({})
+                    return
+                }
+                await cancelarTurno(turno.id)
+                setAccionTurno({ mensaje: "Turno cancelado." })
+            } else {
+                const ausente = !turno.ausente
+                await registrarAsistencia(baseUrl, turno.id, ausente)
+                actualizarAsistencia(turno.id, ausente)
+                setAccionTurno({ mensaje: ausente ? "Turno marcado como ausente." : "Ausencia quitada." })
+            }
+        } catch (error) {
+            setAccionTurno({ mensaje: error instanceof Error ? error.message : "No pudimos actualizar el turno.", error: true })
+        } finally {
+            cancelandoRef.current = false
+        }
+    }
+
+    const asistencia = modal && puedeRegistrarAsistencia(modal.turno, modal.fecha) && <AsistenciaTurno
         key={modal.turno.id} baseUrl={baseUrl} id={modal.turno.id} ausente={modal.turno.ausente}
-        onChange={ausente => {
-            const id = modal.turno.id
-            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ausente } } : actual)
-            setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: any) =>
-                turno.id === id ? { ...turno, ausente } : turno) })))
-        }} />
+        onChange={ausente => actualizarAsistencia(modal.turno.id, ausente)} />
+
+    const filtrosAgenda = <>
+        {sucursales.length > 0 && <select className="svc-sort-button" aria-label="Sucursal" value={sucursalFiltro}
+            onChange={event => setSucursalFiltro(event.target.value)}>
+            <option value="todas">Todas las sucursales</option>
+            <option value="principal">{principalNombre}</option>
+            {sucursales.map(s => <option key={s.id} value={s.id}>{s.nombre}{!s.activo ? " · Pausada" : ""}</option>)}
+        </select>}
+        <label className="svc-search agenda-date-filter">
+            <span>Buscar turnos por fecha</span>
+            <input type="date" value={fechaConsulta} onChange={event => setFechaConsulta(event.target.value)} />
+        </label>
+        {fechaConsulta && <button type="button" className="svc-filter-button" onClick={() => setFechaConsulta("")}>Quitar filtro</button>}
+    </>
 
     const diasDeConsulta = fechaConsulta ? dias.filter(dia => dia.fecha === fechaConsulta) : dias
     const diasVisibles = sucursalFiltro === "todas" ? diasDeConsulta : diasDeConsulta.map(dia => ({
@@ -838,33 +873,16 @@ function AgendaPanel(props: any) {
         <>
             {!fechaConsulta && turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
                 <p role="status">El turno seleccionado ya no está disponible.</p>}
-            {sucursales.length > 0 && <div className="agenda-actions">
-                {sucursales.length > 0 && (
-                    <label className="negocio-field">
-                        Sucursal
-                        <select aria-label="Sucursal" value={sucursalFiltro} onChange={e => setSucursalFiltro(e.target.value)}>
-                            <option value="todas">Todas las sucursales</option>
-                            <option value="principal">{principalNombre}</option>
-                            {sucursales.map(s => <option key={s.id} value={s.id}>{s.nombre}{!s.activo ? " · Pausada" : ""}</option>)}
-                        </select>
-                    </label>
-                )}
-            </div>}
-            <div className="agenda-actions agenda-historial">
-                <label style={AgendaPanel_labelStyle}>
-                    Buscar turnos por fecha
-                    <input type="date" value={fechaConsulta} style={AgendaPanel_inputStyle}
-                        onChange={event => setFechaConsulta(event.target.value)} />
-                </label>
-                {fechaConsulta && <button type="button" className="agenda-add" onClick={() => setFechaConsulta("")}>Quitar filtro</button>}
-            </div>
+            {calendario && !fechaConsulta && <div className="svc-toolbar agenda-calendar-filters">{filtrosAgenda}</div>}
             <div
                 ref={containerRef}
                 className="agenda-board" style={style}
             >
                 {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} />
-                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={!fechaConsulta && sucursalFiltro === "todas"} />}
+                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={!fechaConsulta && sucursalFiltro === "todas"}
+                        filtros={filtrosAgenda} accion={accionTurno} puedeRegistrarAsistencia={puedeRegistrarAsistencia}
+                        onAccion={ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 
