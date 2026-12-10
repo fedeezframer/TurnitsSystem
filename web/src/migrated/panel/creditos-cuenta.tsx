@@ -3,6 +3,8 @@ import { BackButton } from "../../components/BackButton"
 import { createPortal } from "react-dom"
 import { cargarCreditos, creditosActualizados, creditosUrl, type Creditos, type Paquete } from "./creditos-saldo"
 
+import "./creditos-cuenta.css"
+
 const pesos = new Intl.NumberFormat("es-AR", {
     style: "currency", currency: "ARS", maximumFractionDigits: 0,
 })

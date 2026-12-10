@@ -15,12 +15,11 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
 import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaLoadMpSdk, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
-import { cargarCreditos, creditosActualizados } from "./creditos-saldo"
-import "./creditos-cuenta.css"
 import { TurnitsPlanIcon } from "./shared"
 import { UserGreeting, PlanEstado, BotonNotificaciones, NotificacionesPanel } from "./inicio"
 
 const CreditosCuenta = React.lazy(() => import("./creditos-cuenta"))
+const MenuFooterCreditos = React.lazy(() => import("./creditos-resumen"))
 
 function MenuFooterIconButton({
     icon,
@@ -1780,61 +1779,6 @@ function MenuFooterMiembro({ nombre, fotoUrl, color, iconos = {}, soporteUrl, on
     )
 }
 
-function MenuFooterCreditos({ baseUrl }: { baseUrl: string }) {
-    const [saldo, setSaldo] = React.useState<number>()
-    const [abierto, setAbierto] = React.useState(false)
-    const boton = React.useRef<HTMLButtonElement>(null)
-    const slug = MenuFooter_getSlug()
-    const token = MenuFooter_getToken()
-
-    useEffect(() => {
-        if (abierto || !slug || !token) return
-        let controller: AbortController | undefined
-        function actualizarSaldo() {
-            controller?.abort()
-            const solicitud = new AbortController()
-            controller = solicitud
-            cargarCreditos(baseUrl, slug, token, solicitud.signal)
-                .then(({ saldo }) => {
-                    if (!solicitud.signal.aborted) setSaldo(saldo.incluidos + saldo.adicionales)
-                })
-                .catch(() => { if (!solicitud.signal.aborted) setSaldo(undefined) })
-        }
-        actualizarSaldo()
-        window.addEventListener("turno_actualizado", actualizarSaldo)
-        window.addEventListener(creditosActualizados, actualizarSaldo)
-        return () => {
-            controller?.abort()
-            window.removeEventListener("turno_actualizado", actualizarSaldo)
-            window.removeEventListener(creditosActualizados, actualizarSaldo)
-        }
-    }, [abierto, baseUrl, slug, token])
-
-    if (!slug || !token) return null
-
-    return <>
-        <button ref={boton} type="button" className="turnits-creditos-resumen" aria-haspopup="dialog"
-            aria-label={saldo === undefined ? "Créditos" : "Créditos, " + saldo.toLocaleString("es-AR") + " disponibles"}
-            onClick={() => setAbierto(true)}>
-            <span className="turnits-creditos-resumen-icono" aria-hidden="true">
-                <img src="/assets/account/akar-icons_ticket.svg" width="18" height="18" alt="" />
-            </span>
-            <span className="turnits-creditos-resumen-texto">
-                <strong>Créditos</strong>
-                <small>Turnos manuales</small>
-            </span>
-            <span className="turnits-creditos-resumen-saldo" aria-hidden="true">{saldo?.toLocaleString("es-AR") ?? "—"}</span>
-            <MenuCuentaSvg size={13}><path d="m9 6 6 6-6 6" /></MenuCuentaSvg>
-        </button>
-        {abierto && <React.Suspense fallback={null}>
-            <CreditosCuenta baseUrl={baseUrl} slug={slug} token={token} onClose={() => {
-                setAbierto(false)
-                window.requestAnimationFrame(() => boton.current?.focus())
-            }} />
-        </React.Suspense>}
-    </>
-}
-
 function MenuFooter({
     baseUrl,
     checkoutLogo,
@@ -1885,7 +1829,7 @@ function MenuFooter({
                 borderTop: "0",
             }}
         >
-            <MenuFooterCreditos baseUrl={baseUrl} />
+            <React.Suspense fallback={null}><MenuFooterCreditos baseUrl={baseUrl} /></React.Suspense>
             {/* Plan: gratis → "Mejorar"; premium → días restantes (26d) y,
                 con 3 días o menos, botón "Renovar". */}
             <PlanEstado baseUrl={baseUrl} accentColor={accentColor} textColor="#176b24" menuStyle onReady={mobile ? setPlanReady : undefined} />
