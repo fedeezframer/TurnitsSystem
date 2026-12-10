@@ -1116,7 +1116,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 </div>
             </main>
             <AnimatePresence>
-                {manualAbierto && (
+                {manualAbierto && createPortal(
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -1130,35 +1130,27 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             zIndex: 115,
                             background: "rgba(15,23,42,.48)",
                             display: "flex",
-                            alignItems: isMobile ? "flex-end" : "center",
+                            alignItems: "center",
                             justifyContent: "center",
-                            padding: isMobile ? 0 : 24,
+                            padding: 16,
                             boxSizing: "border-box",
                         }}
                     >
                         <motion.section
-                            initial={
-                                isMobile
-                                    ? { y: "100%" }
-                                    : { opacity: 0, scale: 0.96, y: 12 }
-                            }
-                            animate={
-                                isMobile
-                                    ? { y: 0 }
-                                    : { opacity: 1, scale: 1, y: 0 }
-                            }
-                            exit={
-                                isMobile
-                                    ? { y: "100%" }
-                                    : { opacity: 0, scale: 0.96, y: 12 }
-                            }
+                            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label="Registrar turno"
                             onClick={(e) => e.stopPropagation()}
                             style={{
-                                width: isMobile ? "100%" : "min(460px, 100%)",
-                                maxHeight: isMobile ? "86svh" : "85vh",
+                                width: "min(460px, 100%)",
+                                maxHeight: "calc(100dvh - 32px)",
+                                overscrollBehavior: "contain",
                                 overflowY: "auto",
                                 background: "#fff",
-                                borderRadius: isMobile ? "24px 24px 0 0" : 22,
+                                borderRadius: 22,
                                 padding: 22,
                                 boxSizing: "border-box",
                                 boxShadow: "0 24px 64px rgba(15,23,42,.24)",
@@ -1300,7 +1292,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 </button>
                             </div>
                         </motion.section>
-                    </motion.div>
+                    </motion.div>,
+                    document.body
                 )}
                 {turnoDetalle && (
                     <motion.div

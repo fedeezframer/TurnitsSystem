@@ -54,11 +54,14 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, editable, on
 
     return <section className="agenda-cobro" aria-label="Cobro del turno">
         <dl className="agenda-reservation-facts">
-            <div><dt>Cobrado</dt><dd>{AgendaPanel_formatMonto(cobrado / 100)}</dd></div>
+            <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(cobrado / 100)}</dd></div>
             {editable && <div><dt>Saldo pendiente</dt><dd>{AgendaPanel_formatMonto(pendiente / 100)}</dd></div>}
         </dl>
         {editable && pendiente > 0 && (abierto ? <form onSubmit={registrar} className="agenda-cobro-form">
-            <label>Importe<input value={importe} onChange={event => setImporte(event.target.value)} inputMode="decimal" required disabled={guardando} /></label>
+            <label>Importe de este pago<input value={importe} onChange={event => setImporte(event.target.value)} inputMode="decimal" required disabled={guardando} /></label>
+            <div className="agenda-payment-actions">
+                <button type="button" disabled={guardando} onClick={() => setImporte((pendiente / 100).toFixed(2).replace(".", ","))}>Usar saldo pendiente</button>
+            </div>
             <label>Medio de pago<select value={medio} onChange={event => setMedio(event.target.value)} disabled={guardando}>
                 <option value="efectivo">Efectivo</option>
                 <option value="transferencia">Transferencia</option>
@@ -69,7 +72,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, editable, on
                 <button type="button" disabled={guardando} onClick={() => { setAbierto(false); setError("") }}>Volver</button>
             </div>
         </form> : <div className="agenda-payment-actions">
-            <button type="button" onClick={() => { setImporte((pendiente / 100).toFixed(2).replace(".", ",")); setMensaje(""); setAbierto(true) }}>Registrar cobro</button>
+            <button type="button" onClick={() => { setImporte(""); setMensaje(""); setAbierto(true) }}>{cobrado > 0 ? "Registrar otro pago" : "Registrar pago o seña"}</button>
         </div>)}
         {error && <p role="alert">{error}</p>}
         {mensaje && <p role="status">{mensaje}</p>}
