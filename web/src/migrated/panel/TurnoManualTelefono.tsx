@@ -50,7 +50,7 @@ export function ManualPhoneField({ value, onChange }: {
                     </select>
                 </div>
                 <input id={id} type="tel" inputMode="tel" autoComplete="tel-national"
-                    value={value.digits} placeholder={country.code === "AR" ? "3515551234" : "Código de área y número"}
+                    value={value.digits} placeholder="Código de área y número"
                     onChange={event => changePhone(event.target.value)}
                     onPaste={event => {
                         event.preventDefault()
@@ -58,7 +58,7 @@ export function ManualPhoneField({ value, onChange }: {
                     }}
                     aria-describedby={id + "-help"} aria-invalid={invalid || undefined} />
             </div>
-            <small id={id + "-help"} className="manual-phone-hint">{value.code ? phoneHint(country.code) : "El prefijo pegado no está disponible. Elegí un país e ingresá el número local."}</small>
+            <small id={id + "-help"} className="manual-phone-hint">{value.code ? (country.code === "AR" ? "Código de área y número, sin 0 ni 15." : phoneHint(country.code)) : "El prefijo pegado no está disponible. Elegí un país e ingresá el número local."}</small>
         </div>
     )
 }
