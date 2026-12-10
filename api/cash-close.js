@@ -125,7 +125,7 @@ function vistaTurno(turno, cobroTurno) {
     importe: montoDelTurno(turno), computado_centavos: cobro.bruto, finalizado: cobro.finalizado || turno.estado === "completado", precio: centavos(turno.precio_cobrado),
     pago_registrado: pagoAprobado(turno), pago_verificado: turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0,
     sena_sugerida: turno.tipo_cobro === "sena" ? pagoAprobado(turno) || Math.round(centavos(turno.precio_cobrado) * Number(turno.porcentaje_sena || 0) / 100) : 0,
-    ajuste: turno.ajuste_cobro?.tipo ? turno.ajuste_cobro : null,
+    ajuste: turno.ajuste_cobro?.solo_estado ? null : turno.ajuste_cobro,
     ausente: Boolean(turno.ausente || turno.estado === "no_asistio"),
   };
 }
@@ -273,7 +273,8 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
       return res.status(409).json({ success: false, error: "El importe supera el pago registrado. Usá Registrar otro pago para cargar la diferencia." });
     }
     const ajuste_cobro = cambioEstado
-      ? { ...turno.ajuste_cobro, estado_pago: { tipo, centavos: monto, finalizado: vista.finalizado } }
+      ? { ...(turno.ajuste_cobro ?? { tipo: "sin_cobro", centavos: 0, solo_estado: true }),
+          estado_pago: { tipo, centavos: monto, finalizado: vista.finalizado } }
       : tipo === "automatico" ? null : { tipo, centavos: monto, ...(desdeTurnos ? { corrige_sena: true } : {}) };
     const actualizacion = branchPanel.from(req, "turnos")
       .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", turno.fecha).eq("estado", turno.estado).eq("hora", turno.hora);
