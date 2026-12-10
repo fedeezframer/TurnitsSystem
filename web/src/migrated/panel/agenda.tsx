@@ -1950,7 +1950,7 @@ function AgendaPanel(props: any) {
                         <div className="agenda-manual-fields">
                             {servicios.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Servicio
-                                <select required autoFocus value={nuevo.servicio_id} style={AgendaPanel_inputStyle}
+                                <select required value={nuevo.servicio_id} style={AgendaPanel_inputStyle}
                                     onChange={event => {
                                         setCampoNuevo("servicio_id", event.target.value)
                                         setCampoNuevo("recibido", recibidoVacio)

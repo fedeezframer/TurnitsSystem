@@ -1143,9 +1143,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             zIndex: 115,
                             background: "rgba(15,23,42,.48)",
                             display: "flex",
-                            alignItems: "center",
+                            alignItems: "flex-start",
                             justifyContent: "center",
-                            padding: 16,
+                            padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))",
                             boxSizing: "border-box",
                         }}
                     >
@@ -1159,7 +1159,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             onClick={(e) => e.stopPropagation()}
                             style={{
                                 width: "min(460px, 100%)",
-                                maxHeight: "calc(100dvh - 32px)",
+                                maxHeight: "calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)))",
                                 overscrollBehavior: "contain",
                                 overflowY: "auto",
                                 background: "#fff",
