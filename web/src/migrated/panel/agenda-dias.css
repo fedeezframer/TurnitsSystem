@@ -3,8 +3,8 @@
 .agenda-actions .negocio-field { flex:1 1 170px; max-width:320px; min-width:0; margin-right:auto; }
 .agenda-actions select { box-sizing:border-box; min-height:42px; }
 .svc-toolbar.agenda-turn-toolbar, .svc-toolbar.agenda-calendar-filters { display:flex; flex-wrap:wrap; justify-content:flex-start; margin-bottom:12px; }
-.agenda-turn-toolbar .svc-toolbar-filters { flex:1 0 100%; flex-wrap:wrap; }
-.agenda-turn-toolbar .svc-create-button { margin-left:0; }
+.agenda-turn-toolbar .svc-toolbar-filters { flex:0 1 auto; flex-wrap:wrap; }
+.agenda-turn-toolbar .svc-create-button { margin-left:0; flex-shrink:0; }
 .agenda-date-filter summary { list-style:none; }
 .agenda-date-filter summary::-webkit-details-marker { display:none; }
 .agenda-date-filter[open] .svc-sort-chevron { transform:rotate(180deg); }

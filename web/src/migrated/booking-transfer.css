@@ -1,0 +1,55 @@
+.bf-transfer-cbu {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-top: 6px;
+    padding: 6px 8px 6px 12px;
+    border: 1px solid #dce8e0;
+    border-radius: 12px;
+    background: #f8fbf9;
+    color: #1b3022;
+}
+.bf-transfer-cbu strong span {
+    margin-inline-start: 4px;
+    font-variant-numeric: tabular-nums;
+}
+.bf-copy-cbu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid #bdd7c4;
+    border-radius: 8px;
+    background: #e8f5ec;
+    color: #14552e;
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.bf-copy-cbu:hover,
+.bf-copy-cbu[data-copied="true"] {
+    background: #d6eedf;
+}
+.bf-copy-cbu:focus-visible {
+    outline: 2px solid #166534;
+    outline-offset: 2px;
+}
+.bf-copy-cbu-status {
+    flex-basis: 100%;
+    font-size: 12px;
+    color: #9f2525;
+}
+.bf-copy-cbu-status:empty { position: absolute; }
+.bf-copy-cbu-status:has(.bf-copy-cbu-announcement),
+.bf-copy-cbu-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
