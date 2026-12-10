@@ -105,3 +105,5 @@
 
 .fin-kpi-retenciones { display:grid; gap:4px; margin-top:8px; color:#607260; font-size:11px; }
 .fin-kpi-retenciones span { display:flex; justify-content:space-between; gap:8px; }
+
+.fin-kpi .turnits-dashboard-revenue-trend { margin-top:6px; padding:5px 8px; font-size:11px; line-height:1.2; }

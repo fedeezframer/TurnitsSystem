@@ -341,6 +341,8 @@ function FinanzasPanel({
             maximumFractionDigits: 2,
         }).format(Number(n || 0))
     const summary = data?.periodo === mes ? data.summary || {} : {}
+    const margenOperativo = summary.margenOperativo == null ? null : Number(summary.margenOperativo)
+    const tonoMargen = margenOperativo === 0 ? "igual" : (margenOperativo ?? 0) < 0 ? "baja" : "sube"
     const periodo = data?.periodo === mes ? data : null;
     const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
     const gastos: FinanzasGasto[] = data?.periodo === mes ? data.gastos || [] : []
@@ -447,15 +449,6 @@ function FinanzasPanel({
                                     ? "#18732a"
                                     : "#b91c1c",
                             ],
-                            [
-                                "Margen operativo",
-                                summary.margenOperativo == null
-                                    ? null
-                                    : `${Number(summary.margenOperativo).toFixed(1)}%`,
-                                Number(summary.margenOperativo) >= 0
-                                    ? "#18732a"
-                                    : "#b91c1c",
-                            ],
                         ].map(([label, value, color]: any) => (
                             <div className="fin-kpi" key={label} style={card}>
                                 <div style={{ fontSize: 13, color: "#738096" }}>
@@ -477,6 +470,11 @@ function FinanzasPanel({
                                 </div>
                                 {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
                                 {label === "Ingresos brutos" && <small className="fin-kpi-note">Antes de comisiones</small>}
+                                {label === "Balance operativo estimado" && margenOperativo !== null && Number.isFinite(margenOperativo) && (
+                                    <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${tonoMargen}`}>
+                                        Margen operativo · {margenOperativo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%
+                                    </span>
+                                )}
                                 {label === "Ingresos netos" && (summary.comisionesMercadoPago > 0 || summary.comisionesTurnitsOnline > 0) && <div className="fin-kpi-retenciones">
                                     {summary.comisionesMercadoPago > 0 && <span>Comisión de Mercado Pago <strong>{money(summary.comisionesMercadoPago)}</strong></span>}
                                     {summary.comisionesTurnitsOnline > 0 && <span>Comisión de Turnits <strong>{money(summary.comisionesTurnitsOnline)}</strong></span>}
