@@ -1972,7 +1972,6 @@ function AgendaPanel(props: any) {
                                             </label>
                                         )}
 
-                                        {serviciosCargando && <p role="status">Cargando servicios…</p>}
                                         {servicios.length > 0 && (
                                             <ManualServicePicker services={servicios} value={nuevo.servicio_id}
                                                 onChange={(id) => setCampoNuevo("servicio_id", id)} />

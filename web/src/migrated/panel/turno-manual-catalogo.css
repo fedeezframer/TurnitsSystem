@@ -56,7 +56,8 @@
 .manual-catalog-products .manual-catalog-list {
     margin-top: 6px;
 }
-.manual-catalog-products[open] .manual-catalog-chevron {
+.manual-catalog-products[open] .manual-catalog-chevron,
+.manual-catalog-trigger[aria-expanded="true"] .manual-catalog-chevron {
     transform: rotate(180deg);
 }
 
