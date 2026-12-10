@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import "./analisis.css"
 
 type Franja = { disponible: number; ocupado: number }
-type Punto = { mes: string; nuevos: number; recurrentes: number }
-type Servicio = { id: string; nombre: string; costo: number | null }
-type Asistencia = { id: string; nombre: string; hora: string; servicio: string | null; ausente: boolean }
+type Punto = { fecha: string; nuevos: number; recurrentes: number }
 type Analisis = {
     mes: string
     mesActual: string
@@ -15,14 +13,12 @@ type Analisis = {
     ocupacion: { hora: number; dias: Franja[] }[]
     clientes: { nuevos: number; recurrentes: number; sinIdentificar: number; evolucion: Punto[] }
     servicios: { ranking: { nombre: string; cantidad: number }[]; mejor: { nombre: string; margen: number } | null }
-    catalogo: Servicio[]
     resultados: { completadas: number; canceladas: number; ausentes: number; pendientes: number }
 }
 type RequestAnalysis = (ruta: string, options?: RequestInit) => Promise<any>
 
 const dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 const colores = { azul: "#4e95f1", verde: "#68c478", naranja: "#f28b57" }
-const mesCorto = new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: "UTC" })
 const mesLargo = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
 const pesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 })
 const rangoHora = (hora: number) => {
@@ -78,16 +74,18 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
     const paso = Math.max(1, Math.ceil(maximo / 4))
     const x = (i: number) => 47 + (i / Math.max(1, puntos.length - 1)) * 624
     const y = (v: number) => 207 - v / (paso * 4) * 184
-    const mes = (item: Punto) => mesCorto.format(new Date(item.mes + "-01T12:00:00Z")).replace(".", "")
+    const dia = (item: Punto) => Number(item.fecha.slice(8, 10))
+    const anchoCelda = 624 / Math.max(1, puntos.length - 1)
+    const saltoEtiquetas = Math.max(1, Math.ceil(puntos.length / 7))
     const series = [
         { nombre: "Nuevos", color: colores.azul, clave: "nuevos" },
         { nombre: "Recurrentes", color: colores.verde, clave: "recurrentes" },
     ] as const
     return <>
         <h3>Evolución de clientes</h3>
-        <p className="analisis-note">Últimos 6 meses · Clientes únicos por mes</p>
+        <p className="analisis-note">Clientes únicos por día</p>
         <div className="analisis-grafico">
-            <svg viewBox="0 0 692 235" role="group" aria-label="Evolución mensual de clientes">
+            <svg viewBox="0 0 692 235" role="group" aria-label="Evolución diaria de clientes">
                 {[0, 1, 2, 3, 4].map(i => <g key={i} className="analisis-axis">
                     <line x1="44" x2="676" y1={y(i * paso)} y2={y(i * paso)} />
                     <text x="32" y={y(i * paso) + 4} textAnchor="end">{i * paso}</text>
@@ -95,19 +93,20 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
                 {series.map(serie => <g key={serie.clave} aria-hidden="true">
                     <polyline fill="none" stroke={serie.color} strokeWidth="2" vectorEffect="non-scaling-stroke"
                         points={puntos.map((p, i) => [x(i),y(p[serie.clave])].join(",")).join(" ")} />
-                    {puntos.map((p,i) => <circle key={p.mes} cx={x(i)} cy={y(p[serie.clave])} r={indice === i ? 4.5 : 3.5}
+                    {puntos.map((p,i) => <circle key={p.fecha} cx={x(i)} cy={y(p[serie.clave])} r={indice === i ? 4.5 : 3.5}
                         fill={serie.color} stroke="#f9f9f9" strokeWidth="1.5" />)}
                 </g>)}
-                {puntos.map((p,i) => <g className="analisis-punto" key={p.mes} tabIndex={0} role="button"
-                    aria-label={mes(p) + " · " + p.nuevos + " nuevos y " + p.recurrentes + " recurrentes"}
+                {puntos.map((p,i) => <g className="analisis-punto" key={p.fecha} tabIndex={0} role="button"
+                    aria-label={"Día " + dia(p) + " · " + p.nuevos + " nuevos y " + p.recurrentes + " recurrentes"}
                     onPointerEnter={() => setIndice(i)} onFocus={() => setIndice(i)} onClick={() => setIndice(i)}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setIndice(i) } }}>
-                    <rect x={Math.max(36, x(i) - 42)} y="14" width={i === puntos.length - 1 ? 59 : 84} height="201" fill="transparent" />
-                    <text x={x(i)} y="229" textAnchor="middle">{mes(p)}</text>
+                    <rect x={Math.max(34, x(i) - anchoCelda / 2)} y="14" width={Math.min(anchoCelda, 676 - Math.max(34, x(i) - anchoCelda / 2))} height="201" fill="transparent" />
+                    {(i === 0 || i === puntos.length - 1 || (i % saltoEtiquetas === 0 && i + 1 < puntos.length - 1)) &&
+                        <text x={x(i)} y="229" textAnchor="middle">{dia(p)}</text>}
                 </g>)}
             </svg>
-            {ultimo && indice !== undefined && <div className="analisis-tooltip" style={{ left: (indice > 3 ? .68 : .10 + indice * .13) * 100 + "%" }}>
-                <strong>{mes(ultimo)}</strong><Leyenda items={series.map(serie => ({ ...serie, valor: ultimo[serie.clave] }))} />
+            {ultimo && indice !== undefined && <div className="analisis-tooltip" style={{ left: Math.min(68, 8 + 72 * indice / Math.max(1, puntos.length - 1)) + "%" }}>
+                <strong>Día {dia(ultimo)}</strong><Leyenda items={series.map(serie => ({ ...serie, valor: ultimo[serie.clave] }))} />
             </div>}
         </div>
         <Leyenda items={[...series]} />
@@ -125,47 +124,11 @@ function Fidelizacion({ clientes, periodo }: { clientes: Analisis["clientes"]; p
         <p className="analisis-note">{total ? "Recurrentes son quienes ya tenían un turno anterior al inicio del período."
             : "Todavía no hay clientes identificados en este período."}
             {!!clientes.sinIdentificar && " Turnos sin cliente identificado: " + clientes.sinIdentificar + "."}</p>
-        <Evolucion puntos={clientes.evolucion} />
+        {clientes.evolucion.length > 0 && <Evolucion puntos={clientes.evolucion} />}
     </Tarjeta>
 }
 
-function Costos({ catalogo, request, actualizar }: { catalogo: Servicio[]; request: RequestAnalysis; actualizar: () => void }) {
-    const [id,setId] = useState("")
-    const [costo,setCosto] = useState("")
-    const [ocupado,setOcupado] = useState(false)
-    const [mensaje,setMensaje] = useState("")
-    async function guardar(event: FormEvent) {
-        event.preventDefault()
-        if (!id || ocupado) return
-        setOcupado(true)
-        setMensaje("")
-        try {
-            await request("/costos/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ costo: costo === "" ? null : Number(costo) }) })
-            setMensaje("Costo guardado.")
-            actualizar()
-        } catch (error) {
-            setMensaje(error instanceof Error ? error.message : "No pudimos guardar el costo.")
-        } finally { setOcupado(false) }
-    }
-    if (!catalogo.length) return null
-    return <details className="analisis-ajustes">
-        <summary>Registrar costos por servicio</summary>
-        <form className="analisis-form" onSubmit={guardar}>
-            <label>Servicio<select required value={id} disabled={ocupado} onChange={event => {
-                const id = event.target.value
-                setId(id)
-                setMensaje("")
-                setCosto(String(catalogo.find(s => s.id === id)?.costo ?? ""))
-            }}><option value="">Elegí un servicio</option>{catalogo.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
-            <label>Costo por turno ($)<input type="number" min="0" max="9999999999.99" step="0.01" value={costo} disabled={ocupado}
-                onChange={event => setCosto(event.target.value)} /></label>
-            <button type="submit" disabled={ocupado || !id}>{ocupado ? "Guardando…" : "Guardar costo"}</button>
-        </form>
-        {mensaje && <p role="status" className="analisis-note">{mensaje}</p>}
-    </details>
-}
-
-function Servicios({ analisis, request, actualizar }: { analisis: Analisis; request: RequestAnalysis; actualizar: () => void }) {
+function Servicios({ analisis }: { analisis: Analisis }) {
     const { ranking, mejor } = analisis.servicios
     const mayor = ranking[0]?.cantidad || 1
     return <Tarjeta titulo="Tus servicios más solicitados" subtitulo={mesLabel(analisis.mes)}>
@@ -176,49 +139,11 @@ function Servicios({ analisis, request, actualizar }: { analisis: Analisis; requ
         <div className="analisis-rentabilidad"><h3>Servicio más rentable</h3>{mejor && <span className="analisis-badge">{mejor.nombre}</span>}</div>
         <p className="analisis-note">{mejor
             ? "Margen estimado de " + pesos.format(mejor.margen / 100) + " después de comisiones registradas y del costo vigente por turno. Se comparan servicios con costo cargado."
-            : "Registrá el costo por turno para estimar el margen de cada servicio."}</p>
-        <Costos catalogo={analisis.catalogo} request={request} actualizar={actualizar} />
+            : "Cargá el costo por turno desde Servicios para ver el margen estimado."}</p>
     </Tarjeta>
 }
 
-function Ausencias({ desde, hasta, request, actualizar }: { desde: string; hasta: string; request: RequestAnalysis; actualizar: () => void }) {
-    const [fecha,setFecha] = useState("")
-    const [turnos,setTurnos] = useState<Asistencia[]>()
-    const [guardando,setGuardando] = useState("")
-    const [error,setError] = useState("")
-    useEffect(() => {
-        if (!fecha) return
-        const controller = new AbortController()
-        request("/asistencia?fecha=" + encodeURIComponent(fecha), { signal: controller.signal })
-            .then(data => { if (!controller.signal.aborted) setTurnos(data.turnos) })
-            .catch(() => { if (!controller.signal.aborted) setError("No pudimos cargar los turnos de ese día.") })
-        return () => controller.abort()
-    }, [fecha, request])
-    async function guardar(turno: Asistencia) {
-        setGuardando(turno.id)
-        setError("")
-        try {
-            await request("/asistencia/" + encodeURIComponent(turno.id), { method: "PUT", body: JSON.stringify({ ausente: !turno.ausente }) })
-            setTurnos(filas => filas?.map(t => t.id === turno.id ? { ...t, ausente: !turno.ausente } : t))
-            actualizar()
-        } catch { setError("No pudimos registrar la asistencia.") }
-        finally { setGuardando("") }
-    }
-    return <details className="analisis-ajustes">
-        <summary>Registrar ausencias</summary>
-        <div className="analisis-form"><label>Fecha<input type="date" value={fecha} min={desde} max={hasta} disabled={Boolean(guardando)}
-            onChange={event => { setTurnos(undefined); setError(""); setFecha(event.target.value) }} /></label></div>
-        {error && <p role="alert">{error}</p>}
-        {!error && fecha && !turnos && <p className="analisis-note" role="status">Buscando turnos…</p>}
-        {turnos && (turnos.length ? <ul className="analisis-asistencia">{turnos.map(t => <li key={t.id}>
-            <span><strong>{t.nombre}</strong> · {t.hora}{t.servicio && " · " + t.servicio}</span>
-            <button type="button" disabled={Boolean(guardando)} aria-pressed={t.ausente}
-                onClick={() => void guardar(t)}>{t.ausente ? "Quitar ausencia" : "Marcar ausente"}</button>
-        </li>)}</ul> : <p className="analisis-note">No hay turnos confirmados para ese día.</p>)}
-    </details>
-}
-
-function EstadoReservas({ analisis, request, actualizar }: { analisis: Analisis; request: RequestAnalysis; actualizar: () => void }) {
+function EstadoReservas({ analisis }: { analisis: Analisis }) {
     const { completadas, canceladas, ausentes, pendientes } = analisis.resultados
     const total = completadas + canceladas + ausentes
     const estados = [
@@ -245,7 +170,6 @@ function EstadoReservas({ analisis, request, actualizar }: { analisis: Analisis;
         </div>
         <p className="analisis-note">Completadas incluye los turnos ya transcurridos que siguen confirmados y no tienen ausencia registrada.
             {!!pendientes && " Pendientes fuera del gráfico: " + pendientes + "."}</p>
-        {analisis.hasta >= analisis.desde && <Ausencias desde={analisis.desde} hasta={analisis.hasta} request={request} actualizar={actualizar} />}
     </Tarjeta>
 }
 
@@ -288,9 +212,9 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
                 <button type="button" aria-label="Mes siguiente" disabled={cargandoMes || analisis.mes >= analisis.mesActual} onClick={() => setMes(moverMes(analisis.mes, 1))}>›</button>
             </div>
             <Ocupacion franjas={analisis.ocupacion} periodo={mesLabel(analisis.mes)} />
-            <Fidelizacion clientes={analisis.clientes} periodo={mesLabel(analisis.mes)} />
-            <Servicios key={"servicios-" + analisis.mes} analisis={analisis} request={request} actualizar={actualizar} />
-            <EstadoReservas key={"estado-" + analisis.mes} analisis={analisis} request={request} actualizar={actualizar} />
+            <Fidelizacion key={analisis.mes} clientes={analisis.clientes} periodo={mesLabel(analisis.mes)} />
+            <Servicios analisis={analisis} />
+            <EstadoReservas analisis={analisis} />
         </> : !error && <LoadingRunner card />}
     </div>
 }

@@ -70,14 +70,6 @@
 .analisis-tasas { padding-top: 16px; }
 .analisis-tasas strong { font-size: 16px; }
 .analisis-tasas span { margin-top: 4px; }
-.analisis-ajustes { border-top: 1px solid #eaeaea; margin-top: 15px; padding-top: 12px; font-size: 13px; }
-.analisis-ajustes summary { width: fit-content; cursor: pointer; font-weight: 600; color: #1b6b1a; }
-.analisis-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding-top: 10px; }
-.analisis-form label { display: grid; gap: 4px; flex: 0 1 180px; min-width: 0; }
-.analisis-form select, .analisis-form input { min-width: 0; width: 100%; padding: 7px; border: 1px solid #ccc; border-radius: 7px; box-sizing: border-box; font: inherit; background: white; }
-.analisis-form button, .analisis-asistencia button { border: 1px solid #adc8aa; border-radius: 7px; padding: 7px 10px; background: white; color: #1b6b1a; cursor: pointer; font: inherit; }
-.analisis-asistencia { padding: 0; list-style: none; }
-.analisis-asistencia li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-block: 7px; border-bottom: 1px solid #eee; }
 @media (max-width: 540px) {
     .analisis-heatmap { border-spacing: 3px; }
     .analisis-heatmap th:first-child { width: 68px; font-size: 10px; }

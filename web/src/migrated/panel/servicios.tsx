@@ -1202,6 +1202,73 @@ function ServiciosManager_updatePending(section: "productos" | "promociones", id
     else manager?.clear(section)
 }
 
+function CostoPorTurno({ apiUrl, servicioId, inputStyle, labelStyle }: {
+    apiUrl: string; servicioId: string; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties
+}) {
+    const [costo, setCosto] = React.useState("")
+    const [guardado, setGuardado] = React.useState<string>()
+    const [guardando, setGuardando] = React.useState(false)
+    const [mensaje, setMensaje] = React.useState("")
+    const [error, setError] = React.useState("")
+    const id = React.useId()
+    const slug = ServiciosManager_getSlug()
+    const token = ServiciosManager_getToken()
+    const url = apiUrl.replace(/\/+$/, "") + "/admin/servicios/" + encodeURIComponent(slug) + "/" + encodeURIComponent(servicioId) + "/costo"
+
+    React.useEffect(() => {
+        const controller = new AbortController()
+        fetch(url, { headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store" })
+            .then(async response => {
+                if (!response.ok) throw Error()
+                const data = await response.json()
+                if (controller.signal.aborted) return
+                const valor = String(data.costo ?? "")
+                setCosto(valor)
+                setGuardado(valor)
+            })
+            .catch(() => { if (!controller.signal.aborted) setError("No pudimos cargar el costo.") })
+        return () => controller.abort()
+    }, [url, token])
+
+    async function guardar() {
+        if (guardando || guardado === undefined || costo === guardado) return
+        const valor = costo === "" ? null : Number(costo)
+        if (valor !== null && (!Number.isFinite(valor) || valor < 0 || valor > 9999999999.99)) {
+            setError("Ingresá un costo válido.")
+            return
+        }
+        setGuardando(true)
+        setMensaje("")
+        setError("")
+        try {
+            const response = await fetch(url, {
+                method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+                body: JSON.stringify({ costo: valor }),
+            })
+            if (!response.ok) throw Error()
+            setGuardado(costo)
+            setMensaje("Costo guardado.")
+        } catch { setError("No pudimos guardar el costo.") }
+        finally { setGuardando(false) }
+    }
+
+    return <div style={{ minWidth: 0 }}>
+        <ServiciosManager_FieldTitle icon="dollar" label="Costo por turno" hint="Opcional. Se usa para calcular el margen en Análisis." htmlFor={id} labelStyle={labelStyle} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <input id={id} className="svc-input" type="number" min="0" max="9999999999.99" step="0.01"
+                value={costo} disabled={guardando || guardado === undefined} placeholder="Sin costo cargado"
+                onChange={event => { setCosto(event.target.value); setMensaje(""); setError("") }}
+                style={{ ...inputStyle, width: "min(100%, 230px)" }} />
+            {guardado !== undefined && costo !== guardado && <button type="button" disabled={guardando} onClick={() => void guardar()}
+                style={{ border: "1px solid #cbdccd", borderRadius: 8, padding: "9px 12px", background: "#fff", color: "#1b6b1a", cursor: "pointer", font: "inherit" }}>
+                {guardando ? "Guardando…" : "Guardar costo"}
+            </button>}
+        </div>
+        {mensaje && <span role="status" style={{ fontSize: 12, color: "#1b6b1a" }}>{mensaje}</span>}
+        {error && <span role="alert" style={{ fontSize: 12, color: "#b42318" }}>{error}</span>}
+    </div>
+}
+
 function ServiciosManager_ServicioForm({
     initial = ServiciosManager_FORM_EMPTY,
     accentColor,
@@ -1382,6 +1449,9 @@ function ServiciosManager_ServicioForm({
                             <input id="servicio-orden" className="svc-input" type="number" min={0} value={form.orden} onChange={(event) => set("orden")(event.target.value)} style={{ ...inputStyle, height: isMobile ? 38 : 40, fontSize: isMobile ? 14 : 15, paddingLeft: 14, marginTop: "auto" }} />
                         </div>
                     </div>
+
+                    {globalEdit && servicioId && <CostoPorTurno apiUrl={apiUrl} servicioId={servicioId}
+                        inputStyle={inputStyle} labelStyle={labelStyle} />}
 
                     {!employeeVariant && !employeeMode && !branch && profesionales.length > 0 && (
                         <div style={fieldStyle}>

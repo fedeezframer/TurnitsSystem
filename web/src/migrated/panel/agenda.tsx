@@ -28,6 +28,37 @@ function reprogramacionVencida(modal: any, ahora = Date.now()) {
         || instante(propuesta.fecha_propuesta, propuesta.hora_propuesta) <= ahora
 }
 
+function AsistenciaTurno({ baseUrl, id, ausente, onChange }: {
+    baseUrl: string; id: string; ausente: boolean; onChange: (ausente: boolean) => void
+}) {
+    const [guardando, setGuardando] = useState(false)
+    const [error, setError] = useState("")
+    async function guardar() {
+        if (guardando) return
+        setGuardando(true)
+        setError("")
+        try {
+            const slug = AgendaPanel_getSlug()
+            const token = AgendaPanel_getToken()
+            const url = baseUrl.replace(/\/+$/, "") + "/admin/turnos/" + encodeURIComponent(slug) + "/" + encodeURIComponent(id) + "/asistencia"
+            const response = await fetch(url, {
+                method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+                body: JSON.stringify({ ausente: !ausente }),
+            })
+            if (!response.ok) throw Error()
+            onChange(!ausente)
+        } catch { setError("No pudimos actualizar la asistencia.") }
+        finally { setGuardando(false) }
+    }
+    return <div className="agenda-asistencia">
+        <span>Asistencia{ausente && " · Ausente"}</span>
+        <button className="agenda-add" type="button" disabled={guardando} onClick={() => void guardar()}>
+            {guardando ? "Guardando…" : ausente ? "Quitar ausencia" : "Marcar ausente"}
+        </button>
+        {error && <p role="alert">{error}</p>}
+    </div>
+}
+
 function AgendaPanel(props: any) {
     const branchAdmin = useBranchAdmin()
     const {
@@ -781,6 +812,16 @@ function AgendaPanel(props: any) {
     // por la app siempre traen teléfono).
     const modalManual = !!modal && !modal.turno.telefono && !modal.turno.email
 
+    const asistencia = !branchAdmin && modal && modal.fecha < today && typeof modal.turno.ausente === "boolean"
+        && ["confirmado", "completado"].includes(modal.turno.estado) && <AsistenciaTurno
+        key={modal.turno.id} baseUrl={baseUrl} id={modal.turno.id} ausente={modal.turno.ausente}
+        onChange={ausente => {
+            const id = modal.turno.id
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ausente } } : actual)
+            setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: any) =>
+                turno.id === id ? { ...turno, ausente } : turno) })))
+        }} />
+
     const diasDeConsulta = fechaConsulta ? dias.filter(dia => dia.fecha === fechaConsulta) : dias
     const diasVisibles = sucursalFiltro === "todas" ? diasDeConsulta : diasDeConsulta.map(dia => ({
         ...dia,
@@ -828,7 +869,7 @@ function AgendaPanel(props: any) {
             </div>
 
             {calendario && modal && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
-                comprobante={comprobante} onClose={() => setModal(null)} />}
+                comprobante={comprobante} asistencia={asistencia} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
             <AnimatePresence>
@@ -1816,6 +1857,7 @@ function AgendaPanel(props: any) {
                                     )}
                                 </div>
                             )}
+                            {asistencia}
                         </motion.div>
                     </motion.div>
                 )}

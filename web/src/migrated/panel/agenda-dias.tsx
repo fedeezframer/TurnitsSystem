@@ -10,7 +10,7 @@ import "./agenda-dias.css"
 
 export type VistaAgenda = "calendario" | "turnos"
 type Turno = {
-    id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string
+    id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
     metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number
     reprogramacion_pendiente?: { id: string } | null
@@ -41,6 +41,7 @@ function nameOf(turno: Turno) {
     return [turno.nombre, turno.apellido].filter(Boolean).join(" ")
 }
 function statusOf(turno: Turno) {
+    if (turno.ausente) return "No asistió"
     if (turno.reprogramacion_pendiente) return "Reprogramación solicitada"
     if (AgendaPanel_esPendienteAprobacion(turno)) return "Por aprobar"
     return { confirmado: "Confirmado", completado: "Completado", pendiente: "Pendiente", no_asistio: "No asistió" }[turno.estado || ""] || ""
@@ -209,7 +210,7 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
     </section>
 }
 
-export function AgendaReservaDetalle({ turno, fecha, comprobante, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; onClose: () => void }) {
+export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; asistencia?: React.ReactNode; onClose: () => void }) {
     const dialog = React.useRef<HTMLDialogElement>(null)
     const title = React.useId()
     const finishClose = useNativeDialogExit(onClose)
@@ -241,6 +242,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, onClose }: { t
             {comprobante.error && <span role="status">{comprobante.error}</span>}
             {comprobante.url && <a href={comprobante.url} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
         </div>}
+        {asistencia}
         <details className="agenda-receipt">
             <summary>Comprobante de reserva</summary>
             <BookingReceipt turno={{ ...turno, fecha, slug: AgendaPanel_getSlug(), servicio_nombre: turno.servicio }} />

@@ -78,3 +78,16 @@
     .agenda-calendar-layout { transition:none; }
     .agenda-day-reservations { animation:none; }
 }
+.agenda-asistencia {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    border-top: 1px solid #e9ece9;
+    margin-top: 12px;
+    padding-top: 12px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.agenda-asistencia p { width: 100%; color: #b42318; margin: 0; }
