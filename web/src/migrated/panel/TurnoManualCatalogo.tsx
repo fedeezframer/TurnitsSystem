@@ -2,6 +2,8 @@ import { useEffect, useId, useState } from "react"
 import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle, ServiciosManager_parseDesc } from "./common"
 import "./turno-manual-catalogo.css"
 
+export type ManualProductQuantities = Record<string, number>
+
 type Item = {
     id: string
     nombre: string
@@ -74,8 +76,8 @@ export function ManualProductPicker({ url, token, professionalId, value, onChang
     url: string
     token: string
     professionalId?: string
-    value: string[]
-    onChange: (value: string[]) => void
+    value: ManualProductQuantities
+    onChange: (value: ManualProductQuantities) => void
 }) {
     const [catalog, setCatalog] = useState<Item[] | null>(null)
     const [error, setError] = useState(false)
@@ -99,30 +101,48 @@ export function ManualProductPicker({ url, token, professionalId, value, onChang
         (product.activo === true || product.activo === "true") &&
         (!product.owner_equipo_id || product.owner_equipo_id === professionalId)
     )
+    const units = Object.values(value).reduce((total, quantity) => total + quantity, 0)
+
+    function changeQuantity(product: Item, quantity: number) {
+        if (quantity < 0 || quantity > 99) return
+        const next = { ...value }
+        if (quantity === 0) delete next[product.id]
+        else next[product.id] = quantity
+        onChange(next)
+    }
+
     return (
         <div style={AgendaPanel_labelStyle}>
             <span>Productos comprados</span>
             <details className="manual-catalog-products">
                 <summary className="manual-catalog-row manual-catalog-trigger" style={AgendaPanel_inputStyle}>
-                    <span>{value.length === 0 ? "Elegí productos" : value.length === 1 ? "1 producto seleccionado" : `${value.length} productos seleccionados`}</span>
-                    <span className="manual-catalog-chevron" aria-hidden="true">⌄</span>
+                    <span>{units === 0 ? "Elegí productos" : units === 1 ? "1 unidad seleccionada" : `${units} unidades seleccionadas`}</span>
+                    <svg className="manual-catalog-chevron" aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="m2 4 4 4 4-4" /></svg>
                 </summary>
                 <div className="manual-catalog-list">
                     {error && <p role="status">No se pudieron cargar los productos.</p>}
                     {!error && !products && <p role="status">Cargando productos…</p>}
                     {products?.length === 0 && <p>No hay productos disponibles.</p>}
-                    {products?.map((product) => (
-                        <label key={product.id} className="manual-catalog-row">
-                            <CatalogItem item={product} />
-                            <input
-                                type="checkbox"
-                                checked={value.includes(product.id)}
-                                onChange={(event) => onChange(event.target.checked
-                                    ? [...value, product.id]
-                                    : value.filter((id) => id !== product.id))}
-                            />
-                        </label>
-                    ))}
+                    {products?.map((product) => {
+                        const quantity = value[product.id] || 0
+                        return (
+                            <div key={product.id} className="manual-product-option" data-selected={quantity > 0}>
+                                <button type="button" className="manual-catalog-row"
+                                    aria-label={quantity ? `Sumar una unidad de ${product.nombre}` : `Agregar ${product.nombre}`}
+                                    disabled={quantity >= 99}
+                                    onClick={() => changeQuantity(product, quantity + 1)}>
+                                    <CatalogItem item={product} />
+                                </button>
+                                {quantity > 0 && <div className="manual-product-stepper" role="group" aria-label={`Cantidad de ${product.nombre}`}>
+                                    <button type="button" aria-label={`Restar una unidad de ${product.nombre}`}
+                                        onClick={() => changeQuantity(product, quantity - 1)}>−</button>
+                                    <span aria-live="polite">{quantity}</span>
+                                    <button type="button" aria-label={`Sumar una unidad de ${product.nombre}`}
+                                        disabled={quantity >= 99} onClick={() => changeQuantity(product, quantity + 1)}>+</button>
+                                </div>}
+                            </div>
+                        )
+                    })}
                 </div>
             </details>
         </div>

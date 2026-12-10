@@ -2,7 +2,7 @@ import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos } from "./agenda-dias"
 import { BackButton } from "../../components/BackButton"
-import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
+import { ManualProductPicker, ManualServicePicker, type ManualProductQuantities } from "./TurnoManualCatalogo"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import BookingReceipt from "../../components/BookingReceipt"
 import whatsappLogo from "../../components/whatsapp-icon.svg"
@@ -616,7 +616,7 @@ function AgendaPanel(props: any) {
             fecha: AgendaPanel_hoyISO(),
             hora: "",
             servicio_id: "",
-            extra_ids: [],
+            extra_cantidades: {},
             equipo_id: branchAdmin?.equipo_id || "",
         })
         fetchServicios(branchAdmin?.equipo_id || "")
@@ -630,11 +630,11 @@ function AgendaPanel(props: any) {
     }
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
-    const setCampoNuevo = (campo: string, valor: string | string[]) => {
+    const setCampoNuevo = (campo: string, valor: string | ManualProductQuantities) => {
         setNuevo((prev: any) => ({
             ...prev,
             [campo]: valor,
-            ...(campo === "equipo_id" ? { extra_ids: [], servicio_id: "" } : {}),
+            ...(campo === "equipo_id" ? { extra_cantidades: {}, servicio_id: "" } : {}),
         }))
         if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
@@ -682,7 +682,8 @@ function AgendaPanel(props: any) {
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
                     servicio_id: nuevo.servicio_id || null,
-                    extra_ids: nuevo.extra_ids,
+                    extra_ids: Object.keys(nuevo.extra_cantidades),
+                    extra_cantidades: nuevo.extra_cantidades,
                     equipo_id: nuevo.equipo_id || null,
                     forzar,
                 }),
@@ -1980,8 +1981,8 @@ function AgendaPanel(props: any) {
                                             url={baseUrl.replace(/\/+$/, "") + "/admin/extras/" + AgendaPanel_getSlug()}
                                             token={AgendaPanel_getToken()}
                                             professionalId={nuevo.equipo_id}
-                                            value={nuevo.extra_ids}
-                                            onChange={(ids) => setCampoNuevo("extra_ids", ids)}
+                                            value={nuevo.extra_cantidades}
+                                            onChange={(ids) => setCampoNuevo("extra_cantidades", ids)}
                                         />
 
                                         <div

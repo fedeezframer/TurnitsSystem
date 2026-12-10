@@ -1,4 +1,4 @@
-import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
+import { ManualProductPicker, ManualServicePicker, type ManualProductQuantities } from "./TurnoManualCatalogo"
 import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
@@ -151,7 +151,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
     const [manualHora, setManualHora] = React.useState("")
     const [manualServicio, setManualServicio] = React.useState("")
-    const [manualProductos, setManualProductos] = React.useState<string[]>([])
+    const [manualProductos, setManualProductos] = React.useState<ManualProductQuantities>({})
     const [manualGuardando, setManualGuardando] = React.useState(false)
     const [manualError, setManualError] = React.useState("")
     const rootRef = React.useRef<HTMLDivElement>(null)
@@ -494,7 +494,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     fecha: manualFecha,
                     hora: manualHora,
                     servicio_id: manualServicio || null,
-                    extra_ids: manualProductos,
+                    extra_ids: Object.keys(manualProductos),
+                    extra_cantidades: manualProductos,
                     equipo_id: data?.perfil?.id,
                     forzar,
                 }),
@@ -855,7 +856,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             data?.servicios?.[0]?.id || ""
                                         )
                                         setManualError("")
-                                        setManualProductos([])
+                                        setManualProductos({})
                                         setManualAbierto(true)
                                     }}
                                     style={{
