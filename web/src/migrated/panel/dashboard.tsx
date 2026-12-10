@@ -1364,7 +1364,6 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
         if (false) {
             setData({
                 codigo: "K7M2QX9P",
-                link: "https://turnits.com/register?ref=K7M2QX9P",
                 reglas: { grupo: 3, turnos_min: 75, dias_premio: 30 },
                 como_invitado: {
                     completo: false,
@@ -1691,7 +1690,6 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                     </div>
                     <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                         {botonCopiar(data.codigo, "codigo", "Copiar código")}
-                        {data.link && botonCopiar(data.link, "link", "Copiar enlace")}
                     </div>
 
                     <p style={{ fontSize: 11, color: "#64748b" }}>Tus invitados pueden ingresarlo al final del registro de su negocio.</p>
@@ -1759,7 +1757,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                 }}
                             >
                                 Todavía no se registró nadie con tu código.
-                                Compartí tu link para armar tu primer grupo.
+                                Compartí tu código para armar tu primer grupo.
                             </div>
                         )}
                 </>
