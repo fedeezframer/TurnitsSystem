@@ -4597,6 +4597,10 @@ registerManualCredits({
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
     const { nombre, telefono, email, fecha, hora, servicio_id, forzar } = req.body || {};
+    const medio = req.body?.medio_cobro === undefined ? "efectivo" : req.body.medio_cobro;
+    if (!["none", "efectivo", "transferencia"].includes(medio)) {
+      return res.status(400).json({ success: false, error: "Elegí un medio de pago válido." });
+    }
     const solicitud = req.body?.solicitud_id || crypto.randomUUID();
     if (typeof solicitud !== "string" || !UUID_REGEX.test(solicitud)) return res.status(400).json({ error: "Solicitud inválida." });
     let { equipo_id } = req.body || {};
@@ -4702,6 +4706,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       }
     }
 
+    const cobrado = precio > 0 && medio !== "none";
     const filaTurno = {
       slug:            slugClean,
       equipo_id:       miembroManual?.id || null,
@@ -4717,23 +4722,18 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       precio_cobrado:  precio,
       extras:          [],
       monto_extras:    0,
-      // Un turno cargado a mano con servicio de precio se asienta como cobrado
-      // en efectivo (se acordó por fuera y se cobra en persona), igual que
-      // cuando el dueño aprueba un turno por efectivo: así el ingreso suma en
-      // el canal Efectivo, en el balance y en las métricas. Sin servicio o con
-      // precio 0 no hay nada que asentar y queda como "sin pago".
-      monto_pagado:    precio > 0 ? precio : 0,
+      monto_pagado:    cobrado ? precio : 0,
       estado:          "confirmado",
-      metodo_pago:     precio > 0 ? "efectivo" : "none",
-      pago_estado:     precio > 0 ? "aprobado" : "sin_pago",
-      ...(precio > 0 ? { fecha_pago: new Date().toISOString() } : {}),
+      metodo_pago:     cobrado ? medio : "none",
+      pago_estado:     cobrado ? "aprobado" : "sin_pago",
+      ...(cobrado ? { fecha_pago: new Date().toISOString() } : {}),
     };
 
     const comision = importeComisionTurnits > 0 ? {
       telefono_negocio: user.telefono || null,
       nombre_negocio: user.business_name || slugClean,
       servicio: servicioNombre || "Turno",
-      metodo_pago: "efectivo",
+      metodo_pago: filaTurno.metodo_pago,
       base_calculo: precio,
       tasa: configComisionPlan(user.plan, user.estado_suscripcion).tasa,
       importe: importeComisionTurnits,
@@ -4790,7 +4790,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       "id", "created_at", "fecha_pago", "fecha", "hora", "nombre", "apellido",
       "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
       "precio_cobrado", "presupuesto_detalle", "monto_pagado", "tipo_cobro", "porcentaje_sena",
-      "pago_estado", "metodo_pago", "estado", "email", "telefono", "notas", "extras",
+      "pago_estado", "metodo_pago", "comprobante_path", "estado", "email", "telefono", "notas", "extras",
       "monto_extras", "tc_gastados", "ausente", "ajuste_cobro",
     ].join(",");
 
@@ -4855,6 +4855,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         estado:         t.estado,
         ausente:        t.ausente,
         cobrado_centavos: montoDelTurno(t),
+        tiene_comprobante: Boolean(t.comprobante_path),
         email:          t.email,
         telefono:       t.telefono,
         notas:          t.notas || null,
