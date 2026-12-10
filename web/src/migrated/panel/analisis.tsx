@@ -4,7 +4,7 @@ import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import "./analisis.css"
 
 type Franja = { disponible: number; ocupado: number }
-type Punto = { fecha: string; hasta: string; nuevos: number; recurrentes: number }
+type Punto = { fecha: string; nuevos: number; recurrentes: number }
 type Analisis = {
     mes: string
     mesActual: string
@@ -74,11 +74,7 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
     const paso = Math.max(1, Math.ceil(maximo / 4))
     const x = (i: number) => puntos.length === 1 ? 346 : 66 + i / (puntos.length - 1) * 560
     const y = (v: number) => 207 - v / (paso * 4) * 184
-    const rango = (item: Punto) => {
-        const desde = Number(item.fecha.slice(8, 10))
-        const hasta = Number(item.hasta.slice(8, 10))
-        return desde === hasta ? String(desde) : desde + "–" + hasta
-    }
+    const etiqueta = (i: number) => "Sem " + (i + 1)
     const anchoCelda = 560 / Math.max(1, puntos.length - 1)
     const series = [
         { nombre: "Nuevos", color: colores.azul, clave: "nuevos" },
@@ -99,15 +95,15 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
                         fill={serie.color} stroke="#f9f9f9" strokeWidth="1.5" />)}
                 </g>)}
                 {puntos.map((p,i) => <g className="analisis-punto" key={p.fecha} tabIndex={0} role="button"
-                    aria-label={"Semana " + rango(p) + " · " + p.nuevos + " nuevos y " + p.recurrentes + " recurrentes"}
+                    aria-label={etiqueta(i) + " · " + p.nuevos + " nuevos y " + p.recurrentes + " recurrentes"}
                     onPointerEnter={() => setIndice(i)} onFocus={() => setIndice(i)} onClick={() => setIndice(i)}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setIndice(i) } }}>
                     <rect x={Math.max(34, x(i) - anchoCelda / 2)} y="14" width={Math.min(anchoCelda, 676 - Math.max(34, x(i) - anchoCelda / 2))} height="201" fill="transparent" />
-                    <text x={x(i)} y="229" textAnchor="middle">{rango(p)}</text>
+                    <text x={x(i)} y="229" textAnchor="middle">{etiqueta(i)}</text>
                 </g>)}
             </svg>
             {ultimo && indice !== undefined && <div className="analisis-tooltip" style={{ "--analisis-tooltip-anchor": (100 * x(indice) / 692) + "%" } as CSSProperties}>
-                <strong>Semana {rango(ultimo)}</strong><Leyenda items={series.map(serie => ({ ...serie, valor: ultimo[serie.clave] }))} />
+                <strong>{etiqueta(indice)}</strong><Leyenda items={series.map(serie => ({ ...serie, valor: ultimo[serie.clave] }))} />
             </div>}
         </div>
         <Leyenda items={[...series]} />
