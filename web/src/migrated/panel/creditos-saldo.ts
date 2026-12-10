@@ -7,6 +7,7 @@ export type Creditos = {
     saldo: { incluidos: number; adicionales: number; cupo: number }
     paquetes: Paquete[]
     compra_disponible: boolean
+    ultima_compra?: { creditos: number } | null
 }
 
 export function creditosUrl(baseUrl: string, slug: string) {

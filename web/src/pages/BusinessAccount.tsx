@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router"
@@ -8,6 +8,8 @@ import { MenuCuentaEliminarModal } from "../migrated/panel/cuenta"
 import { TurnitsPlanIcon } from "../migrated/panel/shared"
 import { selectStoredSession, verifyStoredSession, type SessionVerification, type StoredSession } from "../shared/session-startup"
 import { applyAccountAppearance, fetchAccountPreferences, saveAccountPreference, type AccountPreferences } from "../shared/account-preferences"
+
+const CreditosCuenta = lazy(() => import("../migrated/panel/creditos-cuenta"))
 
 type Identity = NonNullable<SessionVerification["data"]>
 type Settings = { nombre_persona: string; apellido: string; telefono: string; business_name: string; mp_status?: string; acepta_transferencia?: boolean; acepta_efectivo?: boolean }
@@ -295,6 +297,7 @@ function PlanSection({ session, identity }: { session: StoredSession; identity: 
     </div>
     {!account.cancelacion_programada && <p style={{ ...muted, marginTop: 24 }}>Tu plan y sus funciones siguen activos hasta la fecha indicada.</p>}
     {identity.suscripcion?.vencida && <div style={{ color: "var(--account-danger)" }}>La agenda está pausada hasta que regularices tu plan o pases a Gratis.</div>}
+    {!account.vencida && <Suspense fallback={null}><CreditosCuenta baseUrl={appConfig.apiUrl} slug={session.slug} token={session.token} /></Suspense>}
     {createPortal(<AnimatePresence>{confirmCancel && <motion.div className="turnits-account-cancel-overlay" initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reducedMotion ? 0 : .2 }}><div className="turnits-account-cancel-dialog" onKeyDown={event => { if (event.key === "Escape" && !cancelling) setConfirmCancel(false) }} role="alertdialog" aria-modal="true" aria-labelledby="cancel-plan-title" aria-describedby="cancel-plan-description"><h2 id="cancel-plan-title">Cancelar suscripción</h2><p id="cancel-plan-description">Tu Plan {planNames[account.plan]} seguirá activo hasta el {Number.isFinite(expiration) ? dateFormat.format(expiration) : "fin del período contratado"}. Al finalizar ese período, pasará automáticamente a Gratis y no se harán más cobros. Las funciones exclusivas de tu plan dejarán de estar disponibles.</p>{cancelError && <p role="alert" style={{ color: "var(--account-danger)" }}>{cancelError}</p>}<div className="turnits-account-cancel-actions"><button type="button" autoFocus style={button} onClick={scheduleCancellation} disabled={cancelling}>Confirmar cancelación</button><button type="button" style={action} onClick={() => setConfirmCancel(false)} disabled={cancelling}>Volver</button></div></div></motion.div>}</AnimatePresence>, document.body)}
   </>
 }

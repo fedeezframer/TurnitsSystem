@@ -965,6 +965,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         Gestionar suscripción
                     </button>
                 </div>}
+                {publicPage && sessionCatalog && cuenta && !cuenta.vencida && !gestionRenovacion &&
+                    <React.Suspense fallback={null}><CreditosCuenta baseUrl={api} slug={sessionCatalog.slug} token={sessionCatalog.token} /></React.Suspense>}
     </>;
     const content = <>
         <style>{`

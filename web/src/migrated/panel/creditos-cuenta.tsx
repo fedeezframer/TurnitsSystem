@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { BackButton } from "../../components/BackButton"
 import { createPortal } from "react-dom"
 import { cargarCreditos, creditosActualizados, creditosUrl, type Creditos, type Paquete } from "./creditos-saldo"
@@ -12,17 +12,24 @@ const pesos = new Intl.NumberFormat("es-AR", {
 const precioUnitario = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 })
 
 export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
-    baseUrl: string; slug: string; token: string; onClose: () => void
+    baseUrl: string; slug: string; token: string; onClose?: () => void
 }) {
+    const titulo = useId()
+    const paquetesTitulo = useId()
+    const inline = !onClose
     const [datos, setDatos] = useState<Creditos>()
     const [compra, setCompra] = useState<number>()
     const [aviso, setAviso] = useState("")
     const [error, setError] = useState("")
     const dialogo = useRef<HTMLDialogElement>(null)
+    const seccion = useRef<HTMLElement>(null)
     const bloqueado = useRef(false)
     const url = creditosUrl(baseUrl, slug)
 
-    useEffect(() => { dialogo.current?.showModal() }, [])
+    useEffect(() => {
+        if (!inline) dialogo.current?.showModal()
+        if (inline && window.location.hash === "#creditos") seccion.current?.scrollIntoView({ block: "start" })
+    }, [inline])
 
     useEffect(() => {
         if (!slug || !token) return
@@ -53,7 +60,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
                     if (intento < 8) timer = window.setTimeout(() => void consultarCompra(intento + 1), 3000)
                 }
             } catch {
-                if (!controller.signal.aborted) setAviso("No pudimos consultar el pago. Volvé a abrir la agenda para revisar el saldo.")
+                if (!controller.signal.aborted) setAviso("No pudimos consultar el pago. Volvé a abrir Créditos para revisar el saldo.")
             }
         }
         void cargar().catch(() => { if (!controller.signal.aborted) setError("No pudimos consultar el saldo.") })
@@ -70,7 +77,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
             const response = await fetch(url + "/compra", {
                 method: "POST",
                 headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-                body: JSON.stringify({ creditos: paquete.creditos }),
+                body: JSON.stringify({ creditos: paquete.creditos, ...(inline && { origen: "cuenta" }) }),
             })
             const data = await response.json()
             if (!response.ok) throw Error(data.error)
@@ -84,42 +91,52 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
         }
     }
 
+    const content = <div className="turnits-creditos-content">
+        <header className="turnits-creditos-header">
+            <div>
+                <h2 id={titulo}>Créditos</h2>
+                <p>Para registrar turnos manuales.</p>
+            </div>
+            {onClose && <BackButton onClick={onClose} aria-label="Cerrar créditos" />}
+        </header>
+        {datos ? <p className="turnits-creditos-saldo">
+            <img src="/assets/account/akar-icons_ticket.svg" width="18" height="18" alt="" />
+            <span><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> créditos disponibles</span>
+        </p> : !error && <p role="status">Consultando saldo…</p>}
+        {aviso && <p role="status">{aviso}</p>}
+        {datos?.compra_disponible && datos.paquetes.length > 0 && <section aria-labelledby={paquetesTitulo}>
+            <h3 id={paquetesTitulo}>Comprar créditos</h3>
+            <ul className="turnits-creditos-paquetes">
+                {datos.paquetes.map(paquete => {
+                    const ultimaCompra = paquete.creditos === datos.ultima_compra?.creditos
+                    const recomendado = paquete.creditos === 125 && !ultimaCompra
+                    return <li key={paquete.creditos} data-recomendado={recomendado} data-ultima-compra={ultimaCompra}>
+                        {(ultimaCompra || recomendado) && <span className="turnits-creditos-destacado">
+                            {ultimaCompra ? "Última compra" : "Recomendado"}
+                        </span>}
+                        <div className="turnits-creditos-paquete">
+                            <h4>{paquete.creditos} créditos</h4>
+                            <strong>{pesos.format(paquete.precio_ars)}</strong>
+                            <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
+                        </div>
+                        <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
+                            onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
+                            {compra === paquete.creditos ? "Abriendo…" : "Comprar"}
+                        </button>
+                    </li>
+                })}
+            </ul>
+        </section>}
+        {error && <p role="alert">{error}</p>}
+    </div>
+
+    if (inline) return <section ref={seccion} id="creditos" className="turnits-creditos-inline" aria-labelledby={titulo}>{content}</section>
+
     return createPortal(
-        <dialog ref={dialogo} className="turnits-creditos-dialog" aria-labelledby="cuenta-creditos-title"
+        <dialog ref={dialogo} className="turnits-creditos-dialog" aria-labelledby={titulo}
             onCancel={event => { event.preventDefault(); onClose() }}
             onClick={event => { if (event.target === event.currentTarget) onClose() }}>
-            <div className="turnits-creditos-content">
-                <header className="turnits-creditos-header">
-                    <div>
-                        <h2 id="cuenta-creditos-title">Créditos</h2>
-                        <p>Para registrar turnos manuales.</p>
-                    </div>
-                    <BackButton onClick={onClose} aria-label="Cerrar créditos" />
-                </header>
-                {datos ? <p className="turnits-creditos-saldo">
-                    <img src="/assets/account/akar-icons_ticket.svg" width="18" height="18" alt="" />
-                    <span><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> créditos disponibles</span>
-                </p> : !error && <p role="status">Consultando saldo…</p>}
-                {aviso && <p role="status">{aviso}</p>}
-                {datos?.compra_disponible && datos.paquetes.length > 0 && <section aria-labelledby="creditos-paquetes-titulo">
-                    <h3 id="creditos-paquetes-titulo">Comprar créditos</h3>
-                    <ul className="turnits-creditos-paquetes">
-                        {datos.paquetes.map(paquete => <li key={paquete.creditos} data-recomendado={paquete.creditos === 125}>
-                            {paquete.creditos === 125 && <span className="turnits-creditos-destacado">Recomendado</span>}
-                            <div className="turnits-creditos-paquete">
-                                <h4>{paquete.creditos} créditos</h4>
-                                <strong>{pesos.format(paquete.precio_ars)}</strong>
-                                <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
-                            </div>
-                            <button className="turnits-creditos-buy" type="button" disabled={compra !== undefined}
-                                onClick={() => void comprar(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
-                                {compra === paquete.creditos ? "Abriendo…" : "Comprar"}
-                            </button>
-                        </li>)}
-                    </ul>
-                </section>}
-                {error && <p role="alert">{error}</p>}
-            </div>
+            {content}
         </dialog>, document.body
     )
 }
