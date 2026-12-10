@@ -4605,7 +4605,7 @@ registerManualCredits({
 
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
-    const { nombre, telefono, email, fecha, hora, servicio_id, forzar, extra_ids = [] } = req.body || {};
+    const { nombre, telefono, email, fecha, hora, servicio_id, forzar, extra_ids = [], extra_cantidades = {} } = req.body || {};
     const senaCentavos = req.body?.sena_centavos;
     const medio = req.body?.medio_cobro === undefined ? "efectivo" : req.body.medio_cobro;
     if (!["none", "efectivo", "transferencia"].includes(medio)) {
@@ -4682,8 +4682,14 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     if (!Array.isArray(extra_ids) || extra_ids.some((id) => typeof id !== "string" || !UUID_REGEX.test(id))) {
       return res.status(400).json({ success: false, error: "Seleccioná productos válidos." });
     }
-    const { extras, montoExtras } = await resolverExtras(slugClean, null, extra_ids, null, miembroManual?.id, req);
-    if (extras.length !== new Set(extra_ids).size) {
+    const productosSeleccionados = new Set(extra_ids);
+    if (!extra_cantidades || typeof extra_cantidades !== "object" || Array.isArray(extra_cantidades) ||
+        Object.entries(extra_cantidades).some(([id, cantidad]) =>
+          !productosSeleccionados.has(id) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > 99)) {
+      return res.status(400).json({ success: false, error: "Las cantidades de productos deben estar entre 1 y 99." });
+    }
+    const { extras, montoExtras } = await resolverExtras(slugClean, null, extra_ids, extra_cantidades, miembroManual?.id, req);
+    if (extras.length !== productosSeleccionados.size) {
       return res.status(400).json({ success: false, error: "Algún producto ya no está disponible para este turno." });
     }
 
