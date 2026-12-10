@@ -8,6 +8,7 @@ type Turno = {
     cliente: string
     estado: string
     importe: number
+    computado_centavos?: number
     finalizado: boolean
     ausente?: boolean
     precio: number
@@ -32,6 +33,7 @@ function estado(turno: Turno) {
     if (turno.estado === "cancelado") return "Cancelado"
     if (turno.estado === "pendiente") return "Pendiente de confirmación"
     if (turno.ausente) return "No asistió"
+    if (turno.precio > 0 && (turno.computado_centavos ?? turno.importe) >= turno.precio) return "Pago completo"
     if (turno.ajuste?.pagos?.length) return "Cobro registrado en Agenda"
     if (turno.ajuste) return opciones[turno.ajuste.tipo]
     if (turno.estado === "no_asistio") return "No asistió"
@@ -86,7 +88,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 }
                 if (controller.signal.aborted || version !== revision.current) return
                 const actividad = json as Actividad
-                const firma = JSON.stringify([actividad.fecha, actividad.cobros, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe])])
+                const firma = JSON.stringify([actividad.fecha, actividad.cobros, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe, turno.computado_centavos])])
                 if (actividadAnterior && firma !== actividadAnterior) void actualizarResumen.current(true)
                 actividadAnterior = firma
                 setData(actividad)
@@ -202,7 +204,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                     <div className="fin-caja-recorte">
                         <div className="fin-caja-detalle">
                             <p>Total <strong>{money(turno.precio)}</strong> · Recibido <strong>{money(turno.importe)}</strong>
-                                {turno.estado !== "cancelado" && <> · Saldo pendiente <strong>{money(Math.max(0, turno.precio - turno.importe))}</strong></>}
+                                {turno.estado !== "cancelado" && <> · Saldo pendiente <strong>{money(Math.max(0, turno.precio - (turno.computado_centavos ?? turno.importe)))}</strong></>}
                                 {turno.pago_verificado > 0 && <> · Mercado Pago confirmó <strong>{money(turno.pago_verificado)}</strong></>}</p>
                             {editable(turno) && <form className="fin-caja-editor" onSubmit={event => {
                                 event.preventDefault()

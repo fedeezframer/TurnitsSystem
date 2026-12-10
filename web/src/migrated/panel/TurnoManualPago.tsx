@@ -32,7 +32,7 @@ export function TurnoManualPago({ pago, onChange, disabled, total, porcentaje }:
             <select value={pago.modo} style={AgendaPanel_inputStyle} onChange={event =>
                 onChange({ ...pago, modo: event.target.value as Recibido["modo"] })}>
                 <option value="none">Aún no recibí un pago</option>
-                <option value="total">Total del servicio</option>
+                <option value="total">Pago completo</option>
                 <option value="sena">Seña</option>
                 <option value="otro">Otro importe</option>
             </select>

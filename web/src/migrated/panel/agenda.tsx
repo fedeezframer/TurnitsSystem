@@ -236,7 +236,14 @@ function AgendaPanel(props: any) {
             const data = await res.json()
             if (data.success && requestId === agendaRequestId.current) {
                 setToday(data.hoy || AgendaPanel_hoyISO())
-                setDias(data.dias || [])
+                const diasActualizados = data.dias || []
+                setDias(diasActualizados)
+                setModal((actual: any) => {
+                    if (!actual) return actual
+                    const dia = diasActualizados.find((item: any) => item.fecha === actual.fecha)
+                    const turno = dia?.turnos.find((item: Turno) => item.id === actual.turno.id)
+                    return turno ? { ...actual, turno } : actual
+                })
                 setError("")
             }
         } catch {
@@ -831,13 +838,13 @@ function AgendaPanel(props: any) {
     const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
         slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
-        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos}
+        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
         editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
         onCobro={cobrado_centavos => {
             const id = modal.turno.id
-            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos: cobrado_centavos } } : actual)
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos: Math.max(cobrado_centavos, modal.turno.computado_centavos ?? 0) } } : actual)
             setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
-                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos: cobrado_centavos } : turno) })))
+                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos: Math.max(cobrado_centavos, modal.turno.computado_centavos ?? 0) } : turno) })))
             window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
         }} />
 
