@@ -180,7 +180,11 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
     const [revision, setRevision] = useState(0)
     const [mes, setMes] = useState("")
     const [cargandoMes, setCargandoMes] = useState(false)
-    const actualizar = () => setRevision(numero => numero + 1)
+    const actualizar = useCallback(() => setRevision(numero => numero + 1), [])
+    useEffect(() => {
+        window.addEventListener("turno_actualizado", actualizar)
+        return () => window.removeEventListener("turno_actualizado", actualizar)
+    }, [actualizar])
     const request: RequestAnalysis = useCallback(async (ruta, options) => {
         const slug = AgendaPanel_getSlug()
         const token = AgendaPanel_getToken()

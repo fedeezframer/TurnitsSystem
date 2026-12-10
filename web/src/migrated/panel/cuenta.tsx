@@ -1215,6 +1215,7 @@ function MenuCuenta({
     const [email, setEmail] = React.useState("")
     const [plan, setPlan] = React.useState("")
     const [borrarAbierto, setBorrarAbierto] = React.useState(false)
+    const [creditosAbierto, setCreditosAbierto] = React.useState(false)
     const [planesAbierto, setPlanesAbierto] = React.useState(false)
 
     const triggerRef = React.useRef<HTMLButtonElement>(null)
@@ -1365,6 +1366,12 @@ function MenuCuenta({
 
     return (
         <>
+            {creditosAbierto && <React.Suspense fallback={null}>
+                <CreditosCuenta baseUrl={api} slug={MenuFooter_getSlug()} token={MenuFooter_getToken()} onClose={() => {
+                    setCreditosAbierto(false)
+                    window.requestAnimationFrame(() => triggerRef.current?.focus())
+                }} />
+            </React.Suspense>}
             <style>{`.tn-cuenta-name > div { overflow: hidden; text-overflow: ellipsis; }`}</style>
             <button
                 ref={triggerRef}
@@ -1496,6 +1503,11 @@ function MenuCuenta({
                                         </div>
                                     )}
 
+                                    <MenuCuentaItem
+                                        icon={<img src="/assets/account/akar-icons_ticket.svg" width={18} height={18} alt="" />}
+                                        label="Comprar créditos"
+                                        onClick={() => { cerrar(); setCreditosAbierto(true) }}
+                                    />
                                     <MenuCuentaItem
                                         icon={MenuCuentaIconPlanes}
                                         label="Planes"

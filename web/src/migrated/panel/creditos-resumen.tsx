@@ -1,17 +1,15 @@
 import * as React from "react"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { cargarCreditos, creditosActualizados } from "./creditos-saldo"
-import CreditosCuenta from "./creditos-cuenta"
+import "./creditos-cuenta.css"
 
 export default function MenuFooterCreditos({ baseUrl }: { baseUrl: string }) {
     const [saldo, setSaldo] = React.useState<number>()
-    const [abierto, setAbierto] = React.useState(false)
-    const boton = React.useRef<HTMLButtonElement>(null)
     const slug = MenuFooter_getSlug()
     const token = MenuFooter_getToken()
 
     React.useEffect(() => {
-        if (abierto || !slug || !token) return
+        if (!slug || !token) return
         let controller: AbortController | undefined
         function actualizarSaldo() {
             controller?.abort()
@@ -31,27 +29,15 @@ export default function MenuFooterCreditos({ baseUrl }: { baseUrl: string }) {
             window.removeEventListener("turno_actualizado", actualizarSaldo)
             window.removeEventListener(creditosActualizados, actualizarSaldo)
         }
-    }, [abierto, baseUrl, slug, token])
+    }, [baseUrl, slug, token])
 
     if (!slug || !token) return null
 
-    return <>
-        <button ref={boton} type="button" className="turnits-creditos-resumen" aria-haspopup="dialog"
-            aria-label={saldo === undefined ? "Créditos" : "Créditos, " + saldo.toLocaleString("es-AR") + " disponibles"}
-            onClick={() => setAbierto(true)}>
-            <span className="turnits-creditos-resumen-icono" aria-hidden="true">
-                <img src="/assets/account/akar-icons_ticket.svg" width="18" height="18" alt="" />
-            </span>
-            <span className="turnits-creditos-resumen-texto">
-                <strong>Créditos</strong>
-                <small>Turnos manuales</small>
-            </span>
-            <span className="turnits-creditos-resumen-saldo" aria-hidden="true">{saldo?.toLocaleString("es-AR") ?? "—"}</span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
-        </button>
-        {abierto && <CreditosCuenta baseUrl={baseUrl} slug={slug} token={token} onClose={() => {
-                setAbierto(false)
-                window.requestAnimationFrame(() => boton.current?.focus())
-            }} />}
-    </>
+    return <div className="turnits-creditos-resumen">
+        <span>Créditos</span>
+        <span className="turnits-creditos-resumen-saldo" aria-label={saldo === undefined
+            ? "Saldo pendiente" : saldo.toLocaleString("es-AR") + " disponibles"}>
+            {saldo?.toLocaleString("es-AR") ?? "—"}
+        </span>
+    </div>
 }

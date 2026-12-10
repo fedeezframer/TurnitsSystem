@@ -821,6 +821,7 @@ function AgendaPanel(props: any) {
         setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ausente } } : actual)
         setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
             turno.id === id ? { ...turno, ausente } : turno) })))
+        window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
     }
 
     async function ejecutarAccion(turno: Turno, fecha: string, accion: "asistencia" | "cancelar") {

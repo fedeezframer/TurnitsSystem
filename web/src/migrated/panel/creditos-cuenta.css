@@ -22,39 +22,16 @@
 .turnits-creditos-buy:disabled { opacity: .6; cursor: default; }
 
 .turnits-creditos-resumen {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    display: flex;
     align-items: center;
-    gap: 9px;
-    width: 100%;
-    min-height: 52px;
-    padding: 7px 9px;
-    border: 1px solid #d6e7d7;
-    border-radius: 12px;
-    background: #f4faf4;
-    color: #233725;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 20px;
+    color: var(--turnits-ink, #344438);
+    font-size: 15px;
+    line-height: 1.35;
 }
-.turnits-creditos-resumen:hover { background: #eaf5e9; border-color: #a4c7a5; }
-.turnits-creditos-resumen:focus-visible { outline: 2px solid #176b24; outline-offset: 2px; }
-.turnits-creditos-resumen-icono {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: #e2f0e1;
-}
-.turnits-creditos-resumen-texto { display: grid; gap: 1px; }
-.turnits-creditos-resumen-texto strong { font-size: 13px; font-weight: 650; }
-.turnits-creditos-resumen-texto small { font-size: 11px; color: #4f6150; }
 .turnits-creditos-resumen-saldo {
-    font-size: 19px;
-    font-weight: 700;
+    color: var(--turnits-muted, #626a62);
     font-variant-numeric: tabular-nums;
-    line-height: 1;
-    color: #176b24;
 }
-.turnits-creditos-resumen > svg { color: #557056; }
