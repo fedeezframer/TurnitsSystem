@@ -8,6 +8,8 @@ type Turno = {
     cliente: string
     estado: string
     importe: number
+    computado_centavos?: number
+    ausente?: boolean
     finalizado: boolean
     precio: number
     pago_registrado: number
@@ -28,6 +30,7 @@ const editable = (turno: Turno) => ["confirmado", "completado", "no_asistio"].in
 function estado(turno: Turno) {
     if (turno.estado === "cancelado") return "Cancelado"
     if (turno.estado === "pendiente") return "Pendiente de confirmación"
+    if (turno.precio > 0 && (turno.computado_centavos ?? turno.importe) >= turno.precio && !turno.ausente && turno.estado !== "no_asistio") return "Pago completo"
     if (turno.ajuste) return opciones[turno.ajuste.tipo]
     if (turno.estado === "no_asistio") return "No asistió"
     if (turno.finalizado) return "Finalizado · automático"
@@ -81,7 +84,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 }
                 if (controller.signal.aborted || version !== revision.current) return
                 const actividad = json as Actividad
-                const firma = JSON.stringify([actividad.fecha, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe])])
+                const firma = JSON.stringify([actividad.fecha, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe, turno.computado_centavos])])
                 if (actividadAnterior && firma !== actividadAnterior) void actualizarResumen.current(true)
                 actividadAnterior = firma
                 setData(actividad)

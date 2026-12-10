@@ -1,3 +1,4 @@
+import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos } from "./agenda-dias"
 import { BackButton } from "../../components/BackButton"
@@ -181,7 +182,14 @@ function AgendaPanel(props: any) {
             const data = await res.json()
             if (data.success && requestId === agendaRequestId.current) {
                 setToday(data.hoy || AgendaPanel_hoyISO())
-                setDias(data.dias || [])
+                const diasActualizados = data.dias || []
+                setDias(diasActualizados)
+                setModal((actual: any) => {
+                    if (!actual) return actual
+                    const dia = diasActualizados.find((item: any) => item.fecha === actual.fecha)
+                    const turno = dia?.turnos.find((item: { id: string }) => item.id === actual.turno.id)
+                    return turno ? { ...actual, turno } : actual
+                })
                 setError("")
             }
         } catch {
@@ -747,6 +755,19 @@ function AgendaPanel(props: any) {
     // Turno cargado a mano: no tiene teléfono ni email (las reservas
     // por la app siempre traen teléfono).
     const modalManual = !!modal && !modal.turno.telefono && !modal.turno.email
+
+    const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
+        key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
+        slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
+        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} porcentaje={Number(modal.turno.porcentaje_sena)}
+        editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
+        onCobro={cobrado_centavos => {
+            const id = modal.turno.id
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos: Math.max(cobrado_centavos, modal.turno.computado_centavos ?? 0) } } : actual)
+            setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: any) =>
+                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos: Math.max(cobrado_centavos, modal.turno.computado_centavos ?? 0) } : turno) })))
+            window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
+        }} />
 
     const diasVisibles = sucursalFiltro === "todas" ? dias : dias.map(dia => ({
         ...dia,
@@ -1774,6 +1795,7 @@ function AgendaPanel(props: any) {
                                     )}
                                 </div>
                             )}
+                            {cobro}
                         </motion.div>
                     </motion.div>
                 )}
