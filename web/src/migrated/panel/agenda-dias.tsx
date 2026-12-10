@@ -329,15 +329,15 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
                 <h2 tabIndex={-1} ref={enfocarHistorial}>Historial de turnos</h2>
             </header>}
             <div className="svc-toolbar agenda-turn-toolbar">
-                {onCreateTurno && <button className="svc-create-button" type="button" onClick={onCreateTurno}>
-                    Crear turno <span aria-hidden="true">+</span>
-                </button>}
                 <div className="svc-toolbar-filters" role="group" aria-label="Filtrar turnos por estado">
                     {filtrosTurnos.map(({ id, label }) =>
                         <button key={id} type="button" className={"svc-filter-button" + (filtro === id ? " is-active" : "")}
                             aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{label}</button>)}
                 </div>
                 <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />
+                {onCreateTurno && <button className="svc-create-button" type="button" onClick={onCreateTurno}>
+                    Crear turno <span aria-hidden="true">+</span>
+                </button>}
             </div>
             {accion.mensaje && <p className="agenda-empty-note" role={accion.error ? "alert" : "status"}>{accion.mensaje}</p>}
             {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
