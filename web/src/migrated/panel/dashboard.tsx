@@ -902,7 +902,7 @@ function TurnitsDashboard_ReferralPromo({
                     }}
                 >
                     Compartí tu código con otros negocios. Cuando cada uno completa
-                    75 reservas con pago verificado y comisión de Turnits, todos ganan 30 días de Básico.
+                    75 turnos, manuales o reservados, que generen comisión para Turnits, todos ganan 30 días de Básico.
                 </div>
             </div>
             <div style={{ position: "relative" }}>
@@ -1645,7 +1645,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                 }}
             >
                 Cuando los {reglas.grupo} negocios de un grupo llegan a{" "}
-                {reglas.turnos_min} reservas completadas con pago verificado y comisión de Turnits, cada uno gana {reglas.dias_premio}{" "}
+                {reglas.turnos_min} turnos completados, manuales o reservados, que generen comisión para Turnits, cada uno gana {reglas.dias_premio}{" "}
                 días de Básico.
             </div>
 
