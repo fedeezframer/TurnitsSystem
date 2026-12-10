@@ -1,3 +1,4 @@
+import { emptyManualPhone, manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker, type ManualProductQuantities } from "./TurnoManualCatalogo"
 import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
@@ -148,7 +149,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     }>({ url: "", loading: false, error: "" })
     const [manualAbierto, setManualAbierto] = React.useState(false)
     const [manualNombre, setManualNombre] = React.useState("")
-    const [manualTelefono, setManualTelefono] = React.useState("")
+    const [manualTelefono, setManualTelefono] = React.useState(emptyManualPhone)
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
     const [manualHora, setManualHora] = React.useState("")
     const [manualServicio, setManualServicio] = React.useState("")
@@ -480,6 +481,12 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             )
             return
         }
+        const telefono = manualPhoneNumber(manualTelefono)
+        if (manualTelefono.digits && !telefono) {
+            setManualError("Revisá el teléfono y el país seleccionado.")
+            return
+        }
+
         setManualGuardando(true)
         setManualError("")
         try {
@@ -492,7 +499,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 body: JSON.stringify({
                     slug,
                     nombre: manualNombre.trim(),
-                    telefono: manualTelefono.trim(),
+                    telefono,
                     fecha: manualFecha,
                     hora: manualHora,
                     servicio_id: manualServicio || null,
@@ -520,7 +527,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 throw new Error(body.error || "No se pudo agendar el turno.")
             setManualAbierto(false)
             setManualNombre("")
-                                        setManualTelefono("")
+                                        setManualTelefono(emptyManualPhone)
             setManualHora("")
             setManualServicio("")
             await cargar()
@@ -1183,11 +1190,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         style={AgendaPanel_inputStyle}
                                     />
                                 </label>
-                                <label style={AgendaPanel_labelStyle}>
-                                    Teléfono (opcional)
-                                    <input type="tel" autoComplete="tel" value={manualTelefono} maxLength={30} style={AgendaPanel_inputStyle}
-                                        onChange={event => setManualTelefono(event.target.value)} />
-                                </label>
+                                <ManualPhoneField value={manualTelefono} onChange={setManualTelefono} />
                                 {(data?.servicios || []).length > 0 && (
                                     <ManualServicePicker services={data.servicios} value={manualServicio}
                                         onChange={setManualServicio} />

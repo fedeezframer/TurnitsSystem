@@ -1,3 +1,4 @@
+import { emptyManualPhone, manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos } from "./agenda-dias"
@@ -620,7 +621,7 @@ function AgendaPanel(props: any) {
         setNuevoOk(false)
         setNuevo({
             nombre: "",
-            telefono: "",
+            telefono: emptyManualPhone,
             fecha: AgendaPanel_hoyISO(),
             hora: "",
             servicio_id: "",
@@ -638,7 +639,7 @@ function AgendaPanel(props: any) {
     }
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
-    const setCampoNuevo = (campo: string, valor: string | ManualProductQuantities) => {
+    const setCampoNuevo = (campo: string, valor: string | ManualProductQuantities | typeof emptyManualPhone) => {
         setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
         if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
@@ -667,6 +668,12 @@ function AgendaPanel(props: any) {
             return
         }
 
+        const telefono = manualPhoneNumber(nuevo.telefono)
+        if (nuevo.telefono.digits && !telefono) {
+            setNuevoError("Revisá el teléfono y el país seleccionado.")
+            return
+        }
+
         nuevoGuardandoRef.current = true
         setNuevoGuardando(true)
         setNuevoError("")
@@ -683,7 +690,7 @@ function AgendaPanel(props: any) {
                 body: JSON.stringify({
                     slug,
                     nombre: nuevo.nombre.trim(),
-                    telefono: nuevo.telefono.trim(),
+                    telefono,
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
                     servicio_id: nuevo.servicio_id || null,
@@ -1977,11 +1984,7 @@ function AgendaPanel(props: any) {
                                             </label>
                                         )}
 
-                                        <label style={AgendaPanel_labelStyle}>
-                                            Teléfono (opcional)
-                                            <input type="tel" autoComplete="tel" value={nuevo.telefono} maxLength={30} style={AgendaPanel_inputStyle}
-                                                onChange={event => setCampoNuevo("telefono", event.target.value)} />
-                                        </label>
+                                        <ManualPhoneField value={nuevo.telefono} onChange={value => setCampoNuevo("telefono", value)} />
                                         {servicios.length > 0 && (
                                             <ManualServicePicker services={servicios} value={nuevo.servicio_id}
                                                 onChange={(id) => setCampoNuevo("servicio_id", id)} />
