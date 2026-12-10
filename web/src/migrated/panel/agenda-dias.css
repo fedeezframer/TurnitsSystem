@@ -84,3 +84,11 @@
 .agenda-cobro-form label { display: grid; gap: 5px; color: #576957; font-size: 13px; }
 .agenda-cobro-form :is(input,select) { width: 100%; min-width: 0; min-height: 38px; padding: 6px 8px; border: 1px solid #d7e5d5; border-radius: 8px; background: white; color: #244629; font: inherit; }
 .agenda-cobro-form .agenda-payment-actions { grid-column: 1 / -1; margin-top: 0; }
+
+.agenda-cobro.agenda-reservation-facts { display: block; }
+.agenda-cobro-resumen { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 0 0 12px; }
+.agenda-historial-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.agenda-historial-header h2 { margin: 0; font-size: 20px; }
+.agenda-historial-dias { display: grid; gap: 18px; margin-top: 12px; }
+.agenda-historial-dias h3 { margin: 0 0 8px; color: #576957; font-size: 13px; text-transform: capitalize; }
+.agenda-ver-historial { margin-top: 12px; }

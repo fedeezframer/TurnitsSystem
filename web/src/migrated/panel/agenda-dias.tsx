@@ -152,7 +152,36 @@ type Activity = { timestamp: number; pending: boolean } & (
     { kind: "suscripcion"; payment: MembershipPayment }
 )
 
-export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership }: ReservasProps & {
+export function AgendaFechaFiltro({ fecha, onFecha }: { fecha: string; onFecha: (fecha: string) => void }) {
+    const control = React.useRef<HTMLDetailsElement>(null)
+    const boton = React.useRef<HTMLElement>(null)
+    function cerrar() {
+        if (control.current) control.current.open = false
+        boton.current?.focus()
+    }
+
+    return <details ref={control} className="svc-sort-control agenda-date-filter" onKeyDown={event => {
+        if (event.key === "Escape" && control.current?.open) { event.stopPropagation(); cerrar() }
+    }}>
+        <summary ref={boton} className="svc-sort-button">
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z"/></svg>
+            {fecha ? listDate.format(toDate(fecha)) : "Por fecha"}
+            <svg aria-hidden="true" className="svc-sort-chevron" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="m2 4 4 4 4-4"/></svg>
+        </summary>
+        <div className="svc-sort-menu agenda-date-options">
+            <label>Buscar turnos por fecha
+                <input type="date" value={fecha} onChange={event => { onFecha(event.target.value); cerrar() }} />
+            </label>
+            {fecha && <button type="button" onClick={() => { onFecha(""); cerrar() }}>Quitar filtro</button>}
+        </div>
+    </details>
+}
+
+export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta }: ReservasProps & {
+    historial: boolean
+    onHistorial: (abierto: boolean) => void
+    fechaConsulta: string
+    onFechaConsulta: (fecha: string) => void
     onCreateTurno: () => void
     includeMembership: boolean
     membership: ReturnType<typeof useAgendaMembershipPayments>
@@ -176,12 +205,31 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
     const visible = pendingOnly ? pendientes : entries
     const loading = includeMembership && membership.loading
     const error = includeMembership ? membership.error : ""
+    function renderEntrada(entry: Activity, mostrarFecha: boolean) {
+        if (entry.kind === "reserva") {
+            const { turno, fecha } = entry
+            return <ReservaRow key={"reserva-" + turno.id} turno={turno} fecha={fecha} showDate={mostrarFecha}
+                onClick={() => onTurnoClick(turno, fecha)} />
+        }
+        const { payment, timestamp, pending } = entry
+        return <AgendaRow key={"suscripcion-" + payment.id}
+            date={mostrarFecha && timestamp ? listDate.format(timestamp) : undefined} time={timestamp ? activityTime.format(timestamp) : undefined}
+            name={payment.cliente || payment.email || "Cliente"} description={"Suscripción · " + payment.nombre}
+            status={pending ? "Por confirmar" : "Cobrado"} pending={pending} amount={AgendaPanel_formatMonto(payment.importe)}
+            onClick={() => selectPayment(payment)} />
+    }
+
     return <section className="agenda-turn-list" aria-label="Listado de turnos">
-        <div className="agenda-turn-toolbar">
+        {historial && <header className="agenda-historial-header">
+            <BackButton onClick={() => { onFechaConsulta(""); onHistorial(false) }} aria-label="Volver a los turnos recientes" />
+            <h2>Historial de turnos</h2>
+        </header>}
+        <div className="svc-toolbar agenda-turn-toolbar">
             <div className="agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
                 <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
                 <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
             </div>
+            {historial && <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />}
             <button className="agenda-add" type="button" onClick={onCreateTurno}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
                 Crear turno
@@ -191,21 +239,40 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
         {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}
         {visible.length === 0 && !loading && !error &&
             <PanelEmptyState fullPage>{pendingOnly ? "No hay reservas ni cobros pendientes de revisión." : "No hay reservas ni cobros para mostrar."}</PanelEmptyState>}
-        {visible.length > 0 && <ul className="agenda-appointment-list">
-            {visible.map(entry => {
-                if (entry.kind === "reserva") return <ReservaRow key={`reserva-${entry.turno.id}`} turno={entry.turno} fecha={entry.fecha}
-                    showDate onClick={() => onTurnoClick(entry.turno, entry.fecha)} />
-                const { payment, timestamp, pending } = entry
-                return <AgendaRow key={`suscripcion-${payment.id}`}
-                    date={timestamp ? listDate.format(timestamp) : undefined} time={timestamp ? activityTime.format(timestamp) : undefined}
-                    name={payment.cliente || payment.email || "Cliente"} description={`Suscripción · ${payment.nombre}`}
-                    status={pending ? "Por confirmar" : "Cobrado"} pending={pending} amount={AgendaPanel_formatMonto(payment.importe)}
-                    onClick={() => selectPayment(payment)} />
-            })}
-        </ul>}
+        {historial ? <HistorialTurnos entradas={visible} renderEntrada={renderEntrada} /> : <>
+            {visible.length > 0 && <ul className="agenda-appointment-list">
+                {visible.slice(0, 10).map(entry => renderEntrada(entry, true))}
+            </ul>}
+            <button type="button" className="svc-edit-button agenda-ver-historial" onClick={() => onHistorial(true)}>Ver historial de turnos</button>
+        </>}
         {selectedPayment && <MembershipPaymentReview payment={selectedPayment} request={membership.request}
             review={membership.review} onClose={() => selectPayment(null)} />}
     </section>
+}
+
+
+const fechaActividad = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: agendaTimeZone })
+
+function HistorialTurnos({ entradas, renderEntrada }: {
+    entradas: Activity[]
+    renderEntrada: (entry: Activity, mostrarFecha: boolean) => React.ReactNode
+}) {
+    const grupos = new Map<string, Activity[]>()
+    for (const entrada of entradas) {
+        const fecha = entrada.kind === "reserva" ? entrada.fecha : fechaActividad.format(entrada.timestamp)
+        const grupo = grupos.get(fecha) ?? []
+        grupo.push(entrada)
+        grupos.set(fecha, grupo)
+    }
+    const hora = (entrada: Activity) => entrada.kind === "reserva" ? entrada.turno.hora : activityTime.format(entrada.timestamp)
+    return <div className="agenda-historial-dias">
+        {[...grupos].sort(([a], [b]) => b.localeCompare(a)).map(([fecha, grupo]) => <section key={fecha} aria-label={dateFormat.format(toDate(fecha))}>
+            <h3>{dateFormat.format(toDate(fecha))}</h3>
+            <ul className="agenda-appointment-list">
+                {grupo.sort((a, b) => hora(b).localeCompare(hora(a))).map(entrada => renderEntrada(entrada, false))}
+            </ul>
+        </section>)}
+    </div>
 }
 
 export function AgendaReservaDetalle({ turno, fecha, comprobante, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; onClose: () => void }) {
