@@ -9,8 +9,14 @@ import "../published/planes.css"
 import "./published.css"
 import { usePublishedPage } from "./usePublishedPage"
 
-const comparison = '<div class="framer-ben9o3">'
-const pageMarkup = markup.replace(comparison, '<div id="turnits-plan-catalog"></div>' + comparison)
+const planHero = /<div class="framer-1ohp7sk" id="planes">[\s\S]*?(?=<div class="framer-ben9o3">)/
+const pageMarkup = markup.replace(planHero, `
+  <header id="planes" class="turnits-planes-heading">
+    <h1 id="turnits-planes-title">Planes</h1>
+    <p>Compará nuestros planes y elegí el que mejor se adapta a las necesidades de tu negocio.</p>
+  </header>
+  <div id="turnits-plan-catalog"></div>
+`)
 const loginPath = "/login?tipo=negocio&volver=%2Fplanes"
 
 export default function PublicPlans() {
@@ -19,11 +25,11 @@ export default function PublicPlans() {
   const navigate = useNavigate()
   const session = selectStoredSession()
   const owner = session?.slug && (!session.role || session.role === "owner") ? session : null
-  usePublishedPage(root, "Turnits | Planes y precios")
+  usePublishedPage(root, "Turnits | Planes")
   useLayoutEffect(() => { setSlot(root.current?.querySelector("#turnits-plan-catalog") || null) }, [])
   return <main className="published-planes">
     <div ref={root} dangerouslySetInnerHTML={{ __html: pageMarkup }} />
-    {slot && createPortal(<section className="turnits-public-plan-catalog" aria-label="Elegí tu plan">
+    {slot && createPortal(<section className="turnits-public-plan-catalog" aria-labelledby="turnits-planes-title">
       {session && !owner ? <p className="turnits-plan-owner-note">Ingresá como titular del negocio para cambiar el plan. <Link to={loginPath}>Iniciar sesión</Link></p> : null}
       <MenuCuentaPlanesModal key={owner?.token || "public"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl}
         publicPage sessionCatalog={owner ? { slug: owner.slug, token: owner.token } : undefined}
