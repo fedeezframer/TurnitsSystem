@@ -4789,6 +4789,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       gestion_url: !esPasado && turno.gestion_token ? armarReprogramarUrl(turno.id, turno.gestion_token, slugClean) : null,
     });
   } catch (e) {
+    if (errorStockProductos(e)) return res.status(409).json({ success: false, error: e.message });
     console.error("Error en POST /admin/turnos/manual:", e.code || "", e.message);
     res.status(500).json({ success: false, error: "No se pudo agendar el turno." });
   }
