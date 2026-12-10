@@ -480,9 +480,8 @@ function FinanzasPanel({
                                           ? money(value)
                                           : value}
                                 </div>
-                                {label === "Ingresos brutos" && <small className="fin-kpi-note">Antes de las retenciones de Mercado Pago.</small>}
-                                {label === "Ingresos netos" && summary.retencionesMercadoPago != null && <div className="fin-kpi-retenciones">
-                                    <span>Retenciones en Mercado Pago <strong>{money(summary.retencionesMercadoPago)}</strong></span>
+                                {label === "Ingresos brutos" && <small className="fin-kpi-note">Antes de comisiones</small>}
+                                {label === "Ingresos netos" && (summary.comisionesMercadoPago > 0 || summary.comisionesTurnitsOnline > 0) && <div className="fin-kpi-retenciones">
                                     {summary.comisionesMercadoPago > 0 && <span>Comisión de Mercado Pago <strong>{money(summary.comisionesMercadoPago)}</strong></span>}
                                     {summary.comisionesTurnitsOnline > 0 && <span>Comisión de Turnits <strong>{money(summary.comisionesTurnitsOnline)}</strong></span>}
                                 </div>}

@@ -1,3 +1,4 @@
+import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
@@ -150,6 +151,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
     const [manualHora, setManualHora] = React.useState("")
     const [manualServicio, setManualServicio] = React.useState("")
+    const [manualProductos, setManualProductos] = React.useState<string[]>([])
     const [manualGuardando, setManualGuardando] = React.useState(false)
     const [manualError, setManualError] = React.useState("")
     const rootRef = React.useRef<HTMLDivElement>(null)
@@ -492,6 +494,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     fecha: manualFecha,
                     hora: manualHora,
                     servicio_id: manualServicio || null,
+                    extra_ids: manualProductos,
                     equipo_id: data?.perfil?.id,
                     forzar,
                 }),
@@ -852,6 +855,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             data?.servicios?.[0]?.id || ""
                                         )
                                         setManualError("")
+                                        setManualProductos([])
                                         setManualAbierto(true)
                                     }}
                                     style={{
@@ -1176,30 +1180,16 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     />
                                 </label>
                                 {(data?.servicios || []).length > 0 && (
-                                    <label style={AgendaPanel_labelStyle}>
-                                        Servicio
-                                        <select
-                                            value={manualServicio}
-                                            onChange={(e) =>
-                                                setManualServicio(
-                                                    e.target.value
-                                                )
-                                            }
-                                            style={AgendaPanel_inputStyle}
-                                        >
-                                            {(data.servicios || []).map(
-                                                (s: any) => (
-                                                    <option
-                                                        key={s.id}
-                                                        value={s.id}
-                                                    >
-                                                        {s.nombre}
-                                                    </option>
-                                                )
-                                            )}
-                                        </select>
-                                    </label>
+                                    <ManualServicePicker services={data.servicios} value={manualServicio}
+                                        onChange={setManualServicio} />
                                 )}
+                                <ManualProductPicker
+                                    url={api + "/empleado/" + slug + "/extras"}
+                                    token={token}
+                                    professionalId={data?.perfil?.id}
+                                    value={manualProductos}
+                                    onChange={setManualProductos}
+                                />
                                 <div
                                     style={{
                                         display: "grid",

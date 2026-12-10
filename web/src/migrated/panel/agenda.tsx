@@ -2,6 +2,7 @@ import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos } from "./agenda-dias"
 import { BackButton } from "../../components/BackButton"
+import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import BookingReceipt from "../../components/BookingReceipt"
 import whatsappLogo from "../../components/whatsapp-icon.svg"
@@ -101,6 +102,8 @@ function AgendaPanel(props: any) {
     // de la app: WhatsApp, en persona, teléfono). Solo nombre, día,
     // hora y servicio. Pega contra POST /admin/turnos/manual.
     const [servicios, setServicios] = React.useState<any[]>([])
+    const serviciosRequest = React.useRef(0)
+    const [serviciosCargando, setServiciosCargando] = React.useState(false)
 
     // ─── NUEVO: equipo del negocio, para poder asignar/reasignar el
     // profesional de un turno directo desde el modal de la agenda
@@ -583,18 +586,25 @@ function AgendaPanel(props: any) {
     }
 
     // ─── NUEVO: alta manual ────────────────────────────────────
-    const fetchServicios = React.useCallback(async () => {
+    const fetchServicios = React.useCallback(async (equipoId = "") => {
         const slug = AgendaPanel_getSlug()
         if (!slug) return
+        const request = ++serviciosRequest.current
+        setServiciosCargando(true)
+        setServicios([])
         const api = baseUrl.replace(/\/+$/, "")
         try {
-            const res = await fetch(`${api}/${branchAdmin ? "admin/servicios" : "servicios"}/${slug}`, {
+            const path = branchAdmin && !equipoId ? "admin/servicios" : "servicios"
+            const query = equipoId ? "?equipo_id=" + encodeURIComponent(equipoId) : ""
+            const res = await fetch(`${api}/${path}/${slug}${query}`, {
                 ...(branchAdmin ? {headers:{Authorization:`Bearer ${AgendaPanel_getToken()}`}} : {}),
                 cache: "no-cache",
             })
             const data = await res.json()
-            if (data.success) setServicios(data.servicios || [])
-        } catch {}
+            if (request === serviciosRequest.current && data.success) setServicios((data.servicios || []).filter((service: any) => service.activo !== false && service.activo !== "false"))
+        } catch {} finally {
+            if (request === serviciosRequest.current) setServiciosCargando(false)
+        }
     }, [baseUrl,branchAdmin])
 
     const abrirNuevo = () => {
@@ -606,9 +616,10 @@ function AgendaPanel(props: any) {
             fecha: AgendaPanel_hoyISO(),
             hora: "",
             servicio_id: "",
+            extra_ids: [],
             equipo_id: branchAdmin?.equipo_id || "",
         })
-        fetchServicios()
+        fetchServicios(branchAdmin?.equipo_id || "")
     }
 
     const cerrarNuevo = () => {
@@ -619,8 +630,13 @@ function AgendaPanel(props: any) {
     }
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
-    const setCampoNuevo = (campo: string, valor: string) => {
-        setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
+    const setCampoNuevo = (campo: string, valor: string | string[]) => {
+        setNuevo((prev: any) => ({
+            ...prev,
+            [campo]: valor,
+            ...(campo === "equipo_id" ? { extra_ids: [], servicio_id: "" } : {}),
+        }))
+        if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
         setNuevoConflicto(false)
     }
@@ -666,6 +682,7 @@ function AgendaPanel(props: any) {
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
                     servicio_id: nuevo.servicio_id || null,
+                    extra_ids: nuevo.extra_ids,
                     equipo_id: nuevo.equipo_id || null,
                     forzar,
                 }),
@@ -1954,39 +1971,18 @@ function AgendaPanel(props: any) {
                                             </label>
                                         )}
 
+                                        {serviciosCargando && <p role="status">Cargando servicios…</p>}
                                         {servicios.length > 0 && (
-                                            <label
-                                                style={AgendaPanel_labelStyle}
-                                            >
-                                                Servicio
-                                                <select
-                                                    value={nuevo.servicio_id}
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "servicio_id",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                >
-                                                    <option value="">
-                                                        Elegí un servicio
-                                                    </option>
-                                                    {servicios.map(
-                                                        (sv: any) => (
-                                                            <option
-                                                                key={sv.id}
-                                                                value={sv.id}
-                                                            >
-                                                                {sv.nombre}
-                                                            </option>
-                                                        )
-                                                    )}
-                                                </select>
-                                            </label>
+                                            <ManualServicePicker services={servicios} value={nuevo.servicio_id}
+                                                onChange={(id) => setCampoNuevo("servicio_id", id)} />
                                         )}
+                                        <ManualProductPicker
+                                            url={baseUrl.replace(/\/+$/, "") + "/admin/extras/" + AgendaPanel_getSlug()}
+                                            token={AgendaPanel_getToken()}
+                                            professionalId={nuevo.equipo_id}
+                                            value={nuevo.extra_ids}
+                                            onChange={(ids) => setCampoNuevo("extra_ids", ids)}
+                                        />
 
                                         <div
                                             style={{ display: "flex", gap: 10 }}
