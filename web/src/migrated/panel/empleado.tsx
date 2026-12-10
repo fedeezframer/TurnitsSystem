@@ -153,6 +153,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const fechaConsultaActual = React.useRef("")
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
     const [manualHora, setManualHora] = React.useState("")
+    const [manualSena, setManualSena] = React.useState<number | null>(null)
     const [manualMedio, setManualMedio] = React.useState("none")
     const [manualServicio, setManualServicio] = React.useState("")
     const [manualGuardando, setManualGuardando] = React.useState(false)
@@ -488,6 +489,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             )
             return
         }
+        if (manualSena !== null && manualSena < 1) {
+            setManualError("Ingresá el importe de la seña.")
+            return
+        }
         setManualGuardando(true)
         setManualError("")
         try {
@@ -503,6 +508,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     fecha: manualFecha,
                     hora: manualHora,
                     medio_cobro: manualServicio ? manualMedio : "none",
+                    sena_centavos: manualServicio ? manualSena : null,
                     servicio_id: manualServicio || null,
                     equipo_id: data?.perfil?.id,
                     forzar,
@@ -864,6 +870,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         setManualNombre("")
                                         setManualHora("")
                                         setManualMedio("none")
+                                        setManualSena(null)
                                         setManualServicio(
                                             data?.servicios?.[0]?.id || ""
                                         )
@@ -1198,11 +1205,11 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         Servicio
                                         <select
                                             value={manualServicio}
-                                            onChange={(e) =>
-                                                setManualServicio(
-                                                    e.target.value
-                                                )
-                                            }
+                                            onChange={event => {
+                                                setManualServicio(event.target.value)
+                                                setManualMedio("none")
+                                                setManualSena(null)
+                                            }}
                                             style={AgendaPanel_inputStyle}
                                         >
                                             {(data.servicios || []).map(
@@ -1249,7 +1256,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </label>
                                 </div>
                             </div>
-                            <TurnoManualPago value={manualMedio} onChange={setManualMedio} disabled={!manualServicio} />
+                            <TurnoManualPago key={manualServicio} value={manualMedio} onChange={setManualMedio} disabled={!manualServicio}
+                                total={Number(data?.servicios?.find((servicio: any) => servicio.id === manualServicio)?.precio)}
+                                onSenaChange={setManualSena} />
                             {manualError && (
                                 <div
                                     style={{

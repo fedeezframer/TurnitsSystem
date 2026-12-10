@@ -648,6 +648,7 @@ function AgendaPanel(props: any) {
         setNuevo({
             solicitud_id: crypto.randomUUID(),
             medio_cobro: "none",
+            sena_centavos: null,
             nombre: "",
             telefono: "",
             email: "",
@@ -674,7 +675,7 @@ function AgendaPanel(props: any) {
     }
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
-    const setCampoNuevo = (campo: string, valor: string) => {
+    const setCampoNuevo = (campo: string, valor: string | number | null) => {
         setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
         setNuevoError("")
         setNuevoConflicto(false)
@@ -722,6 +723,7 @@ function AgendaPanel(props: any) {
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
                     medio_cobro: nuevo.servicio_id ? nuevo.medio_cobro : "none",
+                    sena_centavos: nuevo.servicio_id ? nuevo.sena_centavos : null,
                     servicio_id: nuevo.servicio_id || null,
                     equipo_id: nuevo.equipo_id || null,
                     forzar,
@@ -822,13 +824,13 @@ function AgendaPanel(props: any) {
     const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
         slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
-        cobrado={modal.turno.cobrado_centavos}
+        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos}
         editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
         onCobro={cobrado_centavos => {
             const id = modal.turno.id
-            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos } } : actual)
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos: cobrado_centavos } } : actual)
             setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
-                turno.id === id ? { ...turno, cobrado_centavos } : turno) })))
+                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos: cobrado_centavos } : turno) })))
             window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
         }} />
 
@@ -908,7 +910,7 @@ function AgendaPanel(props: any) {
                 className="agenda-board" style={style}
             >
                 {calendario && !fechaConsulta
-                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} />
+                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
                     : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={!fechaConsulta && sucursalFiltro === "todas"}
                         fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
                         onAccion={ejecutarAccion} />}
@@ -916,7 +918,7 @@ function AgendaPanel(props: any) {
             </div>
 
             {modal && (calendario || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
-                comprobante={comprobante} asistencia={asistencia} cobro={cobro} onClose={() => setModal(null)} />}
+                comprobante={comprobante} asistencia={calendario ? undefined : asistencia} cobro={calendario ? undefined : cobro} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
             <AnimatePresence>
@@ -1943,7 +1945,11 @@ function AgendaPanel(props: any) {
                             {servicios.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Servicio
                                 <select required autoFocus value={nuevo.servicio_id} style={AgendaPanel_inputStyle}
-                                    onChange={event => setCampoNuevo("servicio_id", event.target.value)}>
+                                    onChange={event => {
+                                        setCampoNuevo("servicio_id", event.target.value)
+                                        setCampoNuevo("medio_cobro", "none")
+                                        setCampoNuevo("sena_centavos", null)
+                                    }}>
                                     <option value="">Elegí un servicio</option>
                                     {servicios.map(servicio => <option key={servicio.id} value={servicio.id}>{servicio.nombre}</option>)}
                                 </select>
@@ -1960,8 +1966,10 @@ function AgendaPanel(props: any) {
                                         onChange={event => setCampoNuevo("hora", event.target.value)} />
                                 </label>
                             </div>
-                            <TurnoManualPago value={nuevo.medio_cobro} disabled={!nuevo.servicio_id}
-                                onChange={valor => setCampoNuevo("medio_cobro", valor)} />
+                            <TurnoManualPago key={nuevo.servicio_id} value={nuevo.medio_cobro} disabled={!nuevo.servicio_id}
+                                total={Number(servicios.find(servicio => servicio.id === nuevo.servicio_id)?.precio)}
+                                onChange={valor => setCampoNuevo("medio_cobro", valor)}
+                                onSenaChange={valor => setCampoNuevo("sena_centavos", valor)} />
                             {equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
                                 <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}

@@ -106,7 +106,6 @@
 .agenda-cobro-form :is(input,select) { width: 100%; min-width: 0; min-height: 38px; padding: 6px 8px; border: 1px solid #d7e5d5; border-radius: 8px; background: white; color: #244629; font: inherit; }
 .agenda-cobro-form .agenda-payment-actions { grid-column: 1 / -1; margin-top: 0; }
 
-.agenda-day-reservations .agenda-register { margin: 12px 0 0; min-height: 38px; }
 .agenda-secondary-button {
     min-height: 36px; padding: 7px 12px; border: 1px solid #d7e5d5; border-radius: 9px;
     background: white; color: #244629; font: inherit; font-weight: 650; cursor: pointer;

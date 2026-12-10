@@ -77,7 +77,7 @@ function ReservaRow({ turno, fecha, showDate, onClick, acciones }: { turno: Turn
     const paid = turno.cobrado_centavos === undefined ? Number(turno.monto_pagado) || 0 : turno.cobrado_centavos / 100
     const deposit = turno.tipo_cobro === "sena"
     const expected = deposit ? Math.round(turno.precio_cobrado * (turno.porcentaje_sena || 30) / 100) : turno.precio_cobrado
-    const amount = paid > 0 ? `${paid < turno.precio_cobrado ? "Abonado" : "Cobrado"} ${AgendaPanel_formatMonto(paid)}`
+    const amount = turno.ausente || turno.estado === "no_asistio" ? `Abonado ${AgendaPanel_formatMonto(paid)}` : paid > 0 ? `${paid < turno.precio_cobrado ? "Abonado" : "Cobrado"} ${AgendaPanel_formatMonto(paid)}`
         : AgendaPanel_esPendienteAprobacion(turno) ? `${deposit ? "Seña por cobrar" : "Por cobrar"} ${AgendaPanel_formatMonto(expected)}` : undefined
     const status = statusOf(turno)
     return <AgendaRow date={showDate ? listDate.format(toDate(fecha)) : undefined} time={turno.hora}
@@ -85,7 +85,7 @@ function ReservaRow({ turno, fecha, showDate, onClick, acciones }: { turno: Turn
         status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={showDate ? amount : undefined} onClick={onClick} acciones={acciones} />
 }
 
-export function AgendaPanel_Layout({ dias, today, onTurnoClick, onCreateTurno }: ReservasProps & { today: string; onCreateTurno?: (fecha: string) => void }) {
+export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps & { today: string }) {
     // La agenda existente entrega los 30 días siguientes, incluidos los turnos de hoy.
     const lastDay = shiftDay(today, 30)
     const [selectedDay, selectDay] = React.useState("")
@@ -148,7 +148,6 @@ export function AgendaPanel_Layout({ dias, today, onTurnoClick, onCreateTurno }:
                 {appointments.map(turno => <ReservaRow key={turno.id} turno={turno} fecha={selected} onClick={() => onTurnoClick(turno, selected)} />)}
             </ul>}
             {!appointments.length && <PanelEmptyState>No hay reservas para este día.</PanelEmptyState>}
-            {onCreateTurno && <button className="svc-create-button agenda-register" type="button" onClick={() => onCreateTurno(selected)}>Registrar turno <span aria-hidden="true">+</span></button>}
         </section>}
     </div>
 }
@@ -344,8 +343,8 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, co
             {turno.equipo_nombre && <div><dt>Profesional</dt><dd>{turno.equipo_nombre}</dd></div>}
             {statusOf(turno) && <div><dt>Estado del turno</dt><dd>{statusOf(turno)}</dd></div>}
             {turno.metodo_pago && turno.metodo_pago !== "none" && <div><dt>Medio de pago</dt><dd>{AgendaPanel_metodoPagoLabel(turno.metodo_pago)}</dd></div>}
-            <div><dt>Total</dt><dd>{AgendaPanel_formatMonto(turno.precio_cobrado)}</dd></div>
-            <div><dt>Abonado</dt><dd>{AgendaPanel_formatMonto(turno.monto_pagado)}</dd></div>
+            {!turno.ausente && turno.estado !== "no_asistio" && <div><dt>Total</dt><dd>{AgendaPanel_formatMonto(turno.precio_cobrado)}</dd></div>}
+            <div><dt>Abonado</dt><dd>{AgendaPanel_formatMonto(turno.cobrado_centavos === undefined ? turno.monto_pagado : turno.cobrado_centavos / 100)}</dd></div>
             {turno.notas && <div><dt>Notas</dt><dd>{turno.notas}</dd></div>}
         </dl>
         {turno.metodo_pago === "transferencia" && turno.tiene_comprobante !== false && <div className="agenda-proof">
