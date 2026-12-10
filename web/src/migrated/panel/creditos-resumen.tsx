@@ -34,7 +34,10 @@ export default function MenuFooterCreditos({ baseUrl }: { baseUrl: string }) {
     if (!slug || !token) return null
 
     return <div className="turnits-creditos-resumen">
-        <span>Créditos</span>
+        <span className="turnits-creditos-resumen-etiqueta">
+            <img src="/assets/account/akar-icons_ticket.svg" width="16" height="16" alt="" />
+            Créditos
+        </span>
         <span className="turnits-creditos-resumen-saldo" aria-label={saldo === undefined
             ? "Saldo pendiente" : saldo.toLocaleString("es-AR") + " disponibles"}>
             {saldo?.toLocaleString("es-AR") ?? "—"}

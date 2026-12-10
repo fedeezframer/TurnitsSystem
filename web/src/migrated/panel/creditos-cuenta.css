@@ -35,3 +35,9 @@
     color: var(--turnits-muted, #626a62);
     font-variant-numeric: tabular-nums;
 }
+
+.turnits-creditos-resumen-etiqueta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
