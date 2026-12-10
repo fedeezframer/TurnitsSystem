@@ -1128,8 +1128,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     </SectionLoadingBoundary>
                 </div>
             </main>
-            <AnimatePresence>
-                {puedeRegistrarTurnos && manualAbierto && createPortal(
+            {createPortal(<AnimatePresence>
+                {puedeRegistrarTurnos && manualAbierto && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -1305,9 +1305,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 </button>
                             </div>
                         </motion.section>
-                    </motion.div>,
-                    document.body
+                    </motion.div>
                 )}
+            </AnimatePresence>, document.body)}
+            <AnimatePresence>
                 {turnoDetalle && (
                     <motion.div
                         initial={{ opacity: 0 }}
