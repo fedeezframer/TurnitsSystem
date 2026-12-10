@@ -14,6 +14,10 @@ type Item = {
     owner_equipo_id?: string
 }
 
+function CatalogChevron() {
+    return <svg className="manual-catalog-chevron" aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="m2 4 4 4 4-4" /></svg>
+}
+
 function CatalogItem({ item }: { item: Item }) {
     const image = item.imagen_url || ServiciosManager_parseDesc(item.descripcion || "").imagen
     return (
@@ -48,7 +52,7 @@ export function ManualServicePicker({ services, value, onChange }: {
                 onClick={() => setOpen(!open)}
             >
                 {selected ? <CatalogItem item={selected} /> : <span>Elegí un servicio</span>}
-                <span aria-hidden="true">⌄</span>
+                <CatalogChevron />
             </button>
             <div id={listId} hidden={!open} className="manual-catalog-list" role="group" aria-label="Servicios">
                 {services.map((service) => (
@@ -119,7 +123,7 @@ export function ManualProductPicker({ url, token, professionalId, value, onChang
             <details className="manual-catalog-products">
                 <summary className="manual-catalog-row manual-catalog-trigger" style={AgendaPanel_inputStyle}>
                     <span>{units === 0 ? "Elegí productos" : units === 1 ? "1 unidad seleccionada" : `${units} unidades seleccionadas`}</span>
-                    <svg className="manual-catalog-chevron" aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="m2 4 4 4 4-4" /></svg>
+                    <CatalogChevron />
                 </summary>
                 <div className="manual-catalog-list">
                     {error && <p role="status">No se pudieron cargar los productos.</p>}

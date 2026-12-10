@@ -1976,7 +1976,6 @@ function AgendaPanel(props: any) {
                             }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
                     </> : <>
                         <div className="agenda-manual-fields">
-                            {serviciosCargando && <p role="status">Cargando servicios…</p>}
                             {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
                                 onChange={id => {
                                     setCampoNuevo("servicio_id", id)
