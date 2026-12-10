@@ -102,3 +102,6 @@
     .fin-kpis .fin-kpi { padding:10px!important; }
     .fin-caja-turno { gap:5px; }
 }
+
+.fin-kpi-retenciones { display:grid; gap:4px; margin-top:8px; color:#607260; font-size:11px; }
+.fin-kpi-retenciones span { display:flex; justify-content:space-between; gap:8px; }
