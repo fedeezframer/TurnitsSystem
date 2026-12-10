@@ -4813,18 +4813,19 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
 
     const vistaTurnos = req.query.vista === "turnos";
     const incluirEstados = vistaTurnos && req.query.estados === "1";
+    const historial = vistaTurnos && req.query.historial === "1";
     const turnosAgenda = branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).order("fecha", { ascending: true }).order("hora", { ascending: true });
     if (!incluirEstados) turnosAgenda.neq("estado", "cancelado");
     const upcoming = fechaConsulta
       ? turnosAgenda.eq("fecha", fechaConsulta)
-      : turnosAgenda.gte("fecha", hoyISO).lte("fecha", hastaISO);
+      : turnosAgenda.gte("fecha", historial ? sumarDiasISO(hoyISO, -30) : hoyISO).lte("fecha", hastaISO);
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-    const recentPayments = !fechaConsulta && vistaTurnos ? branchPanel.from(req, "turnos").select(agendaFields)
+    const recentPayments = !historial && !fechaConsulta && vistaTurnos ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
       .gte("fecha_pago", since).order("fecha_pago", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
     const ayer = sumarDiasISO(hoyISO, -1);
-    const historicoEstados = !fechaConsulta && incluirEstados ? branchPanel.from(req, "turnos").select(agendaFields)
+    const historicoEstados = !historial && !fechaConsulta && incluirEstados ? branchPanel.from(req, "turnos").select(agendaFields)
       .eq("slug", slug).gte("fecha", since.slice(0, 10)).lt("fecha", hoyISO)
       .or("estado.in.(cancelado,no_asistio),ausente.eq.true,and(fecha.gte." + ayer + ",estado.in.(confirmado,completado))")
       .order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
@@ -4874,6 +4875,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         ausente:        t.ausente,
         cobrado_centavos: montoDelTurno(t),
         computado_centavos: ingresoDelTurno(t, finTurno(t) <= ahoraAgenda),
+        estado_cobro: t.ajuste_cobro?.estado_pago && (t.ajuste_cobro.estado_pago.finalizado || (t.estado !== "completado" && finTurno(t) > ahoraAgenda)) ? t.ajuste_cobro.estado_pago.tipo : null,
         tiene_comprobante: Boolean(t.comprobante_path),
         email:          t.email,
         telefono:       t.telefono,

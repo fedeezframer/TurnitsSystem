@@ -125,7 +125,7 @@ function vistaTurno(turno, cobroTurno) {
     importe: montoDelTurno(turno), computado_centavos: cobro.bruto, finalizado: cobro.finalizado || turno.estado === "completado", precio: centavos(turno.precio_cobrado),
     pago_registrado: pagoAprobado(turno), pago_verificado: turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0,
     sena_sugerida: turno.tipo_cobro === "sena" ? pagoAprobado(turno) || Math.round(centavos(turno.precio_cobrado) * Number(turno.porcentaje_sena || 0) / 100) : 0,
-    ajuste: turno.ajuste_cobro,
+    ajuste: turno.ajuste_cobro?.tipo ? turno.ajuste_cobro : null,
     ausente: Boolean(turno.ausente || turno.estado === "no_asistio"),
   };
 }
@@ -207,6 +207,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     const actualizado = { tipo: cobrado === precio ? "total" : "sena", centavos: cobrado,
       base_centavos: ajuste?.base_centavos ?? montoDelTurno(turno),
       ...(ajuste?.corrige_sena ? { corrige_sena: true } : {}),
+      ...(ajuste?.estado_pago ? { estado_pago: ajuste.estado_pago } : {}),
       ultimo_pago: fecha, pagos: [...pagos, { id: operacion, medio, centavos: importe, fecha }] };
     const query = branchPanel.from(req, "turnos").update({ ajuste_cobro: actualizado })
       .eq("slug", slug).eq("id", id).eq("estado", turno.estado).eq("precio_cobrado", turno.precio_cobrado);
@@ -228,11 +229,13 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
       return res.status(400).json({ success: false, error: "Turno inválido." });
     }
     const { tipo, centavos: importe } = req.body || {};
-    if (!["automatico", "sena", "total", "sin_cobro"].includes(tipo) ||
-        (tipo === "sena" && (!Number.isSafeInteger(importe) || importe < 1 || importe > MAX_INPUT_CENTS))) {
+    const cambioEstado = req.body?.editar_estado === true;
+    const tipos = cambioEstado ? ["total", "sena", "otro"] : ["automatico", "sena", "total", "sin_cobro"];
+    if (!tipos.includes(tipo) ||
+        (["sena", "otro"].includes(tipo) && (!Number.isSafeInteger(importe) || importe < 1 || importe > MAX_INPUT_CENTS))) {
       return res.status(400).json({ success: false, error: "Revisá el importe de la seña." });
     }
-    const desdeTurnos = req.body?.desde_turnos === true && tipo === "sena";
+    const desdeTurnos = cambioEstado || (req.body?.desde_turnos === true && tipo === "sena");
     const consulta = branchPanel.from(req, "turnos").select(camposActividad).eq("slug", slug).eq("id", id);
     if (!desdeTurnos) consulta.eq("fecha", context.fecha);
     const { data: turno, error } = await consulta.maybeSingle();
@@ -242,7 +245,10 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
       return res.status(409).json({ success: false, error: "El estado del turno no permite registrar un cobro." });
     }
 
-    if (turno.ajuste_cobro?.pagos?.length) {
+    if (cambioEstado && (turno.ausente || turno.estado === "no_asistio")) {
+      return res.status(409).json({ error: "El estado del turno no permite editar el pago." });
+    }
+    if (!cambioEstado && turno.ajuste_cobro?.pagos?.length) {
       if (desdeTurnos && montoDelTurno(turno) === importe && importe < centavos(turno.precio_cobrado)) {
         return res.json({ success: true, turno: { importe } });
       }
@@ -256,17 +262,19 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     }
     const cobroTurno = await cargarCobroTurno(supabase, slug, now());
     const vista = vistaTurno(turno, cobroTurno);
-    const monto = tipo === "sena" ? importe : tipo === "total" ? vista.precio : 0;
-    if (tipo === "sena" && importe >= vista.precio) {
-      return res.status(400).json({ success: false, error: "La seña tiene que ser menor que el precio del servicio." });
+    const monto = ["sena", "otro"].includes(tipo) ? importe : tipo === "total" ? vista.precio : 0;
+    if ((["sena", "otro"].includes(tipo) && importe >= vista.precio) || (cambioEstado && vista.precio <= 0)) {
+      return res.status(400).json({ success: false, error: "El importe parcial tiene que ser menor que el precio del servicio." });
     }
     if (tipo !== "automatico" && monto < vista.pago_verificado) {
       return res.status(409).json({ success: false, error: "El importe es menor que el pago confirmado por Mercado Pago." });
     }
-    if (desdeTurnos && monto > pagoAprobado(turno)) {
+    if (desdeTurnos && !cambioEstado && monto > pagoAprobado(turno)) {
       return res.status(409).json({ success: false, error: "El importe supera el pago registrado. Usá Registrar otro pago para cargar la diferencia." });
     }
-    const ajuste_cobro = tipo === "automatico" ? null : { tipo, centavos: monto, ...(desdeTurnos ? { corrige_sena: true } : {}) };
+    const ajuste_cobro = cambioEstado
+      ? { ...turno.ajuste_cobro, estado_pago: { tipo, centavos: monto, finalizado: vista.finalizado } }
+      : tipo === "automatico" ? null : { tipo, centavos: monto, ...(desdeTurnos ? { corrige_sena: true } : {}) };
     const actualizacion = branchPanel.from(req, "turnos")
       .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", turno.fecha).eq("estado", turno.estado).eq("hora", turno.hora);
     if (turno.ajuste_cobro == null) actualizacion.is("ajuste_cobro", null);

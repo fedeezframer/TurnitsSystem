@@ -17,14 +17,18 @@ export function montoDelTurno(turno) {
     const base = Math.max(ajuste.base_centavos, turno.metodo_pago === "mercadopago" ? pagado : 0);
     return base + ajuste.pagos.reduce((total, pago) => total + pago.centavos, 0);
   }
-  return ajuste ? Math.max(turno.metodo_pago === "mercadopago" ? pagado : 0, ajuste.centavos) : pagado;
+  return ajuste?.centavos != null ? Math.max(turno.metodo_pago === "mercadopago" ? pagado : 0, ajuste.centavos) : pagado;
 }
 
 export function ingresoDelTurno(turno, finalizado) {
   const recibido = montoDelTurno(turno);
   const ajuste = turno.ajuste_cobro;
-  const ajusteDeCaja = ajuste && !ajuste.pagos?.length && !ajuste.corrige_sena;
+  const ajusteDeCaja = ajuste?.centavos != null && !ajuste.pagos?.length && !ajuste.corrige_sena;
   const completado = turno.estado === "completado" || (turno.estado === "confirmado" && finalizado);
+  const estado = ajuste?.estado_pago;
+  if (estado && !turno.ausente && ["confirmado", "completado"].includes(turno.estado) && (!completado || estado.finalizado)) {
+    return estado.tipo === "total" ? centavos(turno.precio_cobrado) : estado.centavos;
+  }
   if (completado && !turno.ausente && !ajusteDeCaja) {
     return Math.max(recibido, centavos(turno.precio_cobrado));
   }
