@@ -620,6 +620,7 @@ function AgendaPanel(props: any) {
         setNuevoOk(false)
         setNuevo({
             nombre: "",
+            telefono: "",
             fecha: AgendaPanel_hoyISO(),
             hora: "",
             servicio_id: "",
@@ -682,6 +683,7 @@ function AgendaPanel(props: any) {
                 body: JSON.stringify({
                     slug,
                     nombre: nuevo.nombre.trim(),
+                    telefono: nuevo.telefono.trim(),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
                     servicio_id: nuevo.servicio_id || null,
@@ -1975,6 +1977,11 @@ function AgendaPanel(props: any) {
                                             </label>
                                         )}
 
+                                        <label style={AgendaPanel_labelStyle}>
+                                            Teléfono (opcional)
+                                            <input type="tel" autoComplete="tel" value={nuevo.telefono} maxLength={30} style={AgendaPanel_inputStyle}
+                                                onChange={event => setCampoNuevo("telefono", event.target.value)} />
+                                        </label>
                                         {servicios.length > 0 && (
                                             <ManualServicePicker services={servicios} value={nuevo.servicio_id}
                                                 onChange={(id) => setCampoNuevo("servicio_id", id)} />
