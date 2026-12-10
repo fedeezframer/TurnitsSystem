@@ -334,7 +334,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, onClose }: { t
             {comprobante.url && <a href={comprobante.url} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
         </div>}
         <details className="agenda-receipt">
-            <summary>Comprobante de reserva</summary>
+            <summary><img src="/assets/account/uix-sharp_purchase-agreement.svg" alt="" width="17" height="17" /> Comprobante de reserva</summary>
             <BookingReceipt turno={{ ...turno, fecha, slug: AgendaPanel_getSlug(), servicio_nombre: turno.servicio }} />
         </details>
     </dialog>

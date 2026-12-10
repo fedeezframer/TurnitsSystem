@@ -4893,10 +4893,7 @@ const FINANZAS_CATEGORIAS_MANUALES = FINANZAS_CATEGORIAS.filter(
     (c) => !c.id.startsWith("comision_")
 )
 
-const finanzasHoyLocal = () => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-}
+const finanzasHoyLocal = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
 
 const FINANZAS_GASTO_GUIAS: Record<string, string> = {
     productos: "Materiales, mercadería y productos para trabajar.",

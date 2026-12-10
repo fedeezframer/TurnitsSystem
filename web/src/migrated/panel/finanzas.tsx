@@ -337,7 +337,8 @@ function FinanzasPanel({
         new Intl.NumberFormat("es-AR", {
             style: "currency",
             currency: "ARS",
-            maximumFractionDigits: 0,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
         }).format(Number(n || 0))
     const summary = data?.periodo === mes ? data.summary || {} : {}
     const gastos: FinanzasGasto[] = data?.periodo === mes ? data.gastos || [] : []
