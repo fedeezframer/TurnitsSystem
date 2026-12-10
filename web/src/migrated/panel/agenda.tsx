@@ -644,7 +644,14 @@ function AgendaPanel(props: any) {
                 cache: "no-cache",
             })
             const data = await res.json()
-            if (request === serviciosRequest.current && data.success) setServicios((data.servicios || []).filter((service: any) => service.activo !== false && service.activo !== "false"))
+            if (request === serviciosRequest.current && data.success) {
+                const disponibles = (data.servicios || []).filter((service: any) => service.activo !== false && service.activo !== "false")
+                setServicios(disponibles)
+                setNuevo((prev: any) => {
+                    if (!prev?.servicio_id || disponibles.some((service: any) => service.id === prev.servicio_id)) return prev
+                    return { ...prev, servicio_id: "" }
+                })
+            }
         } catch {} finally {
             if (request === serviciosRequest.current) setServiciosCargando(false)
         }
@@ -701,10 +708,7 @@ function AgendaPanel(props: any) {
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
     const setCampoNuevo = (campo: string, valor: unknown) => {
-        setNuevo((prev: any) => ({
-            ...prev, [campo]: valor,
-            ...(campo === "equipo_id" ? { servicio_id: "", extra_cantidades: {}, monto_extras: 0, recibido: recibidoVacio } : {}),
-        }))
+        setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
         if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
         setNuevoConflicto(false)
@@ -728,7 +732,7 @@ function AgendaPanel(props: any) {
             setNuevoError("Elegí la hora.")
             return
         }
-        if (servicios.length > 0 && !nuevo.servicio_id) {
+        if (nuevo.servicio_id ? !servicios.some(service => service.id === nuevo.servicio_id) : servicios.length > 0) {
             setNuevoError("Elegí un servicio.")
             return
         }
@@ -1977,10 +1981,7 @@ function AgendaPanel(props: any) {
                     </> : <>
                         <div className="agenda-manual-fields">
                             {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
-                                onChange={id => {
-                                    setCampoNuevo("servicio_id", id)
-                                    setCampoNuevo("recibido", recibidoVacio)
-                                }} />}
+                                onChange={id => setCampoNuevo("servicio_id", id)} />}
                             <ManualProductPicker
                                 url={baseUrl.replace(/\/+$/, "") + "/admin/extras/" + AgendaPanel_getSlug()}
                                 token={AgendaPanel_getToken()}
@@ -1989,7 +1990,6 @@ function AgendaPanel(props: any) {
                                 onChange={(ids, total) => {
                                     setCampoNuevo("extra_cantidades", ids)
                                     setCampoNuevo("monto_extras", total)
-                                    setCampoNuevo("recibido", recibidoVacio)
                                 }}
                             />
                             <div className="agenda-manual-date">

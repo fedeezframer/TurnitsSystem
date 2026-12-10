@@ -3,7 +3,7 @@ import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle
 import "./agenda-manual.css"
 
 export type Recibido = { modo: "none" | "total" | "sena" | "otro"; importe: string; medio: string }
-export const recibidoVacio: Recibido = { modo: "none", importe: "", medio: "efectivo" }
+export const recibidoVacio: Recibido = { modo: "none", importe: "", medio: "transferencia" }
 
 export function importeParcial(pago: Recibido, total: number, porcentaje = 30) {
     if (pago.modo === "sena") {

@@ -1211,10 +1211,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 </label>
                                 {(data?.servicios || []).length > 0 && (
                                     <ManualServicePicker services={data.servicios} value={manualServicio}
-                                        onChange={id => {
-                                            setManualServicio(id)
-                                            setManualRecibido(recibidoVacio)
-                                        }} />
+                                        onChange={setManualServicio} />
                                 )}
                                 <ManualProductPicker
                                     url={api + "/empleado/" + slug + "/extras"}
@@ -1224,7 +1221,6 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     onChange={(ids, total) => {
                                         setManualProductos(ids)
                                         setManualTotalProductos(total)
-                                        setManualRecibido(recibidoVacio)
                                     }}
                                 />
                                 <div

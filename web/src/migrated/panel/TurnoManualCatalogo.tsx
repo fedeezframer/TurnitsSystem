@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle, ServiciosManager_parseDesc } from "./common"
 import "./turno-manual-catalogo.css"
 
@@ -101,10 +101,21 @@ export function ManualProductPicker({ url, token, professionalId, value, onChang
         return () => controller.abort()
     }, [url, token])
 
-    const products = catalog?.filter((product) =>
+    const products = useMemo(() => catalog?.filter((product) =>
         (product.activo === true || product.activo === "true") &&
         (!product.owner_equipo_id || product.owner_equipo_id === professionalId)
-    )
+    ), [catalog, professionalId])
+    useEffect(() => {
+        if (!products) return
+        const available = new Set(products.map(product => product.id))
+        const selected = Object.entries(value)
+        const retained = selected.filter(([id]) => available.has(id))
+        if (retained.length === selected.length) return
+        const next = Object.fromEntries(retained)
+        const total = products.reduce((cents, item) =>
+            cents + (next[item.id] || 0) * Math.round(Number(item.precio) * 100), 0) / 100
+        onChange(next, total)
+    }, [onChange, products, value])
     const units = Object.values(value).reduce((total, quantity) => total + quantity, 0)
 
     function changeQuantity(product: Item, quantity: number) {
