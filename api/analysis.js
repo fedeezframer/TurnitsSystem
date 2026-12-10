@@ -24,7 +24,7 @@ function clavesCliente(t) {
   ].filter(Boolean);
 }
 
-function fidelizacion(visitas, historicas, desde, meses) {
+function fidelizacion(visitas, historicas, desde, dias) {
   const alias = new Map();
   function raiz(clave) {
     while (alias.has(clave)) clave = alias.get(clave);
@@ -43,12 +43,12 @@ function fidelizacion(visitas, historicas, desde, meses) {
   }
   const primera = new Map();
   const periodo = new Set();
-  const porMes = new Map(meses.map(mes => [mes, new Set()]));
+  const porDia = new Map(dias.map(fecha => [fecha, new Set()]));
   for (const visita of identificadas) {
     const id = raiz(visita.identificador);
     if (!primera.has(id)) primera.set(id, visita.fecha);
     if (visita.fecha >= desde) periodo.add(id);
-    porMes.get(visita.fecha.slice(0, 7))?.add(id);
+    porDia.get(visita.fecha)?.add(id);
   }
   const resumen = (clientes, comienza) => {
     let nuevos = 0;
@@ -58,7 +58,7 @@ function fidelizacion(visitas, historicas, desde, meses) {
   return {
     ...resumen(periodo, desde),
     sinIdentificar: visitas.filter(t => t.fecha >= desde && !clavesCliente(t).length).length,
-    evolucion: [...porMes].map(([mes, clientes]) => ({ mes, ...resumen(clientes, mes + "-01") })),
+    evolucion: [...porDia].map(([fecha, clientes]) => ({ fecha, mes: fecha.slice(0, 7), ...resumen(clientes, desde) })),
   };
 }
 
@@ -129,20 +129,16 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
     }
     const siguiente = sumarDiasISO(desde, 32).slice(0, 7) + "-01";
     const limite = siguiente < hoy ? siguiente : hoy;
-    const meses = Array.from({ length: 6 }, (_, i) => {
-      const fecha = new Date(desde + "T00:00:00Z");
-      fecha.setUTCMonth(fecha.getUTCMonth() + i - 5);
-      return fecha.toISOString().slice(0, 7);
-    }).filter(mes => esFechaAgenda(mes + "-01"));
-    const comienzo = meses[0] + "-01";
+    const dias = [];
+    for (let fecha = desde; fecha < limite; fecha = sumarDiasISO(fecha, 1)) dias.push(fecha);
     try {
       const [cuenta, listaServicios, turnos, historicas] = await Promise.all([
         supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
         leerPaginas(() => servicioQuery(slug)),
         leerPaginas(() => supabase.from("turnos").select("id,estado,ausente,consumidor_id,telefono,email,servicio_nombre,sucursal_id," + camposIngreso + "," + camposCobroConComisiones)
-          .eq("slug", slug).in("estado", estados).gte("fecha", comienzo).lt("fecha", limite)),
+          .eq("slug", slug).in("estado", estados).gte("fecha", desde).lt("fecha", limite)),
         leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
-          .in("estado", visitasValidas).eq("ausente", false).lt("fecha", comienzo)),
+          .in("estado", visitasValidas).eq("ausente", false).lt("fecha", desde)),
       ]);
       if (cuenta.error) throw cuenta.error;
       const negocio = cuenta.data;
@@ -160,7 +156,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       res.json({
         mes: mesSeleccionado, mesActual, desde, hasta: sumarDiasISO(limite, -1),
         ocupacion: ocupacion({ turnos: recientes, negocio, duraciones, desde, hoy: limite, sumarDiasISO, obtenerIntervalosDia }),
-        clientes: fidelizacion(visitas, historicas, desde, meses),
+        clientes: fidelizacion(visitas, historicas, desde, dias),
         servicios: {
           ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado"), 4),
           mejor: rendimiento(visitas.filter(t => t.fecha >= desde), servicios, negocio),
@@ -188,7 +184,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
     }
   });
 
-  app.put("/admin/analisis/:slug/asistencia/:id", requireAuth, titular, async (req, res) => {
+  app.put(["/admin/turnos/:slug/:id/asistencia", "/admin/analisis/:slug/asistencia/:id"], requireAuth, titular, async (req, res) => {
     const { id } = req.params;
     const { ausente } = req.body || {};
     if (!UUID_REGEX.test(id) || typeof ausente !== "boolean") return res.sendStatus(400);
@@ -199,7 +195,16 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
     res.json({ success: true });
   });
 
-  app.put("/admin/analisis/:slug/costos/:id", requireAuth, titular, async (req, res) => {
+  app.get("/admin/servicios/:slug/:id/costo", requireAuth, titular, async (req, res) => {
+    const { id } = req.params;
+    if (!UUID_REGEX.test(id)) return res.sendStatus(400);
+    const { data, error } = await servicioQuery(cleanSlug(req.params.slug)).eq("id", id).maybeSingle();
+    if (error) return res.status(500).json({ error: "No pudimos consultar el costo." });
+    if (!data) return res.sendStatus(404);
+    res.json({ costo: data.analisis_costos_servicio?.costo ?? null });
+  });
+
+  app.put(["/admin/servicios/:slug/:id/costo", "/admin/analisis/:slug/costos/:id"], requireAuth, titular, async (req, res) => {
     const { id } = req.params;
     const { costo } = req.body || {};
     if (!UUID_REGEX.test(id) || (costo !== null && (typeof costo !== "number" || !Number.isFinite(costo) || costo < 0 || costo >= 1e10))) {

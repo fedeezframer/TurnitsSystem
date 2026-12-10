@@ -4780,7 +4780,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
       "precio_cobrado", "presupuesto_detalle", "monto_pagado", "tipo_cobro", "porcentaje_sena",
       "pago_estado", "metodo_pago", "estado", "email", "telefono", "notas", "extras",
-      "monto_extras", "tc_gastados",
+      "monto_extras", "tc_gastados", "ausente",
     ].join(",");
 
     const turnosAgenda = branchPanel.from(req, "turnos").select(agendaFields)
@@ -4833,6 +4833,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         pago_estado:    t.pago_estado     || "sin_pago",
         metodo_pago:    t.metodo_pago     || "none",
         estado:         t.estado,
+        ausente:        t.ausente,
         email:          t.email,
         telefono:       t.telefono,
         notas:          t.notas || null,
