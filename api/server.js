@@ -1600,7 +1600,7 @@ app.post("/registro/iniciar", limiterAuth, async (req, res) => {
   try {
     if (!process.env.RESEND_API_KEY)
       return res.status(503).json({ success: false, error: "El correo de verificación no está disponible ahora." });
-    const { nombre_persona, apellido, email, telefono, business_name, password, horarios, duracion_turno, plan, ref } = req.body;
+    const { nombre_persona, apellido, email, telefono, business_name, password, horarios, duracion_turno, plan, ref, codigo_referido } = req.body;
     const modoAgenda = req.body.modo_agenda || "normal";
     if (!["normal", "presupuesto"].includes(modoAgenda) || (modoAgenda === "presupuesto" && !quoteBookingEnabled)) return res.status(400).json({success:false,error:"Este tipo de agenda todavía no está habilitado."});
     const rubros = req.body.rubros === undefined ? null : validCategories(req.body.rubros, false);
@@ -1655,6 +1655,16 @@ app.post("/registro/iniciar", limiterAuth, async (req, res) => {
       if(taken) return res.status(409).json({success:false,error:"Ese usuario ya está en uso. Elegí otro."});
     }
 
+    let codigoReferido = normalizarReferralCode(ref);
+    if (codigo_referido !== undefined) {
+      codigoReferido = typeof codigo_referido === "string" ? normalizarReferralCode(codigo_referido) : null;
+      if (!codigoReferido) return res.status(400).json({ success: false, error: "Revisá el código de referido." });
+      const { data: referido, error: errorReferido } = await supabase.from("usuarios")
+        .select("id").eq("referral_code", codigoReferido).maybeSingle();
+      if (errorReferido) throw errorReferido;
+      if (!referido) return res.status(400).json({ success: false, error: "Ese código de referido no existe." });
+    }
+
     const password_hash = await bcrypt.hash(String(password), BCRYPT_ROUNDS);
     const codigo        = crypto.randomInt(100000, 1000000).toString();
     const codigo_expiry = new Date(Date.now() + 1000 * 60 * 15).toISOString();
@@ -1667,7 +1677,7 @@ app.post("/registro/iniciar", limiterAuth, async (req, res) => {
       business_name:  business_name.trim(),
       password_hash,
       plan:           PLANES_VALIDOS.includes(plan) ? plan : "gratis",
-      referral_code:  normalizarReferralCode(ref),
+      referral_code:  codigoReferido,
       horarios:       horarios && typeof horarios === "object" ? horarios : null,
       duracion_turno: parseInt(duracion_turno) || 30,
       codigo,
@@ -10082,33 +10092,9 @@ app.post("/webhook/renovacion", async (req, res) => {
 
 // ══════════════════════════════════════════════════════════════
 // PROGRAMA DE REFERIDOS
-//
-// Los negocios que se registran con el mismo código forman grupos de
-// REFERIDOS_GRUPO_SIZE (3). Cuando TODOS los del grupo tienen al menos
-// REFERIDOS_TURNOS_MIN (25) turnos reales, cada uno recibe
-// REFERIDOS_DIAS_PREMIO (30) días de Básico. El premio se entrega una
-// sola vez por invitado (referidos.premio_entregado_at).
-//
-// La barra de progreso que ve el usuario suma apenas un turno queda
-// "confirmado" (y baja sola si se cancela), para que el avance se sienta
-// inmediato — ver contarTurnosValidos.
-//
-// Pero el premio en sí (el que sí o sí hay que entregar) es más estricto:
-// solo cuenta como "turno cumplido" uno que ya pasó su fecha sin haberse
-// cancelado, o que quedó marcado "completado" a mano — ver
-// contarTurnosCumplidos. Así, si agendan los 25 turnos y los cancelan antes
-// de la fecha para forzar el premio sin haber generado el negocio real, la
-// barra puede haber llegado a mostrarse llena un rato, pero el grupo nunca
-// queda "completo" de verdad y evaluarGrupoReferidos no entrega nada.
-//
-// En ambos casos se exige teléfono o email del cliente que no sea del
-// propio dueño, para que no valgan los turnos cargados a mano ni las
-// reservas de prueba hechas con sus propios datos.
-//
-// Requiere correr referidos_migracion.sql en Supabase.
-// ══════════════════════════════════════════════════════════════
+// Cada integrante debe completar la meta con reservas pagadas que generaron comisión.
 const REFERIDOS_GRUPO_SIZE  = parseInt(process.env.REFERIDOS_GRUPO_SIZE  || "3");
-const REFERIDOS_TURNOS_MIN  = parseInt(process.env.REFERIDOS_TURNOS_MIN  || "25");
+const REFERIDOS_TURNOS_MIN  = Math.max(75, parseInt(process.env.REFERIDOS_TURNOS_MIN, 10) || 0);
 const REFERIDOS_DIAS_PREMIO = parseInt(process.env.REFERIDOS_DIAS_PREMIO || "30");
 // Página de registro donde llega el invitado (tiene que leer ?ref= y mandarlo
 // como "ref" a POST /registro/iniciar).
@@ -10149,60 +10135,33 @@ async function asegurarReferralCode(slug) {
   return u2?.referral_code || null;
 }
 
-// Turnos que cuentan para la BARRA VISUAL: suma apenas el turno queda
-// "confirmado", sin esperar a que pase la fecha ni a que se marque
-// "completado". Si después se cancela, se descuenta solo: al no matchear
-// más el filtro de estado de abajo, esta consulta (siempre en vivo, nunca
-// cacheada) deja de contarlo. OJO: esto es solo para mostrar progreso; no
-// alcanza por sí solo para habilitar el premio (ver contarTurnosCumplidos).
-async function contarTurnosValidos(slug, emailDueno, telefonoDueno) {
-  const { data, error } = await supabase.from("turnos")
-    .select("estado, email, telefono")
-    .eq("slug", slug).in("estado", ["confirmado", "completado"]).limit(1000);
-  if (error) throw error;
-
+async function contarReservasReferidos(slug, emailDueno, telefonoDueno, ahora = Date.now()) {
   const emailD = String(emailDueno || "").trim().toLowerCase();
-  const telD   = telefonoDueno ? cleanPhone(String(telefonoDueno)) : "";
-
-  return (data || []).filter((t) => {
-    const email = String(t.email || "").trim().toLowerCase();
-    const tel   = t.telefono ? cleanPhone(String(t.telefono)) : "";
-    if (!email && !tel) return false;                                  // turno cargado a mano
-    if ((emailD && email === emailD) || (telD && tel === telD)) return false; // el dueño reservándose
-    return true;
-  }).length;
-}
-
-// Turnos que cuentan para HABILITAR EL PREMIO: a diferencia de la barra
-// visual, acá un turno solo suma si ya "se cumplió" de verdad — o quedó
-// marcado "completado" a mano, o llegó su fecha sin haberse cancelado antes.
-// Así, si agendan los 25 y los cancelan antes de la fecha, nunca llegan a
-// "completo" acá (aunque la barra visual haya llegado a mostrar 25/25 un
-// rato) y evaluarGrupoReferidos nunca entrega el mes gratis.
-async function contarTurnosCumplidos(slug, emailDueno, telefonoDueno) {
-  const ahoraArg = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
-  const hoyISO   = ahoraArg.toISOString().split("T")[0];
-
-  const { data, error } = await supabase.from("turnos")
-    .select("estado, fecha, email, telefono")
-    .eq("slug", slug).in("estado", ["confirmado", "completado"]).limit(1000);
-  if (error) throw error;
-
-  const emailD = String(emailDueno || "").trim().toLowerCase();
-  const telD   = telefonoDueno ? cleanPhone(String(telefonoDueno)) : "";
-
-  return (data || []).filter((t) => {
-    const email = String(t.email || "").trim().toLowerCase();
-    const tel   = t.telefono ? cleanPhone(String(t.telefono)) : "";
-    if (!email && !tel) return false;                                  // turno cargado a mano
-    if ((emailD && email === emailD) || (telD && tel === telD)) return false; // el dueño reservándose
-    return t.estado === "completado" || String(t.fecha).slice(0, 10) < hoyISO;
-  }).length;
+  const telD = telefonoDueno ? cleanPhone(String(telefonoDueno)) : "";
+  let cumplidas = 0;
+  const pagina = 250;
+  for (let offset = 0; cumplidas < REFERIDOS_TURNOS_MIN; offset += pagina) {
+    const { data, error } = await supabase.from("turnos")
+      .select("id,estado,fecha,hora,duracion_reservada,email,telefono")
+      .eq("slug", slug).in("estado", ["confirmado", "completado"])
+      .eq("metodo_pago", "mercadopago").eq("pago_estado", "aprobado")
+      .not("payment_id", "is", null).gt("monto_pagado", 0).gt("comision_plataforma", 0)
+      .or("ausente.is.null,ausente.eq.false")
+      .order("fecha").order("id").range(offset, offset + pagina - 1);
+    if (error) throw error;
+    for (const turno of data) {
+      const email = String(turno.email || "").trim().toLowerCase();
+      const tel = turno.telefono ? cleanPhone(String(turno.telefono)) : "";
+      if ((!email && !tel) || (emailD && email === emailD) || (telD && tel === telD)) continue;
+      if (finTurno(turno) <= ahora) cumplidas++;
+    }
+    if (data.length < pagina) break;
+  }
+  return cumplidas;
 }
 
 // Estado de un grupo: [{ slug, turnos, completo, premio_entregado }]
-// "turnos" es el número que se muestra en la barra (relajado, en vivo).
-// "completo" es el que decide si se entrega el premio (exige turnos cumplidos).
+// La barra y la entrega del premio usan las mismas reservas elegibles.
 async function progresoGrupoReferidos(referidorSlug, grupoNro) {
   const { data: miembros, error } = await supabase.from("referidos")
     .select("invitado_slug, premio_entregado_at, created_at")
@@ -10215,14 +10174,15 @@ async function progresoGrupoReferidos(referidorSlug, grupoNro) {
     const { data: u } = await supabase.from("usuarios")
       .select("slug, email, telefono, business_name").eq("slug", m.invitado_slug).maybeSingle();
     if (!u) continue;
-    const turnos    = await contarTurnosValidos(u.slug, u.email, u.telefono);
-    const cumplidos = await contarTurnosCumplidos(u.slug, u.email, u.telefono);
+    const cumplidas = m.premio_entregado_at
+      ? REFERIDOS_TURNOS_MIN
+      : await contarReservasReferidos(u.slug, u.email, u.telefono);
     detalle.push({
       slug: u.slug,
       negocio: u.business_name || null,
       registrado_at: m.created_at,
-      turnos: Math.min(turnos, REFERIDOS_TURNOS_MIN),
-      completo: cumplidos >= REFERIDOS_TURNOS_MIN,
+      turnos: Math.min(cumplidas, REFERIDOS_TURNOS_MIN),
+      completo: cumplidas >= REFERIDOS_TURNOS_MIN,
       premio_entregado: !!m.premio_entregado_at,
     });
   }
@@ -10257,7 +10217,7 @@ async function otorgarMesGratis(slug) {
     slug,
     tipo: "sistema",
     titulo: "¡Ganaste 1 mes de Básico!",
-    mensaje: `Tu grupo de referidos completó los ${REFERIDOS_TURNOS_MIN} turnos. Tu Básico gratis vence el ${nuevaFecha}.`,
+    mensaje: `Tu grupo de referidos completó las ${REFERIDOS_TURNOS_MIN} reservas válidas. Tu Básico gratis vence el ${nuevaFecha}.`,
     data: { nuevaFecha, seccion: "pagos", clave: "referidos_premio" },
   });
   console.log(`🎁 Referidos: +${REFERIDOS_DIAS_PREMIO} días Básico para ${slug} (vence ${nuevaFecha})`);
@@ -10344,7 +10304,7 @@ async function registrarReferido(nuevo, pendiente) {
     slug: nuevo.slug,
     tipo: "sistema",
     titulo: "Tenés 1 mes de Básico en juego",
-    mensaje: `Cuando los ${REFERIDOS_GRUPO_SIZE} negocios de tu grupo lleguen a ${REFERIDOS_TURNOS_MIN} turnos, cada uno gana ${REFERIDOS_DIAS_PREMIO} días de Básico.`,
+    mensaje: `Cuando los ${REFERIDOS_GRUPO_SIZE} negocios de tu grupo completen ${REFERIDOS_TURNOS_MIN} reservas con pago verificado y comisión de Turnits, cada uno gana ${REFERIDOS_DIAS_PREMIO} días de Básico.`,
     data: { clave: "referido_bienvenida", seccion: "inicio" },
   });
   console.log(`🤝 Referido: ${nuevo.slug} → ${referidor.slug} (grupo ${grupoNro})`);
