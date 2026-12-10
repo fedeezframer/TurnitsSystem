@@ -6,7 +6,7 @@ import { confirmAction, confirmDeletion } from "../../components/confirmDeletion
 import { ServiciosManager, HorariosConfig, ExcepcionesConfig, MercadoPagoConexion, ConfigPagos, SucursalEmpleado } from "./section-components"
 import LoadingRunner, { SectionLoadingBoundary, InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
-import BookingReceipt from "../../components/BookingReceipt"
+import { ComprobantePanel } from "./ComprobantePanel"
 import { useGlobalDiscardRevision } from "./common"
 import * as React from "react"
 import {
@@ -1480,7 +1480,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </div>
                                 ))}
                             </div>
-                            <BookingReceipt turno={{ ...turnoDetalle, slug }} />
+                            <ComprobantePanel turno={{ ...turnoDetalle, slug }} />
                             {turnoDetalle.telefono &&
                                 turnoDetalle.tipo_cobro === "sena" && (
                                     <div

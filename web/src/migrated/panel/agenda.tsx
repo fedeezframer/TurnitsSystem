@@ -5,7 +5,7 @@ import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurn
 import { confirmDeletion } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
-import BookingReceipt from "../../components/BookingReceipt"
+import { ComprobantePanel } from "./ComprobantePanel"
 import whatsappLogo from "../../components/whatsapp-icon.svg"
 import { appConfig } from "../../config"
 import { useBranchAdmin } from "../../components/BranchAdmin"
@@ -62,7 +62,7 @@ function AsistenciaTurno({ baseUrl, id, ausente, onChange }: {
     }
     return <div className="agenda-asistencia">
         <span>Asistencia{ausente && " · Ausente"}</span>
-        <button className="agenda-add" type="button" disabled={guardando} onClick={() => void guardar()}>
+        <button className="agenda-secondary-button" type="button" disabled={guardando} onClick={() => void guardar()}>
             {guardando ? "Guardando…" : ausente ? "Quitar ausencia" : "Marcar ausente"}
         </button>
         {error && <p role="alert">{error}</p>}
@@ -1541,7 +1541,7 @@ function AgendaPanel(props: any) {
                                         </div>
                                     )}
 
-                                    <BookingReceipt turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
+                                    <ComprobantePanel turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
 
                                     {/* Comprobante de transferencia — signed URL
                                 de corta duración, nunca URL pública. */}

@@ -4,7 +4,7 @@ import * as React from "react"
 import { AnimatePresence } from "framer-motion"
 import { ServiciosManager_RowMenu } from "./servicios"
 import { BackButton } from "../../components/BackButton"
-import BookingReceipt from "../../components/BookingReceipt"
+import { ComprobantePanel } from "./ComprobantePanel"
 import { useNativeDialogExit } from "../../components/useNativeDialogExit"
 import { AgendaPanel_esPendienteAprobacion, AgendaPanel_formatMonto, AgendaPanel_getSlug, AgendaPanel_metodoPagoLabel } from "./common"
 import { MembershipPaymentReview, type MembershipPayment, type useAgendaMembershipPayments } from "./membership-payment-review"
@@ -148,7 +148,7 @@ export function AgendaPanel_Layout({ dias, today, onTurnoClick, onCreateTurno }:
                 {appointments.map(turno => <ReservaRow key={turno.id} turno={turno} fecha={selected} onClick={() => onTurnoClick(turno, selected)} />)}
             </ul>}
             {!appointments.length && <PanelEmptyState>No hay reservas para este día.</PanelEmptyState>}
-            {onCreateTurno && <button className="agenda-add" type="button" onClick={() => onCreateTurno(selected)}>Registrar turno</button>}
+            {onCreateTurno && <button className="svc-create-button agenda-register" type="button" onClick={() => onCreateTurno(selected)}>Registrar turno <span aria-hidden="true">+</span></button>}
         </section>}
     </div>
 }
@@ -300,7 +300,7 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
         </div>
         {accion.mensaje && <p className="agenda-empty-note" role={accion.error ? "alert" : "status"}>{accion.mensaje}</p>}
         {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
-        {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}
+        {error && <p className="agenda-empty-note" role="alert">{error} <button className="svc-edit-button" type="button" onClick={membership.retry}>Reintentar</button></p>}
         {visible.length === 0 && !loading && !error &&
             <PanelEmptyState fullPage>{filtro === "todos" ? "No hay reservas ni cobros para mostrar." : "No hay turnos para el filtro seleccionado."}</PanelEmptyState>}
         {visible.length > 0 && <ul className="agenda-appointment-list">
@@ -356,9 +356,6 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, co
         </div>}
         {cobro}
         {asistencia}
-        <details className="agenda-receipt">
-            <summary>Comprobante de reserva</summary>
-            <BookingReceipt turno={{ ...turno, fecha, slug: AgendaPanel_getSlug(), servicio_nombre: turno.servicio }} />
-        </details>
+        <ComprobantePanel turno={{ ...turno, fecha, slug: AgendaPanel_getSlug(), servicio_nombre: turno.servicio }} />
     </dialog>
 }
