@@ -1,3 +1,4 @@
+import { TurnoManualPago } from "./TurnoManualPago"
 import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
@@ -151,6 +152,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const fechaConsultaActual = React.useRef("")
     const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
     const [manualHora, setManualHora] = React.useState("")
+    const [manualMedio, setManualMedio] = React.useState("none")
     const [manualServicio, setManualServicio] = React.useState("")
     const [manualGuardando, setManualGuardando] = React.useState(false)
     const [manualError, setManualError] = React.useState("")
@@ -495,6 +497,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     nombre: manualNombre.trim(),
                     fecha: manualFecha,
                     hora: manualHora,
+                    medio_cobro: manualServicio ? manualMedio : "none",
                     servicio_id: manualServicio || null,
                     equipo_id: data?.perfil?.id,
                     forzar,
@@ -856,6 +859,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         setManualFecha(fechaConsulta || AgendaPanel_hoyISO())
                                         setManualNombre("")
                                         setManualHora("")
+                                        setManualMedio("none")
                                         setManualServicio(
                                             data?.servicios?.[0]?.id || ""
                                         )
@@ -1249,6 +1253,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </label>
                                 </div>
                             </div>
+                            <TurnoManualPago value={manualMedio} onChange={setManualMedio} disabled={!manualServicio} />
                             {manualError && (
                                 <div
                                     style={{
@@ -1578,7 +1583,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         </div>
                                     </div>
                                 )}
-                            {turnoDetalle.telefono &&
+                            {turnoDetalle.tiene_comprobante &&
                                 turnoDetalle.metodo_pago ===
                                     "transferencia" && (
                                     <div

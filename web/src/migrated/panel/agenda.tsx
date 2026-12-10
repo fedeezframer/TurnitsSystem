@@ -1,3 +1,4 @@
+import { TurnoManualPago } from "./TurnoManualPago"
 import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno } from "./agenda-dias"
@@ -314,7 +315,7 @@ function AgendaPanel(props: any) {
         setReprogramarError("")
         setAsignarProfesionalError("")
 
-        if (modal?.turno.metodo_pago !== "transferencia") return
+        if (modal?.turno.metodo_pago !== "transferencia" || modal.turno.tiene_comprobante === false) return
         const slug = encodeURIComponent(AgendaPanel_getSlug())
         const token = AgendaPanel_getToken()
         const api = baseUrl.replace(/\/+$/, "")
@@ -646,6 +647,7 @@ function AgendaPanel(props: any) {
         setNuevoOk(false)
         setNuevo({
             solicitud_id: crypto.randomUUID(),
+            medio_cobro: "none",
             nombre: "",
             telefono: "",
             email: "",
@@ -719,6 +721,7 @@ function AgendaPanel(props: any) {
                     ...(permiteContacto && { telefono: nuevo.telefono.trim(), email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
+                    medio_cobro: nuevo.servicio_id ? nuevo.medio_cobro : "none",
                     servicio_id: nuevo.servicio_id || null,
                     equipo_id: nuevo.equipo_id || null,
                     forzar,
@@ -888,7 +891,7 @@ function AgendaPanel(props: any) {
     function abrirTurno(turno: any, fecha: string) {
         setCancelOk(false)
         setCancelError("")
-        setComprobante({ url: "", loading: turno.metodo_pago === "transferencia", error: "" })
+        setComprobante({ url: "", loading: turno.metodo_pago === "transferencia" && turno.tiene_comprobante !== false, error: "" })
         setModal({ turno, fecha })
     }
 
@@ -1023,6 +1026,8 @@ function AgendaPanel(props: any) {
                                             "Sin servicio"
                                         }
                                     />
+                                    <AgendaPanel_InfoRow label="Medio de pago" value={modal.turno.metodo_pago && modal.turno.metodo_pago !== "none"
+                                        ? AgendaPanel_metodoPagoLabel(modal.turno.metodo_pago) : "Sin cobro registrado"} />
                                 </div>
                             ) : (
                                 <div className="agenda-turno-details">
@@ -1541,7 +1546,7 @@ function AgendaPanel(props: any) {
                                     {/* Comprobante de transferencia — signed URL
                                 de corta duración, nunca URL pública. */}
                                     {modal.turno.metodo_pago ===
-                                            "transferencia" && (
+                                            "transferencia" && modal.turno.tiene_comprobante !== false && (
                                             <div style={{ marginBottom: 14 }}>
                                                 <div
                                                     style={{
@@ -1955,6 +1960,8 @@ function AgendaPanel(props: any) {
                                         onChange={event => setCampoNuevo("hora", event.target.value)} />
                                 </label>
                             </div>
+                            <TurnoManualPago value={nuevo.medio_cobro} disabled={!nuevo.servicio_id}
+                                onChange={valor => setCampoNuevo("medio_cobro", valor)} />
                             {equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
                                 <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}

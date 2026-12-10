@@ -14,7 +14,7 @@ export type VistaAgenda = "calendario" | "turnos"
 export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
-    metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number
+    tiene_comprobante?: boolean; metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number
     reprogramacion_pendiente?: { id: string } | null
 }
 type Dia = { fecha: string; turnos: Turno[] }
@@ -348,7 +348,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, co
             <div><dt>Abonado</dt><dd>{AgendaPanel_formatMonto(turno.monto_pagado)}</dd></div>
             {turno.notas && <div><dt>Notas</dt><dd>{turno.notas}</dd></div>}
         </dl>
-        {turno.metodo_pago === "transferencia" && <div className="agenda-proof">
+        {turno.metodo_pago === "transferencia" && turno.tiene_comprobante !== false && <div className="agenda-proof">
             <strong>Comprobante de transferencia</strong>
             {comprobante.loading && <InlineLoading label="Cargando comprobante…" />}
             {comprobante.error && <span role="status">{comprobante.error}</span>}
