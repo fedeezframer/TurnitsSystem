@@ -341,6 +341,8 @@ function FinanzasPanel({
             maximumFractionDigits: 2,
         }).format(Number(n || 0))
     const summary = data?.periodo === mes ? data.summary || {} : {}
+    const periodo = data?.periodo === mes ? data : null;
+    const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
     const gastos: FinanzasGasto[] = data?.periodo === mes ? data.gastos || [] : []
     const indicadores = finanzasMetricasNegocio(summary, gastos)
     const categorias = summary.categorias || []
@@ -395,7 +397,7 @@ function FinanzasPanel({
                     flexWrap: "wrap",
                 }}
             >
-                <span>Período del resumen</span>
+                <span>{periodo?.desde && periodo?.hasta ? "Del " + fechaCorta(periodo.desde) + " al " + fechaCorta(periodo.hasta) : "Período del resumen"}</span>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                     <FinanzasMonthPicker value={mes} onChange={setMes} />
                     <button onClick={abrirNuevo} style={button}>
@@ -434,7 +436,7 @@ function FinanzasPanel({
                                 "#172033",
                             ],
                             [
-                                "Ingresos netos contabilizados",
+                                "Ingresos netos",
                                 summary.ingresosNetos ?? null,
                                 "#18732a",
                             ],
@@ -478,6 +480,14 @@ function FinanzasPanel({
                                           ? money(value)
                                           : value}
                                 </div>
+                                {label === "Ingresos brutos" && <small className="fin-kpi-note">Antes de las retenciones de Mercado Pago.</small>}
+                                {label === "Ingresos netos" && summary.retencionesMercadoPago != null && <div className="fin-kpi-retenciones">
+                                    <span>Retenciones en Mercado Pago <strong>{money(summary.retencionesMercadoPago)}</strong></span>
+                                    {summary.comisionesMercadoPago > 0 && <span>Comisión de Mercado Pago <strong>{money(summary.comisionesMercadoPago)}</strong></span>}
+                                    {summary.comisionesTurnitsOnline > 0 && <span>Comisión de Turnits <strong>{money(summary.comisionesTurnitsOnline)}</strong></span>}
+                                </div>}
+                                {label === "Gastos totales" && summary.comisionesTurnitsOffline > 0 &&
+                                    <small className="fin-kpi-note">Cargos de Turnits fuera de Mercado Pago {money(summary.comisionesTurnitsOffline)}</small>}
                             </div>
                         ))}
                     </div>

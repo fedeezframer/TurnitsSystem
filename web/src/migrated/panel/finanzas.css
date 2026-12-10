@@ -57,3 +57,7 @@
 @media(max-width:520px) { .fin-caja-total { text-align:left; } }
 
 @media(prefers-reduced-motion:reduce) { .fin-caja-desplegable,.fin-caja-chevron { transition:none; } }
+
+.fin-kpi-retenciones { display:grid; gap:4px; margin-top:8px; color:#607260; font-size:11px; }
+.fin-kpi-retenciones span { display:flex; justify-content:space-between; gap:8px; }
+.fin-kpi-note { display:block; margin-top:4px; color:#607260; font-size:11px; line-height:1.35; }
