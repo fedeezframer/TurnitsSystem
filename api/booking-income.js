@@ -40,13 +40,15 @@ export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) 
   return turno => {
     const finalizado = finTurno(turno, duraciones, duracionDefault) <= ahora;
     const bruto = ingresoDelTurno(turno, finalizado);
-    const mp = centavos(turno.comision_mp);
+    const cobradoPorMp = turno.metodo_pago === "mercadopago" && pagoAprobado(turno) > 0;
+    const mp = cobradoPorMp ? centavos(turno.comision_mp) : 0;
+    const turnitsOnline = cobradoPorMp ? centavos(turno.comision_plataforma) : 0;
     const cargos = turno.turnits_comisiones;
     const filas = Array.isArray(cargos) ? cargos : cargos ? [cargos] : [];
-    const turnits = centavos(turno.comision_plataforma) +
+    const turnits = turnitsOnline +
       filas.reduce((total, cargo) => total + (cargo.estado === "anulada" ? 0 : centavos(cargo.importe)), 0);
-    const faltaComisionMp = turno.metodo_pago === "mercadopago" && pagoAprobado(turno) > 0 && turno.comision_mp == null;
-    return { bruto, mp, turnits, neto: bruto - mp - turnits, faltaComisionMp, finalizado };
+    const faltaComisionMp = cobradoPorMp && turno.comision_mp == null;
+    return { bruto, mp, turnits, turnitsOnline, neto: bruto - mp - turnits, faltaComisionMp, finalizado };
   };
 }
 

@@ -6812,18 +6812,15 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     }
     const porCategoria = {};
     for (const g of gastos) porCategoria[g.categoria] = (porCategoria[g.categoria] || 0) + Number(g.monto || 0);
-    const comisionPorTurno = new Map();
-    for (const c of comisiones || []) {
-      if (c.turno_id) comisionPorTurno.set(c.turno_id, (comisionPorTurno.get(c.turno_id) || 0) + Math.round(Number(c.importe || 0) * 100));
-    }
     const colaboradores = new Map(equipo.filter(m => !m.es_dueño).map(m => [m.id, {
       id: m.id, nombre: [m.nombre, m.apellido].filter(Boolean).join(" "), servicios: new Map(),
     }]));
-    let cobrado = 0, mp = 0, turnosSinComisionMp = 0;
+    let cobrado = 0, mp = 0, turnitsOnline = 0, turnosSinComisionMp = 0;
     for (const turno of turnosDelPeriodo) {
       const cobro = cobroTurno(turno);
       cobrado += cobro.bruto;
       mp += cobro.mp;
+      turnitsOnline += cobro.turnitsOnline;
       if (cobro.faltaComisionMp) turnosSinComisionMp++;
       const miembro = colaboradores.get(turno.equipo_id);
       if (!miembro || cobro.bruto <= 0) continue;
@@ -6831,7 +6828,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       const servicio = miembro.servicios.get(nombre) || { nombre, turnos: 0, cobrado: 0, neto: 0 };
       servicio.turnos++;
       servicio.cobrado += cobro.bruto;
-      servicio.neto += cobro.neto - (comisionPorTurno.get(turno.id) || 0);
+      servicio.neto += cobro.neto;
       miembro.servicios.set(nombre, servicio);
     }
     const detalleColaboradores = [...colaboradores.values()].filter(m => m.servicios.size).map(m => {
@@ -6844,7 +6841,8 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       };
     });
     const comisionesMercadoPago = mp / 100;
-    const comisionesTurnitsOnline = turnosDelPeriodo.reduce((sum, turno) => sum + Number(turno.comision_plataforma || 0), 0);
+    const comisionesTurnitsOnline = turnitsOnline / 100;
+    const retencionesMercadoPago = (mp + turnitsOnline) / 100;
     const comisionesTurnitsOffline = (comisiones || []).reduce((s, c) => s + Number(c.importe || 0), 0);
     const comisionesTurnits = comisionesTurnitsOnline + comisionesTurnitsOffline;
     const comisionesTotales = comisionesMercadoPago + comisionesTurnits;
@@ -6862,8 +6860,8 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const gastosVariables = gastos.filter(g => g.tipo === "variable" && !g.origen_recurrente).reduce((s, g) => s + Number(g.monto || 0), 0) + comisionesTotales;
     const ratioVariable = ingresosBrutos > 0 ? gastosVariables / ingresosBrutos : null;
     const puntoEquilibrio = ratioVariable !== null && ratioVariable < 1 ? gastosFijos / (1 - ratioVariable) : null;
-    res.json({ success: true, periodo: mes, summary: {
-      importeEstimado, saldoPendiente, ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
+    res.json({ success: true, periodo: mes, desde, hasta, summary: {
+      importeEstimado, saldoPendiente, ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: (cobrado - mp - turnitsOnline) / 100, retencionesMercadoPago, comisionesTurnitsOnline, comisionesTurnitsOffline, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
       categorias: categorias.map(c => ({ ...c, porcentajeIngresos: ingresosBrutos > 0 ? Number(c.total) / ingresosBrutos * 100 : null, label: etiquetas[c.categoria] || c.categoria })),
