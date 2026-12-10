@@ -162,3 +162,13 @@ html[data-turnits-ui-theme="dark"] .turnits-creditos-inline :is(.turnits-credito
     background: #92a89230;
 }
 .turnits-creditos-paquete small .turnits-creditos-precio-pendiente { width: 7.5em; }
+
+.turnits-public-plan-catalog .turnits-creditos-inline .turnits-creditos-header {
+    justify-content: center;
+    text-align: center;
+}
+.turnits-public-plan-catalog .turnits-creditos-inline .turnits-creditos-saldo {
+    display: flex;
+    width: fit-content;
+    margin-inline: auto;
+}
