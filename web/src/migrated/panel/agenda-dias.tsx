@@ -43,7 +43,8 @@ function nameOf(turno: Turno) {
     return [turno.nombre, turno.apellido].filter(Boolean).join(" ")
 }
 function statusOf(turno: Turno) {
-    if (turno.ausente) return "No asistió"
+    if (turno.estado === "cancelado") return "Cancelado"
+    if (turno.ausente || turno.estado === "no_asistio") return "No asistió"
     if (turno.reprogramacion_pendiente) return "Reprogramación solicitada"
     if (AgendaPanel_esPendienteAprobacion(turno)) return "Por aprobar"
     return { confirmado: "Confirmado", completado: "Completado", pendiente: "Pendiente", no_asistio: "No asistió" }[turno.estado || ""] || ""
@@ -205,16 +206,55 @@ function AccionesReserva({ turno, asistenciaDisponible, ocupado, onAccion }: {
     </div>
 }
 
-export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership, filtros, accion, puedeRegistrarAsistencia, onAccion }: ReservasProps & {
+export function AgendaFechaFiltro({ fecha, onFecha }: { fecha: string; onFecha: (fecha: string) => void }) {
+    const control = React.useRef<HTMLDetailsElement>(null)
+    const boton = React.useRef<HTMLElement>(null)
+    function cerrar() {
+        if (control.current) control.current.open = false
+        boton.current?.focus()
+    }
+
+    return <details ref={control} className="svc-sort-control agenda-date-filter" onKeyDown={event => {
+        if (event.key === "Escape" && control.current?.open) { event.stopPropagation(); cerrar() }
+    }}>
+        <summary ref={boton} className="svc-sort-button">
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z"/></svg>
+            {fecha ? listDate.format(toDate(fecha)) : "Por fecha"}
+            <svg aria-hidden="true" className="svc-sort-chevron" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="m2 4 4 4 4-4"/></svg>
+        </summary>
+        <div className="svc-sort-menu agenda-date-options">
+            <label>Buscar turnos por fecha
+                <input type="date" value={fecha} onChange={event => { onFecha(event.target.value); cerrar() }} />
+            </label>
+            {fecha && <button type="button" onClick={() => { onFecha(""); cerrar() }}>Quitar filtro</button>}
+        </div>
+    </details>
+}
+
+const filtrosTurnos = [
+    { id: "todos", label: "Todos" },
+    { id: "confirmados", label: "Confirmados" },
+    { id: "ausentes", label: "Ausentes" },
+    { id: "cancelados", label: "Cancelados" },
+] as const
+
+function estadoFiltro(turno: Turno) {
+    if (turno.estado === "cancelado") return "cancelados"
+    if (turno.ausente || turno.estado === "no_asistio") return "ausentes"
+    return turno.estado === "confirmado" || turno.estado === "completado" ? "confirmados" : undefined
+}
+
+export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, puedeRegistrarAsistencia, onAccion }: ReservasProps & {
     onCreateTurno: () => void
     includeMembership: boolean
-    filtros: React.ReactNode
+    fechaConsulta: string
+    onFechaConsulta: (fecha: string) => void
     accion: { id?: string; mensaje?: string; error?: boolean }
     puedeRegistrarAsistencia: (turno: Turno, fecha: string) => boolean
     onAccion: (turno: Turno, accion: "asistencia" | "cancelar") => void
     membership: ReturnType<typeof useAgendaMembershipPayments>
 }) {
-    const [pendingOnly, setPendingOnly] = React.useState(false)
+    const [filtro, setFiltro] = React.useState<(typeof filtrosTurnos)[number]["id"]>("todos")
     const [selectedPayment, selectPayment] = React.useState<MembershipPayment | null>(null)
     const entries: Activity[] = [
         ...dias.flatMap(day => day.turnos.map(turno => ({
@@ -229,32 +269,32 @@ export function AgendaTurnos({ dias, onTurnoClick, onCreateTurno, membership, in
         })),
     ]
     entries.sort((a, b) => b.timestamp - a.timestamp)
-    const pendientes = entries.filter(entry => entry.pending)
-    const visible = pendingOnly ? pendientes : entries
-    const loading = includeMembership && membership.loading
-    const error = includeMembership ? membership.error : ""
+    const visible = filtro === "todos" ? entries : entries.filter(entry =>
+        entry.kind === "reserva" && estadoFiltro(entry.turno) === filtro)
+    const loading = filtro === "todos" && includeMembership && membership.loading
+    const error = filtro === "todos" && includeMembership ? membership.error : ""
     return <section className="agenda-turn-list" aria-label="Listado de turnos">
         <div className="svc-toolbar agenda-turn-toolbar">
-            <div className="svc-toolbar-filters agenda-turn-filters" role="group" aria-label="Filtrar turnos y cobros">
-                <button type="button" className="svc-filter-button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Todos <span>{entries.length}</span></button>
-                <button type="button" className="svc-filter-button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Pendientes <span>{pendientes.length}</span></button>
+            <div className="svc-toolbar-filters" role="group" aria-label="Filtrar turnos por estado">
+                {filtrosTurnos.map(({ id, label }) =>
+                    <button key={id} type="button" className={"svc-filter-button" + (filtro === id ? " is-active" : "")}
+                        aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{label}</button>)}
             </div>
-            {filtros}
-            <button className="agenda-add" type="button" onClick={onCreateTurno}>
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
-                Crear turno
+            <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />
+            <button className="svc-create-button" type="button" onClick={onCreateTurno}>
+                Crear turno <span aria-hidden="true">+</span>
             </button>
         </div>
         {accion.mensaje && <p className="agenda-empty-note" role={accion.error ? "alert" : "status"}>{accion.mensaje}</p>}
         {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
         {error && <p className="agenda-empty-note" role="alert">{error} <button type="button" onClick={membership.retry}>Reintentar</button></p>}
         {visible.length === 0 && !loading && !error &&
-            <PanelEmptyState fullPage>{pendingOnly ? "No hay reservas ni cobros pendientes de revisión." : "No hay reservas ni cobros para mostrar."}</PanelEmptyState>}
+            <PanelEmptyState fullPage>{filtro === "todos" ? "No hay reservas ni cobros para mostrar." : "No hay turnos para el filtro seleccionado."}</PanelEmptyState>}
         {visible.length > 0 && <ul className="agenda-appointment-list">
             {visible.map(entry => {
                 if (entry.kind === "reserva") return <ReservaRow key={`reserva-${entry.turno.id}`} turno={entry.turno} fecha={entry.fecha}
                     showDate onClick={() => onTurnoClick(entry.turno, entry.fecha)}
-                    acciones={<AccionesReserva turno={entry.turno} asistenciaDisponible={puedeRegistrarAsistencia(entry.turno, entry.fecha)}
+                    acciones={entry.turno.estado !== "cancelado" && <AccionesReserva turno={entry.turno} asistenciaDisponible={puedeRegistrarAsistencia(entry.turno, entry.fecha)}
                         ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(entry.turno, tipo)} />} />
                 const { payment, timestamp, pending } = entry
                 return <AgendaRow key={`suscripcion-${payment.id}`}

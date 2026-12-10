@@ -1,5 +1,5 @@
 import { useAgendaMembershipPayments } from "./membership-payment-review"
-import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno } from "./agenda-dias"
+import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno } from "./agenda-dias"
 import { confirmDeletion } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
@@ -207,7 +207,10 @@ function AgendaPanel(props: any) {
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const params = new URLSearchParams()
-            if (!calendario) params.set("vista", "turnos")
+            if (!calendario || fechaConsulta) {
+                params.set("vista", "turnos")
+                params.set("estados", "1")
+            }
             if (fechaConsulta) params.set("fecha", fechaConsulta)
             if (turnoInicial) params.set("turno_id", turnoInicial)
             const res = await fetch(api + "/agenda/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""), {
@@ -360,7 +363,10 @@ function AgendaPanel(props: any) {
         const data = await res.json().catch(() => null)
         if (!res.ok || !data?.success) throw Error(data?.error || "No se pudo cancelar el turno.")
         setDias(anteriores => anteriores.map(dia => ({
-            ...dia, turnos: dia.turnos.filter((turno: Turno) => turno.id !== id),
+            ...dia, turnos: dia.turnos.flatMap((turno: Turno) => {
+                if (turno.id !== id) return [turno]
+                return calendario && !fechaConsulta ? [] : [{ ...turno, estado: "cancelado", reprogramacion_pendiente: null }]
+            }),
         })).filter(dia => dia.turnos.length))
         window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
     }
@@ -820,7 +826,7 @@ function AgendaPanel(props: any) {
         setAccionTurno({ id: turno.id })
         try {
             if (accion === "cancelar") {
-                if (!await confirmDeletion("El turno se quitará de la agenda.", "Cancelar turno", "¿Cancelar este turno?")) {
+                if (!await confirmDeletion("El turno pasará a Cancelados.", "Cancelar turno", "¿Cancelar este turno?")) {
                     setAccionTurno({})
                     return
                 }
@@ -843,19 +849,16 @@ function AgendaPanel(props: any) {
         key={modal.turno.id} baseUrl={baseUrl} id={modal.turno.id} ausente={modal.turno.ausente}
         onChange={ausente => actualizarAsistencia(modal.turno.id, ausente)} />
 
-    const filtrosAgenda = <>
-        {sucursales.length > 0 && <select className="svc-sort-button" aria-label="Sucursal" value={sucursalFiltro}
-            onChange={event => setSucursalFiltro(event.target.value)}>
-            <option value="todas">Todas las sucursales</option>
-            <option value="principal">{principalNombre}</option>
-            {sucursales.map(s => <option key={s.id} value={s.id}>{s.nombre}{!s.activo ? " · Pausada" : ""}</option>)}
-        </select>}
-        <label className="svc-search agenda-date-filter">
-            <span>Buscar turnos por fecha</span>
-            <input type="date" value={fechaConsulta} onChange={event => setFechaConsulta(event.target.value)} />
+    const selectorSucursal = sucursales.length > 0 && <div className="agenda-actions">
+        <label className="negocio-field">
+            Sucursal
+            <select value={sucursalFiltro} onChange={event => setSucursalFiltro(event.target.value)}>
+                <option value="todas">Todas las sucursales</option>
+                <option value="principal">{principalNombre}</option>
+                {sucursales.map(s => <option key={s.id} value={s.id}>{s.nombre}{!s.activo ? " · Pausada" : ""}</option>)}
+            </select>
         </label>
-        {fechaConsulta && <button type="button" className="svc-filter-button" onClick={() => setFechaConsulta("")}>Quitar filtro</button>}
-    </>
+    </div>
 
     const diasDeConsulta = fechaConsulta ? dias.filter(dia => dia.fecha === fechaConsulta) : dias
     const diasVisibles = sucursalFiltro === "todas" ? diasDeConsulta : diasDeConsulta.map(dia => ({
@@ -873,7 +876,10 @@ function AgendaPanel(props: any) {
         <>
             {!fechaConsulta && turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
                 <p role="status">El turno seleccionado ya no está disponible.</p>}
-            {calendario && !fechaConsulta && <div className="svc-toolbar agenda-calendar-filters">{filtrosAgenda}</div>}
+            {selectorSucursal}
+            {calendario && !fechaConsulta && <div className="svc-toolbar agenda-calendar-filters">
+                <AgendaFechaFiltro fecha={fechaConsulta} onFecha={setFechaConsulta} />
+            </div>}
             <div
                 ref={containerRef}
                 className="agenda-board" style={style}
@@ -881,17 +887,17 @@ function AgendaPanel(props: any) {
                 {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} />
                     : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={() => abrirNuevo()} membership={membershipPayments} includeMembership={!fechaConsulta && sucursalFiltro === "todas"}
-                        filtros={filtrosAgenda} accion={accionTurno} puedeRegistrarAsistencia={puedeRegistrarAsistencia}
+                        fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} puedeRegistrarAsistencia={puedeRegistrarAsistencia}
                         onAccion={ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 
-            {calendario && modal && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
+            {modal && (calendario || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
                 comprobante={comprobante} asistencia={asistencia} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
             <AnimatePresence>
-                {!calendario && modal && (
+                {!calendario && modal && modal.turno.estado !== "cancelado" && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
