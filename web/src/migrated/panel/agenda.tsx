@@ -1,3 +1,4 @@
+import { importeParcial, recibidoVacio, TurnoManualPago, type Recibido } from "./TurnoManualPago"
 import { emptyManualPhone, manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
@@ -104,6 +105,7 @@ function AgendaPanel(props: any) {
     // hora y servicio. Pega contra POST /admin/turnos/manual.
     const [servicios, setServicios] = React.useState<any[]>([])
     const serviciosRequest = React.useRef(0)
+    const [porcentajeSena, setPorcentajeSena] = React.useState(30)
     const [serviciosCargando, setServiciosCargando] = React.useState(false)
 
     // ─── NUEVO: equipo del negocio, para poder asignar/reasignar el
@@ -622,6 +624,9 @@ function AgendaPanel(props: any) {
         setNuevo({
             nombre: "",
             telefono: emptyManualPhone,
+            recibido: recibidoVacio,
+            monto_extras: 0,
+            solicitud_id: crypto.randomUUID(),
             fecha: AgendaPanel_hoyISO(),
             hora: "",
             servicio_id: "",
@@ -629,6 +634,15 @@ function AgendaPanel(props: any) {
             equipo_id: branchAdmin?.equipo_id || "",
         })
         fetchServicios(branchAdmin?.equipo_id || "")
+        const slug = AgendaPanel_getSlug()
+        const token = AgendaPanel_getToken()
+        if (slug && token) {
+            fetch(baseUrl.replace(/\/+$/, "") + "/settings/" + slug, {
+                headers: { Authorization: "Bearer " + token },
+            }).then(response => response.ok ? response.json() : null)
+                .then(data => setPorcentajeSena(Number(data?.settings?.porcentaje_sena) || 30))
+                .catch(() => {})
+        }
     }
 
     const cerrarNuevo = () => {
@@ -639,16 +653,17 @@ function AgendaPanel(props: any) {
     }
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
-    const setCampoNuevo = (campo: string, valor: string | ManualProductQuantities | typeof emptyManualPhone) => {
+    const setCampoNuevo = (campo: string, valor: string | number | Recibido | ManualProductQuantities | typeof emptyManualPhone) => {
         setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
         if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
         setNuevoConflicto(false)
     }
 
+    const precioManual = Number(servicios.find(item => item.id === nuevo?.servicio_id)?.precio || 0) + (nuevo?.monto_extras || 0)
+
     const handleCrearManual = async (forzar = false) => {
-        if (!nuevo) return
-        if (false) return
+        if (!nuevo || serviciosCargando) return
         if (nuevoGuardandoRef.current) return
 
         if (nuevo.nombre.trim().length < 2) {
@@ -674,6 +689,11 @@ function AgendaPanel(props: any) {
             return
         }
 
+        const parcial = importeParcial(nuevo.recibido, precioManual, porcentajeSena)
+        if (parcial !== null && (parcial < 1 || parcial >= Math.round(precioManual * 100))) {
+            setNuevoError("El importe recibido debe ser mayor a cero y menor al total.")
+            return
+        }
         nuevoGuardandoRef.current = true
         setNuevoGuardando(true)
         setNuevoError("")
@@ -689,6 +709,9 @@ function AgendaPanel(props: any) {
                 },
                 body: JSON.stringify({
                     slug,
+                    solicitud_id: nuevo.solicitud_id,
+                    medio_cobro: precioManual <= 0 || nuevo.recibido.modo === "none" ? "none" : nuevo.recibido.medio,
+                    sena_centavos: parcial,
                     nombre: nuevo.nombre.trim(),
                     telefono,
                     fecha: nuevo.fecha,
@@ -1994,8 +2017,14 @@ function AgendaPanel(props: any) {
                                             token={AgendaPanel_getToken()}
                                             professionalId={nuevo.equipo_id}
                                             value={nuevo.extra_cantidades}
-                                            onChange={(ids) => setCampoNuevo("extra_cantidades", ids)}
+                                            onChange={(ids, total) => {
+                                                setCampoNuevo("extra_cantidades", ids)
+                                                setCampoNuevo("monto_extras", total)
+                                            }}
                                         />
+                                        <TurnoManualPago pago={nuevo.recibido} total={precioManual} porcentaje={porcentajeSena}
+                                            disabled={precioManual <= 0 || serviciosCargando}
+                                            onChange={pago => setCampoNuevo("recibido", pago)} />
 
                                         <div
                                             style={{ display: "flex", gap: 10 }}

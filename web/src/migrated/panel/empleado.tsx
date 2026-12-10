@@ -1,3 +1,4 @@
+import { importeParcial, recibidoVacio, TurnoManualPago, type Recibido } from "./TurnoManualPago"
 import { emptyManualPhone, manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker, type ManualProductQuantities } from "./TurnoManualCatalogo"
 import { OverlayFade } from "../../components/OverlayFade"
@@ -154,6 +155,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [manualHora, setManualHora] = React.useState("")
     const [manualServicio, setManualServicio] = React.useState("")
     const [manualProductos, setManualProductos] = React.useState<ManualProductQuantities>({})
+    const [manualRecibido, setManualRecibido] = React.useState<Recibido>(recibidoVacio)
+    const [manualTotalProductos, setManualTotalProductos] = React.useState(0)
+    const manualSolicitud = React.useRef("")
     const [manualGuardando, setManualGuardando] = React.useState(false)
     const [manualError, setManualError] = React.useState("")
     const rootRef = React.useRef<HTMLDivElement>(null)
@@ -468,6 +472,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             setAprobandoTurno(false)
         }
     }
+    const porcentajeManual = Number(data?.perfil?.porcentaje_sena) || 30
+    const precioManual = Number(data?.servicios?.find((item: any) => item.id === manualServicio)?.precio || 0) + manualTotalProductos
+
     const crearTurnoManualEmpleado = async (forzar = false) => {
         if (manualGuardando) return
         if (
@@ -487,6 +494,11 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             return
         }
 
+        const parcial = importeParcial(manualRecibido, precioManual, porcentajeManual)
+        if (parcial !== null && (parcial < 1 || parcial >= Math.round(precioManual * 100))) {
+            setManualError("El importe recibido debe ser mayor a cero y menor al total.")
+            return
+        }
         setManualGuardando(true)
         setManualError("")
         try {
@@ -498,6 +510,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 },
                 body: JSON.stringify({
                     slug,
+                    solicitud_id: manualSolicitud.current,
+                    medio_cobro: precioManual <= 0 || manualRecibido.modo === "none" ? "none" : manualRecibido.medio,
+                    sena_centavos: parcial,
                     nombre: manualNombre.trim(),
                     telefono,
                     fecha: manualFecha,
@@ -527,7 +542,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 throw new Error(body.error || "No se pudo agendar el turno.")
             setManualAbierto(false)
             setManualNombre("")
-                                        setManualTelefono(emptyManualPhone)
+            setManualTelefono(emptyManualPhone)
             setManualHora("")
             setManualServicio("")
             await cargar()
@@ -866,7 +881,11 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             data?.servicios?.[0]?.id || ""
                                         )
                                         setManualError("")
+                                        setManualTelefono(emptyManualPhone)
                                         setManualProductos({})
+                                        setManualTotalProductos(0)
+                                        setManualRecibido(recibidoVacio)
+                                        manualSolicitud.current = crypto.randomUUID()
                                         setManualAbierto(true)
                                     }}
                                     style={{
@@ -1200,8 +1219,13 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     token={token}
                                     professionalId={data?.perfil?.id}
                                     value={manualProductos}
-                                    onChange={setManualProductos}
+                                    onChange={(ids, total) => {
+                                        setManualProductos(ids)
+                                        setManualTotalProductos(total)
+                                    }}
                                 />
+                                <TurnoManualPago pago={manualRecibido} total={precioManual} porcentaje={porcentajeManual}
+                                    disabled={precioManual <= 0} onChange={setManualRecibido} />
                                 <div
                                     style={{
                                         display: "grid",

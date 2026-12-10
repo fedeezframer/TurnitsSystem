@@ -76,12 +76,17 @@ export function ManualServicePicker({ services, value, onChange }: {
     )
 }
 
+function productsTotal(products: Item[] | undefined, selected: ManualProductQuantities) {
+    return (products?.reduce((cents, item) =>
+        cents + (selected[item.id] || 0) * Math.round(Number(item.precio) * 100), 0) || 0) / 100
+}
+
 export function ManualProductPicker({ url, token, professionalId, value, onChange }: {
     url: string
     token: string
     professionalId?: string
     value: ManualProductQuantities
-    onChange: (value: ManualProductQuantities) => void
+    onChange: (value: ManualProductQuantities, total: number) => void
 }) {
     const [catalog, setCatalog] = useState<Item[] | null>(null)
     const [error, setError] = useState(false)
@@ -112,7 +117,7 @@ export function ManualProductPicker({ url, token, professionalId, value, onChang
         const retained = selected.filter(([id]) => available.has(id))
         if (retained.length === selected.length) return
         const next = Object.fromEntries(retained)
-        onChange(next)
+        onChange(next, productsTotal(products, next))
     }, [onChange, products, value])
     const units = Object.values(value).reduce((total, quantity) => total + quantity, 0)
 
@@ -121,7 +126,7 @@ export function ManualProductPicker({ url, token, professionalId, value, onChang
         const next = { ...value }
         if (quantity === 0) delete next[product.id]
         else next[product.id] = quantity
-        onChange(next)
+        onChange(next, productsTotal(products, next))
     }
 
     return (
