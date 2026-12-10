@@ -11,9 +11,19 @@ export function registerManualCredits({ app, supabase, requireAuth, limiterBooki
   const dueño = (req, res, next) => req.auth.rol === "empleado" ? res.sendStatus(403) : next();
 
   app.get("/admin/creditos/:slug", requireAuth, dueño, async (req, res) => {
-    const { data, error } = await supabase.rpc("saldo_creditos_manuales", { p_slug: cleanSlug(req.params.slug) });
+    const slug = cleanSlug(req.params.slug);
+    const [{ data, error }, cuenta] = await Promise.all([
+      supabase.rpc("saldo_creditos_manuales", { p_slug: slug }),
+      supabase.from("usuarios").select("id").eq("slug", slug).maybeSingle(),
+    ]);
     if (error || !data) return res.status(503).json({ error: "No pudimos consultar el saldo de créditos." });
-    res.json({ saldo: data, paquetes: PAQUETES_CREDITOS_MANUALES, compra_disponible: Boolean(paymentToken) });
+    const ultima = cuenta.data ? await compraTable().select("cantidad")
+      .eq("usuario_id", cuenta.data.id).not("acreditado_at", "is", null).is("revocado_at", null)
+      .order("acreditado_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle() : null;
+    if (cuenta.error || ultima?.error) console.error("No se pudo consultar la última compra de créditos:", cuenta.error?.code || ultima?.error?.code);
+    res.set("Cache-Control", "no-store");
+    res.json({ saldo: data, paquetes: PAQUETES_CREDITOS_MANUALES, compra_disponible: Boolean(paymentToken),
+      ultima_compra: ultima?.data ? { creditos: ultima.data.cantidad } : null });
   });
 
   app.post("/admin/creditos/:slug/compra", requireAuth, dueño, limiterBooking, async (req, res) => {
@@ -29,9 +39,12 @@ export function registerManualCredits({ app, supabase, requireAuth, limiterBooki
         usuario_id: cuenta.id, cantidad: paquete.creditos, importe: paquete.precio_ars,
       }).select("id").single();
       if (error) throw error;
-      const retorno = new URL(panelUrl.replace(/\/+$/, "") + "/" + encodeURIComponent(slug));
-      retorno.searchParams.set("seccion", "agenda");
-      retorno.searchParams.set("vista", "turnos");
+      const desdeCuenta = req.body?.origen === "cuenta";
+      const retorno = desdeCuenta ? new URL("/app/cuenta", panelUrl)
+        : new URL(panelUrl.replace(/\/+$/, "") + "/" + encodeURIComponent(slug));
+      retorno.searchParams.set("seccion", desdeCuenta ? "plan" : "agenda");
+      if (desdeCuenta) retorno.hash = "creditos";
+      else retorno.searchParams.set("vista", "turnos");
       retorno.searchParams.set("compra_creditos", compra.id);
       const urlEstado = estado => {
         const url = new URL(retorno);
