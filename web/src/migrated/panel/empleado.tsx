@@ -1,4 +1,4 @@
-import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
+import { ManualProductPicker, ManualServicePicker, type ManualProductQuantities } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
@@ -156,7 +156,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [manualHora, setManualHora] = React.useState("")
     const [manualRecibido, setManualRecibido] = React.useState(recibidoVacio)
     const [manualServicio, setManualServicio] = React.useState("")
-    const [manualProductos, setManualProductos] = React.useState<string[]>([])
+    const [manualProductos, setManualProductos] = React.useState<ManualProductQuantities>({})
     const [manualTotalProductos, setManualTotalProductos] = React.useState(0)
     const [manualGuardando, setManualGuardando] = React.useState(false)
     const [manualError, setManualError] = React.useState("")
@@ -516,7 +516,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     medio_cobro: manualRecibido.modo === "none" ? "none" : manualRecibido.medio,
                     sena_centavos: parcial,
                     servicio_id: manualServicio || null,
-                    extra_ids: manualProductos,
+                    extra_ids: Object.keys(manualProductos),
+                    extra_cantidades: manualProductos,
                     equipo_id: data?.perfil?.id,
                     forzar,
                 }),
@@ -881,7 +882,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             data?.servicios?.[0]?.id || ""
                                         )
                                         setManualError("")
-                                        setManualProductos([])
+                                        setManualProductos({})
                                         setManualTotalProductos(0)
                                         setManualAbierto(true)
                                     }}

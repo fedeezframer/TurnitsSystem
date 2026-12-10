@@ -677,7 +677,7 @@ function AgendaPanel(props: any) {
             fecha,
             hora: "",
             servicio_id: "",
-            extra_ids: [],
+            extra_cantidades: {},
             monto_extras: 0,
             equipo_id: branchAdmin?.equipo_id || "",
         })
@@ -703,7 +703,7 @@ function AgendaPanel(props: any) {
     const setCampoNuevo = (campo: string, valor: unknown) => {
         setNuevo((prev: any) => ({
             ...prev, [campo]: valor,
-            ...(campo === "equipo_id" ? { servicio_id: "", extra_ids: [], monto_extras: 0, recibido: recibidoVacio } : {}),
+            ...(campo === "equipo_id" ? { servicio_id: "", extra_cantidades: {}, monto_extras: 0, recibido: recibidoVacio } : {}),
         }))
         if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
@@ -756,7 +756,8 @@ function AgendaPanel(props: any) {
                     medio_cobro: nuevo.recibido.modo === "none" ? "none" : nuevo.recibido.medio,
                     sena_centavos: importeParcial(nuevo.recibido, precioManual, porcentajeSena),
                     servicio_id: nuevo.servicio_id || null,
-                    extra_ids: nuevo.extra_ids,
+                    extra_ids: Object.keys(nuevo.extra_cantidades),
+                    extra_cantidades: nuevo.extra_cantidades,
                     equipo_id: nuevo.equipo_id || null,
                     forzar,
                 }),
@@ -1985,9 +1986,9 @@ function AgendaPanel(props: any) {
                                 url={baseUrl.replace(/\/+$/, "") + "/admin/extras/" + AgendaPanel_getSlug()}
                                 token={AgendaPanel_getToken()}
                                 professionalId={nuevo.equipo_id}
-                                value={nuevo.extra_ids}
+                                value={nuevo.extra_cantidades}
                                 onChange={(ids, total) => {
-                                    setCampoNuevo("extra_ids", ids)
+                                    setCampoNuevo("extra_cantidades", ids)
                                     setCampoNuevo("monto_extras", total)
                                     setCampoNuevo("recibido", recibidoVacio)
                                 }}
