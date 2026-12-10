@@ -4,7 +4,7 @@ import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import "./analisis.css"
 
 type Franja = { disponible: number; ocupado: number }
-type Punto = { fecha: string; nuevos: number; recurrentes: number }
+type Punto = { fecha: string; hasta: string; nuevos: number; recurrentes: number }
 type Analisis = {
     mes: string
     mesActual: string
@@ -72,20 +72,23 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
     const ultimo = indice === undefined ? undefined : puntos[indice]
     const maximo = Math.max(4, ...puntos.flatMap(p => [p.nuevos, p.recurrentes]))
     const paso = Math.max(1, Math.ceil(maximo / 4))
-    const x = (i: number) => 47 + (i / Math.max(1, puntos.length - 1)) * 624
+    const x = (i: number) => puntos.length === 1 ? 360 : 47 + i / (puntos.length - 1) * 624
     const y = (v: number) => 207 - v / (paso * 4) * 184
-    const dia = (item: Punto) => Number(item.fecha.slice(8, 10))
+    const rango = (item: Punto) => {
+        const desde = Number(item.fecha.slice(8, 10))
+        const hasta = Number(item.hasta.slice(8, 10))
+        return desde === hasta ? String(desde) : desde + "–" + hasta
+    }
     const anchoCelda = 624 / Math.max(1, puntos.length - 1)
-    const saltoEtiquetas = Math.max(1, Math.ceil(puntos.length / 7))
     const series = [
         { nombre: "Nuevos", color: colores.azul, clave: "nuevos" },
         { nombre: "Recurrentes", color: colores.verde, clave: "recurrentes" },
     ] as const
     return <>
         <h3>Evolución de clientes</h3>
-        <p className="analisis-note">Clientes únicos por día</p>
+        <p className="analisis-note">Clientes únicos por semana · lunes a domingo</p>
         <div className="analisis-grafico">
-            <svg viewBox="0 0 692 235" role="group" aria-label="Evolución diaria de clientes">
+            <svg viewBox="0 0 692 235" role="group" aria-label="Evolución semanal de clientes">
                 {[0, 1, 2, 3, 4].map(i => <g key={i} className="analisis-axis">
                     <line x1="44" x2="676" y1={y(i * paso)} y2={y(i * paso)} />
                     <text x="32" y={y(i * paso) + 4} textAnchor="end">{i * paso}</text>
@@ -97,16 +100,15 @@ function Evolucion({ puntos }: { puntos: Punto[] }) {
                         fill={serie.color} stroke="#f9f9f9" strokeWidth="1.5" />)}
                 </g>)}
                 {puntos.map((p,i) => <g className="analisis-punto" key={p.fecha} tabIndex={0} role="button"
-                    aria-label={"Día " + dia(p) + " · " + p.nuevos + " nuevos y " + p.recurrentes + " recurrentes"}
+                    aria-label={"Semana " + rango(p) + " · " + p.nuevos + " nuevos y " + p.recurrentes + " recurrentes"}
                     onPointerEnter={() => setIndice(i)} onFocus={() => setIndice(i)} onClick={() => setIndice(i)}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setIndice(i) } }}>
                     <rect x={Math.max(34, x(i) - anchoCelda / 2)} y="14" width={Math.min(anchoCelda, 676 - Math.max(34, x(i) - anchoCelda / 2))} height="201" fill="transparent" />
-                    {(i === 0 || i === puntos.length - 1 || (i % saltoEtiquetas === 0 && i + 1 < puntos.length - 1)) &&
-                        <text x={x(i)} y="229" textAnchor="middle">{dia(p)}</text>}
+                    <text x={x(i)} y="229" textAnchor="middle">{rango(p)}</text>
                 </g>)}
             </svg>
             {ultimo && indice !== undefined && <div className="analisis-tooltip" style={{ left: Math.min(68, 8 + 72 * indice / Math.max(1, puntos.length - 1)) + "%" }}>
-                <strong>Día {dia(ultimo)}</strong><Leyenda items={series.map(serie => ({ ...serie, valor: ultimo[serie.clave] }))} />
+                <strong>Semana {rango(ultimo)}</strong><Leyenda items={series.map(serie => ({ ...serie, valor: ultimo[serie.clave] }))} />
             </div>}
         </div>
         <Leyenda items={[...series]} />
