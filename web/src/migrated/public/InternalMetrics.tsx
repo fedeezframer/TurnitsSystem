@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import InternalExpenses from "./InternalExpenses";
 import "./internal-metrics.css";
 
 type Activity = { bookings: number; revenue: number; collected: number; credits: number | null; lastBooking: string | null };
@@ -17,7 +18,6 @@ type Metrics = {
 const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 const showDate = (value: string) => date.format(new Date(value.length === 10 ? value + "T12:00:00-03:00" : value));
-const percent = new Intl.NumberFormat("es-AR", { style: "percent", maximumFractionDigits: 1 });
 const pageSize = 15;
 type Sort = "bookings" | "collected" | "credits" | "revenue";
 
@@ -28,7 +28,6 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [costs, setCosts] = useState<Record<string, string>>({});
   const [kind, setKind] = useState<"businesses" | "customers">("businesses");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("bookings");
@@ -50,10 +49,6 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
   }, [api, token, days, updated, attempt]);
 
   const data = metrics?.days === days ? metrics : null;
-  const costKey = data ? data.first + "/" + data.today : "";
-  const cost = costs[costKey]?.trim() ? Number(costs[costKey]) : NaN;
-  const profit = data && Number.isFinite(cost) && cost >= 0 ? data.platformRevenue - cost : null;
-  const roi = profit !== null && cost > 0 ? profit / cost : null;
   const needle = search.trim().toLowerCase();
   const people = kind === "businesses"
     ? businesses.map(b => ({
@@ -89,7 +84,7 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
     {!data && !failed && <p role="status">Cargando métricas…</p>}
     {data && <>
       <div className="internal-kpis">
-        <article><span>Ingresos brutos de Turnits</span><strong>{money.format(data.platformRevenue)}</strong><small>Planes, créditos y comisiones cobradas</small></article>
+        <article className="internal-kpi-primary"><span>Ingresos brutos de Turnits</span><strong>{money.format(data.platformRevenue)}</strong><small>Planes, créditos y comisiones cobradas</small></article>
         <article><span>Ingresos brutos por planes</span><strong>{money.format(data.revenue)}</strong><small>{data.totalPayments} cobros · {data.payingBusinesses} negocios pagadores</small></article>
         <article><span>Comisiones cobradas</span><strong>{money.format(data.commissionRevenue)}</strong></article>
         <article><span>Venta de créditos</span><strong>{money.format(data.creditRevenue)}</strong></article>
@@ -111,12 +106,7 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
             </tbody></table></div>
           </details>
         </article>
-        <article>
-          <h3>Ganancia estimada de Turnits</h3>
-          <label>Costos del período (ARS) <input type="number" inputMode="decimal" min="0" step="0.01" value={costs[costKey] || ""} onChange={e => setCosts({ ...costs, [costKey]: e.target.value })} /></label>
-          <p>{profit === null ? "Ingresá los costos para estimar la ganancia." : <strong>{money.format(profit)} después de costos{roi !== null && " · ROI " + percent.format(roi)}</strong>}</p>
-          <small>Usa ingresos brutos. Incluí comisiones e impuestos en los costos si querés contemplarlos. Los costos se conservan mientras el panel siga abierto.</small>
-        </article>
+        <InternalExpenses key={days} revenue={data.platformRevenue} first={data.first} today={data.today} />
       </div>
       <article>
         <h3>Últimos cobros acreditados</h3>

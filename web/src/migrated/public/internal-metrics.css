@@ -1,21 +1,49 @@
-.internal-metrics { display: grid; gap: 14px; margin-bottom: 18px; min-width: 0; }
+.internal-metrics { display: grid; gap: 18px; margin-bottom: 22px; min-width: 0; color-scheme: dark; }
 .internal-metrics header, .internal-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .internal-metrics h2, .internal-metrics h3 { margin: 0 0 6px; }
 .internal-metrics p { margin: 6px 0; }
 .internal-metrics small, .internal-metrics header p, .internal-kpis span { color: #a9b0bc; }
-.internal-metrics article { min-width: 0; padding: 16px; background: #15181e; border: 1px solid #303640; border-radius: 12px; color: #edf1f7; }
+.internal-metrics article { min-width: 0; padding: clamp(14px, 2vw, 20px); background: #15181e; border: 1px solid #303640; border-radius: 16px; color: #edf1f7; }
 .internal-kpis, .internal-metrics-grid { display: grid; gap: 12px; }
-.internal-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.internal-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
 .internal-kpis strong { display: block; font-size: clamp(20px, 2vw, 28px); margin: 8px 0; overflow-wrap: anywhere; }
-.internal-metrics-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.internal-kpis .internal-kpi-primary { background: linear-gradient(135deg, #193129, #151e20); border-color: #38624f; }
+.internal-kpi-primary strong { color: #a0edba; }
+.internal-metrics-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; }
 .internal-metrics input, .internal-metrics select, .internal-metrics button { color: #edf1f7; background: #20252d; border: 1px solid #434b57; border-radius: 8px; padding: 8px; font: inherit; max-width: 100%; }
 .internal-metrics button:disabled { opacity: .5; }
 .internal-metrics summary { cursor: pointer; }
 .internal-bars { height: 115px; display: flex; gap: 2px; margin: 12px 0; border-bottom: 1px solid #434b57; }
 .internal-day { flex: 1; min-width: 0; display: flex; align-items: flex-end; }
-.internal-bar { width: 100%; background: #67d795; border-radius: 3px 3px 0 0; }
+.internal-bar { width: 100%; background: linear-gradient(#a0edba, #408960); border-radius: 4px 4px 0 0; }
 .internal-table { overflow: auto; max-height: 360px; margin-top: 10px; }
 .internal-table table { width: 100%; border-collapse: collapse; text-align: left; }
 .internal-table th, .internal-table td { padding: 9px; border-bottom: 1px solid #303640; }
 .internal-table th { color: #a9b0bc; font-size: .85em; }
+.internal-table tbody tr:hover { background: #1d222a; }
 .internal-filters { justify-content: flex-start; margin-top: 10px; }
+.internal-profit-heading, .internal-expense-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.internal-profit-heading { justify-content: space-between; align-items: flex-start; }
+.internal-profit-value { display: block; margin-top: 8px; color: #a0edba; font-size: clamp(24px, 3vw, 38px); line-height: 1.1; overflow-wrap: anywhere; }
+.internal-profit-value[data-negative="true"] { color: #ffb3ad; }
+.internal-profit-totals { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 12px 0; margin: 14px 0 8px; border-block: 1px solid #303640; }
+.internal-profit-totals dt { color: #a9b0bc; font-size: .82rem; }
+.internal-profit-totals dd { margin: 3px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.internal-metrics .internal-primary { background: #a0edba; color: #10281d; border-color: #a0edba; font-weight: 700; }
+.internal-metrics button:not(:disabled) { cursor: pointer; }
+.internal-metrics :is(button, input, select, summary):focus-visible { outline: 2px solid #a0edba; outline-offset: 2px; }
+.internal-expense-form { display: grid; gap: 12px; margin: 12px 0; padding: 14px; background: #191e25; border: 1px solid #343c47; border-radius: 12px; }
+.internal-expense-form h4 { margin: 0; }
+.internal-expense-form label { display: grid; gap: 6px; min-width: 0; font-size: .9rem; }
+.internal-expense-form input { box-sizing: border-box; width: 100%; min-width: 0; }
+.internal-expense-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 10px; }
+.internal-expense-form .internal-expense-actions { justify-content: flex-end; }
+.internal-expenses { list-style: none; margin: 0 0 8px; padding: 0; }
+.internal-expenses li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid #303640; }
+.internal-expenses li > div:first-child { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.internal-expenses li small { display: block; }
+.internal-expenses button { font-size: .82rem; padding: 5px 8px; }
+@media (max-width: 760px) {
+  .internal-metrics-grid { grid-template-columns: minmax(0, 1fr); }
+  .internal-profit { grid-row: 1; }
+}
