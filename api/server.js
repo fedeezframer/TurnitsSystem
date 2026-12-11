@@ -4584,7 +4584,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 // ══════════════════════════════════════════════════════════════
 // TURNOS — CARGA MANUAL (turnos acordados por fuera de la app)
 // POST /admin/turnos/manual
-// Body: { slug, nombre, fecha, hora, servicio_id?, forzar? }
+// Body: { slug, nombre, fecha, hora, servicio_id? }
 //
 // Es para que el negocio anote en su agenda un turno que cerró por
 // WhatsApp, en persona, por teléfono, etc. Solo lleva nombre, día,
@@ -4595,9 +4595,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 // Ocupa el horario como cualquier turno confirmado, así que el link
 // público deja de ofrecer ese slot.
 //
-// Si el horario ya está lleno responde 409 { conflicto: true }; el
-// panel le pregunta al dueño y, si confirma, reenvía con forzar:true
-// (el dueño puede querer sobreagendar a propósito).
+// Las reservas ingresadas por el negocio admiten superposición.
 // ══════════════════════════════════════════════════════════════
 registerManualCredits({
   app, supabase, requireAuth, limiterBooking, cleanSlug,
@@ -4606,7 +4604,7 @@ registerManualCredits({
 
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
-    const { nombre, telefono, email, fecha, hora, servicio_id, forzar, extra_ids = [], extra_cantidades = {} } = req.body || {};
+    const { nombre, telefono, email, fecha, hora, servicio_id, extra_ids = [], extra_cantidades = {} } = req.body || {};
     const senaCentavos = req.body?.sena_centavos;
     const medio = req.body?.medio_cobro === undefined ? "efectivo" : req.body.medio_cobro;
     if (!["none", "efectivo", "transferencia"].includes(medio)) {
@@ -4775,7 +4773,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       p_turno: filaTurno,
       p_comision: comision,
       p_solicitud: solicitud,
-      p_forzar: forzar === true,
+      p_forzar: true,
       p_capacidad: capacidad,
       p_duracion_default: user.duracion_turno || 30,
     });
@@ -4824,7 +4822,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
       "precio_cobrado", "presupuesto_detalle", "monto_pagado", "tipo_cobro", "porcentaje_sena",
       "pago_estado", "metodo_pago", "comprobante_path", "estado", "email", "telefono", "notas", "extras",
-      "monto_extras", "tc_gastados", "ausente", "ajuste_cobro", "duracion_reservada",
+      "monto_extras", "tc_gastados", "ausente", "ajuste_cobro", "duracion_reservada", "gestion_token",
     ].join(",");
 
     const vistaTurnos = req.query.vista === "turnos";
@@ -4884,6 +4882,9 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         nombre:         t.nombre,
         apellido:       t.apellido || null,
         hora:           t.hora.slice(0, 5),
+        duracion_reservada: Number(t.duracion_reservada) || 0,
+        gestion_url: t.gestion_token && t.estado === "confirmado" && edadTurno(t.fecha, t.hora) < 0
+          ? armarReprogramarUrl(t.id, t.gestion_token, slug) : null,
         servicio:       t.servicio_nombre || null,
         servicio_id:    t.servicio_id || t.promocion?.servicio_id || null,
         equipo_id:      t.equipo_id       || null,

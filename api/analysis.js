@@ -81,7 +81,7 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
   };
 }
 
-export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, desde, hasta, sumarDiasISO, obtenerIntervalosDia }) {
+export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, desde, hasta, hoy, sumarDiasISO, obtenerIntervalosDia }) {
   const franjas = Array.from({ length: 24 }, (_, hora) => ({
     hora, dias: Array.from({ length: 7 }, () => ({ disponible: 0, ocupado: 0 })),
   }));
@@ -105,6 +105,7 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
     porFecha.get(turno.fecha).push(turno);
   }
   for (let fecha = desde; fecha < hasta; fecha = sumarDiasISO(fecha, 1)) {
+    if (hoy && fecha > hoy && !porFecha.has(fecha)) continue;
     const dia = (new Date(fecha + "T12:00:00Z").getUTCDay() + 6) % 7;
     const ordenados = [...(porFecha.get(fecha) || [])].sort((a, b) => Number(Boolean(b.equipo_id)) - Number(Boolean(a.equipo_id)));
     for (const [sede, agendas] of sedes) {
@@ -178,10 +179,6 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
     }
     const siguiente = sumarDiasISO(desde, 32).slice(0, 7) + "-01";
     const limite = siguiente <= hoy ? siguiente : sumarDiasISO(hoy, 1);
-    const diaDeSemana = (new Date(hoy + "T12:00:00Z").getUTCDay() + 6) % 7;
-    const finSemana = sumarDiasISO(hoy, 7 - diaDeSemana);
-    const limiteOcupacion = siguiente < finSemana ? siguiente : finSemana;
-    const lunes = sumarDiasISO(hoy, -diaDeSemana);
     const ahora = Date.now();
     const dias = [];
     for (let fecha = desde; fecha < limite; fecha = sumarDiasISO(fecha, 1)) dias.push(fecha);
@@ -190,7 +187,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
         supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
         leerPaginas(() => servicioQuery(slug)),
         leerPaginas(() => supabase.from("turnos").select("id,estado,consumidor_id,telefono,email,servicio_nombre,sucursal_id,equipo_id," + camposIngreso + "," + camposCobroConComisiones)
-          .eq("slug", slug).in("estado", estados).gte("fecha", desde).lt("fecha", limiteOcupacion)),
+          .eq("slug", slug).in("estado", estados).gte("fecha", desde).lt("fecha", siguiente)),
         leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
           .in("estado", visitasValidas).eq("ausente", false).lt("fecha", desde)),
         leerPaginas(() => supabase.from("sucursales").select("id,activo,es_principal").eq("slug", slug)),
@@ -211,13 +208,10 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
         else if (idsAtendidos.has(t.id)) resultados.completadas++;
       }
       const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
-      const datosOcupacion = { turnos, negocio, sucursales, equipo, duraciones, hasta: limiteOcupacion, sumarDiasISO, obtenerIntervalosDia };
+      const datosOcupacion = { turnos, negocio, sucursales, equipo, duraciones, hasta: siguiente, hoy, sumarDiasISO, obtenerIntervalosDia };
       res.json({
         mes: mesSeleccionado, mesActual, desde, hasta: sumarDiasISO(limite, -1),
         ocupacion: ocupacion({ ...datosOcupacion, desde }),
-        ocupacionSemana: mesSeleccionado === mesActual
-          ? ocupacion({ ...datosOcupacion, desde: desde > lunes ? desde : lunes })
-          : undefined,
         clientes: fidelizacion(visitas, historicas, desde, dias, sumarDiasISO(siguiente, -1), sumarDiasISO),
         servicios: {
           ranking: calcularServiciosMasPedidos(visitas),
@@ -248,7 +242,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
 
   app.put(["/admin/turnos/:slug/:id/asistencia", "/admin/analisis/:slug/asistencia/:id"], requireAuth, titular, async (req, res) => {
     const { id } = req.params;
-    const { ausente } = req.body || {};
+    const { ausente, completado } = req.body || {};
     if (!UUID_REGEX.test(id) || typeof ausente !== "boolean") return res.sendStatus(400);
     const slug = cleanSlug(req.params.slug);
     const { data: turno, error: consultaError } = await supabase.from("turnos")
@@ -258,7 +252,9 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
     const edad = edadTurno(turno.fecha, turno.hora);
     if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
     if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ error: ERROR_PLAZO_TURNO });
-    const { data, error } = await supabase.from("turnos").update({ ausente }).eq("slug", slug)
+    const { data, error } = await supabase.from("turnos").update({
+      ausente, ...(completado === true && !ausente ? { estado: "completado" } : {}),
+    }).eq("slug", slug)
       .eq("id", id).eq("fecha", turno.fecha).eq("hora", turno.hora).in("estado", visitasValidas).select("id").maybeSingle();
     if (error) return res.status(500).json({ error: "No pudimos registrar la asistencia." });
     if (!data) return res.status(409).json({ error: "El turno cambió. Actualizá la agenda y volvé a intentar." });
