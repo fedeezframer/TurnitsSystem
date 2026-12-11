@@ -335,10 +335,15 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
             pending: payment.estado !== "cobrado",
         })),
     ]
+    const entradasDeLaVista = entries.filter(entrada => {
+        if (fechaConsulta || entrada.kind !== "reserva") return true
+        const terminoHaceUnDia = ahora - finAgendaTurno(entrada.turno, entrada.fecha) >= horas24
+        return historial === terminoHaceUnDia
+    })
     const enCurso = (entrada: Activity) => entrada.kind === "reserva" && turnoEnCurso(entrada.turno, entrada.fecha, ahora)
-    entries.sort((a, b) => historial ? b.timestamp - a.timestamp
+    entradasDeLaVista.sort((a, b) => historial ? b.timestamp - a.timestamp
         : compararPorCercania(a.timestamp, b.timestamp, ahora, enCurso(a), enCurso(b)))
-    const visible = filtro === "todos" ? entries : entries.filter(entry =>
+    const visible = filtro === "todos" ? entradasDeLaVista : entradasDeLaVista.filter(entry =>
         entry.kind === "reserva" && estadoFiltro(entry.turno) === filtro)
     const siguiente = historial ? undefined : visible.find(entrada =>
         entrada.kind === "reserva" && esProximoConfirmado(entrada.turno, entrada.timestamp, ahora))
