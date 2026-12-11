@@ -1,3 +1,4 @@
+import "./panel-date-time.css"
 import type { SubscriptionDraft } from "./suscripciones"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { removeNativePush } from "../../shared/native-push"

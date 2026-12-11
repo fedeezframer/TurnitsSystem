@@ -1220,13 +1220,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                         setManualTotalProductos(total)
                                     }}
                                 />
-                                <div
-                                    style={{
-                                        display: "grid",
-                                        gridTemplateColumns: "1fr 1fr",
-                                        gap: 10,
-                                    }}
-                                >
+                                <div className="panel-date-time-row">
                                     <label style={AgendaPanel_labelStyle}>
                                         Día
                                         <input

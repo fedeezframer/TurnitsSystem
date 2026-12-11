@@ -855,7 +855,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                         </div>
                                     </div>
 
-                                    <div className="tn-onb-time-row">
+                                    <div className="tn-onb-time-row panel-date-time-row">
                                         <OnboardingNube_Input
                                             label="Desde"
                                             type="time"
@@ -902,7 +902,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                                 opcional
                                             </span>
                                         </div>
-                                        <div className="tn-onb-time-row">
+                                        <div className="tn-onb-time-row panel-date-time-row">
                                             <OnboardingNube_Input
                                                 label="Desde"
                                                 type="time"

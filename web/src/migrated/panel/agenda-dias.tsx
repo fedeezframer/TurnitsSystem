@@ -288,7 +288,7 @@ export function AgendaFechaFiltro({ fecha, onFecha }: { fecha: string; onFecha: 
         </summary>
         <div className="svc-sort-menu agenda-date-options">
             <label>Buscar turnos por fecha
-                <input type="date" value={fecha} onChange={event => { onFecha(event.target.value); cerrar() }} />
+                <input className="panel-date-time-input" type="date" value={fecha} onChange={event => { onFecha(event.target.value); cerrar() }} />
             </label>
             {fecha && <button type="button" onClick={() => { onFecha(""); cerrar() }}>Quitar filtro</button>}
         </div>
@@ -424,6 +424,33 @@ function HistorialTurnos({ entradas, renderEntrada }: {
     </div>
 }
 
+export function CopiarLinkReprogramacion({ url }: { url: string }) {
+    const [copiado, setCopiado] = React.useState(false)
+    const [enlaceManual, setEnlaceManual] = React.useState("")
+
+    async function copiar() {
+        const enlace = new URL(url, window.location.origin).href
+        try {
+            await navigator.clipboard.writeText(enlace)
+            setCopiado(true)
+            setEnlaceManual("")
+        } catch {
+            setCopiado(false)
+            setEnlaceManual(enlace)
+        }
+    }
+
+    return <div className="agenda-copy-link">
+        <button className="agenda-secondary-button agenda-quick-link" type="button" onClick={() => void copiar()}>
+            Copiar link de reprogramación
+        </button>
+        <span role="status">{copiado ? "Link copiado." : ""}</span>
+        {enlaceManual && <label>Seleccioná y copiá el link
+            <input readOnly value={enlaceManual} onFocus={event => event.currentTarget.select()} />
+        </label>}
+    </div>
+}
+
 export function AgendaReservaDetalle({ turno, fecha, comprobante, estadoYCobro, whatsapp, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; estadoYCobro?: React.ReactNode; whatsapp?: React.ReactNode; onClose: () => void }) {
     const dialog = React.useRef<HTMLDialogElement>(null)
     const title = React.useId()
@@ -449,7 +476,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, estadoYCobro, 
             {turno.metodo_pago && turno.metodo_pago !== "none" && <div><dt>Medio de pago</dt><dd>{AgendaPanel_metodoPagoLabel(turno.metodo_pago)}</dd></div>}
         </dl>
         {estadoYCobro}
-        {turno.gestion_url && <a className="agenda-secondary-button agenda-quick-link" href={turno.gestion_url} target="_blank" rel="noopener noreferrer">Link de reprogramación</a>}
+        {turno.gestion_url && <CopiarLinkReprogramacion key={turno.id} url={turno.gestion_url} />}
         <ComprobantePanel etiqueta="Comprobante" turno={{ ...turno, fecha, slug: AgendaPanel_getSlug(), servicio_nombre: turno.servicio }} />
         {turno.metodo_pago === "transferencia" && turno.tiene_comprobante !== false && <div className="agenda-proof">
             <strong>Comprobante de transferencia</strong>

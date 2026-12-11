@@ -1,0 +1,21 @@
+.panel-date-time-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-inline-size: 0;
+}
+.panel-date-time-row > label {
+    min-inline-size: 0;
+}
+.panel-date-time-row input:is([type="date"], [type="time"]), .panel-date-time-input {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    font-size: 16px !important;
+}
+@media (max-width: 480px) {
+    .panel-date-time-row { grid-template-columns: minmax(0, 1fr); }
+}

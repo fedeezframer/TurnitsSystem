@@ -3,7 +3,7 @@ import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
-import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno, finAgendaTurno, useAgendaClock } from "./agenda-dias"
+import { CopiarLinkReprogramacion, AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno, finAgendaTurno, useAgendaClock } from "./agenda-dias"
 import { confirmDeletion } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
@@ -886,14 +886,13 @@ function AgendaPanel(props: any) {
     const estadoModal = !modal ? null : modal.turno.estado === "cancelado" ? "cancelar"
         : modal.turno.ausente || modal.turno.estado === "no_asistio" ? "ausente"
         : modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))
-            ? "completar" : modal.turno.estado === "confirmado" ? "confirmar" : null
+            ? "completar" : null
     const asistencia = modal && <div className="agenda-turn-status" role="group" aria-label="Estado del turno">
-        {([["confirmar", "Turno confirmado"], ["ausente", "Ausente"], ["cancelar", "Cancelado"], ["completar", "Completo"]] as const).map(([accion, etiqueta]) => (
+        {([["completar", "Completo"], ["ausente", "Ausente"], ["cancelar", "Cancelado"]] as const).map(([accion, etiqueta]) => (
             <button key={accion} type="button" data-status={accion} aria-pressed={estadoModal === accion}
                 disabled={Boolean(accionTurno.id) || (accion === "cancelar" ? !permisosModal.cancelar : !permisosModal.asistencia)
-                    || (accion === "confirmar" && !modal.turno.ausente)
                     || (accion === "ausente" && estadoModal === "ausente") || (accion === "completar" && modal.turno.estado === "completado" && !modal.turno.ausente)}
-                onClick={() => void ejecutarAccion(modal.turno, modal.fecha, accion === "confirmar" ? "asistencia" : accion)}>{etiqueta}</button>
+                onClick={() => void ejecutarAccion(modal.turno, modal.fecha, accion)}>{etiqueta}</button>
         ))}
         {accionTurno.error && <p role="alert">{accionTurno.mensaje}</p>}
     </div>
@@ -906,7 +905,7 @@ function AgendaPanel(props: any) {
             <div><dt>Estado del pago</dt><dd>{AgendaPanel_estadoPagoLabel(modal.turno.pago_estado)}</dd></div>
         </dl>}
     </>
-    const reprogramacionLink = modal?.turno.gestion_url && <a className="agenda-secondary-button agenda-quick-link" href={modal.turno.gestion_url} target="_blank" rel="noopener noreferrer">Link de reprogramación</a>
+    const reprogramacionLink = modal?.turno.gestion_url && <CopiarLinkReprogramacion key={modal.turno.id} url={modal.turno.gestion_url} />
     const comprobanteTurno = modal && <ComprobantePanel etiqueta="Comprobante" turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
     const telefono = String(modal?.turno.telefono || "").trim().replace(/^00/, "+")
     const digitos = telefono.replace(/\D/g, "")
@@ -1870,7 +1869,7 @@ function AgendaPanel(props: any) {
                                     setCampoNuevo("monto_extras", total)
                                 }}
                             />
-                            <div className="agenda-manual-date">
+                            <div className="agenda-manual-date panel-date-time-row">
                                 <label style={AgendaPanel_labelStyle}>
                                     Fecha
                                     <input required type="date" value={nuevo.fecha} style={AgendaPanel_inputStyle}

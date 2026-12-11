@@ -36,16 +36,11 @@
     margin: 0;
     font-size: 21px;
 }
-.agenda-manual-fields, .agenda-manual-date {
+.agenda-manual-fields {
     display: grid;
     gap: 12px;
 }
-.agenda-manual-date {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.agenda-manual-date input {
-    min-width: 0;
-}
+.agenda-manual-date { gap: 12px; }
 .agenda-manual-error {
     color: #9b231b;
 }

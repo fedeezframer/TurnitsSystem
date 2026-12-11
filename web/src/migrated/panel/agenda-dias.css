@@ -128,14 +128,16 @@ html[data-turnits-ui-theme="dark"] .agenda-appointment[data-next] { --agenda-hig
 .agenda-turno-heading { min-height: 26px; padding-inline-end: 34px; }
 .agenda-turn-status { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(3px, 1.25vw, 8px); margin-block: 14px; }
 .agenda-turn-status button { min-width: 0; min-height: 42px; border: 1px solid currentColor; border-radius: 9px; padding: 5px 2px; background: var(--agenda-status-bg); color: var(--agenda-status-text); font: inherit; font-size: clamp(10px, 3vw, 13px); line-height: 1.15; font-weight: 650; overflow-wrap: anywhere; cursor: pointer; }
-.agenda-turn-status button[data-status="confirmar"] { --agenda-status-bg: #e9f8e9; --agenda-status-text: #176c20; }
-.agenda-turn-status button[data-status="completar"] { grid-column: 1 / -1; --agenda-status-bg: #e9f8e9; --agenda-status-text: #176c20; }
+.agenda-turn-status button[data-status="completar"] { --agenda-status-bg: #e9f8e9; --agenda-status-text: #176c20; }
 .agenda-turn-status button[data-status="ausente"] { --agenda-status-bg: #fff1e4; --agenda-status-text: #9b4a0b; }
 .agenda-turn-status button[data-status="cancelar"] { --agenda-status-bg: #feeeee; --agenda-status-text: #a72727; }
 .agenda-turn-status button[aria-pressed="true"] { background: var(--agenda-status-text); color: white; opacity: 1; }
 .agenda-turn-status button:disabled { opacity: .22; cursor: not-allowed; }
 .agenda-turn-status button:disabled[aria-pressed="true"] { opacity: .42; }
 .agenda-turn-status p { grid-column: 1 / -1; margin: 0; color: #a72727; font-size: 13px; }
+.agenda-copy-link { display: grid; justify-items: start; min-width: 0; }
+.agenda-copy-link label { display: grid; gap: 4px; width: 100%; min-width: 0; }
+.agenda-copy-link input { box-sizing: border-box; width: 100%; min-width: 0; font-size: 16px; }
 .agenda-quick-link { display: inline-flex; align-items: center; width: fit-content; text-decoration: none; margin-block: 4px; }
 .agenda-whatsapp-button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; margin-top: 12px; padding-inline: 12px; border-radius: 10px; background: #16763d; color: white; font-size: 14px; font-weight: 700; text-decoration: none; }
 .agenda-whatsapp-button:hover { background: #115d31; color: white; }
