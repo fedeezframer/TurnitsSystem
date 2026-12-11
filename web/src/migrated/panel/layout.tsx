@@ -159,7 +159,7 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
-    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string) => {
+    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
         setSeccionActiva(id)
@@ -186,6 +186,7 @@ function TurnitsPanel_Inner(props: any) {
                 return next
             }
             if (id === "perfil" || id === "equipo") {
+                if (id === "equipo" && nuevoMiembro) next.set("nuevo", "1")
                 next.set("seccion", id)
                 next.set("vista", vista || (id === "perfil" ? "negocio" : "miembros"))
                 next.delete("id")
@@ -974,7 +975,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             isMobile={isMobile}
                         />}
                         <SectionLoadingBoundary>
-                        <EquipoSecciones sucursales={sucursales}
+                        <EquipoSecciones sucursales={sucursales} onCrearAcceso={() => irA("equipo", "miembros", undefined, true)}
                             baseUrl={baseUrl}
                             accentColor={accentColor}
                             iconoVacioUrl={iconos.equipoVacio}

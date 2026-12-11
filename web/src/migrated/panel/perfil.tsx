@@ -522,7 +522,7 @@ const sucursalVacia = {
   latitud: null as number | null,
   longitud: null as number | null,
 };
-export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUrl: string; iconoCheck?: string; iconoEditar?: string }) {
+export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcceso }: { baseUrl: string; iconoCheck?: string; iconoEditar?: string; onCrearAcceso?: () => void }) {
   const api = baseUrl.replace(/\/+$/, ""),
     slug = MenuFooter_getSlug();
   const [data, setData] = React.useState<any>(null),
@@ -768,10 +768,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
                   ))}
               </select>
             </label>
-            <div className="negocio-row">
-              <a className="negocio-button secondary" target="_blank" rel="noreferrer" href={window.location.pathname + "?" + new URLSearchParams({...Object.fromEntries(new URLSearchParams(window.location.search)),seccion:"equipo",vista:"miembros",nuevo:"1"})}>Crear acceso nuevo</a>
-              <button type="button" className="negocio-button secondary" onClick={() => cargar().catch(e => setError(e.message))}>Actualizar profesionales</button>
-            </div>
+            {onCrearAcceso && <button type="button" className="negocio-button secondary" onClick={onCrearAcceso}>Crear acceso nuevo</button>}
             <p className="negocio-muted">
               El encargado usa su acceso de empleado para ver los turnos de esta
               sede, aprobar pagos manuales pendientes y gestionar sus miembros.
@@ -883,7 +880,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
 }
 export function EquipoSecciones(props: any) {
   const branch = useBranchAdmin();
-  return props.sucursales && !branch ? <SucursalesNegocio baseUrl={props.baseUrl} iconoCheck={props.iconoCheck} iconoEditar={props.iconoEditar}/> : <TeamManager {...props}/>;
+  return props.sucursales && !branch ? <SucursalesNegocio baseUrl={props.baseUrl} iconoCheck={props.iconoCheck} iconoEditar={props.iconoEditar} onCrearAcceso={props.onCrearAcceso}/> : <TeamManager {...props}/>;
 }
 
 export function SucursalEmpleado({
