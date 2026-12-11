@@ -15,7 +15,7 @@ export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
     duracion_reservada?: number; gestion_url?: string | null
-    tiene_comprobante?: boolean; metodo_pago?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number
+    tiene_comprobante?: boolean; metodo_pago?: string; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number
     reprogramacion_pendiente?: { id: string } | null
 }
 type Dia = { fecha: string; turnos: Turno[] }
@@ -66,12 +66,12 @@ function statusOf(turno: Turno) {
     if (AgendaPanel_esPendienteAprobacion(turno)) return "Por aprobar"
     return { confirmado: "Confirmado", completado: "Completado", pendiente: "Pendiente", no_asistio: "No asistió" }[turno.estado || ""] || ""
 }
-function AgendaRow({ date, time, name, description, status, pending, amount, onClick, acciones, enCurso }: {
+function AgendaRow({ date, time, name, description, status, pending, amount, onClick, acciones, enCurso, siguiente }: {
     date?: string; time?: string; name: string; description: string; status: string
-    pending: boolean; amount?: string; onClick: () => void; acciones?: React.ReactNode; enCurso?: boolean
+    pending: boolean; amount?: string; onClick: () => void; acciones?: React.ReactNode; enCurso?: boolean; siguiente?: boolean
 }) {
     return <li className={acciones ? "agenda-appointment-with-actions" : undefined}>
-        <button type="button" className="agenda-appointment" data-in-progress={enCurso || undefined} onClick={onClick}>
+        <button type="button" className="agenda-appointment" data-in-progress={enCurso || undefined} data-next={siguiente || undefined} onClick={onClick}>
             <span className="agenda-appointment-time">
                 {time && <time>{time}</time>}
                 {date && <span>{date}</span>}
@@ -99,7 +99,22 @@ function saldoPendiente(turno: Turno) {
     return Math.max(0, turno.precio_cobrado - computado)
 }
 
-function ReservaRow({ turno, fecha, showDate, onClick, acciones, ahora }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void; acciones?: React.ReactNode; ahora: number }) {
+function turnoEnCurso(turno: Turno, fecha: string, ahora: number) {
+    return turno.estado === "confirmado" && !turno.ausente &&
+        ahora >= inicioTurno(fecha, turno.hora) && ahora < finAgendaTurno(turno, fecha)
+}
+
+function compararPorCercania(a: number, b: number, ahora: number, aEnCurso: boolean, bEnCurso: boolean) {
+    const prioridad = (inicio: number, enCurso: boolean) => enCurso ? 0 : inicio > ahora ? 1 : 2
+    const diferencia = prioridad(a, aEnCurso) - prioridad(b, bEnCurso)
+    return diferencia || (a > ahora ? a - b : b - a)
+}
+
+function esProximoConfirmado(turno: Turno, inicio: number, ahora: number) {
+    return inicio > ahora && turno.estado === "confirmado" && !turno.ausente
+}
+
+function ReservaRow({ turno, fecha, showDate, onClick, acciones, ahora, siguiente }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void; acciones?: React.ReactNode; ahora: number; siguiente?: boolean }) {
     const pending = Boolean(turno.reprogramacion_pendiente || AgendaPanel_esPendienteAprobacion(turno))
     const pagado = abonado(turno)
     const saldo = saldoPendiente(turno)
@@ -110,12 +125,11 @@ function ReservaRow({ turno, fecha, showDate, onClick, acciones, ahora }: { turn
             ? (deposit ? "Seña por cobrar " : "Por cobrar ") + AgendaPanel_formatMonto(expected)
             : saldo !== null && saldo > 0 ? "Saldo " + AgendaPanel_formatMonto(saldo)
                 : pagado > 0 ? "Abonado " + AgendaPanel_formatMonto(pagado) : undefined
-    const enCurso = turno.estado === "confirmado" && !turno.ausente &&
-        ahora >= inicioTurno(fecha, turno.hora) && ahora < finAgendaTurno(turno, fecha)
-    const status = enCurso ? "En curso" : statusOf(turno)
+    const enCurso = turnoEnCurso(turno, fecha, ahora)
+    const status = enCurso ? "En curso" : siguiente ? "Siguiente turno" : statusOf(turno)
     return <AgendaRow date={showDate ? listDate.format(toDate(fecha)) : undefined} time={turno.hora}
         name={nameOf(turno)} description={[turno.servicio, turno.equipo_nombre].filter(Boolean).join(" · ") || "Reserva"}
-        status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={amount} onClick={onClick} acciones={acciones} enCurso={enCurso} />
+        status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={amount} onClick={onClick} acciones={acciones} enCurso={enCurso} siguiente={siguiente} />
 }
 
 export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps & { today: string }) {
@@ -137,7 +151,10 @@ export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps 
     const offset = (toDate(month).getUTCDay() + 6) % 7
     const size = toDate(shiftDay(nextMonth, -1)).getUTCDate()
     const days = new Map(dias.map(day => [day.fecha, day.turnos]))
-    const appointments = days.get(selected) || []
+    const appointments = [...(days.get(selected) || [])].sort((a, b) =>
+        compararPorCercania(inicioTurno(selected, a.hora), inicioTurno(selected, b.hora), ahora,
+            turnoEnCurso(a, selected, ahora), turnoEnCurso(b, selected, ahora)))
+    const siguiente = appointments.find(turno => esProximoConfirmado(turno, inicioTurno(selected, turno.hora), ahora))
     return <div className="agenda-calendar-layout" data-day-open={Boolean(selected)}>
         <section className="agenda-calendar" aria-label="Calendario de reservas">
             <header className="agenda-calendar-head">
@@ -179,7 +196,7 @@ export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps 
                 <BackButton aria-label="Cerrar reservas del día" onClick={() => { selectDay(""); dateTrigger.current?.focus({ preventScroll: true }) }} />
             </header>
             {appointments.length > 0 && <ul className="agenda-appointment-list">
-                {appointments.map(turno => <ReservaRow key={turno.id} turno={turno} fecha={selected} ahora={ahora} onClick={() => onTurnoClick(turno, selected)} />)}
+                {appointments.map(turno => <ReservaRow key={turno.id} turno={turno} fecha={selected} ahora={ahora} siguiente={turno === siguiente} onClick={() => onTurnoClick(turno, selected)} />)}
             </ul>}
             {!appointments.length && <PanelEmptyState>No hay reservas para este día.</PanelEmptyState>}
         </section>}
@@ -243,11 +260,11 @@ function AccionesReserva({ turno, fecha, asistenciaHabilitada, ocupado, onAccion
         <button ref={anchor} type="button" className="svc-more-button" aria-label={"Más opciones para " + nameOf(turno)}
             aria-expanded={abierto} aria-disabled={ocupado} onClick={() => { if (!ocupado) setAbierto(value => !value) }}>•••</button>
         <AnimatePresence>{abierto && <ServiciosManager_RowMenu anchor={anchor}>
-            <button ref={permiso.asistencia ? primeraAccion : undefined} type="button" disabled={!permiso.asistencia} onClick={() => elegir("completar")}>Turno completo</button>
-            <button type="button" disabled={!permiso.asistencia} onClick={() => elegir("asistencia")}>
+            <button ref={permiso.asistencia ? primeraAccion : undefined} type="button" disabled={!permiso.asistencia} onClick={() => elegir("asistencia")}>
                 {turno.ausente ? "Quitar ausencia" : "Ausente"}
             </button>
             <button ref={permiso.asistencia ? undefined : primeraAccion} type="button" className="is-danger" disabled={!permiso.cancelar} onClick={() => elegir("cancelar")}>Cancelar turno</button>
+            <button type="button" disabled={!permiso.asistencia} onClick={() => elegir("completar")}>Completo</button>
             {permiso.motivo && <span className="agenda-action-note">{permiso.motivo}</span>}
         </ServiciosManager_RowMenu>}</AnimatePresence>
     </div>
@@ -318,15 +335,19 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
             pending: payment.estado !== "cobrado",
         })),
     ]
-    entries.sort((a, b) => b.timestamp - a.timestamp)
+    const enCurso = (entrada: Activity) => entrada.kind === "reserva" && turnoEnCurso(entrada.turno, entrada.fecha, ahora)
+    entries.sort((a, b) => historial ? b.timestamp - a.timestamp
+        : compararPorCercania(a.timestamp, b.timestamp, ahora, enCurso(a), enCurso(b)))
     const visible = filtro === "todos" ? entries : entries.filter(entry =>
         entry.kind === "reserva" && estadoFiltro(entry.turno) === filtro)
+    const siguiente = historial ? undefined : visible.find(entrada =>
+        entrada.kind === "reserva" && esProximoConfirmado(entrada.turno, entrada.timestamp, ahora))
     const loading = filtro === "todos" && includeMembership && membership.loading
     const error = filtro === "todos" && includeMembership ? membership.error : ""
     function renderEntrada(entry: Activity, mostrarFecha: boolean) {
         if (entry.kind === "reserva") {
             const { turno, fecha } = entry
-            return <ReservaRow key={"reserva-" + turno.id} turno={turno} fecha={fecha} showDate={mostrarFecha} ahora={ahora}
+            return <ReservaRow key={"reserva-" + turno.id} turno={turno} fecha={fecha} showDate={mostrarFecha} ahora={ahora} siguiente={entry === siguiente}
                 onClick={() => onTurnoClick(turno, fecha)} acciones={onAccion && turno.estado !== "cancelado" && <AccionesReserva turno={turno} fecha={fecha} asistenciaHabilitada={asistenciaHabilitada} ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(turno, fecha, tipo)} />} />
         }
         const { payment, timestamp, pending } = entry
@@ -403,8 +424,7 @@ function HistorialTurnos({ entradas, renderEntrada }: {
     </div>
 }
 
-export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, cobro, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; asistencia?: React.ReactNode; cobro?: React.ReactNode; onClose: () => void }) {
-    const saldo = saldoPendiente(turno)
+export function AgendaReservaDetalle({ turno, fecha, comprobante, estadoYCobro, whatsapp, onClose }: { turno: Turno; fecha: string; comprobante: Comprobante; estadoYCobro?: React.ReactNode; whatsapp?: React.ReactNode; onClose: () => void }) {
     const dialog = React.useRef<HTMLDialogElement>(null)
     const title = React.useId()
     const finishClose = useNativeDialogExit(onClose)
@@ -419,27 +439,24 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, asistencia, co
         }}>
         <header>
             <div><h2 id={title}>{nameOf(turno)}</h2><p>{dateFormat.format(toDate(fecha))} · {turno.hora}</p></div>
-            <BackButton onClick={() => dialog.current?.close()} aria-label="Cerrar detalle de reserva" autoFocus />
+            <BackButton onClick={() => dialog.current?.close()} aria-label="Volver" autoFocus />
         </header>
         <dl className="agenda-reservation-facts">
-            <div><dt>Servicio</dt><dd>{turno.servicio || "Reserva"}</dd></div>
             {turno.equipo_nombre && <div><dt>Profesional</dt><dd>{turno.equipo_nombre}</dd></div>}
+            {turno.notas && <div><dt>Notas</dt><dd>{turno.notas}</dd></div>}
+            <div><dt>Servicio</dt><dd>{turno.servicio || "Reserva"}</dd></div>
             {statusOf(turno) && <div><dt>Estado del turno</dt><dd>{statusOf(turno)}</dd></div>}
             {turno.metodo_pago && turno.metodo_pago !== "none" && <div><dt>Medio de pago</dt><dd>{AgendaPanel_metodoPagoLabel(turno.metodo_pago)}</dd></div>}
-            {!turno.ausente && turno.estado !== "no_asistio" && <div><dt>Total</dt><dd>{AgendaPanel_formatMonto(turno.precio_cobrado)}</dd></div>}
-            <div><dt>Abonado</dt><dd>{AgendaPanel_formatMonto(abonado(turno))}</dd></div>
-            {saldo !== null && <div><dt>Saldo pendiente</dt><dd>{AgendaPanel_formatMonto(saldo)}</dd></div>}
-            {turno.notas && <div><dt>Notas</dt><dd>{turno.notas}</dd></div>}
         </dl>
+        {estadoYCobro}
+        {turno.gestion_url && <a className="agenda-secondary-button agenda-quick-link" href={turno.gestion_url} target="_blank" rel="noopener noreferrer">Link de reprogramación</a>}
+        <ComprobantePanel etiqueta="Comprobante" turno={{ ...turno, fecha, slug: AgendaPanel_getSlug(), servicio_nombre: turno.servicio }} />
         {turno.metodo_pago === "transferencia" && turno.tiene_comprobante !== false && <div className="agenda-proof">
             <strong>Comprobante de transferencia</strong>
             {comprobante.loading && <InlineLoading label="Cargando comprobante…" />}
             {comprobante.error && <span role="status">{comprobante.error}</span>}
             {comprobante.url && <a href={comprobante.url} target="_blank" rel="noopener noreferrer">Abrir comprobante</a>}
         </div>}
-        {cobro}
-        {asistencia}
-        {turno.gestion_url && <a className="agenda-secondary-button agenda-quick-link" href={turno.gestion_url} target="_blank" rel="noopener noreferrer">Link de reprogramación</a>}
-        <ComprobantePanel etiqueta="Comprobante" turno={{ ...turno, fecha, slug: AgendaPanel_getSlug(), servicio_nombre: turno.servicio }} />
+        {whatsapp}
     </dialog>
 }

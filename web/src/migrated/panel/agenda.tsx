@@ -9,6 +9,7 @@ import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { ComprobantePanel } from "./ComprobantePanel"
 import whatsappLogo from "../../components/whatsapp-icon.svg"
+import { validInternationalPhone, validNationalPhone } from "../../shared/phone-policy.js"
 import { appConfig } from "../../config"
 import { useBranchAdmin } from "../../components/BranchAdmin"
 import * as React from "react"
@@ -776,16 +777,6 @@ function AgendaPanel(props: any) {
         }
     }
 
-    const handleWhatsApp = () => {
-        if (!modal || !modal.turno.telefono) return
-        const tel = AgendaPanel_cleanTel(modal.turno.telefono)
-        const fecha = AgendaPanel_formatFecha(modal.fecha)
-        const msg = encodeURIComponent(
-            `Hola ${modal.turno.nombre}! Te recuerdo tu turno el ${fecha} a las ${modal.turno.hora}hs. ¡Te esperamos!`
-        )
-        window.open(`https://wa.me/54${tel}?text=${msg}`, "_blank")
-    }
-
     if (loading)
         return <AgendaPanel_SkeletonAgenda accentColor={accentColor} colsDias={colsDias} isMobile={isMobile} />
 
@@ -843,7 +834,7 @@ function AgendaPanel(props: any) {
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
         slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
         cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
-        editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
+        editable={!calendario && !modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
         anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
         finalizado={modal.turno.estado === "completado" || ahora >= finAgendaTurno(modal.turno, modal.fecha)}
         onCobro={(cobrado_centavos, computado_centavos, estado_cobro) => {
@@ -895,16 +886,34 @@ function AgendaPanel(props: any) {
     const estadoModal = !modal ? null : modal.turno.estado === "cancelado" ? "cancelar"
         : modal.turno.ausente || modal.turno.estado === "no_asistio" ? "ausente"
         : modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))
-            ? "completar" : null
+            ? "completar" : modal.turno.estado === "confirmado" ? "confirmar" : null
     const asistencia = modal && <div className="agenda-turn-status" role="group" aria-label="Estado del turno">
-        {([["completar", "Turno completo"], ["ausente", "Ausente"], ["cancelar", "Cancelado"]] as const).map(([accion, etiqueta]) => (
+        {([["confirmar", "Turno confirmado"], ["ausente", "Ausente"], ["cancelar", "Cancelado"], ["completar", "Completo"]] as const).map(([accion, etiqueta]) => (
             <button key={accion} type="button" data-status={accion} aria-pressed={estadoModal === accion}
                 disabled={Boolean(accionTurno.id) || (accion === "cancelar" ? !permisosModal.cancelar : !permisosModal.asistencia)
+                    || (accion === "confirmar" && !modal.turno.ausente)
                     || (accion === "ausente" && estadoModal === "ausente") || (accion === "completar" && modal.turno.estado === "completado" && !modal.turno.ausente)}
-                onClick={() => void ejecutarAccion(modal.turno, modal.fecha, accion)}>{etiqueta}</button>
+                onClick={() => void ejecutarAccion(modal.turno, modal.fecha, accion === "confirmar" ? "asistencia" : accion)}>{etiqueta}</button>
         ))}
         {accionTurno.error && <p role="alert">{accionTurno.mensaje}</p>}
     </div>
+
+    const estadoYCobro = modal && <>
+        {asistencia}
+        {cobro || <dl className="agenda-reservation-facts">
+            <div><dt>Importe del turno</dt><dd>{AgendaPanel_formatMonto(modal.turno.precio_cobrado)}</dd></div>
+            <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(modal.turno.monto_pagado)}</dd></div>
+            <div><dt>Estado del pago</dt><dd>{AgendaPanel_estadoPagoLabel(modal.turno.pago_estado)}</dd></div>
+        </dl>}
+    </>
+    const reprogramacionLink = modal?.turno.gestion_url && <a className="agenda-secondary-button agenda-quick-link" href={modal.turno.gestion_url} target="_blank" rel="noopener noreferrer">Link de reprogramación</a>
+    const comprobanteTurno = modal && <ComprobantePanel etiqueta="Comprobante" turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
+    const telefono = String(modal?.turno.telefono || "").trim().replace(/^00/, "+")
+    const digitos = telefono.replace(/\D/g, "")
+    const numeroWhatsapp = !telefono.startsWith("+") && validNationalPhone(digitos, "AR") ? "54" + digitos : digitos
+    const whatsapp = modal && validInternationalPhone(numeroWhatsapp) && <a className="agenda-whatsapp-button"
+        href={`https://wa.me/${numeroWhatsapp}?text=${encodeURIComponent(`Hola ${modal.turno.nombre}! Te escribo por tu turno del ${AgendaPanel_formatFecha(modal.fecha)} a las ${modal.turno.hora} hs.`)}`}
+        target="_blank" rel="noopener noreferrer"><AgendaPanel_WhatsAppIcon /> Contactar por WhatsApp</a>
 
     const selectorSucursal = sucursales.length > 0 && <div className="agenda-actions">
         <label className="negocio-field">
@@ -950,7 +959,7 @@ function AgendaPanel(props: any) {
             </div>
 
             {modal && (calendario || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
-                comprobante={comprobante} asistencia={asistencia} cobro={calendario ? undefined : cobro} onClose={() => setModal(null)} />}
+                comprobante={comprobante} estadoYCobro={estadoYCobro} whatsapp={whatsapp} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
             {createPortal(<AnimatePresence>
@@ -1012,9 +1021,10 @@ function AgendaPanel(props: any) {
                                 fontFamily: AgendaPanel_FONT_BODY,
                             }}
                         >
+                            <div className="agenda-turno-back"><BackButton onClick={() => setModal(null)} aria-label="Volver" /></div>
                             {modalManual ? (
                                 <div style={{ display: "grid", gap: 13 }}>
-                                    <div
+                                    <div className="agenda-turno-heading"
                                         style={{
                                             display: "flex",
                                             justifyContent: "space-between",
@@ -1033,7 +1043,6 @@ function AgendaPanel(props: any) {
                                         >
                                             Turno manual
                                         </div>
-                                        <BackButton onClick={() => setModal(null)} aria-label="Cerrar" />
                                     </div>
                                     <div
                                         style={{
@@ -1060,13 +1069,16 @@ function AgendaPanel(props: any) {
                                             "Sin servicio"
                                         }
                                     />
+                                    {estadoYCobro}
                                     <AgendaPanel_InfoRow label="Medio de pago" value={modal.turno.metodo_pago && modal.turno.metodo_pago !== "none"
                                         ? AgendaPanel_metodoPagoLabel(modal.turno.metodo_pago) : "Sin cobro registrado"} />
+                                    {reprogramacionLink}
+                                    {comprobanteTurno}
                                 </div>
                             ) : (
                                 <div className="agenda-turno-details">
                                     <div style={{ marginBottom: 16 }}>
-                                        <div
+                                        <div className="agenda-turno-heading"
                                             style={{
                                                 display: "flex",
                                                 alignItems: "center",
@@ -1414,6 +1426,81 @@ function AgendaPanel(props: any) {
                                         )}
                                     </div>
 
+                                    {estadoYCobro}
+                                    {reprogramacionLink}
+                                    {comprobanteTurno}
+
+                                    {/* Comprobante de transferencia — signed URL
+                                de corta duración, nunca URL pública. */}
+                                    {modal.turno.metodo_pago ===
+                                            "transferencia" && modal.turno.tiene_comprobante !== false && (
+                                            <div style={{ marginBottom: 14 }}>
+                                                <div
+                                                    style={{
+                                                        fontSize: 11,
+                                                        fontWeight: 700,
+                                                        color: "#9A9A94",
+                                                        textTransform:
+                                                            "uppercase",
+                                                        letterSpacing: "0.06em",
+                                                        marginBottom: 8,
+                                                    }}
+                                                >
+                                                    Comprobante
+                                                </div>
+                                                {comprobante.loading && (
+                                                    <InlineLoading label="Cargando comprobante…" />
+                                                )}
+                                                {!comprobante.loading &&
+                                                    comprobante.error && (
+                                                        <div
+                                                            style={{
+                                                                fontSize: 12,
+                                                                color: "#EF4444",
+                                                                background:
+                                                                    "#FEF2F2",
+                                                                border: "1px solid #FECACA",
+                                                                borderRadius: 10,
+                                                                padding:
+                                                                    "10px 12px",
+                                                            }}
+                                                        >
+                                                            {comprobante.error}
+                                                        </div>
+                                                    )}
+                                                {!comprobante.loading &&
+                                                    comprobante.url && (
+                                                        <a
+                                                            href={
+                                                                comprobante.url
+                                                            }
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                        >
+                                                            <img
+                                                                src={
+                                                                    comprobante.url
+                                                                }
+                                                                alt="Comprobante de transferencia"
+                                                                style={{
+                                                                    width: "100%",
+                                                                    maxHeight: 220,
+                                                                    objectFit:
+                                                                        "contain",
+                                                                    borderRadius: 12,
+                                                                    border: `1px solid ${AgendaPanel_HAIRLINE}`,
+                                                                    background:
+                                                                        "#FAFAF8",
+                                                                    cursor: "zoom-in",
+                                                                    display:
+                                                                        "block",
+                                                                }}
+                                                            />
+                                                        </a>
+                                                    )}
+                                            </div>
+                                        )}
+
                                     {/* NUEVO: bloque de solicitud de reprogramación.
                                 Independiente del flujo de pago — un turno
                                 puede tener reprogramación pendiente esté o
@@ -1575,80 +1662,6 @@ function AgendaPanel(props: any) {
                                         </div>
                                     )}
 
-                                    {modal.turno.gestion_url && <a className="agenda-secondary-button agenda-quick-link" href={modal.turno.gestion_url} target="_blank" rel="noopener noreferrer">Link de reprogramación</a>}
-                                    <ComprobantePanel etiqueta="Comprobante" turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
-
-                                    {/* Comprobante de transferencia — signed URL
-                                de corta duración, nunca URL pública. */}
-                                    {modal.turno.metodo_pago ===
-                                            "transferencia" && modal.turno.tiene_comprobante !== false && (
-                                            <div style={{ marginBottom: 14 }}>
-                                                <div
-                                                    style={{
-                                                        fontSize: 11,
-                                                        fontWeight: 700,
-                                                        color: "#9A9A94",
-                                                        textTransform:
-                                                            "uppercase",
-                                                        letterSpacing: "0.06em",
-                                                        marginBottom: 8,
-                                                    }}
-                                                >
-                                                    Comprobante
-                                                </div>
-                                                {comprobante.loading && (
-                                                    <InlineLoading label="Cargando comprobante…" />
-                                                )}
-                                                {!comprobante.loading &&
-                                                    comprobante.error && (
-                                                        <div
-                                                            style={{
-                                                                fontSize: 12,
-                                                                color: "#EF4444",
-                                                                background:
-                                                                    "#FEF2F2",
-                                                                border: "1px solid #FECACA",
-                                                                borderRadius: 10,
-                                                                padding:
-                                                                    "10px 12px",
-                                                            }}
-                                                        >
-                                                            {comprobante.error}
-                                                        </div>
-                                                    )}
-                                                {!comprobante.loading &&
-                                                    comprobante.url && (
-                                                        <a
-                                                            href={
-                                                                comprobante.url
-                                                            }
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                        >
-                                                            <img
-                                                                src={
-                                                                    comprobante.url
-                                                                }
-                                                                alt="Comprobante de transferencia"
-                                                                style={{
-                                                                    width: "100%",
-                                                                    maxHeight: 220,
-                                                                    objectFit:
-                                                                        "contain",
-                                                                    borderRadius: 12,
-                                                                    border: `1px solid ${AgendaPanel_HAIRLINE}`,
-                                                                    background:
-                                                                        "#FAFAF8",
-                                                                    cursor: "zoom-in",
-                                                                    display:
-                                                                        "block",
-                                                                }}
-                                                            />
-                                                        </a>
-                                                    )}
-                                            </div>
-                                        )}
-
                                     <div
                                         style={{
                                             height: 1,
@@ -1721,8 +1734,6 @@ function AgendaPanel(props: any) {
                                         >
                                             {modalPendiente ? (
                                                 <>
-                                                    {/* Orden pedido: Aprobar -
-                                                Rechazar - WhatsApp */}
                                                     <button
                                                         onClick={handleAprobar}
                                                         disabled={aprobando}
@@ -1796,77 +1807,8 @@ function AgendaPanel(props: any) {
                                                             ? "Cancelando…"
                                                             : "Rechazar turno"}
                                                     </button>
-                                                    <button
-                                                        onClick={handleWhatsApp}
-                                                        style={{
-                                                            display: "flex",
-                                                            alignItems:
-                                                                "center",
-                                                            justifyContent:
-                                                                "center",
-                                                            gap: 8,
-                                                            padding: isMobile
-                                                                ? "14px 16px"
-                                                                : "12px 16px",
-                                                            borderRadius: 13,
-                                                            border: "none",
-                                                            cursor: "pointer",
-                                                            background:
-                                                                "#25D366",
-                                                            color: "#fff",
-                                                            fontSize: isMobile
-                                                                ? 15
-                                                                : 14,
-                                                            fontWeight: 700,
-                                                            fontFamily:
-                                                                AgendaPanel_FONT_BODY,
-                                                        }}
-                                                    >
-                                                        <AgendaPanel_WhatsAppIcon />
-                                                        Contactar por WhatsApp
-                                                    </button>
                                                 </>
-                                            ) : (
-                                                <>
-                                                    {!!modal.turno.telefono && (
-                                                        <button
-                                                            onClick={
-                                                                handleWhatsApp
-                                                            }
-                                                            style={{
-                                                                display: "flex",
-                                                                alignItems:
-                                                                    "center",
-                                                                justifyContent:
-                                                                    "center",
-                                                                gap: 8,
-                                                                padding:
-                                                                    isMobile
-                                                                        ? "14px 16px"
-                                                                        : "12px 16px",
-                                                                borderRadius: 13,
-                                                                border: "none",
-                                                                cursor: "pointer",
-                                                                background:
-                                                                    "#25D366",
-                                                                color: "#fff",
-                                                                fontSize:
-                                                                    isMobile
-                                                                        ? 15
-                                                                        : 14,
-                                                                fontWeight: 700,
-                                                                fontFamily:
-                                                                    AgendaPanel_FONT_BODY,
-                                                            }}
-                                                        >
-                                                            <AgendaPanel_WhatsAppIcon />
-                                                            Contactar por
-                                                            WhatsApp
-                                                        </button>
-                                                    )}
-
-                                                </>
-                                            )}
+                                            ) : null}
                                             {(cancelError !== "" ||
                                                 aprobarError !== "") && (
                                                 <div
@@ -1881,34 +1823,11 @@ function AgendaPanel(props: any) {
                                                         cancelError}
                                                 </div>
                                             )}
-                                            <button
-                                                onClick={() => {
-                                                    setModal(null)
-                                                    setCancelError("")
-                                                    setAprobarError("")
-                                                    setReprogramarError("")
-                                                }}
-                                                style={{
-                                                    padding: "10px",
-                                                    borderRadius: 10,
-                                                    border: "none",
-                                                    cursor: "pointer",
-                                                    background: "transparent",
-                                                    color: "#A6A6A0",
-                                                    fontSize: 13,
-                                                    fontWeight: 500,
-                                                    fontFamily:
-                                                        AgendaPanel_FONT_BODY,
-                                                }}
-                                            >
-                                                Cerrar
-                                            </button>
                                         </div>
                                     )}
                                 </div>
                             )}
-                            {cobro}
-                            {asistencia}
+                            {whatsapp}
                         </motion.div>
                     </motion.div>
                 )}
