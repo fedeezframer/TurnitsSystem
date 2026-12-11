@@ -1,7 +1,7 @@
 import { emptyManualPhone, manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
-import { CobroTurno } from "./CobroTurno"
+import { CobroTurno, type EstadoCobro } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
 import { CopiarLinkReprogramacion, AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno, finAgendaTurno, useAgendaClock } from "./agenda-dias"
 import { confirmDeletion } from "../../components/confirmDeletion"
@@ -35,6 +35,8 @@ function reprogramacionVencida(modal: any, ahora = Date.now()) {
         || instante(propuesta.fecha_propuesta, propuesta.hora_propuesta) <= ahora
 }
 
+type ResumenCobro = { cobrado_centavos: number; computado_centavos: number; estado_cobro: EstadoCobro | null }
+
 async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean, completado = false) {
     const slug = AgendaPanel_getSlug()
     const token = AgendaPanel_getToken()
@@ -43,10 +45,9 @@ async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean
         method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ ausente, completado }),
     })
-    if (!response.ok) {
-        const data = await response.json().catch(() => null)
-        throw Error(data?.error || "No pudimos actualizar la asistencia.")
-    }
+    const data = await response.json().catch(() => null)
+    if (!response.ok || !data?.success) throw Error(data?.error || "No pudimos actualizar la asistencia.")
+    return data.cobro as ResumenCobro | undefined
 }
 
 function AgendaPanel(props: any) {
@@ -360,13 +361,14 @@ function AgendaPanel(props: any) {
         })
         const data = await res.json().catch(() => null)
         if (!res.ok || !data?.success) throw Error(data?.error || "No se pudo cancelar el turno.")
+        const cambios = { ...data.cobro, estado: "cancelado", gestion_url: null, reprogramacion_pendiente: null }
         if (!calendario) setModal((actual: any) => actual?.turno.id === id ? {
-            ...actual, turno: { ...actual.turno, estado: "cancelado", gestion_url: null, reprogramacion_pendiente: null },
+            ...actual, turno: { ...actual.turno, ...cambios },
         } : actual)
         setDias(anteriores => anteriores.map(dia => ({
             ...dia, turnos: dia.turnos.flatMap((turno: Turno) => {
                 if (turno.id !== id) return [turno]
-                return calendario && !fechaConsulta ? [] : [{ ...turno, estado: "cancelado", gestion_url: null, reprogramacion_pendiente: null }]
+                return calendario && !fechaConsulta ? [] : [{ ...turno, ...cambios }]
             }),
         })).filter(dia => dia.turnos.length))
         window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
@@ -847,8 +849,8 @@ function AgendaPanel(props: any) {
 
     const permisosModal = modal && accionesTurno(modal.turno, modal.fecha, !branchAdmin)
 
-    function actualizarAsistencia(id: string, ausente: boolean, completado = false) {
-        const cambios = { ausente, ...(completado ? { estado: "completado" } : {}) }
+    function actualizarAsistencia(id: string, ausente: boolean, completado: boolean, cobro?: ResumenCobro) {
+        const cambios = { ...cobro, ausente, ...(completado ? { estado: "completado" } : {}) }
         setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ...cambios } } : actual)
         setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
             turno.id === id ? { ...turno, ...cambios } : turno) })))
@@ -872,8 +874,8 @@ function AgendaPanel(props: any) {
             } else {
                 const completado = accion === "completar"
                 const ausente = accion === "ausente" || (accion === "asistencia" && !turno.ausente)
-                await registrarAsistencia(baseUrl, turno.id, ausente, completado)
-                actualizarAsistencia(turno.id, ausente, completado)
+                const cobroActualizado = await registrarAsistencia(baseUrl, turno.id, ausente, completado)
+                actualizarAsistencia(turno.id, ausente, completado, cobroActualizado)
                 setAccionTurno({ mensaje: ausente ? "Turno marcado como ausente." : completado ? "Turno completado." : "Ausencia quitada." })
             }
         } catch (error) {
