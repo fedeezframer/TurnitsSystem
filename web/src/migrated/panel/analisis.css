@@ -20,6 +20,8 @@
 .analisis-subtitle, .analisis-note { color: #5c5c5c; font-size: 13px; line-height: 1.5; }
 .analisis-subtitle { margin: 7px 0 16px; font-size: 12px; }
 .analisis-note { margin: 12px 0 0; }
+.analisis-ocupacion-filtro { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+.analisis-ocupacion-filtro select { padding: 6px 8px; border: 1px solid var(--turnits-line, #dedede); border-radius: 8px; font: inherit; }
 .analisis-heatmap { width: 100%; table-layout: fixed; border-spacing: 4px; text-align: center; }
 .analisis-heatmap th { height: 25px; font-size: 12px; font-weight: 600; }
 .analisis-heatmap th:first-child { width: 84px; text-align: left; color: #5c5c5c; font-weight: 400; }
