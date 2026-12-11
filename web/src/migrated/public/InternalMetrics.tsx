@@ -10,6 +10,7 @@ type Metrics = {
   creditRevenue: number; commissionRevenue: number; platformRevenue: number;
   totalPayments: number; payingBusinesses: number; unmatched: number; bookings: number;
   activeBusinesses: number; activeCustomers: number; enabledCustomers: number;
+  firstBookingBusinesses?: number; activeBusinessesLast7?: number;
   daily: { date: string; revenue: number; payments: number }[];
   recent: { id: string; slug: string; date: string; amount: number; plan: string; automatic: boolean }[];
   customers: Customer[]; business: Record<string, Activity>;
@@ -25,7 +26,8 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
   api: string; token: string; businesses: Business[]; updated: number;
 }) {
   const [days, setDays] = useState(0);
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [from, setFrom] = useState("");
+  const [metrics, setMetrics] = useState<{ key: string; data: Metrics } | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [kind, setKind] = useState<"businesses" | "customers">("businesses");
@@ -33,22 +35,24 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
   const [sort, setSort] = useState<Sort>("bookings");
   const [page, setPage] = useState(0);
 
+  const query = days === -1 ? new URLSearchParams({ days: "0", desde: from }).toString() : new URLSearchParams({ days: String(days) }).toString();
   useEffect(() => {
+    if (days === -1 && !from) return;
     const controller = new AbortController();
-    fetch(api + "/internal/metricas?days=" + days, {
+    fetch(api + "/internal/metricas?" + query, {
       headers: { Authorization: "Bearer " + token }, signal: controller.signal,
     }).then(async response => {
       if (!response.ok) throw new Error("metrics");
       const result = await response.json();
-      setMetrics(result.metrics);
+      setMetrics({ key: query, data: result.metrics });
       setFailed(false);
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [api, token, days, updated, attempt]);
+  }, [api, token, days, from, query, updated, attempt]);
 
-  const data = metrics?.days === days ? metrics : null;
+  const data = metrics?.key === query ? metrics.data : null;
   const needle = search.trim().toLowerCase();
   const people = kind === "businesses"
     ? businesses.map(b => ({
@@ -78,10 +82,13 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
       <label>Período <select value={days} onChange={e => { setDays(Number(e.target.value)); setPage(0); setFailed(false); }}>
         <option value={0}>Mes actual</option>
         <option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option>
+        <option value={-1}>Desde una fecha</option>
       </select></label>
+      {days === -1 && <label>Desde <input type="date" max={metrics?.data.today} value={from}
+        onChange={event => { setFrom(event.target.value); setPage(0); setFailed(false); }} /></label>}
     </header>
     {failed && <p role="alert">No se pudieron actualizar las métricas. <button onClick={() => setAttempt(attempt + 1)}>Reintentar</button></p>}
-    {!data && !failed && <p role="status">Cargando métricas…</p>}
+    {!data && !failed && <p role="status">{days === -1 && !from ? "Elegí la fecha de inicio." : "Cargando métricas…"}</p>}
     {data && <>
       <div className="internal-kpis">
         <article className="internal-kpi-primary"><span>Ingresos brutos de Turnits</span><strong>{money.format(data.platformRevenue)}</strong><small>Planes, créditos y comisiones cobradas</small></article>
@@ -89,6 +96,8 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
         <article><span>Comisiones cobradas</span><strong>{money.format(data.commissionRevenue)}</strong></article>
         <article><span>Venta de créditos</span><strong>{money.format(data.creditRevenue)}</strong></article>
         <article><span>Negocios con actividad</span><strong>{data.activeBusinesses}</strong><small>{data.bookings} turnos sin cancelar</small></article>
+        {data.firstBookingBusinesses !== undefined && <article><span>Negocios con su primer turno</span><strong>{data.firstBookingBusinesses}</strong><small>Primer turno atendible en el período</small></article>}
+        {data.activeBusinessesLast7 !== undefined && <article><span>Negocios activos en 7 días</span><strong>{data.activeBusinessesLast7}</strong><small>Con turnos confirmados o completados</small></article>}
         <article><span>Clientes con actividad</span><strong>{data.activeCustomers}</strong><small>{data.enabledCustomers} cuentas habilitadas de {data.customers.length}</small></article>
       </div>
       {data.unmatched > 0 && <p role="status">{data.unmatched} cobros acreditados sin importe conciliado quedan fuera del total.</p>}
