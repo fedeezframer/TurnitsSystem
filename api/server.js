@@ -7931,10 +7931,13 @@ async function lookupLegacyPlanPayment({ payment_id, slug }) {
 app.get("/internal/metricas", requireSuperadmin, async (req, res) => {
   res.set("Cache-Control", "no-store");
   const days = Number(req.query.days ?? 30);
-  if (![0, 7, 30, 90].includes(days))
+  const { desde } = req.query;
+  const hoy = fechaArgentinaISO();
+  if (![0, 7, 30, 90].includes(days) || (desde !== undefined &&
+      (typeof desde !== "string" || !esFechaAgenda(desde) || desde > hoy || desde < sumarDiasISO(hoy, -1095))))
     return res.status(400).json({ success: false, error: "Período inválido." });
   try {
-    res.json({ success: true, metrics: await loadInternalMetrics(supabase, days, new Date(), lookupLegacyPlanPayment) });
+    res.json({ success: true, metrics: await loadInternalMetrics(supabase, days, new Date(), lookupLegacyPlanPayment, desde) });
   } catch (error) {
     console.error("Turnits / métricas internas:", error.code || error.name);
     res.status(503).json({ success: false, error: "No se pudieron cargar las métricas internas." });

@@ -27,13 +27,13 @@ async function byPayment(db, table, columns, payments, filter = query => query) 
   return new Map(rows.map(row => [row.payment_id, row]));
 }
 
-export async function loadInternalMetrics(db, days, now = new Date(), lookupLegacyPayment) {
+export async function loadInternalMetrics(db, days, now = new Date(), lookupLegacyPayment, desde) {
   const today = dayFormat.format(now);
-  const first = days === 0 ? today.slice(0, 7) + "-01"
-    : new Date(Date.parse(today) - (days - 1) * dayMs).toISOString().slice(0, 10);
+  const first = desde ?? (days === 0 ? today.slice(0, 7) + "-01"
+    : new Date(Date.parse(today) - (days - 1) * dayMs).toISOString().slice(0, 10));
   const dayCount = (Date.parse(today) - Date.parse(first)) / dayMs + 1;
   const since = first + "T00:00:00-03:00";
-  const [ledger, bookings, accounts, businesses, creditSales, offlineFees, onlineFees] = await Promise.all([
+  const [ledger, bookings, accounts, businesses, creditSales, offlineFees, onlineFees, historial] = await Promise.all([
     readPages(() => db.from("renovaciones_procesadas")
       .select("payment_id,slug,created_at").gte("created_at", since).order("payment_id")),
     readPages(() => db.from("turnos")
@@ -51,7 +51,18 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
       .select("payment_id,comision_plataforma").gte("fecha_pago", since)
       .eq("pago_estado", "aprobado").eq("metodo_pago", "mercadopago")
       .gt("comision_plataforma", 0).order("id")),
+    readPages(() => db.from("turnos").select("slug,fecha,ausente")
+      .in("estado", ["confirmado", "completado"]).lte("fecha", today).order("id")),
   ]);
+  const primeraActividad = new Map();
+  const activosUltimosSiete = new Set();
+  const haceSeisDias = new Date(Date.parse(today) - 6 * dayMs).toISOString().slice(0, 10);
+  for (const turno of historial) {
+    if (turno.ausente) continue;
+    const primera = primeraActividad.get(turno.slug);
+    if (!primera || turno.fecha < primera) primeraActividad.set(turno.slug, turno.fecha);
+    if (turno.fecha >= haceSeisDias) activosUltimosSiete.add(turno.slug);
+  }
   const payments = ledger.map(row => row.payment_id);
   const [purchases, installments] = await Promise.all([
     byPayment(db, "compras_planes", "payment_id,importe,plan", payments, query => query.eq("estado", "approved")),
@@ -129,6 +140,8 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
     + [...feesByPayment.values()].reduce((sum, amount) => sum + amount, 0)) / 100;
   for (const activity of business.values()) activity.collected /= 100;
   return {
+    firstBookingBusinesses: [...primeraActividad.values()].filter(fecha => fecha >= first).length,
+    activeBusinessesLast7: activosUltimosSiete.size,
     creditRevenue, commissionRevenue, platformRevenue: manual + automatic + creditRevenue + commissionRevenue,
     days, first, today, daily: [...daily.values()], revenue: manual + automatic, manual, automatic,
     totalPayments: recent.length, payingBusinesses: paying.size, unmatched,

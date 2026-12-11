@@ -57,6 +57,8 @@ test("internal metrics use the accreditation ledger and local calendar", async (
   assert.equal(result.daily.find(day => day.date === "2026-12-02").revenue, 1000);
   assert.equal(result.daily.find(day => day.date === "2026-12-03").revenue, 2500);
   assert.equal(result.activeBusinesses, 1);
+  assert.equal(result.firstBookingBusinesses, 1);
+  assert.equal(result.activeBusinessesLast7, 1);
   assert.equal(result.payingBusinesses, 2);
   assert.equal(result.activeCustomers, 1);
   assert.equal(result.business.barberia.revenue, 3000);
