@@ -965,8 +965,13 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         Gestionar suscripción
                     </button>
                 </div>}
-                {publicPage && sessionCatalog && cuenta && !cuenta.vencida && !gestionRenovacion &&
-                    <React.Suspense fallback={null}><CreditosCuenta baseUrl={api} slug={sessionCatalog.slug} token={sessionCatalog.token} /></React.Suspense>}
+                {publicPage && sessionCatalog && cuenta && !gestionRenovacion && (cuenta.vencida
+                    ? <section id="creditos" className="turnits-credits-access" tabIndex={-1} aria-labelledby="turnits-credits-expired-title">
+                        <h2 id="turnits-credits-expired-title">Paquetes de créditos</h2>
+                        <p>Renová tu plan para comprar paquetes de créditos.</p>
+                        <a href="#planes">Ver planes</a>
+                    </section>
+                    : <React.Suspense fallback={null}><CreditosCuenta baseUrl={api} slug={sessionCatalog.slug} token={sessionCatalog.token} /></React.Suspense>)}
     </>;
     const content = <>
         <style>{`

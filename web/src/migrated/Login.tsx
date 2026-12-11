@@ -409,7 +409,7 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
-        const accountReturn = !consumer && ["/renovar", "/planes"].includes(requestedReturn) ? requestedReturn
+        const accountReturn = !consumer && ["/renovar", "/planes", "/planes#creditos"].includes(requestedReturn) ? requestedReturn
             : !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?origen=ios" || requestedReturn === "/app/cuenta?origen=ios-universal" || requestedReturn === "/app/cuenta?seccion=datos" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
             : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp) : ""
         if (appConfig.nativeBusinessApp) {

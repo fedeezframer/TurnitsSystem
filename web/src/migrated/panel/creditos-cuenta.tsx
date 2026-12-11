@@ -23,13 +23,11 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
     const [aviso, setAviso] = useState("")
     const [error, setError] = useState("")
     const dialogo = useRef<HTMLDialogElement>(null)
-    const seccion = useRef<HTMLElement>(null)
     const bloqueado = useRef(false)
     const url = creditosUrl(baseUrl, slug)
 
     useEffect(() => {
         if (!inline) dialogo.current?.showModal()
-        if (inline && window.location.hash === "#creditos") seccion.current?.scrollIntoView({ block: "start" })
     }, [inline])
 
     useEffect(() => {
@@ -149,7 +147,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
         {error && <p role="alert">{error}</p>}
     </div>
 
-    if (inline) return <section ref={seccion} id="creditos" className="turnits-creditos-inline" aria-labelledby={titulo}>{content}</section>
+    if (inline) return <section id="creditos" tabIndex={-1} className="turnits-creditos-inline" aria-labelledby={titulo}>{content}</section>
 
     return createPortal(
         <dialog ref={dialogo} className="turnits-creditos-dialog" aria-labelledby={titulo}

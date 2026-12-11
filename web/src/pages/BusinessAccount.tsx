@@ -437,6 +437,7 @@ export default function BusinessAccount() {
   if (!owner) return <Navigate to="/app" replace />
   if (openPlans) return <Navigate to="/planes" replace />
   const active = sections.find(item => item.id === section)!
+  const showPurchaseLinks = !appConfig.nativeBusinessApp
   const chooseSection = (next: Section) => { setParams(iosOrigin ? { origen: iosOrigin, seccion: next } : { seccion: next }); setMobileView("section") }
   const panel = `/panel/${encodeURIComponent(session.slug)}`
   const showMobileSection = window.matchMedia("(max-width:720px)").matches && mobileView === "section"
@@ -453,7 +454,15 @@ export default function BusinessAccount() {
     }
     navigate(panel)
   }
-  return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}`}>
+  return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}${showPurchaseLinks ? " has-purchase-links" : ""}`}>
+    {showPurchaseLinks && <nav className="turnits-account-purchase-links" aria-label="Compras de Turnits">
+      <Link to="/planes#creditos" className="turnits-account-purchase-link is-credits">
+        Comprar Créditos<AccountIcon name="i-ticket" size={17} />
+      </Link>
+      <Link to="/planes#planes" className="turnits-account-purchase-link is-upgrade">
+        Mejorar Plan<AccountIcon name="i-circle-arrow-up" size={17} />
+      </Link>
+    </nav>}
     {iosOrigin === "ios-universal" && !showMobileSection
       ? <BackLink className="turnits-account-global-back" href="https://app.turnits.com/volver" label="Volver a Turnits Negocios" />
       : <BackButton className="turnits-account-global-back" onClick={back} aria-label={showMobileSection ? "Volver al menú de Cuenta" : iosOrigin ? "Volver a Turnits Negocios" : "Volver al panel"} />}

@@ -143,6 +143,76 @@ html[data-turnits-ui-theme="dark"] .account-plan-gratis { color: #b8c2ce; }
 html[data-turnits-ui-theme="dark"] .account-plan-basico { color: #76cf7c; }
 html[data-turnits-ui-theme="dark"] .account-plan-premium { color: #f7f7f7; }
 :is(button, a).turnits-back-button.turnits-account-global-back { position: absolute; right: clamp(24px, 6.4vw, 124px); top: 22px; z-index: 2; }
+.turnits-account-page.has-purchase-links { position: relative; }
+.turnits-account-purchase-links {
+  position: absolute;
+  top: 22px;
+  right: calc(clamp(24px, 6.4vw, 124px) + 54px);
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+}
+.turnits-account-purchase-link {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  font: 500 16px/1.2 Inter, system-ui, sans-serif;
+  text-decoration: none;
+  transition: box-shadow .2s ease, translate .2s ease;
+}
+.turnits-account-purchase-link.is-credits {
+  color: var(--account-primary);
+  background: linear-gradient(var(--account-surface), var(--account-surface)) padding-box,
+    linear-gradient(105deg, #237925, #68cb69) border-box;
+}
+.turnits-account-purchase-link.is-upgrade {
+  color: #fff;
+  background: linear-gradient(108deg, #196123, #24742b 54%, #2e7d36) border-box;
+}
+.turnits-account-purchase-link::before,
+.turnits-account-purchase-link::after {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  width: 92px;
+  height: 54px;
+  border-radius: 38% 62% 58% 42%;
+  background: #57ce60;
+  opacity: .12;
+  transform: rotate(-23deg);
+  animation: account-purchase-shapes 6s ease-in-out infinite alternate;
+}
+.turnits-account-purchase-link::before { inset: auto 2% 62% auto; }
+.turnits-account-purchase-link::after {
+  inset: 79% auto auto 25%;
+  width: 126px;
+  border-radius: 70% 30% 45% 55%;
+  animation-delay: -3s;
+  animation-direction: alternate-reverse;
+}
+.turnits-account-purchase-link.is-upgrade::before,
+.turnits-account-purchase-link.is-upgrade::after { background: #9de998; opacity: .19; }
+.turnits-account-purchase-link:hover { box-shadow: 0 4px 14px #287d2d38; translate: 0 -1px; }
+@keyframes account-purchase-shapes {
+  to { transform: translate(-25px, 13px) rotate(12deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turnits-account-purchase-link,
+  .turnits-account-purchase-link::before,
+  .turnits-account-purchase-link::after { animation: none; transition: none; }
+}
+.has-purchase-links .turnits-account-content { padding-top: max(82px, 3.7vw) !important; }
 .turnits-account-logo-dark { display: none; }
 .turnits-panel-logo-dark { display: none; }
 html[data-turnits-ui-theme="dark"] .turnits-panel-logo-light { display: none; }
@@ -180,9 +250,13 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
   .turnits-account-page.mobile-leaving .turnits-account-global-back { pointer-events: none; }
   .turnits-account-page.mobile-menu .turnits-account-content { display: none; }
   .turnits-account-page.mobile-menu .turnits-account-nav { padding-top: 50px !important; gap: 8px !important; }
+  .turnits-account-purchase-links { top: 82px; right: 20px; left: 20px; justify-content: flex-end; flex-wrap: wrap; }
+  .turnits-account-purchase-link { min-height: 44px; font-size: 13px; padding-inline: 8px; gap: 4px; }
+  .turnits-account-page.has-purchase-links.mobile-menu .turnits-account-nav { padding-top: 64px !important; }
   .turnits-account-page.mobile-menu .turnits-account-nav button { min-height: 52px; width: 100%; padding: 10px 6px !important; }
   .turnits-account-page.mobile-section .turnits-account-sidebar { display: none !important; }
   .turnits-account-page.mobile-section .turnits-account-content { display: block !important; padding: 82px 20px 30px !important; opacity: 1; transform: translateX(0); visibility: visible; }
+  .turnits-account-page.has-purchase-links.mobile-section .turnits-account-content { padding-top: 143px !important; }
   .turnits-account-page .tn-planes-grid { grid-template-columns: 1fr; }
   .turnits-account-sidebar > img { margin-left: 0 !important; }
   .turnits-account-page [data-account-row] { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }

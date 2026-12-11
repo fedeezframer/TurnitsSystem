@@ -9,6 +9,11 @@
 .published-planes #turnits-plan-catalog { flex: none; width: 100%; min-width: 0; }
 .turnits-public-plan-catalog { width: min(100%, 1120px); box-sizing: border-box; margin: 0 auto; padding: 12px clamp(16px, 3vw, 26px) 32px; font-family: Inter, system-ui, sans-serif; }
 .turnits-plan-owner-note { text-align: center; font-size: 14px; }
+.published-planes :is(#planes, #creditos) { scroll-margin-block-start: 86px; }
+.published-planes :is(#planes, #creditos):focus { outline: none; }
+.turnits-credits-access { margin: 28px auto 0; max-width: 520px; padding: 20px; border: 1px solid #cbe0cd; border-radius: 16px; text-align: center; }
+.turnits-credits-access h2 { margin: 0 0 8px; }
+.turnits-credits-access a { display: inline-block; margin-top: 8px; color: #176c20; text-decoration: underline; }
 
 .turnits-planes-heading {
     display: grid;
