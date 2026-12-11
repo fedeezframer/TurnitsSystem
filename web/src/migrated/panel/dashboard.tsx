@@ -2280,6 +2280,7 @@ function TurnitsDashboard_Fetch({
     const [stats, setStats] = React.useState<any>(null)
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
+    const [intento, setIntento] = React.useState(0)
 
     React.useEffect(() => {
         if (false) {
@@ -2320,12 +2321,13 @@ function TurnitsDashboard_Fetch({
             setLoading(false)
             return
         }
-        let timer: any = null
-        let interval: any = null
+        let timer: ReturnType<typeof setTimeout> | undefined
+        let request: AbortController | null = null
         let cancelled = false
         let tries = 0
         const api = String(baseUrl).replace(/\/+$/, "")
         const load = async () => {
+            if (cancelled || request) return
             const slug = TurnitsDashboard_getSlug()
             const token = TurnitsDashboard_getToken()
             if (!slug || !token) {
@@ -2339,14 +2341,19 @@ function TurnitsDashboard_Fetch({
                 }
                 return
             }
+            clearTimeout(timer)
+            const controller = new AbortController()
+            request = controller
+            const deadline = setTimeout(() => controller.abort(), 12_000)
             try {
                 const res = await fetch(`${api}/admin-stats/${slug}`, {
                     headers: { Authorization: `Bearer ${token}` },
                     cache: "no-cache",
+                    signal: controller.signal,
                 })
                 if (res.status === 401)
                     throw new Error("Sesión expirada. Volvé a iniciar sesión.")
-                if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                if (!res.ok) throw new Error("El servidor no pudo responder. Probá de nuevo.")
                 const data = await res.json()
                 if (!data || data.turnosMes === undefined)
                     throw new Error("Respuesta inesperada del servidor.")
@@ -2357,12 +2364,15 @@ function TurnitsDashboard_Fetch({
                 onData?.(data)
             } catch (e: any) {
                 if (cancelled) return
-                setError(e?.message || "Error de conexión.")
+                setError(controller.signal.aborted ? "La consulta tardó demasiado." : e?.message || "Error de conexión.")
                 setLoading(false)
+            } finally {
+                clearTimeout(deadline)
+                request = null
             }
         }
         load()
-        interval = setInterval(load, 30000)
+        const interval = setInterval(load, 30000)
         const refresh = () => {
             if (document.visibilityState !== "hidden") load()
         }
@@ -2373,18 +2383,23 @@ function TurnitsDashboard_Fetch({
         document.addEventListener("visibilitychange", refresh)
         return () => {
             cancelled = true
-            if (timer) clearTimeout(timer)
-            if (interval) clearInterval(interval)
+            request?.abort()
+            clearTimeout(timer)
+            clearInterval(interval)
             window.removeEventListener("turno_cancelado", refresh)
             window.removeEventListener("turno_actualizado", refresh)
             window.removeEventListener("pageshow", refresh)
 
             document.removeEventListener("visibilitychange", refresh)
         }
-    }, [baseUrl])
+    }, [baseUrl, intento])
+    if (!stats && error) return <TurnitsDashboard_Error error={error} onRetry={() => {
+        setError("")
+        setLoading(true)
+        setIntento(value => value + 1)
+    }} />
     if (loading || !stats)
         return <TurnitsDashboard_Loading accentColor={accentColor} />
-    if (error) return <TurnitsDashboard_Error error={error} />
     return (
         <TurnitsDashboard_Content
             stats={stats}
@@ -2415,7 +2430,7 @@ function TurnitsDashboard_Fetch({
 
 function TurnitsDashboard_Loading({ accentColor }: any) { return <LoadingRunner card label="Cargando inicio…" /> }
 
-function TurnitsDashboard_Error({ error }: any) {
+function TurnitsDashboard_Error({ error, onRetry }: { error: string; onRetry: () => void }) {
     return (
         <div
             style={{
@@ -2428,7 +2443,7 @@ function TurnitsDashboard_Error({ error }: any) {
             }}
         >
             <div>
-                <div
+                <div role="alert"
                     style={{ fontSize: 16, fontWeight: 750, color: "var(--turnits-ink)" }}
                 >
                     No pudimos cargar el resumen
@@ -2436,6 +2451,9 @@ function TurnitsDashboard_Error({ error }: any) {
                 <div style={{ marginTop: 6, fontSize: 12.5, color: "#64748b" }}>
                     {error}
                 </div>
+                <button type="button" className="app-button" onClick={onRetry} style={{ marginTop: 16 }}>
+                    Reintentar
+                </button>
             </div>
         </div>
     )

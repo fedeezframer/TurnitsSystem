@@ -100,19 +100,6 @@ export function prepareAppDestinationPreloader(path: string) {
   if (isBrandPreloaderPath(path)) mountStartupPreloader(false);
 }
 
-export function NativePanelPreloaderOnResume() {
-  const { pathname } = useLocation();
-  React.useEffect(() => {
-    if (!isBrandPreloaderPath(pathname)) return;
-    const resume = () => {
-      if (document.visibilityState === "visible") mountStartupPreloader(true);
-    };
-    document.addEventListener("visibilitychange", resume);
-    return () => document.removeEventListener("visibilitychange", resume);
-  }, [pathname]);
-  return null;
-}
-
 export function useStartupLoading(loading: boolean) {
   React.useLayoutEffect(() => {
     if (!isBrandPreloaderPath(window.location.pathname) || !loading || finished || (!appConfig.nativeBusinessApp && writingStarted)) return;

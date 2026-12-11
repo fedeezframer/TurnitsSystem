@@ -760,7 +760,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
-                    <SectionLoadingBoundary>
                     <SeccionInicio
                         baseUrl={baseUrl}
                         accentColor={accentColor}
@@ -791,7 +790,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             ilustracionRendimientoVacio
                         }
                     />
-                    </SectionLoadingBoundary>
                     </>
                 )}
 

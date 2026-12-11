@@ -70,6 +70,7 @@ export function prepareBrandArtwork(container: HTMLElement) {
   container.dataset.artworkPrepared = "true";
   const artwork = new Image();
   const ready = () => {
+    clearTimeout(timeout);
     if (container.classList.contains("is-art-ready")) return;
     container.classList.add("is-art-ready");
     container.dispatchEvent(new Event("turnits-brand-ready"));
@@ -79,8 +80,10 @@ export function prepareBrandArtwork(container: HTMLElement) {
     container.classList.add("is-art-error");
     ready();
   };
+  const timeout = setTimeout(artwork.onerror, 2000);
   artwork.src = "/assets/loading/turnits-script-original.webp";
   return () => {
+    clearTimeout(timeout);
     artwork.onload = artwork.onerror = null;
   };
 }

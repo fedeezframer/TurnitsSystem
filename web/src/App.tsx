@@ -2,7 +2,7 @@ import React, { lazy, Suspense } from "react"
 import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-router"
 import { appConfig } from "./config"
 import ResetPassword from "./pages/ResetPassword"
-import BrandPreloader, { NativePanelPreloaderOnResume, PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
+import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
 import AgendaClosed, { MissingPage } from "./pages/AgendaClosed"
@@ -203,5 +203,5 @@ export default function App() {
     {/* turnits.com/{slug}: las rutas fijas de arriba tienen prioridad sobre este comodín. */}
     <Route path="/:slug" element={<PublicBookingLoading><BusinessLanding /></PublicBookingLoading>} />
     <Route path="*" element={<MissingPage />} />
-  </Routes><StartupRouteReady />{appConfig.nativeBusinessApp && <NativePanelPreloaderOnResume />}</Suspense>
+  </Routes><StartupRouteReady /></Suspense>
 }
