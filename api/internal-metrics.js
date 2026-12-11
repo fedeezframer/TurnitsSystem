@@ -1,3 +1,5 @@
+import { centavos, montoDelTurno } from "./booking-income.js";
+
 const timeZone = "America/Argentina/Buenos_Aires";
 const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone });
 const dayMs = 86400000;
@@ -27,16 +29,28 @@ async function byPayment(db, table, columns, payments, filter = query => query) 
 
 export async function loadInternalMetrics(db, days, now = new Date(), lookupLegacyPayment) {
   const today = dayFormat.format(now);
-  const first = new Date(Date.parse(today) - (days - 1) * dayMs).toISOString().slice(0, 10);
+  const first = days === 0 ? today.slice(0, 7) + "-01"
+    : new Date(Date.parse(today) - (days - 1) * dayMs).toISOString().slice(0, 10);
+  const dayCount = (Date.parse(today) - Date.parse(first)) / dayMs + 1;
   const since = first + "T00:00:00-03:00";
-  const [ledger, bookings, accounts] = await Promise.all([
+  const [ledger, bookings, accounts, businesses, creditSales, offlineFees, onlineFees] = await Promise.all([
     readPages(() => db.from("renovaciones_procesadas")
       .select("payment_id,slug,created_at").gte("created_at", since).order("payment_id")),
     readPages(() => db.from("turnos")
-      .select("id,slug,consumidor_id,created_at").gte("created_at", since)
+      .select("id,slug,consumidor_id,fecha,metodo_pago,pago_estado,monto_pagado,ajuste_cobro")
+      .gte("fecha", first).lte("fecha", today)
       .neq("estado", "cancelado").order("id")),
     readPages(() => db.from("consumidores")
       .select("id,nombre_persona,apellido,email,activo,email_verificado,created_at").order("id")),
+    readPages(() => db.from("usuarios").select("slug").order("id")),
+    readPages(() => db.from("creditos_manuales_compras")
+      .select("importe").gte("acreditado_at", since).is("revocado_at", null).order("id")),
+    readPages(() => db.from("turnits_comision_cobros")
+      .select("importe").gte("paid_at", since).eq("estado", "pagada").order("id")),
+    readPages(() => db.from("turnos")
+      .select("payment_id,comision_plataforma").gte("fecha_pago", since)
+      .eq("pago_estado", "aprobado").eq("metodo_pago", "mercadopago")
+      .gt("comision_plataforma", 0).order("id")),
   ]);
   const payments = ledger.map(row => row.payment_id);
   const [purchases, installments] = await Promise.all([
@@ -54,11 +68,22 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
     }));
   }
 
-  const daily = new Map(Array.from({ length: days }, (_, index) => {
+  const daily = new Map(Array.from({ length: dayCount }, (_, index) => {
     const date = new Date(Date.parse(first) + index * dayMs).toISOString().slice(0, 10);
     return [date, { date, revenue: 0, payments: 0 }];
   }));
   const business = new Map();
+  const activityFor = slug => {
+    if (!business.has(slug)) business.set(slug, { bookings: 0, revenue: 0, collected: 0, lastBooking: null, credits: null });
+    return business.get(slug);
+  };
+  for (let start = 0; start < businesses.length; start += 12) {
+    await Promise.all(businesses.slice(start, start + 12).map(async ({ slug }) => {
+      const { data, error } = await db.rpc("saldo_creditos_manuales", { p_slug: slug });
+      if (error) throw error;
+      activityFor(slug).credits = data ? Number(data.incluidos) + Number(data.adicionales) : null;
+    }));
+  }
   const customer = new Map();
   const paying = new Set();
   const recent = [];
@@ -66,13 +91,13 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
   let manual = 0;
   let automatic = 0;
   for (const booking of bookings) {
-    const activity = business.get(booking.slug) || { bookings: 0, revenue: 0, lastBooking: null };
+    const activity = activityFor(booking.slug);
     activity.bookings++;
-    if (!activity.lastBooking || booking.created_at > activity.lastBooking) activity.lastBooking = booking.created_at;
-    business.set(booking.slug, activity);
+    activity.collected += montoDelTurno(booking);
+    if (!activity.lastBooking || booking.fecha > activity.lastBooking) activity.lastBooking = booking.fecha;
     if (booking.consumidor_id) customer.set(booking.consumidor_id, (customer.get(booking.consumidor_id) || 0) + 1);
   }
-  const activeBusinesses = business.size;
+  const activeBusinesses = [...business.values()].filter(activity => activity.bookings > 0).length;
   for (const payment of ledger) {
     const purchase = purchases.get(payment.payment_id) || legacy.get(payment.payment_id);
     const transaction = purchase || installments.get(payment.payment_id)?.suscripcion;
@@ -87,14 +112,23 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
     bucket.payments++;
     if (purchase) manual += amount;
     else automatic += amount;
-    const activity = business.get(payment.slug) || { bookings: 0, revenue: 0, lastBooking: null };
-    activity.revenue += amount;
-    business.set(payment.slug, activity);
+    activityFor(payment.slug).revenue += amount;
     paying.add(payment.slug);
     recent.push({ id: payment.payment_id, slug: payment.slug, date: payment.created_at, amount, plan: transaction.plan, automatic: !purchase });
   }
   recent.sort((a, b) => b.date.localeCompare(a.date));
+  const feesByPayment = new Map();
+  for (const fee of onlineFees) {
+    if (fee.payment_id && !feesByPayment.has(fee.payment_id)) {
+      feesByPayment.set(fee.payment_id, centavos(fee.comision_plataforma));
+    }
+  }
+  const creditRevenue = creditSales.reduce((sum, sale) => sum + centavos(sale.importe), 0) / 100;
+  const commissionRevenue = (offlineFees.reduce((sum, fee) => sum + centavos(fee.importe), 0)
+    + [...feesByPayment.values()].reduce((sum, amount) => sum + amount, 0)) / 100;
+  for (const activity of business.values()) activity.collected /= 100;
   return {
+    creditRevenue, commissionRevenue, platformRevenue: manual + automatic + creditRevenue + commissionRevenue,
     days, first, today, daily: [...daily.values()], revenue: manual + automatic, manual, automatic,
     totalPayments: recent.length, payingBusinesses: paying.size, unmatched,
     recent: recent.slice(0, 20), bookings: bookings.length, activeBusinesses,

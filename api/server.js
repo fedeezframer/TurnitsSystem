@@ -7942,7 +7942,7 @@ async function lookupLegacyPlanPayment({ payment_id, slug }) {
 app.get("/internal/metricas", requireSuperadmin, async (req, res) => {
   res.set("Cache-Control", "no-store");
   const days = Number(req.query.days ?? 30);
-  if (![7, 30, 90].includes(days))
+  if (![0, 7, 30, 90].includes(days))
     return res.status(400).json({ success: false, error: "Período inválido." });
   try {
     res.json({ success: true, metrics: await loadInternalMetrics(supabase, days, new Date(), lookupLegacyPlanPayment) });
