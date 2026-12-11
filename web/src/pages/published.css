@@ -14,10 +14,6 @@
 .turnits-credits-access { margin: 28px auto 0; max-width: 520px; padding: 20px; border: 1px solid #cbe0cd; border-radius: 16px; text-align: center; }
 .turnits-credits-access h2 { margin: 0 0 8px; }
 .turnits-credits-access a { display: inline-block; margin-top: 8px; color: #176c20; text-decoration: underline; }
-.turnits-credit-packs-page .turnits-public-plan-catalog { max-width: 900px; padding-block: clamp(20px, 5vw, 56px); }
-.turnits-credit-packs-page h1 { margin: 22px 0 10px; font-size: clamp(30px, 5vw, 50px); letter-spacing: -.045em; color: #161f18; }
-.turnits-credit-packs-nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
-.turnits-credit-packs-nav a { color: #176c20; font-weight: 600; }
 
 .turnits-planes-heading {
     display: grid;

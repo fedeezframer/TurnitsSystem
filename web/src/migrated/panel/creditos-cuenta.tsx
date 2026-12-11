@@ -11,7 +11,11 @@ const pesos = new Intl.NumberFormat("es-AR", {
 
 const precioUnitario = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 })
 
-const paquetesIniciales: { creditos: number; precio_ars?: number }[] = [50, 125, 250].map(creditos => ({ creditos }))
+const paquetesIniciales = [
+    { creditos: 50, precio_ars: 9200 },
+    { creditos: 125, precio_ars: 16700 },
+    { creditos: 250, precio_ars: 29300 },
+]
 
 export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogPage = false, purchaseAllowed = true }: {
     baseUrl: string; slug: string; token: string; onClose?: () => void; catalogPage?: boolean; purchaseAllowed?: boolean
@@ -97,7 +101,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
         }
     }
 
-    const paquetes = datos ? (datos.compra_disponible ? datos.paquetes : []) : paquetesIniciales
+    const paquetes = datos?.paquetes ?? paquetesIniciales
     const content = <div className="turnits-creditos-content">
         <header className="turnits-creditos-header">
             <div>
@@ -106,10 +110,10 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
             </div>
             {onClose && <BackButton onClick={onClose} aria-label="Cerrar créditos" />}
         </header>
-        {datos ? <p className="turnits-creditos-saldo">
+        <p className="turnits-creditos-saldo" aria-live="polite" aria-busy={!datos && !error}>
             <img src="/assets/account/akar-icons_ticket.svg" width="18" height="18" alt="" />
-            <span><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> créditos disponibles</span>
-        </p> : !error && <p role="status">Consultando saldo…</p>}
+            <span>{datos ? <strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> : error ? <strong>—</strong> : <span className="turnits-creditos-precio-pendiente" aria-hidden="true" />} créditos disponibles</span>
+        </p>
         {aviso && <p role="status">{aviso}</p>}
         {catalogPage && datos && !datos.compra_disponible && <p>La compra de créditos no está disponible para tu cuenta.</p>}
         {paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos" aria-busy={!datos && !error}>
@@ -122,15 +126,10 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
                     </span>}
                     <div className="turnits-creditos-paquete">
                         <h3>{paquete.creditos} créditos</h3>
-                        {paquete.precio_ars === undefined ? <>
-                            <strong><span className="turnits-creditos-precio-pendiente" aria-hidden="true" /></strong>
-                            <small><span className="turnits-creditos-precio-pendiente" aria-hidden="true" /></small>
-                        </> : <>
-                            <strong>{pesos.format(paquete.precio_ars)}</strong>
-                            <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
-                        </>}
+                        <strong>{pesos.format(paquete.precio_ars)}</strong>
+                        <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
                     </div>
-                    <button className="turnits-creditos-buy" type="button" disabled={!datos || !purchaseAllowed || compra !== undefined}
+                    <button className="turnits-creditos-buy" type="button" disabled={!datos?.compra_disponible || !purchaseAllowed || compra !== undefined}
                         data-procesando={compra === paquete.creditos} aria-busy={compra === paquete.creditos}
                         onClick={() => void comprar(paquete.creditos)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
                         Comprar

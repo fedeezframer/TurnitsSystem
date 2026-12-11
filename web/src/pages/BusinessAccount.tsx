@@ -12,9 +12,6 @@ import { applyAccountAppearance, fetchAccountPreferences, saveAccountPreference,
 
 const CreditosCuenta = lazy(() => import("../migrated/panel/creditos-cuenta"))
 function preloadCreditPacks() {
-  void import("./PublicCreditPacks").catch(() => {})
-}
-function preloadPlans() {
   void import("./PublicPlans").catch(() => {})
 }
 
@@ -471,7 +468,7 @@ export default function BusinessAccount() {
         Comprar Créditos<img src="/assets/account/purchase-ticket.svg" width="16" height="16" alt="" />
       </Link>
       <Link to="/planes#planes" className="turnits-account-purchase-link is-upgrade"
-        onPointerEnter={preloadPlans} onFocus={preloadPlans}>
+        onPointerEnter={preloadCreditPacks} onFocus={preloadCreditPacks}>
         Mejorar Plan<img src="/assets/account/purchase-upgrade.svg" width="16" height="16" alt="" />
       </Link>
     </nav>
