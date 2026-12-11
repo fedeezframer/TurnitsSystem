@@ -24,4 +24,6 @@ test("occupancy includes this Saturday, combines branches and excludes the follo
   const sabados = desde => ocupacion({ ...datos, desde }).find(franja => franja.hora === 17).dias[5];
   assert.deepEqual(sabados("2026-12-01"), { disponible: 240, ocupado: 120 });
   assert.deepEqual(sabados("2026-12-07"), { disponible: 120, ocupado: 120 });
+  datos.equipo.push({ id: "p1" }, { id: "p2" });
+  assert.deepEqual(sabados("2026-12-07"), { disponible: 180, ocupado: 120 });
 });

@@ -16,10 +16,10 @@ import webpush        from "web-push";
 import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDate } from "../web/src/shared/promotions.js";
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
-import { registerCashClose } from "./cash-close.js";
-import { registerAnalysis } from "./analysis.js";
+import { cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
+import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
-import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, ingresoDelTurno, montoDelTurno, pagoAprobado } from "./booking-income.js";
+import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, pagoAprobado } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
@@ -1341,15 +1341,15 @@ function generarRangoDias(desdeISO, cantidad) {
   return dias;
 }
 
-function agruparPagos(turnos, hoyISO, cobroTurno) {
+function agruparPagos(movimientos) {
   const porDia = {}, porSemana = {}, porMes = {};
   const porEstado = { aprobado: 0, pendiente: 0, rechazado: 0 };
   let volumenTotal = 0, cantidadTotal = 0;
 
-  turnos.forEach((t) => {
-    const estado = t.pago_estado || "sin_pago";
-    const fecha = t.fecha || hoyISO;
-    const monto = cobroTurno(t).bruto;
+  movimientos.forEach((movimiento) => {
+    const estado = "aprobado";
+    const fecha = fechaArgentinaISO(new Date(movimiento.momento));
+    const monto = movimiento.centavos;
     const diaSemana = new Date(fecha + "T12:00:00Z").getUTCDay();
     const semKey = sumarDiasISO(fecha, -((diaSemana + 6) % 7));
     const mesKey = fecha.slice(0, 7);
@@ -1365,7 +1365,8 @@ function agruparPagos(turnos, hoyISO, cobroTurno) {
     porMes[mesKey].volumen     += monto; porMes[mesKey].cantidad    += 1;
     porEstado[estado]           = (porEstado[estado] || 0) + 1;
 
-    if (monto > 0) { volumenTotal += monto; cantidadTotal += 1; }
+    volumenTotal += monto;
+    if (monto > 0) cantidadTotal += 1;
   });
 
   for (const periodo of [porDia, porSemana, porMes]) {
@@ -4874,7 +4875,6 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     (pendientesReprog || []).forEach((r) => { reprogPorTurno[r.turno_id] = r; });
 
     const porFecha = {};
-    const ahoraAgenda = Date.now();
     (turnos || []).forEach((t) => {
       if (!porFecha[t.fecha]) porFecha[t.fecha] = [];
       porFecha[t.fecha].push({
@@ -4892,7 +4892,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         precio_cobrado: t.precio_cobrado  || 0,
         presupuesto_detalle: t.presupuesto_detalle || null,
         monto_pagado:   t.monto_pagado    || 0,
-        monto_pendiente_local: Math.max((t.precio_cobrado || 0) - (t.monto_pagado || 0), 0),
+        monto_pendiente_local: saldoDelTurno(t) / 100,
         tipo_cobro:     t.tipo_cobro || null,
         porcentaje_sena: t.porcentaje_sena || null,
         pago_estado:    t.pago_estado     || "sin_pago",
@@ -4900,8 +4900,8 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         estado:         t.estado,
         ausente:        t.ausente,
         cobrado_centavos: montoDelTurno(t),
-        computado_centavos: ingresoDelTurno(t, finTurno(t) <= ahoraAgenda),
-        estado_cobro: t.ajuste_cobro?.estado_pago && (t.ajuste_cobro.estado_pago.finalizado || (t.estado !== "completado" && finTurno(t) > ahoraAgenda)) ? t.ajuste_cobro.estado_pago.tipo : null,
+        computado_centavos: montoDelTurno(t),
+        estado_cobro: t.ajuste_cobro?.estado_pago?.tipo ?? t.ajuste_cobro?.tipo ?? null,
         tiene_comprobante: Boolean(t.comprobante_path),
         email:          t.email,
         telefono:       t.telefono,
@@ -6813,7 +6813,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     });
     const turnos = turnosDelPeriodo.filter(t => t.estado !== "cancelado" && t.estado !== "pendiente");
     const importeEstimado = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Number(turno.precio_cobrado || 0) : 0), 0);
-    const saldoPendiente = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Math.max(0, Number(turno.precio_cobrado || 0) - cobroTurno(turno).bruto / 100) : 0), 0);
+    const saldoPendiente = turnos.reduce((total, turno) => total + saldoDelTurno(turno), 0) / 100;
     const gastos = [];
     for (const g of gastosDb || []) {
       const inicio = String(g.fecha).slice(0, 10);
@@ -6865,6 +6865,9 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const comisionesTurnits = comisionesTurnitsOnline + comisionesTurnitsOffline;
     const comisionesTotales = comisionesMercadoPago + comisionesTurnits;
     const ingresosBrutos = cobrado / 100;
+    const atendidos = turnos.filter(t => !t.ausente && (t.estado === "completado" ||
+      (t.estado === "confirmado" && cobroTurno(t).finalizado)));
+    const ticket = atendidos.length ? atendidos.reduce((total, t) => total + montoDelTurno(t), 0) / 100 / atendidos.length : null;
     const gastosManuales = gastos.reduce((s, g) => s + Number(g.monto || 0), 0);
     const gastosTotales = gastosManuales + comisionesTotales;
     const balance = ingresosBrutos - gastosTotales;
@@ -6881,6 +6884,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     res.json({ success: true, periodo: mes, desde, hasta, summary: {
       importeEstimado, saldoPendiente, ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: (cobrado - mp - turnitsOnline) / 100, retencionesMercadoPago, comisionesTurnitsOnline, comisionesTurnitsOffline, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
+      ticket, turnosAtendidos: atendidos.length,
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
       categorias: categorias.map(c => ({ ...c, porcentajeIngresos: ingresosBrutos > 0 ? Number(c.total) / ingresosBrutos * 100 : null, label: etiquetas[c.categoria] || c.categoria })),
     }, gastos: gastos.sort((a, b) => b.fecha.localeCompare(a.fecha)) });
@@ -6962,7 +6966,7 @@ app.delete("/finanzas/:slug/gastos/:id", requireAuth, async (req, res) => {
 // GET /admin-stats/:slug
 // ══════════════════════════════════════════════════════════════
 registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
-  obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX });
+  obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX, invalidateCache });
 
 app.get("/admin/analisis/:slug", requireAuth, async (req, res) => {
   const slug = cleanSlug(req.params.slug);
@@ -7078,16 +7082,14 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     const finMesAnteriorRef     = new Date(anioActual, mesActual - 1, 0);
     const diaLimiteMesAnterior = Math.min(diaHoyNum, finMesAnteriorRef.getDate());
     const finMesAnteriorComparable = `${inicioMesAnterior.slice(0, 8)}${String(diaLimiteMesAnterior).padStart(2, "0")}`;
-    const inicioMesAnteriorDate = new Date(inicioMesAnterior + "T00:00:00");
-    const finMesAnteriorDate    = new Date(finMesAnteriorComparable + "T23:59:59");
-    const finMesActualDate      = new Date(hoyISO + "T23:59:59");
-
     const rangosCmp = rangosComparativos(hoyISO);
-    rangosCmp.mes.actual.hasta = finMesActual;
-    rangosCmp.mes.anterior.hasta = sumarDiasISO(inicioMes, -1);
+    rangosCmp.semana.actual.hasta = hoyISO;
+    rangosCmp.semana.anterior.hasta = sumarDiasISO(hoyISO, -7);
+    const ultimoDiaAnioAnterior = numeroMesDias(anioActual - 1, mesActual);
+    const fechaComparableAnio = `${anioActual - 1}-${hoyISO.slice(5, 8)}${String(Math.min(diaHoyNum, ultimoDiaAnioAnterior)).padStart(2, "0")}`;
     rangosCmp.anio = {
-      actual: { desde: anioActual + "-01-01", hasta: anioActual + "-12-31" },
-      anterior: { desde: (anioActual - 1) + "-01-01", hasta: (anioActual - 1) + "-12-31" },
+      actual: { desde: anioActual + "-01-01", hasta: hoyISO },
+      anterior: { desde: (anioActual - 1) + "-01-01", hasta: fechaComparableAnio },
     };
     const hastaIngresos = [rangosCmp.anio.actual.hasta, rangosCmp.semana.actual.hasta, sumarDiasISO(hoyISO, 6)].sort().at(-1);
     const cargarTurnosIngresos = async () => {
@@ -7107,7 +7109,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     // de otras. Una sola tanda evita sumar un viaje a la base por cada widget.
     const [
       { data: turnosMes }, { data: serviciosNegocio }, { count: turnosMesAnteriorTotal },
-      turnosPago, { data: todosLosTurnos }, { data: referidosPropios }, cobroTurno,
+      turnosPago, todosLosTurnos, { data: referidosPropios }, cobroTurno, { movimientos },
     ] = await Promise.all([
       branchPanel.from(req, "turnos").select("*")
         // Contar también las reservas futuras ya agendadas en el mes actual.
@@ -7119,12 +7121,16 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         .eq("slug", slug).gte("fecha", inicioMesAnterior).lte("fecha", finMesAnteriorComparable)
         .not("estado", "in", "(cancelado,pendiente)"),
       cargarTurnosIngresos(),
-      branchPanel.from(req, "turnos")
-        .select("telefono,email,created_at,estado," + camposIngreso + "," + camposCobroTurno)
-        .eq("slug", slug).neq("estado", "cancelado"),
+      leerPaginas(() => branchPanel.from(req, "turnos")
+        .select("id,consumidor_id,telefono,email,estado," + camposIngreso + "," + camposCobroTurno)
+        .eq("slug", slug).neq("estado", "cancelado").lte("fecha", hoyISO)),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
       cargarCobroTurno(supabase, slug, now),
+      cobrosDelPeriodo(branchPanel, req, { slug,
+        desde: new Date(rangosCmp.anio.anterior.desde + "T00:00:00-03:00"),
+        hasta: new Date(sumarDiasISO(hoyISO, 1) + "T00:00:00-03:00"),
+      }),
     ]);
 
     const turnosData          = turnosMes || [];
@@ -7163,7 +7169,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
       servicio:       t.servicio_nombre,
       precio_cobrado: t.precio_cobrado || 0,
       monto_pagado:   t.monto_pagado   || 0,
-      monto_pendiente_local: Math.max((t.precio_cobrado || 0) - (t.monto_pagado || 0), 0),
+      monto_pendiente_local: saldoDelTurno(t) / 100,
       tipo_cobro:     t.tipo_cobro || null,
       porcentaje_sena: t.porcentaje_sena || null,
       pago_estado:    t.pago_estado    || "sin_pago",
@@ -7188,11 +7194,11 @@ const turnosHoyDetalle = turnosData
         metodo_pago:    t.metodo_pago    || "none",
         precio_cobrado: t.precio_cobrado || 0,
         monto_pagado:   t.monto_pagado   || 0,
-        monto_pendiente_local: Math.max((t.precio_cobrado || 0) - (t.monto_pagado || 0), 0),
+        monto_pendiente_local: saldoDelTurno(t) / 100,
         tipo_cobro:     t.tipo_cobro || null,
     }));
 
-    const metricas = agruparPagos(turnosPago, hoyISO, cobroTurno);
+    const metricas = agruparPagos(movimientos);
     const mesKey    = `${anioActual}-${String(mesActual).padStart(2, "0")}`;
     const pagosHoy  = metricas.porDia[hoyISO] || { volumen: 0, cantidad: 0, aprobado: 0, pendiente: 0, rechazado: 0 };
     const pagosMes  = metricas.porMes.find((m) => m.label === mesKey) || { volumen: 0, cantidad: 0 };
@@ -7201,42 +7207,23 @@ const turnosHoyDetalle = turnosData
       fecha, ...(metricas.porDia[fecha] || { volumen: 0, cantidad: 0, aprobado: 0, pendiente: 0, rechazado: 0 }),
     }));
 
-    const inicioMesDate = new Date(inicioMes + "T00:00:00");
-
-    // Métricas de clientes reales.
-    // Antes: "clientesConcurrentes" era un 40% del total inventado (no salía de ningún dato real),
-    // y "clientesNuevos" contaba a cualquiera que hubiera reservado este mes (aunque fuera cliente
-    // de hace años), no a clientes nuevos de verdad.
-    // Ahora: "nuevo" = su primer turno histórico cayó este mes. "Frecuente" = 3+ turnos históricos.
-    const primeraVezPorCliente = {}; // key -> fecha del primer turno histórico de ese cliente
-    const conteoPorCliente     = {}; // key -> cantidad total de turnos históricos (no cancelados)
-    (todosLosTurnos || []).forEach((t) => {
-      const key = t.telefono || t.email?.toLowerCase();
-      if (!key) return;
-      const creado = new Date(t.created_at);
-      conteoPorCliente[key] = (conteoPorCliente[key] || 0) + 1;
-      if (!primeraVezPorCliente[key] || creado < primeraVezPorCliente[key]) {
-        primeraVezPorCliente[key] = creado;
-      }
-    });
-
+    const visitasReales = todosLosTurnos.filter(t =>
+      !t.ausente && (t.estado === "completado" || (t.estado === "confirmado" && cobroTurno(t).finalizado)));
+    const primeraVezPorCliente = Object.create(null);
+    const conteoPorCliente = Object.create(null);
+    const activosEsteMes = new Set();
+    for (const visita of visitasIdentificadas(visitasReales)) {
+      const { identificador, fecha } = visita;
+      primeraVezPorCliente[identificador] ??= fecha;
+      conteoPorCliente[identificador] = (conteoPorCliente[identificador] || 0) + 1;
+      if (fecha >= inicioMes) activosEsteMes.add(identificador);
+    }
     const clientesUnicos = new Set(Object.keys(conteoPorCliente));
-
-    let clientesNuevosMes         = 0; // primer turno histórico dentro del mes actual
-    let clientesNuevosMesAnterior = 0; // primer turno histórico dentro del mes anterior (para comparar tendencia)
-    let clientesRecurrentes       = 0; // ya eran clientes antes de este mes (no son "nuevos")
-    let clientesFrecuentes        = 0; // 3 o más turnos históricos: clientes fieles/frecuentes reales
-
-    Object.entries(primeraVezPorCliente).forEach(([key, primeraFecha]) => {
-      if (primeraFecha >= inicioMesDate && primeraFecha <= finMesActualDate) {
-        clientesNuevosMes++;
-      } else {
-        clientesRecurrentes++;
-        if (primeraFecha >= inicioMesAnteriorDate && primeraFecha <= finMesAnteriorDate) {
-          clientesNuevosMesAnterior++;
-        }
-      }
-    });
+    const primerasFechas = Object.values(primeraVezPorCliente);
+    const clientesNuevosMes = primerasFechas.filter(fecha => fecha >= inicioMes).length;
+    const clientesNuevosMesAnterior = primerasFechas.filter(fecha => fecha >= inicioMesAnterior && fecha <= finMesAnteriorComparable).length;
+    const clientesRecurrentes = [...activosEsteMes].filter(id => primeraVezPorCliente[id] < inicioMes).length;
+    const clientesFrecuentes = Object.values(conteoPorCliente).filter(total => total >= 3).length;
     let clientesFieles = 0; // 5 o más turnos históricos: logro "Cliente fiel"
     Object.values(conteoPorCliente).forEach((cantidad) => {
       if (cantidad >= 3) clientesFrecuentes++;
@@ -7306,19 +7293,21 @@ const turnosHoyDetalle = turnosData
     // Comparativas mes / semana contra el mismo tramo del período anterior.
     //  · turnos: mismo criterio que turnosMes (sin cancelados ni pendientes).
     //    COUNT en la base, así no depende del tope de 1000 filas.
-    //  · ingresos: mismo importe bruto y fecha de turno que en Finanzas.
+    //  · ingresos: movimientos de Caja por fecha efectiva de pago.
     //  · clientes_nuevos: su primer turno histórico cae dentro del tramo
     //    (fecha en horario de Argentina).
-    const fechaArgDe = (d) => d.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
     const nuevosRango = (desde, hasta) =>
-      Object.values(primeraVezPorCliente).filter((f) => { const d = fechaArgDe(f); return d >= desde && d <= hasta; }).length;
+      primerasFechas.filter(fecha => fecha >= desde && fecha <= hasta).length;
     const armarTramo = ({ desde, hasta }) => {
       const filas = turnosPago.filter(t => t.fecha >= desde && t.fecha <= hasta);
+      const atendidos = visitasReales.filter(t => t.fecha >= desde && t.fecha <= hasta);
       return {
         desde, hasta,
         turnos: filas.filter(t => !["cancelado", "pendiente"].includes(t.estado)).length,
         clientes_nuevos: nuevosRango(desde, hasta),
-        ingresos: filas.reduce((total, turno) => total + cobroTurno(turno).bruto, 0) / 100,
+        ingresos: Object.entries(metricas.porDia).reduce((total, [fecha, dia]) =>
+          fecha >= desde && fecha <= hasta ? total + dia.volumen : total, 0),
+        ticket: atendidos.length ? atendidos.reduce((total, turno) => total + montoDelTurno(turno), 0) / 100 / atendidos.length : null,
       };
     };
     const comparativas = Object.fromEntries(Object.entries(rangosCmp).map(([periodo, rangos]) => [
@@ -7326,7 +7315,7 @@ const turnosHoyDetalle = turnosData
     ]));
 
     const serviciosMasPedidos = calcularServiciosMasPedidos(turnosParaMetricas);
-    const diasRecurrentes     = calcularDiasRecurrentes(todosLosTurnos);
+    const diasRecurrentes     = calcularDiasRecurrentes(visitasReales);
     const diasConMasTurnos = calcularDiasConMasTurnos(turnosPago.filter(t => t.fecha >= inicioMes && t.fecha <= finMesActual && !["cancelado", "pendiente"].includes(t.estado)));
 
     const finalData = {

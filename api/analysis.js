@@ -5,7 +5,7 @@ const visitasValidas = ["confirmado", "completado"];
 const horaMin = hora => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
 const compararTurnos = (a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora);
 
-async function leerPaginas(consulta) {
+export async function leerPaginas(consulta) {
   const filas = [];
   for (let inicio = 0; ; inicio += 500) {
     const { data, error } = await consulta().order("id").range(inicio, inicio + 499);
@@ -25,14 +25,14 @@ function clavesCliente(t) {
   ].filter(Boolean);
 }
 
-function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
+export function visitasIdentificadas(turnos) {
   const alias = new Map();
   function raiz(clave) {
     while (alias.has(clave)) clave = alias.get(clave);
     return clave;
   }
   const identificadas = [];
-  for (const turno of [...historicas, ...visitas].sort(compararTurnos)) {
+  for (const turno of [...turnos].sort(compararTurnos)) {
     const claves = clavesCliente(turno);
     if (!claves.length) continue;
     const identificador = raiz(claves[0]);
@@ -42,6 +42,11 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
     }
     identificadas.push({ fecha: turno.fecha, identificador });
   }
+  return identificadas.map(visita => ({ ...visita, identificador: raiz(visita.identificador) }));
+}
+
+function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
+  const identificadas = visitasIdentificadas([...historicas, ...visitas]);
   const primera = new Map();
   const periodo = new Set();
   const clientesPorDia = new Map();
@@ -57,7 +62,7 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
     semanaPorDia.set(fecha, semanas.at(-1));
   }
   for (const visita of identificadas) {
-    const id = raiz(visita.identificador);
+    const id = visita.identificador;
     if (!primera.has(id)) primera.set(id, visita.fecha);
     if (visita.fecha >= desde) periodo.add(id);
     clientesPorDia.get(visita.fecha)?.add(id);
@@ -81,44 +86,51 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
     hora, dias: Array.from({ length: 7 }, () => ({ disponible: 0, ocupado: 0 })),
   }));
   const principal = sucursales.find(sede => sede.es_principal)?.id;
-  const sedes = new Map([["principal", [negocio]]]);
+  const sedes = new Map([["principal", []]]);
   for (const sede of sucursales) {
     if (!sede.es_principal && sede.activo) sedes.set(sede.id, []);
   }
   for (const miembro of equipo) {
-    const sede = miembro.sucursal_id;
-    if (sede && sede !== principal && sedes.has(sede)) sedes.get(sede).push({
+    const sede = miembro.sucursal_id === principal ? "principal" : miembro.sucursal_id || "principal";
+    if (sedes.has(sede)) sedes.get(sede).push({
+      id: miembro.id,
       horarios: miembro.horarios ?? negocio.horarios,
       excepciones: miembro.excepciones ?? negocio.excepciones,
     });
   }
   const porFecha = new Map();
   for (const turno of turnos) {
-    if (!visitasValidas.includes(turno.estado) && turno.estado !== "pendiente") continue;
+    if (!visitasValidas.includes(turno.estado) || turno.ausente) continue;
     if (!porFecha.has(turno.fecha)) porFecha.set(turno.fecha, []);
     porFecha.get(turno.fecha).push(turno);
   }
   for (let fecha = desde; fecha < hasta; fecha = sumarDiasISO(fecha, 1)) {
     const dia = (new Date(fecha + "T12:00:00Z").getUTCDay() + 6) % 7;
+    const ordenados = [...(porFecha.get(fecha) || [])].sort((a, b) => Number(Boolean(b.equipo_id)) - Number(Boolean(a.equipo_id)));
     for (const [sede, agendas] of sedes) {
-      const disponible = new Uint8Array(1440);
-      const ocupado = new Uint8Array(1440);
-      for (const agenda of agendas.length ? agendas : [negocio]) {
+      const turnosSede = ordenados.filter(t => (t.sucursal_id === principal ? "principal" : t.sucursal_id || "principal") === sede);
+      if (sede !== "principal" && !agendas.length && !turnosSede.length) continue;
+      const carriles = (agendas.length ? agendas : [negocio]).map(agenda => {
+        const disponible = new Uint8Array(1440);
         for (const [inicio, fin] of obtenerIntervalosDia(agenda.horarios, agenda.excepciones, fecha) || []) {
           disponible.fill(1, inicio, fin);
         }
-      }
-      for (const turno of porFecha.get(fecha) || []) {
-        const sedeTurno = turno.sucursal_id === principal ? "principal" : turno.sucursal_id || "principal";
-        if (sedeTurno !== sede) continue;
+        return { id: agenda.id, disponible, ocupado: new Uint8Array(1440) };
+      });
+      for (const turno of turnosSede) {
         const inicio = horaMin(turno.hora);
         const duracion = turno.duracion_reservada || duraciones.get(turno.servicio_id) || negocio.duracion_turno || 30;
-        ocupado.fill(1, inicio, inicio + duracion);
+        const fin = Math.min(1440, inicio + duracion);
+        const carril = carriles.find(c => c.id && c.id === turno.equipo_id) ||
+          carriles.find(c => c.disponible.subarray(inicio, fin).some(Boolean) && !c.ocupado.subarray(inicio, fin).some(Boolean));
+        carril?.ocupado.fill(1, inicio, fin);
       }
-      for (let minuto = 0; minuto < 1440; minuto++) {
-        const celda = franjas[Math.floor(minuto / 60)].dias[dia];
-        celda.disponible += disponible[minuto];
-        celda.ocupado += disponible[minuto] * ocupado[minuto];
+      for (const { disponible, ocupado } of carriles) {
+        for (let minuto = 0; minuto < 1440; minuto++) {
+          const celda = franjas[Math.floor(minuto / 60)].dias[dia];
+          celda.disponible += disponible[minuto];
+          celda.ocupado += disponible[minuto] * ocupado[minuto];
+        }
       }
     }
   }
@@ -137,14 +149,19 @@ function rendimiento(turnos, servicios, negocio) {
     const margen = margenes.get(servicio.id);
     margen.incompleto ||= faltaComisionMp;
     margen.margen += neto - centavos(servicio.costo_por_turno);
+    margen.minutos = (margen.minutos || 0) + Number(turno.duracion_reservada || servicio.duracion || negocio.duracion_turno || 30);
   }
   const mejor = [...margenes.values()].filter(s => !s.incompleto)
     .sort((a, b) => b.margen - a.margen || a.nombre.localeCompare(b.nombre))[0];
-  return mejor || null;
+  const porHora = [...margenes.values()].filter(s => !s.incompleto && s.minutos > 0)
+    .map(s => ({ nombre: s.nombre, margen: Math.round(s.margen * 60 / s.minutos) }))
+    .sort((a, b) => b.margen - a.margen || a.nombre.localeCompare(b.nombre))[0];
+  return { mejor: mejor || null, porHora: porHora || null,
+    conCostos: turnos.filter(t => catalogo.get(t.servicio_id)?.costo_por_turno != null).length, turnos: turnos.length };
 }
 
 export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
-  obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX }) {
+  obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX, invalidateCache }) {
   const titular = (req, res, next) => req.auth.rol === "empleado" ? res.sendStatus(403) : next();
   const estados = ["confirmado", "completado", "cancelado", "pendiente", "no_asistio"];
   const nombre = t => [t.nombre, t.apellido].filter(Boolean).join(" ") || "Cliente";
@@ -172,7 +189,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       const [cuenta, listaServicios, turnos, historicas, sucursales, equipo] = await Promise.all([
         supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
         leerPaginas(() => servicioQuery(slug)),
-        leerPaginas(() => supabase.from("turnos").select("id,estado,consumidor_id,telefono,email,servicio_nombre,sucursal_id," + camposIngreso + "," + camposCobroConComisiones)
+        leerPaginas(() => supabase.from("turnos").select("id,estado,consumidor_id,telefono,email,servicio_nombre,sucursal_id,equipo_id," + camposIngreso + "," + camposCobroConComisiones)
           .eq("slug", slug).in("estado", estados).gte("fecha", desde).lt("fecha", limiteOcupacion)),
         leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
           .in("estado", visitasValidas).eq("ausente", false).lt("fecha", desde)),
@@ -183,13 +200,15 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       const negocio = cuenta.data;
       const servicios = listaServicios.map(({ analisis_costos_servicio, ...s }) => ({ ...s, costo_por_turno: analisis_costos_servicio?.costo ?? null }));
       const recientes = turnos.filter(t => t.fecha >= desde && (t.fecha < hoy || edadTurno(t.fecha, t.hora, ahora) >= 0));
-      const visitas = recientes.filter(t => !t.ausente && visitasValidas.includes(t.estado));
+      const visitas = recientes.filter(t => !t.ausente && (t.estado === "completado" ||
+        (t.estado === "confirmado" && edadTurno(t.fecha, t.hora, ahora) >= (t.duracion_reservada || negocio.duracion_turno || 30) * 60000)));
+      const idsAtendidos = new Set(visitas.map(t => t.id));
       const resultados = { completadas: 0, canceladas: 0, ausentes: 0, pendientes: 0 };
       for (const t of recientes) {
         if (t.estado === "cancelado") resultados.canceladas++;
         else if (t.estado === "pendiente") resultados.pendientes++;
         else if (t.ausente || t.estado === "no_asistio") resultados.ausentes++;
-        else resultados.completadas++;
+        else if (idsAtendidos.has(t.id)) resultados.completadas++;
       }
       const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
       const datosOcupacion = { turnos, negocio, sucursales, equipo, duraciones, hasta: limiteOcupacion, sumarDiasISO, obtenerIntervalosDia };
@@ -201,8 +220,8 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
           : undefined,
         clientes: fidelizacion(visitas, historicas, desde, dias, sumarDiasISO(siguiente, -1), sumarDiasISO),
         servicios: {
-          ranking: calcularServiciosMasPedidos(recientes.filter(t => t.estado !== "cancelado")),
-          mejor: rendimiento(visitas, servicios, negocio),
+          ranking: calcularServiciosMasPedidos(visitas),
+          ...rendimiento(visitas, servicios, negocio),
         },
         catalogo: servicios.map(({ id, nombre, costo_por_turno }) => ({ id, nombre, costo: costo_por_turno })).sort((a,b) => a.nombre.localeCompare(b.nombre)),
         resultados,
@@ -243,6 +262,7 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
       .eq("id", id).eq("fecha", turno.fecha).eq("hora", turno.hora).in("estado", visitasValidas).select("id").maybeSingle();
     if (error) return res.status(500).json({ error: "No pudimos registrar la asistencia." });
     if (!data) return res.status(409).json({ error: "El turno cambió. Actualizá la agenda y volvé a intentar." });
+    invalidateCache(slug);
     res.json({ success: true });
   });
 

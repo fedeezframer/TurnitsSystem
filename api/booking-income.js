@@ -13,33 +13,44 @@ export function finTurno(turno, duraciones = new Map(), duracionDefault = 30) {
 export function montoDelTurno(turno) {
   const pagado = pagoAprobado(turno);
   const ajuste = turno.ajuste_cobro;
-  if (ajuste?.pagos?.length) {
-    const base = Math.max(ajuste.base_centavos, turno.metodo_pago === "mercadopago" ? pagado : 0);
-    return base + ajuste.pagos.reduce((total, pago) => total + pago.centavos, 0);
+  const verificado = turno.metodo_pago === "mercadopago" ? pagado : 0;
+  if (Number.isSafeInteger(ajuste?.estado_pago?.centavos)) {
+    return Math.max(verificado, ajuste.estado_pago.centavos);
   }
-  return ajuste && !ajuste.solo_estado ? Math.max(turno.metodo_pago === "mercadopago" ? pagado : 0, ajuste.centavos) : pagado;
+  if (ajuste?.pagos?.length) {
+    const base = Math.max(ajuste.base_centavos ?? pagado, verificado);
+    return Math.max(verificado, base + ajuste.pagos.reduce((total, pago) => total + pago.centavos, 0));
+  }
+  return ajuste && !ajuste.solo_estado ? Math.max(verificado, ajuste.centavos) : pagado;
 }
 
-export function ingresoDelTurno(turno, finalizado) {
-  const recibido = montoDelTurno(turno);
+export function saldoDelTurno(turno) {
+  if (turno.ausente || !["confirmado", "completado"].includes(turno.estado)) return 0;
+  return Math.max(0, centavos(turno.precio_cobrado) - montoDelTurno(turno));
+}
+
+export function actualizarCobro(turno, total, tipo, movimiento) {
   const ajuste = turno.ajuste_cobro;
-  const ajusteDeCaja = ajuste && !ajuste.solo_estado && !ajuste.pagos?.length && !ajuste.corrige_sena;
-  const completado = turno.estado === "completado" || (turno.estado === "confirmado" && finalizado);
-  const estado = ajuste?.estado_pago;
-  if (estado && !turno.ausente && ["confirmado", "completado"].includes(turno.estado) && (!completado || estado.finalizado)) {
-    return estado.tipo === "total" ? centavos(turno.precio_cobrado) : estado.centavos;
+  const base = ajuste?.base_centavos ?? montoDelTurno({ ...turno, ajuste_cobro: ajuste && { ...ajuste, estado_pago: undefined } });
+  const pagos = [...(ajuste?.pagos ?? [])];
+  const anterior = montoDelTurno(turno);
+  if (ajuste?.estado_pago) {
+    const legado = anterior - montoDelTurno({ ...turno, ajuste_cobro: { ...ajuste, estado_pago: undefined } });
+    if (legado) pagos.push({ centavos: legado, medio: "otros" });
   }
-  if (completado && !turno.ausente && !ajusteDeCaja) {
-    return Math.max(recibido, centavos(turno.precio_cobrado));
-  }
-  return recibido;
+  if (total !== anterior) pagos.push({ ...movimiento, centavos: total - anterior });
+  return {
+    tipo, centavos: total, base_centavos: base, pagos,
+    ...(ajuste?.corrige_sena ? { corrige_sena: true } : {}),
+    ultimo_pago: total !== anterior ? movimiento.fecha : ajuste?.ultimo_pago,
+  };
 }
 
 export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) {
   const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
   return turno => {
     const finalizado = finTurno(turno, duraciones, duracionDefault) <= ahora;
-    const bruto = ingresoDelTurno(turno, finalizado);
+    const bruto = montoDelTurno(turno);
     const cobradoPorMp = turno.metodo_pago === "mercadopago" && pagoAprobado(turno) > 0;
     const mp = cobradoPorMp ? centavos(turno.comision_mp) : 0;
     const turnitsOnline = cobradoPorMp ? centavos(turno.comision_plataforma) : 0;

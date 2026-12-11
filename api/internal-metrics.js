@@ -37,9 +37,9 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
     readPages(() => db.from("renovaciones_procesadas")
       .select("payment_id,slug,created_at").gte("created_at", since).order("payment_id")),
     readPages(() => db.from("turnos")
-      .select("id,slug,consumidor_id,fecha,metodo_pago,pago_estado,monto_pagado,ajuste_cobro")
+      .select("id,slug,consumidor_id,fecha,estado,ausente,metodo_pago,pago_estado,monto_pagado,ajuste_cobro")
       .gte("fecha", first).lte("fecha", today)
-      .neq("estado", "cancelado").order("id")),
+      .order("id")),
     readPages(() => db.from("consumidores")
       .select("id,nombre_persona,apellido,email,activo,email_verificado,created_at").order("id")),
     readPages(() => db.from("usuarios").select("slug").order("id")),
@@ -92,8 +92,9 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
   let automatic = 0;
   for (const booking of bookings) {
     const activity = activityFor(booking.slug);
-    activity.bookings++;
     activity.collected += montoDelTurno(booking);
+    if (!["confirmado", "completado"].includes(booking.estado) || booking.ausente) continue;
+    activity.bookings++;
     if (!activity.lastBooking || booking.fecha > activity.lastBooking) activity.lastBooking = booking.fecha;
     if (booking.consumidor_id) customer.set(booking.consumidor_id, (customer.get(booking.consumidor_id) || 0) + 1);
   }
@@ -131,7 +132,7 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
     creditRevenue, commissionRevenue, platformRevenue: manual + automatic + creditRevenue + commissionRevenue,
     days, first, today, daily: [...daily.values()], revenue: manual + automatic, manual, automatic,
     totalPayments: recent.length, payingBusinesses: paying.size, unmatched,
-    recent: recent.slice(0, 20), bookings: bookings.length, activeBusinesses,
+    recent: recent.slice(0, 20), bookings: [...business.values()].reduce((sum, activity) => sum + activity.bookings, 0), activeBusinesses,
     activeCustomers: accounts.filter(account => customer.has(account.id)).length,
     enabledCustomers: accounts.filter(account => account.activo).length,
     customers: accounts.map(account => ({ ...account, bookings: customer.get(account.id) || 0 })),
