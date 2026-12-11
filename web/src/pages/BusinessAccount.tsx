@@ -454,29 +454,35 @@ export default function BusinessAccount() {
     }
     navigate(panel)
   }
-  return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}${showPurchaseLinks ? " has-purchase-links" : ""}`}>
-    {showPurchaseLinks && <nav className="turnits-account-purchase-links" aria-label="Compras de Turnits">
+  const purchaseLinks = showPurchaseLinks && <nav className="turnits-account-purchase-links" aria-label="Compras de Turnits">
       <Link to="/planes#creditos" className="turnits-account-purchase-link is-credits">
-        Comprar Créditos<AccountIcon name="i-ticket" size={17} />
+        Comprar Créditos<img src="/assets/account/purchase-ticket.svg" width="16" height="16" alt="" />
       </Link>
       <Link to="/planes#planes" className="turnits-account-purchase-link is-upgrade">
-        Mejorar Plan<AccountIcon name="i-circle-arrow-up" size={17} />
+        Mejorar Plan<img src="/assets/account/purchase-upgrade.svg" width="16" height="16" alt="" />
       </Link>
-    </nav>}
+    </nav>
+  return <main style={page} className={`turnits-account-page mobile-${mobileView}${leavingMenu ? " mobile-leaving" : ""}${showPurchaseLinks ? " has-purchase-links" : ""}`}>
     {iosOrigin === "ios-universal" && !showMobileSection
       ? <BackLink className="turnits-account-global-back" href="https://app.turnits.com/volver" label="Volver a Turnits Negocios" />
       : <BackButton className="turnits-account-global-back" onClick={back} aria-label={showMobileSection ? "Volver al menú de Cuenta" : iosOrigin ? "Volver a Turnits Negocios" : "Volver al panel"} />}
     <aside className="turnits-account-sidebar" style={sidebar}>
       <img className="turnits-account-logo-light" src="/assets/turnits-logo-completo.png" alt="Turnits" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
       <img className="turnits-account-logo-dark" src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" style={{ width: 185, height: 52, marginLeft: 14, objectFit: "contain", objectPosition: "left" }} />
+      {purchaseLinks && <div className="turnits-account-menu-purchases">{purchaseLinks}</div>}
       <nav id="turnits-account-sections" className="turnits-account-nav" aria-label="Configuración de cuenta" style={{ display: "grid", gap: 4, paddingTop: 30 }}>
         {sections.map(item => { const selected = section === item.id && (mobileView === "section" || window.matchMedia("(min-width:721px)").matches); return <button key={item.id} type="button" onClick={() => chooseSection(item.id)} aria-current={selected ? "page" : undefined} style={{ display: "flex", gap: 9, alignItems: "center", padding: "9px 4px", border: 0, background: "transparent", color: selected ? "var(--account-primary)" : "inherit", font: "inherit", fontSize: 18, fontWeight: selected ? 600 : 400, textAlign: "left", cursor: "pointer" }}><AccountIcon name={item.icon} />{item.label}</button> })}
       </nav>
     </aside>
     <div className="turnits-account-content" style={content}>
       <AnimatePresence mode="wait">{<motion.div key={`${section}-${mobileView}`} initial={reducedSectionMotion ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reducedSectionMotion ? undefined : { opacity: 0, y: -12 }} transition={{ duration: reducedSectionMotion ? 0 : .18, ease: "easeInOut" }} className="turnits-account-section-body">
-      <h1 style={{ fontSize: "clamp(34px, 3vw, 48px)", lineHeight: 1.1, margin: "0 0 4px", fontWeight: 700 }}>{active.label}</h1>
-      <p style={{ ...muted, fontSize: 16 }}>{active.subtitle}</p>
+      <header className="turnits-account-section-heading">
+        <div>
+          <h1 style={{ fontSize: "clamp(34px, 3vw, 48px)", lineHeight: 1.1, margin: "0 0 4px", fontWeight: 700 }}>{active.label}</h1>
+          <p style={{ ...muted, fontSize: 16 }}>{active.subtitle}</p>
+        </div>
+        {purchaseLinks}
+      </header>
       {settingsFailure && section === "datos" && <p role="alert" style={{ color: "var(--account-danger)", marginTop: 24 }}>No pudimos cargar tus datos. <button type="button" style={action} onClick={() => setSettingsAttempt(value => value + 1)}>Reintentar</button></p>}
       {failure === "load" ? <div style={{ marginTop: 70 }}><p role="alert">No pudimos cargar tu cuenta.</p><button style={button} onClick={() => setAttempt(value => value + 1)}>Reintentar</button></div> : !identity ? <div style={{ marginTop: 70 }}><AccountSkeleton rows={section === "datos" ? 6 : 4} /></div> : <div style={{ marginTop: section === "plan" ? 0 : section === "conexiones" ? 40 : 60 }}>
         {section === "datos" && <DataSection session={session} identity={identity} settings={settings} reload={() => setSettingsAttempt(value => value + 1)} onDelete={() => setDeleting(true)} />}
