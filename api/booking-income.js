@@ -46,6 +46,37 @@ export function actualizarCobro(turno, total, tipo, movimiento) {
   };
 }
 
+export const camposAjusteTurno = "ajuste_cobro,monto_pagado,pago_estado,metodo_pago,precio_cobrado";
+
+export function resumenCobroTurno(turno) {
+  const importe = montoDelTurno(turno);
+  return {
+    cobrado_centavos: importe,
+    computado_centavos: importe,
+    estado_cobro: turno.ajuste_cobro?.estado_pago?.tipo ?? turno.ajuste_cobro?.tipo ?? null,
+  };
+}
+
+export function ajustePorEstado(turno, estado, movimiento) {
+  const precio = centavos(turno.precio_cobrado);
+  const porcentaje = Number(turno.porcentaje_sena);
+  const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30;
+  const sena = Math.round(precio * tasa / 100);
+  const verificado = turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0;
+  const objetivo = estado === "completado" ? precio : estado === "no_asistio" ? sena : 0;
+  const importe = Math.max(verificado, objetivo);
+  const tipo = estado === "completado" || (precio > 0 && importe >= precio) ? "total"
+    : estado === "no_asistio" || importe > 0 ? "sena" : "sin_cobro";
+  return actualizarCobro(turno, importe, tipo, movimiento);
+}
+
+export function compararCobroOriginal(query, turno) {
+  for (const campo of camposAjusteTurno.split(",")) {
+    if (turno[campo] == null) query.is(campo, null);
+    else query.eq(campo, campo === "ajuste_cobro" ? JSON.stringify(turno[campo]) : turno[campo]);
+  }
+}
+
 export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) {
   const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
   return turno => {

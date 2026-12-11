@@ -1,5 +1,5 @@
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
-import { camposIngreso, camposCobroConComisiones, centavos, crearCobroTurno } from "./booking-income.js";
+import { camposAjusteTurno, compararCobroOriginal, resumenCobroTurno, camposIngreso, camposCobroConComisiones, centavos, crearCobroTurno } from "./booking-income.js";
 
 const visitasValidas = ["confirmado", "completado"];
 const horaMin = hora => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
@@ -161,7 +161,7 @@ function rendimiento(turnos, servicios, negocio) {
     conCostos: turnos.filter(t => catalogo.get(t.servicio_id)?.costo_por_turno != null).length, turnos: turnos.length };
 }
 
-export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+export function registerAnalysis({ app, supabase, ajusteEstadoTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
   obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX, invalidateCache }) {
   const titular = (req, res, next) => req.auth.rol === "empleado" ? res.sendStatus(403) : next();
   const estados = ["confirmado", "completado", "cancelado", "pendiente", "no_asistio"];
@@ -246,20 +246,34 @@ export function registerAnalysis({ app, supabase, requireAuth, cleanSlug, fechaA
     if (!UUID_REGEX.test(id) || typeof ausente !== "boolean") return res.sendStatus(400);
     const slug = cleanSlug(req.params.slug);
     const { data: turno, error: consultaError } = await supabase.from("turnos")
-      .select("fecha,hora").eq("slug", slug).eq("id", id).in("estado", visitasValidas).maybeSingle();
+      .select("fecha,hora,estado,ausente,sucursal_id,porcentaje_sena," + camposAjusteTurno)
+      .eq("slug", slug).eq("id", id).in("estado", visitasValidas).maybeSingle();
     if (consultaError) return res.status(500).json({ error: "No pudimos consultar el turno." });
     if (!turno) return res.status(404).json({ error: "No encontramos un turno con asistencia editable." });
     const edad = edadTurno(turno.fecha, turno.hora);
     if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
     if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ error: ERROR_PLAZO_TURNO });
-    const { data, error } = await supabase.from("turnos").update({
-      ausente, ...(completado === true && !ausente ? { estado: "completado" } : {}),
-    }).eq("slug", slug)
-      .eq("id", id).eq("fecha", turno.fecha).eq("hora", turno.hora).in("estado", visitasValidas).select("id").maybeSingle();
+    const estado = ausente ? "no_asistio" : completado === true ? "completado" : null;
+    const cambiaEstado = estado === "no_asistio" ? !turno.ausente : estado === "completado" && (turno.ausente || turno.estado !== estado);
+    const cambios = { ausente, ...(estado === "completado" ? { estado } : {}) };
+    if (cambiaEstado) {
+      try {
+        const ajuste = await ajusteEstadoTurno(turno, estado, slug);
+        if (ajuste) cambios.ajuste_cobro = ajuste;
+      } catch {
+        return res.status(500).json({ error: "No pudimos preparar el ajuste del cobro." });
+      }
+    }
+    const actualizar = supabase.from("turnos").update(cambios).eq("slug", slug)
+      .eq("id", id).eq("fecha", turno.fecha).eq("hora", turno.hora).eq("estado", turno.estado);
+    if (turno.ausente == null) actualizar.is("ausente", null);
+    else actualizar.eq("ausente", turno.ausente);
+    if (cambios.ajuste_cobro) compararCobroOriginal(actualizar, turno);
+    const { data, error } = await actualizar.select(camposAjusteTurno).maybeSingle();
     if (error) return res.status(500).json({ error: "No pudimos registrar la asistencia." });
     if (!data) return res.status(409).json({ error: "El turno cambió. Actualizá la agenda y volvé a intentar." });
     invalidateCache(slug);
-    res.json({ success: true });
+    res.json({ success: true, cobro: resumenCobroTurno(data) });
   });
 
   app.get("/admin/servicios/:slug/:id/costo", requireAuth, titular, async (req, res) => {
