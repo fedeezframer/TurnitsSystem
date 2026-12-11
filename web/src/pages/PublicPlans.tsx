@@ -30,22 +30,13 @@ export default function PublicPlans() {
   usePublishedPage(root, "Turnits | Planes")
   useLayoutEffect(() => { setSlot(root.current?.querySelector("#turnits-plan-catalog") || null) }, [])
   useLayoutEffect(() => {
-    if ((hash !== "#planes" && hash !== "#creditos") || !page.current) return
-    const container = page.current
-    const scrollToSection = () => {
-      const target = container.querySelector<HTMLElement>(hash)
-      if (!target) return false
-      target.focus({ preventScroll: true })
-      target.scrollIntoView({
-        block: "start",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-      })
-      return true
-    }
-    if (scrollToSection()) return
-    const observer = new MutationObserver(() => { if (scrollToSection()) observer.disconnect() })
-    observer.observe(container, { childList: true, subtree: true })
-    return () => observer.disconnect()
+    if (hash !== "#planes") return
+    const target = page.current?.querySelector<HTMLElement>("#planes")
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    })
   }, [hash])
   return <main ref={page} className="published-planes">
     <div ref={root} dangerouslySetInnerHTML={{ __html: pageMarkup }} />
@@ -54,11 +45,6 @@ export default function PublicPlans() {
       <MenuCuentaPlanesModal key={owner?.token || "public"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl}
         publicPage sessionCatalog={owner ? { slug: owner.slug, token: owner.token } : undefined}
         onGuestSelect={() => navigate(loginPath)} />
-      {!owner && hash === "#creditos" && <section className="turnits-credits-access" id="creditos" tabIndex={-1} aria-labelledby="turnits-credits-access-title">
-        <h2 id="turnits-credits-access-title">Paquetes de créditos</h2>
-        <p>Ingresá como titular del negocio para ver y comprar paquetes.</p>
-        <Link to="/login?tipo=negocio&volver=%2Fplanes%23creditos">Iniciar sesión</Link>
-      </section>}
     </section>, slot)}
   </main>
 }

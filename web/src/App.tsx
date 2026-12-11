@@ -20,6 +20,7 @@ const Panel = lazy(loadPanel)
 const Home = lazy(() => import("./pages/Home"))
 const Legal = lazy(() => import("./pages/Legal"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
+const PublicCreditPacks = lazy(() => import("./pages/PublicCreditPacks"))
 const Store = lazy(() => import("./pages/Store"))
 const ExpiredPlan = lazy(() => import("./pages/ExpiredPlan"))
 const NativeExpiredPlan = lazy(() => import("./pages/NativeExpiredPlan"))
@@ -177,7 +178,7 @@ export default function App() {
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />
-    <Route path="/planes" element={<PublicPlans />} />
+    <Route path="/planes" element={location.hash === "#creditos" ? <PublicCreditPacks /> : <PublicPlans />} />
     <Route path="/perfil/:slug" element={<LegacyProfileRedirect />} />
     <Route path="/perfil/:slug/publicaciones" element={<LegacyProfileRedirect publications />} />
     <Route path="/store-login" element={<Store />} />

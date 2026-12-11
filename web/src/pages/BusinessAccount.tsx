@@ -11,9 +11,11 @@ import { selectStoredSession, verifyStoredSession, type SessionVerification, typ
 import { applyAccountAppearance, fetchAccountPreferences, saveAccountPreference, type AccountPreferences } from "../shared/account-preferences"
 
 const CreditosCuenta = lazy(() => import("../migrated/panel/creditos-cuenta"))
-function preloadPurchasePages() {
+function preloadCreditPacks() {
+  void import("./PublicCreditPacks").catch(() => {})
+}
+function preloadPlans() {
   void import("./PublicPlans").catch(() => {})
-  void import("../migrated/panel/creditos-cuenta").catch(() => {})
 }
 
 type Identity = NonNullable<SessionVerification["data"]>
@@ -437,7 +439,7 @@ export default function BusinessAccount() {
     finally { setResetting(false) }
   }
   useEffect(() => {
-    if (identity && !appConfig.nativeBusinessApp) preloadPurchasePages()
+    if (identity && !appConfig.nativeBusinessApp) preloadCreditPacks()
   }, [identity])
   const openPlans = section === "plan" && params.get("planes") === "1"
   const accountReturn = openPlans ? "/planes" : iosOrigin ? `/app/cuenta?origen=${iosOrigin}` : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
@@ -464,12 +466,12 @@ export default function BusinessAccount() {
   }
   const purchaseLinks = showPurchaseLinks && <nav className="turnits-account-purchase-links" aria-label="Compras de Turnits">
       <Link to="/planes#creditos" className="turnits-account-purchase-link is-credits"
-        onPointerEnter={preloadPurchasePages} onFocus={preloadPurchasePages}
+        onPointerEnter={preloadCreditPacks} onFocus={preloadCreditPacks}
         onClick={() => precargarCreditos(appConfig.apiUrl, session.slug, session.token)}>
         Comprar Créditos<img src="/assets/account/purchase-ticket.svg" width="16" height="16" alt="" />
       </Link>
       <Link to="/planes#planes" className="turnits-account-purchase-link is-upgrade"
-        onPointerEnter={preloadPurchasePages} onFocus={preloadPurchasePages}>
+        onPointerEnter={preloadPlans} onFocus={preloadPlans}>
         Mejorar Plan<img src="/assets/account/purchase-upgrade.svg" width="16" height="16" alt="" />
       </Link>
     </nav>

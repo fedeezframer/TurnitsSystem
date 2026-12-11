@@ -13,8 +13,8 @@ const precioUnitario = new Intl.NumberFormat("es-AR", { style: "currency", curre
 
 const paquetesIniciales: { creditos: number; precio_ars?: number }[] = [50, 125, 250].map(creditos => ({ creditos }))
 
-export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
-    baseUrl: string; slug: string; token: string; onClose?: () => void
+export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogPage = false, purchaseAllowed = true }: {
+    baseUrl: string; slug: string; token: string; onClose?: () => void; catalogPage?: boolean; purchaseAllowed?: boolean
 }) {
     const titulo = useId()
     const inline = !onClose
@@ -75,7 +75,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
     }, [baseUrl, url, slug, token])
 
     async function comprar(creditos: number) {
-        if (bloqueado.current || !datos?.compra_disponible) return
+        if (bloqueado.current || !purchaseAllowed || !datos?.compra_disponible) return
         bloqueado.current = true
         setCompra(creditos)
         setError("")
@@ -111,6 +111,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
             <span><strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> créditos disponibles</span>
         </p> : !error && <p role="status">Consultando saldo…</p>}
         {aviso && <p role="status">{aviso}</p>}
+        {catalogPage && datos && !datos.compra_disponible && <p>La compra de créditos no está disponible para tu cuenta.</p>}
         {paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos" aria-busy={!datos && !error}>
             {paquetes.map(paquete => {
                 const ultimaCompra = paquete.creditos === datos?.ultima_compra?.creditos
@@ -129,7 +130,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
                             <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
                         </>}
                     </div>
-                    <button className="turnits-creditos-buy" type="button" disabled={!datos || compra !== undefined}
+                    <button className="turnits-creditos-buy" type="button" disabled={!datos || !purchaseAllowed || compra !== undefined}
                         data-procesando={compra === paquete.creditos} aria-busy={compra === paquete.creditos}
                         onClick={() => void comprar(paquete.creditos)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
                         Comprar
