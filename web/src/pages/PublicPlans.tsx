@@ -35,8 +35,11 @@ export default function PublicPlans() {
     const scrollToSection = () => {
       const target = container.querySelector<HTMLElement>(hash)
       if (!target) return false
-      target.scrollIntoView({ block: "start" })
       target.focus({ preventScroll: true })
+      target.scrollIntoView({
+        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      })
       return true
     }
     if (scrollToSection()) return

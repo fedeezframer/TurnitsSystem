@@ -145,6 +145,7 @@ html[data-turnits-ui-theme="dark"] .account-plan-premium { color: #f7f7f7; }
 :is(button, a).turnits-back-button.turnits-account-global-back { position: absolute; right: clamp(24px, 6.4vw, 124px); top: 22px; z-index: 2; }
 .turnits-account-page.has-purchase-links { position: relative; }
 .turnits-account-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; }
+.has-purchase-links .turnits-account-section-heading { border-bottom: 1px solid var(--account-border); padding-bottom: 16px; }
 .turnits-account-menu-purchases { display: none; }
 .turnits-account-purchase-links {
   display: flex;
@@ -248,7 +249,7 @@ html[data-turnits-ui-high-contrast="true"] .turnits-account-page :is(input, sele
   .turnits-account-page.mobile-leaving .turnits-account-global-back { pointer-events: none; }
   .turnits-account-page.mobile-menu .turnits-account-content { display: none; }
   .turnits-account-page.mobile-menu .turnits-account-nav { padding-top: 50px !important; gap: 8px !important; }
-  .turnits-account-menu-purchases { display: block; margin-top: 15px; }
+  .turnits-account-menu-purchases { display: block; margin-top: 15px; padding-bottom: 16px; border-bottom: 1px solid var(--account-border); }
   .turnits-account-section-heading { align-items: flex-start; flex-direction: column; }
   .turnits-account-purchase-link { min-height: 44px; font-size: 13px; padding-inline: 8px; gap: 4px; }
   .turnits-account-page.has-purchase-links.mobile-menu .turnits-account-nav { padding-top: 24px !important; }

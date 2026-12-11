@@ -6,10 +6,15 @@ import { BackButton, BackLink } from "../components/BackButton"
 import { appConfig } from "../config"
 import { MenuCuentaEliminarModal } from "../migrated/panel/cuenta"
 import { TurnitsPlanIcon } from "../migrated/panel/shared"
+import { precargarCreditos } from "../migrated/panel/creditos-saldo"
 import { selectStoredSession, verifyStoredSession, type SessionVerification, type StoredSession } from "../shared/session-startup"
 import { applyAccountAppearance, fetchAccountPreferences, saveAccountPreference, type AccountPreferences } from "../shared/account-preferences"
 
 const CreditosCuenta = lazy(() => import("../migrated/panel/creditos-cuenta"))
+function preloadPurchasePages() {
+  void import("./PublicPlans").catch(() => {})
+  void import("../migrated/panel/creditos-cuenta").catch(() => {})
+}
 
 type Identity = NonNullable<SessionVerification["data"]>
 type Settings = { nombre_persona: string; apellido: string; telefono: string; business_name: string; mp_status?: string; acepta_transferencia?: boolean; acepta_efectivo?: boolean }
@@ -431,6 +436,9 @@ export default function BusinessAccount() {
     } catch (error) { setPasswordError(error instanceof Error ? error.message : "No pudimos completar el cambio.") }
     finally { setResetting(false) }
   }
+  useEffect(() => {
+    if (identity && !appConfig.nativeBusinessApp) preloadPurchasePages()
+  }, [identity])
   const openPlans = section === "plan" && params.get("planes") === "1"
   const accountReturn = openPlans ? "/planes" : iosOrigin ? `/app/cuenta?origen=${iosOrigin}` : params.has("seccion") ? `/app/cuenta?seccion=${section}` : "/app/cuenta"
   if (!session || failure === "auth") return <Navigate to={`/login?tipo=negocio&volver=${encodeURIComponent(accountReturn)}`} replace />
@@ -455,10 +463,13 @@ export default function BusinessAccount() {
     navigate(panel)
   }
   const purchaseLinks = showPurchaseLinks && <nav className="turnits-account-purchase-links" aria-label="Compras de Turnits">
-      <Link to="/planes#creditos" className="turnits-account-purchase-link is-credits">
+      <Link to="/planes#creditos" className="turnits-account-purchase-link is-credits"
+        onPointerEnter={preloadPurchasePages} onFocus={preloadPurchasePages}
+        onClick={() => precargarCreditos(appConfig.apiUrl, session.slug, session.token)}>
         Comprar Créditos<img src="/assets/account/purchase-ticket.svg" width="16" height="16" alt="" />
       </Link>
-      <Link to="/planes#planes" className="turnits-account-purchase-link is-upgrade">
+      <Link to="/planes#planes" className="turnits-account-purchase-link is-upgrade"
+        onPointerEnter={preloadPurchasePages} onFocus={preloadPurchasePages}>
         Mejorar Plan<img src="/assets/account/purchase-upgrade.svg" width="16" height="16" alt="" />
       </Link>
     </nav>

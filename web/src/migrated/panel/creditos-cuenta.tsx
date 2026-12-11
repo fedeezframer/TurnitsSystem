@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { BackButton } from "../../components/BackButton"
 import { createPortal } from "react-dom"
-import { cargarCreditos, creditosActualizados, creditosUrl, type Creditos } from "./creditos-saldo"
+import { cargarCreditos, creditosActualizados, creditosUrl, tomarPrecargaCreditos, type Creditos } from "./creditos-saldo"
 
 import "./creditos-cuenta.css"
 
@@ -37,9 +37,8 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
         const params = new URLSearchParams(window.location.search)
         const id = params.get("compra_creditos")
         let timer: number | undefined
-        let frame: number
-        const cargar = async () => {
-            const saldo = await cargarCreditos(baseUrl, slug, token, controller.signal)
+        const cargar = async (anticipada?: Promise<Creditos>) => {
+            const saldo = await (anticipada ?? cargarCreditos(baseUrl, slug, token, controller.signal))
             if (!controller.signal.aborted) setDatos(saldo)
         }
         const consultarCompra = async (intento: number) => {
@@ -63,19 +62,13 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose }: {
                 if (!controller.signal.aborted) setAviso("No pudimos consultar el pago. Volvé a abrir Créditos para revisar el saldo.")
             }
         }
-        frame = window.requestAnimationFrame(() => {
-            frame = window.requestAnimationFrame(() => {
-                void cargar()
-                    .catch(() => { if (!controller.signal.aborted) setError("No pudimos consultar el saldo.") })
-                    .then(() => {
-                        if (!controller.signal.aborted && id && params.get("estado_creditos") !== "cancelada") {
-                            void consultarCompra(1)
-                        }
-                    })
+        const anticipada = window.location.hash === "#creditos" ? tomarPrecargaCreditos(baseUrl, slug, token) : undefined
+        void cargar(anticipada)
+            .catch(() => { if (!controller.signal.aborted) setError("No pudimos consultar el saldo.") })
+            .then(() => {
+                if (!controller.signal.aborted && id && params.get("estado_creditos") !== "cancelada") void consultarCompra(1)
             })
-        })
         return () => {
-            window.cancelAnimationFrame(frame)
             controller.abort()
             window.clearTimeout(timer)
         }
