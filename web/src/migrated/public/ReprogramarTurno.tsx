@@ -99,13 +99,13 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
     const [submitError, setSubmitError] = React.useState("")
 
     const accent = readableAccent(bookingTheme(negocio?.tema).acento)
+    const filtrosSlots = new URLSearchParams()
+    if (turno?.equipo_id) filtrosSlots.set("equipo_id", turno.equipo_id)
+    if (turno?.servicio_id) filtrosSlots.set("servicio_id", turno.servicio_id)
+    if (turno?.sucursal_id) filtrosSlots.set("sucursal_id", turno.sucursal_id)
+    const filtroDisponibilidad = filtrosSlots.toString()
 
     // ── 1) Cargar turno + negocio ──────────────────────────────
-    // NOTA: /reprogramar/info/:turno_id NO devuelve servicio_id,
-    // solo "servicio" (nombre). Si tus servicios tienen duraciones
-    // distintas entre sí, pedile al backend que agregue servicio_id
-    // al SELECT de esa ruta para que /slots-disponibles calcule bien
-    // la duración; mientras tanto se usa la duración general del negocio.
     React.useEffect(() => {
         if (!id || !token || !slug) {
             setErrorMsg("Este link de reprogramación no es válido.")
@@ -150,7 +150,8 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
                     return
                 }
 
-                const resNeg = await fetch(`${baseUrl}/negocio/${slug}`)
+                const equipo = data.turno.equipo_id ? "?equipo_id=" + encodeURIComponent(data.turno.equipo_id) : ""
+                const resNeg = await fetch(`${baseUrl}/negocio/${slug}${equipo}`)
                 const dataNeg = await resNeg.json()
                 if (dataNeg.success && dataNeg.negocio) {
                     setHorarios(dataNeg.negocio.horarios || {})
@@ -214,7 +215,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
                 chunk.map(async (fecha) => {
                     try {
                         const res = await fetch(
-                            `${baseUrl}/slots-disponibles/${slug}?fecha=${fecha}`,
+                            `${baseUrl}/slots-disponibles/${slug}?fecha=${fecha}&${filtroDisponibilidad}`,
                             { signal: controller.signal }
                         )
                         const data = await res.json()
@@ -240,7 +241,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
         }
         void run()
         return () => controller.abort()
-    }, [baseUrl, estado, excepciones, horarios, hoyBA, modo, monthOffset, nuevaFecha, slug])
+    }, [baseUrl, estado, excepciones, horarios, hoyBA, modo, monthOffset, nuevaFecha, slug, filtroDisponibilidad])
 
     // ── 3) Fetch horarios del día elegido ──────────────────────
     React.useEffect(() => {
@@ -253,11 +254,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
             setSlotsLoading(true)
             setNuevaHora("")
             try {
-                // servicio_id no viene en /reprogramar/info; si el
-                // backend llega a agregarlo, esto lo va a tomar solo.
-                let url = `${baseUrl}/slots-disponibles/${slug}?fecha=${nuevaFecha}`
-                if (turno?.servicio_id)
-                    url += `&servicio_id=${turno.servicio_id}`
+                const url = `${baseUrl}/slots-disponibles/${slug}?fecha=${nuevaFecha}&${filtroDisponibilidad}`
                 const res = await fetch(url, { signal: controller.signal })
                 const data = await res.json()
                 if (!controller.signal.aborted) setSlots(data.success ? data.slots || [] : [])
@@ -269,7 +266,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
         }
         void fetchSlots()
         return () => controller.abort()
-    }, [baseUrl, estado, modo, nuevaFecha, slug, turno?.servicio_id])
+    }, [baseUrl, estado, modo, nuevaFecha, slug, filtroDisponibilidad])
 
     const slotsDisponibles = React.useMemo(
         () => slots.filter((s) => !s.lleno && s.disponibles > 0),

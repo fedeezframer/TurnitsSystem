@@ -158,6 +158,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [manualHora, setManualHora] = React.useState("")
     const [manualRecibido, setManualRecibido] = React.useState(recibidoVacio)
     const [manualServicio, setManualServicio] = React.useState("")
+    const [manualDuracion, setManualDuracion] = React.useState("")
     const [manualProductos, setManualProductos] = React.useState<ManualProductQuantities>({})
     const [manualTotalProductos, setManualTotalProductos] = React.useState(0)
     const [manualGuardando, setManualGuardando] = React.useState(false)
@@ -480,6 +481,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         if (!puedeRegistrarTurnos) setManualAbierto(false)
     }, [puedeRegistrarTurnos])
 
+    const duracionVariable = data?.servicios?.some((servicio: any) => servicio.id === manualServicio && servicio.duracion_variable)
     const precioManual = Number(data?.servicios?.find((servicio: any) => servicio.id === manualServicio)?.precio || 0) + manualTotalProductos
     const porcentajeManual = Number(data?.perfil?.porcentaje_sena) || 30
 
@@ -525,6 +527,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     medio_cobro: manualRecibido.modo === "none" ? "none" : manualRecibido.medio,
                     sena_centavos: parcial,
                     servicio_id: manualServicio || null,
+                    duracion_minutos: duracionVariable ? Number(manualDuracion) : undefined,
                     extra_ids: Object.keys(manualProductos),
                     extra_cantidades: manualProductos,
                     equipo_id: data?.perfil?.id,
@@ -537,6 +540,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             setManualNombre("")
                                         setManualTelefono(emptyManualPhone)
             setManualHora("")
+            setManualDuracion("")
             setManualServicio("")
             if (Date.parse(manualFecha + "T" + manualHora + ":00-03:00") <= Date.now()) {
                 fechaConsultaActual.current = manualFecha
@@ -1208,7 +1212,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 <ManualPhoneField value={manualTelefono} onChange={setManualTelefono} />
                                 {(data?.servicios || []).length > 0 && (
                                     <ManualServicePicker services={data.servicios} value={manualServicio}
-                                        onChange={setManualServicio} />
+                                        onChange={id => { setManualServicio(id); setManualDuracion("") }} />
                                 )}
                                 <ManualProductPicker
                                     url={api + "/empleado/" + slug + "/extras"}
@@ -1245,6 +1249,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </label>
                                 </div>
                             </div>
+                            {duracionVariable && <label style={AgendaPanel_labelStyle}>Duración del turno (minutos)
+                                    <input required type="number" min={1} max={1440} step={1} inputMode="numeric"
+                                        value={manualDuracion} onChange={event => setManualDuracion(event.target.value)} style={AgendaPanel_inputStyle} />
+                                </label>}
                             <TurnoManualPago pago={manualRecibido} onChange={setManualRecibido} disabled={precioManual <= 0}
                                 total={precioManual} porcentaje={porcentajeManual} />
                             {manualError && (

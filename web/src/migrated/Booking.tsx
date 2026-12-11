@@ -108,6 +108,7 @@ interface Servicio {
     capacidad: number
 }
 interface BasketItem {
+    sucursal_id?: string
     id: string
     servicio_id: string
     servicio_nombre: string
@@ -1156,8 +1157,11 @@ export default function BookingFlow(props: any) {
                 const branches=availableBranches.map((s:MapBranch)=>({...s,sin_equipo:s.id==='principal' && lista.length===0}))
                 const requestedBranch=branches.find((s:MapBranch)=>s.id===bookingQuery.get("sucursal_id") && (s.equipo_ids?.length||s.sin_equipo))
                 const requestedMember=!browseOfferId && lista.find((p:Profesional)=>p.id===bookingQuery.get("equipo_id") && (!requestedBranch || requestedBranch.equipo_ids?.includes(p.id)))
-                const branch=requestedBranch || (requestedMember && branches.find((s:MapBranch)=>s.equipo_ids?.includes(requestedMember.id))) || onlyBookableBranch(branches)
-                setSucursales(branches)
+                const opciones = requestedMember
+                    ? branches.filter((s: MapBranch) => s.equipo_ids?.includes(requestedMember.id))
+                    : branches
+                const branch = requestedBranch || onlyBookableBranch(opciones)
+                setSucursales(opciones)
                 setSucursalId(branch?.id || '')
                 setProfesionales(lista)
                 if(requestedMember)setEquipoId(requestedMember.id)
@@ -1174,7 +1178,7 @@ export default function BookingFlow(props: any) {
         if(loadingProf||branchPreselected.current)return
         const requested=bookingQuery.get("sucursal_id")
         const memberId=offerQuote?.equipo_id
-        const branch=memberId ? sucursales.find(b=>b.equipo_ids?.includes(memberId)) : sucursales.find(b=>b.id===requested && (b.equipo_ids?.length||b.sin_equipo))
+        const branch = memberId ? sucursales.find(b => b.id === offerQuote.sucursal_id && b.equipo_ids?.includes(memberId)) : sucursales.find(b => b.id === requested && (b.equipo_ids?.length || b.sin_equipo))
         if(branch){setSucursalId(branch.id);branchPreselected.current=true}
     },[loadingProf,sucursales,bookingQuery,offerQuote])
     const profesionalesVisibles=sucursales.length?profesionales.filter(p=>sucursales.find(s=>s.id===sucursalId)?.equipo_ids?.includes(p.id)):profesionales
@@ -1367,7 +1371,7 @@ export default function BookingFlow(props: any) {
                         ? `&equipo_id=${encodeURIComponent(equipoId)}`
                         : ""
                     const promoDia=promoElegida?.tipo === "combo" ? promoParaFecha(f) : null
-                    const url = `${api}/slots-disponibles/${slug}?fecha=${f}&servicio_id=${servicioId}${equipoFiltro}${promoDia ? "&promocion_id="+encodeURIComponent(promoDia.id) : ""}`
+                    const url = `${api}/slots-disponibles/${slug}?fecha=${f}&servicio_id=${servicioId}${equipoFiltro}${sucursalId ? "&sucursal_id="+encodeURIComponent(sucursalId) : ""}${promoDia ? "&promocion_id="+encodeURIComponent(promoDia.id) : ""}`
                     const res = await fetch(url)
                     const data = await res.json()
                     if (!vigente()) return
@@ -1436,6 +1440,7 @@ export default function BookingFlow(props: any) {
         isCanvas,
         habilitarListaEspera,
         promocionId,
+        sucursalId,
         buscarProximoTurno,
     ])
 
@@ -1457,6 +1462,7 @@ export default function BookingFlow(props: any) {
         if (servicioId) url += `&servicio_id=${servicioId}`
         if (promoAplicada?.tipo === "combo") url += `&promocion_id=${encodeURIComponent(promoAplicada.id)}`
         if (equipoId) url += `&equipo_id=${encodeURIComponent(equipoId)}`
+        if (sucursalId) url += `&sucursal_id=${encodeURIComponent(sucursalId)}`
 
         fetch(url, { cache: "no-store" })
             .then((r) => r.json())
@@ -1514,7 +1520,7 @@ export default function BookingFlow(props: any) {
         return () => {
             alive = false
         }
-    }, [fecha, servicioId, slug, api, equipoId, habilitarListaEspera, promocionId, promoAplicada?.tipo === "combo" ? promoAplicada.id : null, slotsRevision])
+    }, [fecha, servicioId, slug, api, equipoId, habilitarListaEspera, promocionId, promoAplicada?.tipo === "combo" ? promoAplicada.id : null, slotsRevision, sucursalId])
 
     const slotsDisponibles = React.useMemo(() => {
         const hoy = getHoyBAISO()
@@ -1771,6 +1777,7 @@ export default function BookingFlow(props: any) {
         const item: BasketItem = {
             id, servicio_id: servicioElegido.id, servicio_nombre: servicioElegido.nombre,
             equipo_id: equipoIdParaEnviar || null,
+            sucursal_id: sucursalId || undefined,
             equipo_nombre: profesionalElegido ? `${profesionalElegido.nombre}${profesionalElegido.apellido ? ` ${profesionalElegido.apellido}` : ""}` : null,
             fecha, hora, precio: servicioElegido.precio, duracion: servicioElegido.duracion,
             promocion_id: promoAplicada?.id || null,
@@ -1781,7 +1788,7 @@ export default function BookingFlow(props: any) {
             if (JSON.stringify(previous[index]) === JSON.stringify(item)) return previous
             return previous.map(entry => entry.id === id ? item : entry)
         })
-    }, [stepId, servicioElegido?.id, servicioElegido?.nombre, servicioElegido?.precio, fecha, hora, equipoIdParaEnviar, profesionalElegido?.id, promoAplicada?.id])
+    }, [stepId, servicioElegido?.id, servicioElegido?.nombre, servicioElegido?.precio, fecha, hora, equipoIdParaEnviar, profesionalElegido?.id, promoAplicada?.id, sucursalId])
 
     function addOtherService() {
         if (basket.length >= limiteCarrito || !pagoGrupoDisponible) return
@@ -1854,10 +1861,12 @@ export default function BookingFlow(props: any) {
     function elegirSucursal(id:string, avanzar=false) {
         const sede = sucursales.find(s=>s.id===id)
         if (!sede || (!sede.equipo_ids?.length && !sede.sin_equipo)) return
+        const profesionalDelLink = !browseOfferId ? bookingQuery.get("equipo_id") : null
+        const elegido = profesionalDelLink && sede.equipo_ids?.includes(profesionalDelLink) ? profesionalDelLink : null
         if (id!==sucursalId) {
-            setSucursalId(id);setEquipoId(null);setEquipoIdReservado(null);setServicioId(null);setPromocionId(null);setExtrasSeleccionados([]);setFecha('');setHora('');setServicios([]);browsePreselect.current=false
+            setSucursalId(id);setEquipoId(elegido);setEquipoIdReservado(null);setServicioId(null);setPromocionId(null);setExtrasSeleccionados([]);setFecha('');setHora('');setServicios([]);browsePreselect.current=false
         }
-        if (avanzar && stepId==='sucursal') setStepId(profesionales.filter(p=>sede.equipo_ids?.includes(p.id)).length>1 ? "profesional" : "servicio")
+        if (avanzar && stepId==='sucursal') setStepId(!elegido && profesionales.filter(p=>sede.equipo_ids?.includes(p.id)).length>1 ? "profesional" : "servicio")
     }
     function elegirProfesional(p: Profesional) {
         setEquipoId(p.id)
@@ -2109,7 +2118,7 @@ export default function BookingFlow(props: any) {
                     body: JSON.stringify({slug,nombre:nombre.trim(),apellido:apellido.trim(),
                         telefono:`${pais.dial}${telefonoDigits}`,email:email.trim(),
                         reservas:basket.map((item, index) => ({servicio_id:item.servicio_id,equipo_id:item.equipo_id,
-                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id,
+                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id,sucursal_id:item.sucursal_id,
                             ...(canjeCarrito ? { periodo_id: periodosCarrito?.[index] } : {})}))}),
                 })
                 const result = await response.json()
@@ -2142,7 +2151,7 @@ export default function BookingFlow(props: any) {
                 const res = await fetch(`${api}/membresias/${encodeURIComponent(slug)}/canjear`, {
                     method: "POST", headers: { "Content-Type": "application/json", ...bookingHeaders() },
                     body: JSON.stringify({
-                        periodo_id: activeTicketPlan.id, servicio_id: servicioId, equipo_id: equipoIdParaEnviar, fecha, hora,
+                        periodo_id: activeTicketPlan.id, servicio_id: servicioId, equipo_id: equipoIdParaEnviar, fecha, hora, sucursal_id: sucursalId || undefined,
                         nombre: nombreTrim, apellido: apellidoTrim, telefono: telefonoCompleto,
                         extra_ids: extraIds, extra_cantidades: extraCantidades,
                         tickets_servicio: serviceTicket, tickets_productos: productTickets,
@@ -2163,7 +2172,7 @@ export default function BookingFlow(props: any) {
         try {
             if (browseOfferId) {
                 if (!offerQuote) throw new Error("La oferta ya no está disponible.")
-                const res=await fetch(api+"/browse/ofertas/"+encodeURIComponent(browseOfferId)+"/checkout",{method:"POST",headers:{"Content-Type":"application/json",...bookingHeaders()},body:JSON.stringify({slug,servicio_id:servicioId,equipo_id:equipoIdParaEnviar,fecha,hora,precio:offerQuote.precio,nombre:nombreTrim,apellido:apellidoTrim,telefono:telefonoCompleto,email:emailTrim})})
+                const res=await fetch(api+"/browse/ofertas/"+encodeURIComponent(browseOfferId)+"/checkout",{method:"POST",headers:{"Content-Type":"application/json",...bookingHeaders()},body:JSON.stringify({slug,servicio_id:servicioId,equipo_id:equipoIdParaEnviar,fecha,hora,sucursal_id:sucursalId || undefined,precio:offerQuote.precio,nombre:nombreTrim,apellido:apellidoTrim,telefono:telefonoCompleto,email:emailTrim})})
                 const data=await res.json()
                 if(!res.ok){if(data.redirect_url==="/error"){window.location.assign(ERROR_URL);return}if(data.oferta)setOfferQuote(data.oferta);if(typeof data.agenda_url==="string" && data.agenda_url.startsWith("/agenda/"))setRecoveryUrl(data.agenda_url);throw new Error(data.error||"No pudimos iniciar el pago.")}
                 if(data.payment_url){window.location.assign(data.payment_url);return}
@@ -2197,6 +2206,7 @@ export default function BookingFlow(props: any) {
                         extra_ids: extraIds,
                         extra_cantidades: extraCantidades,
                         equipo_id: equipoIdParaEnviar,
+                        sucursal_id: sucursalId || undefined,
                         browse_offer_id: browseOfferId || undefined,
                     }),
                 })
@@ -2237,6 +2247,7 @@ export default function BookingFlow(props: any) {
                         extra_ids: extraIds,
                         extra_cantidades: extraCantidades,
                         equipo_id: equipoIdParaEnviar,
+                        sucursal_id: sucursalId || undefined,
                         browse_offer_id: browseOfferId || undefined,
                     }),
                 })
@@ -2278,6 +2289,7 @@ export default function BookingFlow(props: any) {
             form.append("metodo_pago", metodo)
             if (servicioId) form.append("servicio_id", servicioId)
             if (equipoIdParaEnviar) form.append("equipo_id", equipoIdParaEnviar)
+            if (sucursalId) form.append("sucursal_id", sucursalId)
             if (nota.trim()) form.append("nota", nota.trim())
             if (extraIds.length)
                 form.append("extra_ids", JSON.stringify(extraIds))
@@ -3751,13 +3763,14 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
         setLoading(true);setError("")
         const params=new URLSearchParams({fecha:item.fecha,servicio_id:item.servicio_id})
         if(item.equipo_id)params.set("equipo_id",item.equipo_id)
+        if(item.sucursal_id)params.set("sucursal_id",item.sucursal_id)
         if(item.promocion_id)params.set("promocion_id",item.promocion_id)
         fetch(`${api}/slots-disponibles/${encodeURIComponent(slug)}?${params}`,{signal:controller.signal,cache:"no-store"})
             .then(async response=>{const data=await response.json();if(!response.ok || !data.success)throw new Error(data.error || "No se pudieron cargar los horarios.");return data.slots as Slot[]})
             .then(setSlots).catch(error=>{if(!controller.signal.aborted)setError(error.message || "No se pudieron cargar los horarios.")})
             .finally(()=>{if(!controller.signal.aborted)setLoading(false)})
         return ()=>controller.abort()
-    },[api,slug,item.fecha,item.servicio_id,item.equipo_id])
+    },[api,slug,item.fecha,item.servicio_id,item.equipo_id,item.sucursal_id,item.promocion_id])
     const toMinutes=(value:string)=>Number(value.slice(0,2))*60+Number(value.slice(3,5))
     const available=slots.filter(slot=>!slot.lleno && slot.disponibles>0 && !others.some(other=>
         other.fecha===item.fecha && other.equipo_id===(slot.equipo_id || item.equipo_id) && !!other.hora &&

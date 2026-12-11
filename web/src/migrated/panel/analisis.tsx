@@ -57,7 +57,7 @@ function Ocupacion({ franjas, periodo }: { franjas: Analisis["ocupacion"]; perio
                     })}
                 </tr>)}</tbody>
             </table>
-            <p className="analisis-note">Minutos reservados sobre el horario disponible de los profesionales de todas las sedes. Los pendientes y ausentes quedan fuera.</p>
+            <p className="analisis-note">Por cada día de la semana, minutos reservados sobre los minutos disponibles de las fechas transcurridas del mes, en todas las sedes. Los pendientes y ausentes quedan fuera.</p>
         </> : <p className="analisis-note">Todavía no hay franjas de atención para mostrar en este mes.</p>}
     </Tarjeta>
 }

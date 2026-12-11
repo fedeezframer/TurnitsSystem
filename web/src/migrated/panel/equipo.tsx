@@ -1887,6 +1887,7 @@ function TeamManager(props: any) {
                     nombre: form.nombre.trim(),
                     apellido: form.apellido.trim() || null,
                     login_email: form.login_email.trim() || null,
+                    sucursal_id: !branch ? new URLSearchParams(window.location.search).get("sucursal_nueva") : null,
                     color: form.color,
                     rol: form.rol,
                     foto_url: form.foto_url.trim() || null,

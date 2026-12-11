@@ -579,10 +579,20 @@ function TurnitsGlobalSaveManager_get() {
                             const res = await fetch(`${api()}/admin/servicios/${encodeURIComponent(serviceId)}`, {
                                 method: "PUT",
                                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: Number(draft.duracion) || 30, precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0 }),
+                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: draft.duracion === "" ? null : Number(draft.duracion), precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0 }),
                             })
                             const data = await res.json().catch(() => ({}))
                             if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar el servicio.")
+                            if (draft.costo !== undefined) {
+                                const costo = draft.costo === "" ? null : Number(draft.costo)
+                                if (costo !== null && (!Number.isFinite(costo) || costo < 0 || costo >= 1e10))
+                                    throw new Error("Ingresá un costo válido.")
+                                const costoRes = await fetch(api() + "/admin/servicios/" + encodeURIComponent(slug) + "/" + encodeURIComponent(serviceId) + "/costo", {
+                                    method: "PUT", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+                                    body: JSON.stringify({ costo }),
+                                })
+                                if (!costoRes.ok) throw new Error("No pudimos guardar el costo.")
+                            }
                             const before = Array.isArray(draft.profesionalesInicialesIds) ? draft.profesionalesInicialesIds : []
                             const after = Array.isArray(draft.profesionalesIds) ? draft.profesionalesIds : before
                             const assignments = await Promise.all([
@@ -2504,6 +2514,7 @@ function ServiciosManager_formatDuracion(min: number): string {
 }
 
 interface ServiciosManager_Servicio {
+    duracion_variable?: boolean
     owner_equipo_id?: string | null
     creador?: CatalogoProfesional | null
     profesionales?: CatalogoProfesional[]
@@ -2519,6 +2530,7 @@ interface ServiciosManager_Servicio {
 }
 
 interface ServiciosManager_FormData {
+    costo?: string
     nombre: string
     descripcion: string
     imagen: string
@@ -3218,6 +3230,7 @@ type ExcepcionesConfig_ExcType = "block" | "custom"
 type ExcepcionesConfig_Slot = [string, string]
 
 type ExcepcionesConfig_Excepcion = {
+    sucursal_id?: string
     type: ExcepcionesConfig_ExcType
     slots?: ExcepcionesConfig_Slot[]
 }

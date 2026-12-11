@@ -660,6 +660,7 @@ function AgendaPanel(props: any) {
         setNuevo(borradorTurno.current ?? {
             solicitud_id: crypto.randomUUID(),
             recibido: recibidoVacio,
+            duracion_minutos: "",
             nombre: "",
             telefono: emptyManualPhone,
             email: "",
@@ -694,6 +695,7 @@ function AgendaPanel(props: any) {
         setNuevoError("")
     }
 
+    const duracionVariable = servicios.some(servicio => servicio.id === nuevo?.servicio_id && servicio.duracion_variable)
     const precioManual = Number(servicios.find(servicio => servicio.id === nuevo?.servicio_id)?.precio || 0) + (nuevo?.monto_extras || 0)
 
     const handleCrearManual = async () => {
@@ -747,6 +749,7 @@ function AgendaPanel(props: any) {
                     medio_cobro: nuevo.recibido.modo === "none" ? "none" : nuevo.recibido.medio,
                     sena_centavos: importeParcial(nuevo.recibido, precioManual, porcentajeSena),
                     servicio_id: nuevo.servicio_id || null,
+                    duracion_minutos: duracionVariable ? Number(nuevo.duracion_minutos) : undefined,
                     extra_ids: Object.keys(nuevo.extra_cantidades),
                     extra_cantidades: nuevo.extra_cantidades,
                     equipo_id: nuevo.equipo_id || null,
@@ -1883,6 +1886,10 @@ function AgendaPanel(props: any) {
                                         onChange={event => setCampoNuevo("hora", event.target.value)} />
                                 </label>
                             </div>
+                            {duracionVariable && <label style={AgendaPanel_labelStyle}>Duración del turno (minutos)
+                                    <input required type="number" min={1} max={1440} step={1} inputMode="numeric"
+                                        value={nuevo.duracion_minutos} onChange={event => setCampoNuevo("duracion_minutos", event.target.value)} style={AgendaPanel_inputStyle} />
+                                </label>}
                             <TurnoManualPago pago={nuevo.recibido} disabled={precioManual <= 0}
                                 total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
                             {equipo.length > 0 && <label style={AgendaPanel_labelStyle}>

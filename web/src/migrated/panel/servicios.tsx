@@ -1202,13 +1202,10 @@ function ServiciosManager_updatePending(section: "productos" | "promociones", id
     else manager?.clear(section)
 }
 
-function CostoPorTurno({ apiUrl, servicioId, inputStyle, labelStyle }: {
-    apiUrl: string; servicioId: string; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties
+function CostoPorTurno({ apiUrl, servicioId, inputStyle, labelStyle, value, onChange }: {
+    apiUrl: string; servicioId: string; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties; value?: string; onChange: (value: string | undefined) => void
 }) {
-    const [costo, setCosto] = React.useState("")
     const [guardado, setGuardado] = React.useState<string>()
-    const [guardando, setGuardando] = React.useState(false)
-    const [mensaje, setMensaje] = React.useState("")
     const [error, setError] = React.useState("")
     const id = React.useId()
     const slug = ServiciosManager_getSlug()
@@ -1223,48 +1220,20 @@ function CostoPorTurno({ apiUrl, servicioId, inputStyle, labelStyle }: {
                 const data = await response.json()
                 if (controller.signal.aborted) return
                 const valor = String(data.costo ?? "")
-                setCosto(valor)
                 setGuardado(valor)
             })
             .catch(() => { if (!controller.signal.aborted) setError("No pudimos cargar el costo.") })
         return () => controller.abort()
     }, [url, token])
 
-    async function guardar() {
-        if (guardando || guardado === undefined || costo === guardado) return
-        const valor = costo === "" ? null : Number(costo)
-        if (valor !== null && (!Number.isFinite(valor) || valor < 0 || valor > 9999999999.99)) {
-            setError("Ingresá un costo válido.")
-            return
-        }
-        setGuardando(true)
-        setMensaje("")
-        setError("")
-        try {
-            const response = await fetch(url, {
-                method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-                body: JSON.stringify({ costo: valor }),
-            })
-            if (!response.ok) throw Error()
-            setGuardado(costo)
-            setMensaje("Costo guardado.")
-        } catch { setError("No pudimos guardar el costo.") }
-        finally { setGuardando(false) }
-    }
-
     return <div style={{ minWidth: 0 }}>
         <ServiciosManager_FieldTitle icon="dollar" label="Costo por turno" hint="Opcional. Se usa para calcular el margen en Análisis." htmlFor={id} labelStyle={labelStyle} />
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <input id={id} className="svc-input" type="number" min="0" max="9999999999.99" step="0.01"
-                value={costo} disabled={guardando || guardado === undefined} placeholder="Sin costo cargado"
-                onChange={event => { setCosto(event.target.value); setMensaje(""); setError("") }}
+                value={value ?? guardado ?? ""} disabled={guardado === undefined} placeholder="Sin costo cargado"
+                onChange={event => { onChange(event.target.value === guardado ? undefined : event.target.value); setError("") }}
                 style={{ ...inputStyle, width: "min(100%, 230px)" }} />
-            {guardado !== undefined && costo !== guardado && <button type="button" disabled={guardando} onClick={() => void guardar()}
-                style={{ border: "1px solid #cbdccd", borderRadius: 8, padding: "9px 12px", background: "#fff", color: "#1b6b1a", cursor: "pointer", font: "inherit" }}>
-                {guardando ? "Guardando…" : "Guardar costo"}
-            </button>}
         </div>
-        {mensaje && <span role="status" style={{ fontSize: 12, color: "#1b6b1a" }}>{mensaje}</span>}
         {error && <span role="alert" style={{ fontSize: 12, color: "#b42318" }}>{error}</span>}
     </div>
 }
@@ -1368,7 +1337,7 @@ function ServiciosManager_ServicioForm({
     }
 
     const readyToSave = !uploadingImage && !!form.nombre.trim() && (quoteMode || Number(form.precio) >= ServiciosManager_PRECIO_MINIMO)
-        && Number(form.duracion) >= 1 && Number(form.capacidad) >= 1
+        && (form.duracion === "" || Number(form.duracion) >= 1) && Number(form.capacidad) >= 1
     return (
         <motion.div
             initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
@@ -1434,7 +1403,7 @@ function ServiciosManager_ServicioForm({
                             {precioError &&<span style={{ display: "block", marginTop: 5, color: "#b42318", fontSize: 12 }}>{precioError}</span>}
                         </div>
                         <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
-                            <ServiciosManager_FieldTitle icon="clock" label="Duración (minutos)" hint="Cuánto dura cada turno." htmlFor="servicio-duracion" labelStyle={labelStyle} />
+                            <ServiciosManager_FieldTitle icon="clock" label="Duración (minutos)" hint="Dejala vacía para indicar la duración al crear cada turno manual." htmlFor="servicio-duracion" labelStyle={labelStyle} />
                             <input id="servicio-duracion" className="svc-input" type="number" min={1} step={1} value={form.duracion} onChange={e => set("duracion")(e.target.value)} style={{ ...inputStyle, marginTop: "auto" }} />
                         </div>
                     </div>
@@ -1451,7 +1420,8 @@ function ServiciosManager_ServicioForm({
                     </div>
 
                     {globalEdit && servicioId && <CostoPorTurno apiUrl={apiUrl} servicioId={servicioId}
-                        inputStyle={inputStyle} labelStyle={labelStyle} />}
+                        inputStyle={inputStyle} labelStyle={labelStyle} value={form.costo}
+                        onChange={costo => setForm(prev => { const { costo: anterior, ...resto } = prev; return costo === undefined ? resto : { ...resto, costo } })} />}
 
                     {!employeeVariant && !employeeMode && !branch && profesionales.length > 0 && (
                         <div style={fieldStyle}>
@@ -2258,7 +2228,7 @@ function ServiciosManager(props: any) {
                         ...(employeeMode
                             ? { imagen_url: form.imagen.trim() || null }
                             : {}),
-                        duracion: parseInt(form.duracion) || 30,
+                        duracion: form.duracion === "" ? null : Number(form.duracion),
                         precio: Number(form.precio) || 0,
                         capacidad: parseInt(form.capacidad) || 1,
                         orden: parseInt(form.orden) || 0,
@@ -2338,7 +2308,7 @@ function ServiciosManager(props: any) {
                             ? {
                                   nombre: form.nombre.trim(),
                                   descripcion: ServiciosManager_buildDesc(form.imagen.trim(), form.descripcion.trim()),
-                                  duracion: parseInt(form.duracion) || 30,
+                                  duracion: form.duracion === "" ? null : Number(form.duracion),
                                   capacidad: parseInt(form.capacidad) || 1,
                                   precio: Number(form.precio) || 0,
                                   imagen_url: form.imagen.trim() || null,
@@ -2351,7 +2321,7 @@ function ServiciosManager(props: any) {
                                       form.imagen.trim(),
                                       form.descripcion.trim()
                                   ),
-                                  duracion: parseInt(form.duracion) || 30,
+                                  duracion: form.duracion === "" ? null : Number(form.duracion),
                                   precio: Number(form.precio) || 0,
                                   capacidad: parseInt(form.capacidad) || 1,
                                   orden: parseInt(form.orden) || 0,
@@ -2587,7 +2557,7 @@ function ServiciosManager(props: any) {
               nombre: editando.nombre,
               descripcion: editando.descripcion,
               imagen: editando.imagen,
-              duracion: String(editando.duracion),
+              duracion: editando.duracion_variable ? "" : String(editando.duracion),
                 precio: String(Number(editando.precio) || 0),
               capacidad: String(editando.capacidad),
               orden: String(editando.orden),

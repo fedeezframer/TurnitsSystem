@@ -159,7 +159,7 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
-    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro = false) => {
+    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
         setSeccionActiva(id)
@@ -167,6 +167,7 @@ function TurnitsPanel_Inner(props: any) {
         setSearchParams(previous => {
             const next = new URLSearchParams(previous)
             next.delete("nuevo")
+            next.delete("sucursal_nueva")
             next.delete("turno_id")
             if (id === "pagos") {
                 next.set("seccion", "pagos")
@@ -186,7 +187,10 @@ function TurnitsPanel_Inner(props: any) {
                 return next
             }
             if (id === "perfil" || id === "equipo") {
-                if (id === "equipo" && nuevoMiembro) next.set("nuevo", "1")
+                if (id === "equipo" && nuevoMiembro) {
+                    next.set("nuevo", "1")
+                    if (typeof nuevoMiembro === "string") next.set("sucursal_nueva", nuevoMiembro)
+                }
                 next.set("seccion", id)
                 next.set("vista", vista || (id === "perfil" ? "negocio" : "miembros"))
                 next.delete("id")
@@ -975,7 +979,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             isMobile={isMobile}
                         />}
                         <SectionLoadingBoundary>
-                        <EquipoSecciones sucursales={sucursales} onCrearAcceso={() => irA("equipo", "miembros", undefined, true)}
+                        <EquipoSecciones sucursales={sucursales} onCrearAcceso={(sede: string | null) => irA("equipo", "miembros", undefined, sede || true)}
                             baseUrl={baseUrl}
                             accentColor={accentColor}
                             iconoVacioUrl={iconos.equipoVacio}

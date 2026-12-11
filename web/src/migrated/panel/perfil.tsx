@@ -511,6 +511,9 @@ export function PerfilNegocio({
     </div>
   );
 }
+const sedesAsignadas = (miembro: { sucursales_ids?: string[]; sucursal_id?: string }) =>
+  miembro.sucursales_ids?.length ? miembro.sucursales_ids : [miembro.sucursal_id || "principal"];
+
 const sucursalVacia = {
   id: null as string | null,
   nombre: "",
@@ -522,7 +525,7 @@ const sucursalVacia = {
   latitud: null as number | null,
   longitud: null as number | null,
 };
-export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcceso }: { baseUrl: string; iconoCheck?: string; iconoEditar?: string; onCrearAcceso?: () => void }) {
+export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcceso }: { baseUrl: string; iconoCheck?: string; iconoEditar?: string; onCrearAcceso?: (sede: string | null) => void }) {
   const api = baseUrl.replace(/\/+$/, ""),
     slug = MenuFooter_getSlug();
   const [data, setData] = React.useState<any>(null),
@@ -683,26 +686,22 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcc
             <div className="negocio-stack" style={{ gap: 10 }}>
               <h3>Profesionales que trabajan aquí</h3>
               <p className="negocio-muted">
-                Cada profesional trabaja en una sede. Al moverlo, sus reservas
-                anteriores conservan su sucursal.
-                {form.id === "principal"
-                  ? " Para quitar a alguien de la principal, asignalo desde otra sede."
-                  : " Los que quites vuelven a la sede principal."}
+                Podés asignar un profesional a varias sedes. Sus horarios definen en qué sucursal atiende cada día.
               </p>
               <div className="sucursal-profesionales">
                 {data.equipo
                   .filter((m: any) => form.id === "principal" || !m.es_dueño)
                   .map((m: any) => {
-                    const selected = form.miembros.includes(m.id),
-                      sede = data.sucursales.find(
-                        (s: any) => s.id === m.sucursal_id,
-                      );
+                    const selected = form.miembros.includes(m.id);
+                    const sedes = sedesAsignadas(m).map(id => id === "principal"
+                      ? data.principal?.nombre || "Sede principal"
+                      : data.sucursales.find((s: any) => s.id === id)?.nombre).filter(Boolean).join(", ");
                     return (
                       <button
                         className="negocio-chip"
                         type="button"
                         aria-pressed={selected}
-                        disabled={form.id === "principal" && !m.sucursal_id}
+                        disabled={form.id === "principal" && (m.es_dueño || selected && sedesAsignadas(m).length === 1)}
                         key={m.id}
                         onClick={() =>
                           setForm({
@@ -721,7 +720,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcc
                           {m.foto_url ? <img src={m.foto_url} alt=""/> : [m.nombre,m.apellido].filter(Boolean).map(v => v[0]).join("")}
                           {selected && <b aria-hidden="true">{iconoCheck && <img src={iconoCheck} alt=""/>}</b>}
                         </span>
-                        <span>{m.nombre} {m.apellido}<small>{sede?.nombre || data.principal?.nombre || "Sede principal"}{!m.activo && " · Inactivo"}</small></span>
+                        <span>{m.nombre} {m.apellido}<small>{sedes}{!m.activo && " · Inactivo"}</small></span>
                       </button>
                     );
                   })}
@@ -768,7 +767,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcc
                   ))}
               </select>
             </label>
-            {onCrearAcceso && <button type="button" className="negocio-button secondary" onClick={onCrearAcceso}>Crear acceso nuevo</button>}
+            {onCrearAcceso && <button type="button" className="negocio-button secondary" onClick={() => onCrearAcceso(form.id)}>Crear acceso nuevo</button>}
             <p className="negocio-muted">
               El encargado usa su acceso de empleado para ver los turnos de esta
               sede, aprobar pagos manuales pendientes y gestionar sus miembros.
@@ -801,7 +800,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcc
           ...data.sucursales,
         ].map((s: any) => {
           const miembros = data.equipo.filter(
-              (m: any) => (m.sucursal_id || "principal") === s.id,
+              (m: any) => sedesAsignadas(m).includes(s.id),
             ),
             admin = miembros.find((m: any) => m.id === s.admin_equipo_id),
             reservas = Number.isInteger(s.reservas) ? s.reservas : 0;
