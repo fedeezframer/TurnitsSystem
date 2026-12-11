@@ -9,13 +9,14 @@ type Turno = {
     estado: string
     importe: number
     computado_centavos?: number
+    saldo_pendiente_centavos?: number
     finalizado: boolean
     ausente?: boolean
     precio: number
     pago_registrado: number
     pago_verificado: number
     sena_sugerida: number
-    ajuste: { tipo: Exclude<Tipo, "automatico">; centavos: number; pagos?: unknown[] } | null
+    ajuste: { tipo: Exclude<Tipo, "automatico"> | "otro"; centavos: number; pagos?: unknown[] } | null
 }
 type Actividad = { fecha: string; alcance: string; actividad: Turno[]; cobros?: Record<"efectivo" | "transferencia" | "mercadopago" | "otros", number> }
 
@@ -27,7 +28,7 @@ const opciones: Record<Tipo, string> = {
 const currency = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" })
 const money = (cents: number) => currency.format(cents / 100)
 const fechaLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: "America/Argentina/Buenos_Aires" })
-const editable = (turno: Turno) => !turno.ajuste?.pagos?.length && ["confirmado", "completado", "no_asistio"].includes(turno.estado)
+const editable = (turno: Turno) => !turno.ausente && ["confirmado", "completado"].includes(turno.estado)
 
 function estado(turno: Turno) {
     if (turno.estado === "cancelado") return "Cancelado"
@@ -35,7 +36,7 @@ function estado(turno: Turno) {
     if (turno.ausente) return "No asistió"
     if (turno.precio > 0 && (turno.computado_centavos ?? turno.importe) >= turno.precio) return "Pago completo"
     if (turno.ajuste?.pagos?.length) return "Cobro registrado en Agenda"
-    if (turno.ajuste) return opciones[turno.ajuste.tipo]
+    if (turno.ajuste) return turno.ajuste.tipo === "otro" ? "Pago parcial" : opciones[turno.ajuste.tipo]
     if (turno.estado === "no_asistio") return "No asistió"
     if (turno.finalizado) return "Finalizado"
     if (turno.pago_registrado) return turno.sena_sugerida ? "Seña registrada" : "Pago registrado"
@@ -56,6 +57,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
     const [abierto, setAbierto] = React.useState("")
     const [tipo, setTipo] = React.useState<Tipo>("automatico")
     const [sena, setSena] = React.useState("")
+    const [medio, setMedio] = React.useState("otros")
     const [guardando, setGuardando] = React.useState(false)
     const [mensaje, setMensaje] = React.useState("")
     const [errorAjuste, setErrorAjuste] = React.useState("")
@@ -121,8 +123,9 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
             return
         }
         setAbierto(turno.id)
-        setTipo(turno.ajuste?.tipo ?? "automatico")
-        const importe = turno.ajuste?.tipo === "sena" ? turno.ajuste.centavos : turno.sena_sugerida
+        setTipo(turno.ajuste?.tipo === "otro" ? "sena" : turno.ajuste?.tipo ?? "automatico")
+        setMedio("otros")
+        const importe = turno.ajuste?.tipo === "sena" || turno.ajuste?.tipo === "otro" ? turno.ajuste.centavos : turno.sena_sugerida
         setSena(importe ? String(importe / 100).replace(".", ",") : "")
         setMensaje("")
         setErrorAjuste("")
@@ -157,9 +160,13 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         setErrorAjuste("")
         setMensaje("")
         try {
+            const monto = elegido === "automatico" ? turno.pago_registrado : centavos
+            const tipoRegistro = elegido === "automatico"
+                ? !monto ? "sin_cobro" : monto === turno.precio ? "total" : "otro"
+                : elegido
             const response = await fetch(`${url}/${encodeURIComponent(turno.id)}`, {
                 method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ tipo: elegido, centavos }),
+                body: JSON.stringify({ editar_estado: true, tipo: tipoRegistro, centavos: monto, medio }),
             })
             const json = await response.json()
             if (!response.ok || !json.success) throw new Error(json.error || "No pudimos registrar el cobro.")
@@ -168,6 +175,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 ...actual, actividad: actual.actividad.map(item => item.id === turno.id ? json.turno : item),
             }))
             setMensaje("Cobro actualizado.")
+            window.dispatchEvent(new Event("turno_actualizado"))
             void onChange(true)
         } catch (err) {
             setErrorAjuste(err instanceof Error ? err.message : "No pudimos registrar el cobro.")
@@ -204,7 +212,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                     <div className="fin-caja-recorte">
                         <div className="fin-caja-detalle">
                             <p>Total <strong>{money(turno.precio)}</strong> · Recibido <strong>{money(turno.importe)}</strong>
-                                {turno.estado !== "cancelado" && <> · Saldo pendiente <strong>{money(Math.max(0, turno.precio - (turno.computado_centavos ?? turno.importe)))}</strong></>}
+                                {turno.estado !== "cancelado" && !turno.ausente && <> · Saldo pendiente <strong>{money(turno.saldo_pendiente_centavos ?? Math.max(0, turno.precio - turno.importe))}</strong></>}
                                 {turno.pago_verificado > 0 && <> · Mercado Pago confirmó <strong>{money(turno.pago_verificado)}</strong></>}</p>
                             {editable(turno) && <form className="fin-caja-editor" onSubmit={event => {
                                 event.preventDefault()
@@ -228,6 +236,13 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                                     <small>Ingresá el total recibido hasta ahora.</small>
                                 </label>}
                                 {tipo === "automatico" && <p>Se contabiliza únicamente el pago confirmado.</p>}
+                                <label>Medio del cobro o ajuste
+                                    <select value={medio} onChange={event => setMedio(event.target.value)} disabled={guardando || abierto !== turno.id}>
+                                        <option value="otros">Sin especificar</option>
+                                        <option value="efectivo">Efectivo</option>
+                                        <option value="transferencia">Transferencia</option>
+                                    </select>
+                                </label>
                                 <button type="submit" className="svc-create-button" disabled={guardando || abierto !== turno.id}>Guardar cobro</button>
                                 {errorAjuste && abierto === turno.id && <p role="alert" className="fin-caja-error">{errorAjuste}</p>}
                                 {guardando && abierto === turno.id && <p role="status">Guardando…</p>}

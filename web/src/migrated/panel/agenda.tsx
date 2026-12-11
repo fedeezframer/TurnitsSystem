@@ -872,6 +872,7 @@ function AgendaPanel(props: any) {
         slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
         cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
         editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
+        anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
         onCobro={(cobrado_centavos, computado_centavos, estado_cobro) => {
             const id = modal.turno.id
             setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos, estado_cobro } } : actual)
@@ -883,6 +884,7 @@ function AgendaPanel(props: any) {
     const permisosModal = modal && accionesTurno(modal.turno, modal.fecha, !branchAdmin)
 
     function actualizarAsistencia(id: string, ausente: boolean) {
+        window.dispatchEvent(new Event("turno_actualizado"))
         setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ausente } } : actual)
         setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
             turno.id === id ? { ...turno, ausente } : turno) })))

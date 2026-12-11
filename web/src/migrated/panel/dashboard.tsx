@@ -2564,10 +2564,9 @@ function TurnitsDashboard_Content({
     const clientesAnteriores = Number(
         tramoAnterior?.clientes_nuevos ?? (range === "month" ? stats?.clientesNuevosMesAnterior : 0) ?? 0
     )
-    const ticketActual =
-        turnosActuales > 0 ? ingresosActuales / turnosActuales : 0
+    const ticketActual = employee ? (turnosActuales > 0 ? ingresosActuales / turnosActuales : 0) : tramoActual?.ticket ?? null
     const ticketAnterior =
-        ingresosAnteriores != null && turnosAnteriores > 0
+        !employee ? tramoAnterior?.ticket ?? null : ingresosAnteriores != null && turnosAnteriores > 0
             ? ingresosAnteriores / turnosAnteriores
             : null
     const servicioTop = tramoActual?.serviciosMasPedidos?.[0] || (range === "month" ? stats?.serviciosMasPedidos?.[0] : null) || null
@@ -2599,7 +2598,7 @@ function TurnitsDashboard_Content({
                     monthRevenue={ingresosActuales}
                     range={range}
                     onRangeChange={employee ? undefined : setRange}
-                    revenueLabel={employee ? "Ingresos por comisión" : "Ingresos brutos"}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros registrados"}
                 />
             </div>
             <div
@@ -2650,9 +2649,9 @@ function TurnitsDashboard_Content({
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
                     label={employee ? "Comisión promedio" : "Ticket promedio"}
-                    value={comparativa || range === "month" ? TurnitsDashboard_shortMoney(ticketActual) : "—"}
+                    value={ticketActual != null ? TurnitsDashboard_shortMoney(ticketActual) : "—"}
                     trend={
-                        ticketAnterior == null || (!comparativa && range !== "month")
+                        ticketActual == null || ticketAnterior == null || (!comparativa && range !== "month")
                             ? null
                             : TurnitsDashboard_percent(
                                   ticketActual,

@@ -4962,7 +4962,7 @@ function finanzasMetricasNegocio(summary: any, gastos: FinanzasGasto[]) {
     const fijos = gastos.filter(g => g.tipo === "fijo" || g.origen_recurrente).reduce((sum, g) => sum + number(g.monto), 0)
     const variables = Math.max(0, total - fijos)
     return { fijos, variables,
-        ticket: turnos > 0 ? ingresos / turnos : null,
+        ticket: summary.ticket === undefined ? (turnos > 0 ? ingresos / turnos : null) : summary.ticket,
         costoTurno: turnos > 0 ? total / turnos : null,
         resultadoTurno: turnos > 0 ? (ingresos - total) / turnos : null,
         comisionIngresos: ingresos > 0 ? number(summary.comisionesTotales) / ingresos * 100 : null }

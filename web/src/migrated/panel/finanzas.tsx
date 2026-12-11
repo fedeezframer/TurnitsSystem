@@ -428,12 +428,12 @@ function FinanzasPanel({
                             ["Valor de reservas", summary.importeEstimado ?? null, "#172033"],
                             ["Saldo pendiente", summary.saldoPendiente ?? null, "#876019"],
                             [
-                                "Ingresos brutos",
+                                "Cobros de los turnos",
                                 summary.ingresosBrutos,
                                 "#172033",
                             ],
                             [
-                                "Ingresos netos",
+                                "Cobros netos de los turnos",
                                 summary.ingresosNetos ?? null,
                                 "#18732a",
                             ],
@@ -469,13 +469,13 @@ function FinanzasPanel({
                                           : value}
                                 </div>
                                 {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
-                                {label === "Ingresos brutos" && <small className="fin-kpi-note">Antes de comisiones</small>}
+                                {label === "Cobros de los turnos" && <small className="fin-kpi-note">Antes de comisiones</small>}
                                 {label === "Balance operativo estimado" && margenOperativo !== null && Number.isFinite(margenOperativo) && (
                                     <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${tonoMargen}`}>
                                         Margen operativo · {margenOperativo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%
                                     </span>
                                 )}
-                                {label === "Ingresos netos" && (summary.comisionesMercadoPago > 0 || summary.comisionesTurnitsOnline > 0) && <div className="fin-kpi-retenciones">
+                                {label === "Cobros netos de los turnos" && (summary.comisionesMercadoPago > 0 || summary.comisionesTurnitsOnline > 0) && <div className="fin-kpi-retenciones">
                                     {summary.comisionesMercadoPago > 0 && <span>Comisión de Mercado Pago <strong>{money(summary.comisionesMercadoPago)}</strong></span>}
                                     {summary.comisionesTurnitsOnline > 0 && <span>Comisión de Turnits <strong>{money(summary.comisionesTurnitsOnline)}</strong></span>}
                                 </div>}
@@ -630,7 +630,7 @@ function FinanzasPanel({
                             <div style={{ color: "#738096", fontSize: 12, marginTop: 5 }}>Para evaluar los costos y la rentabilidad del período.</div>
                             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,210px),1fr))", gap: 12, marginTop: 16 }}>
                                 {[
-                                    ["Ticket promedio", indicadores.ticket, "Ingresos por turno incluido en el período."],
+                                    ["Ticket promedio", indicadores.ticket, "Importe recibido por turno atendido en el período."],
                                     ["Costo promedio por turno", indicadores.costoTurno, "Gastos y comisiones repartidos entre los turnos del período."],
                                     ["Resultado promedio por turno", indicadores.resultadoTurno, "Balance del período dividido por los turnos. Refleja la mezcla real de servicios, sin proyectar reservas futuras."],
                                     ["Costos fijos", indicadores.fijos, "Gastos marcados como fijos y gastos que se repiten mensualmente."],

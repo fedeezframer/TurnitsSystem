@@ -13,7 +13,7 @@ type Analisis = {
     ocupacion: { hora: number; dias: Franja[] }[]
     ocupacionSemana?: Analisis["ocupacion"]
     clientes: { nuevos: number; recurrentes: number; sinIdentificar: number; evolucion: Punto[]; evolucionDiaria?: Punto[] }
-    servicios: { ranking: { nombre: string; cantidad: number }[]; mejor: { nombre: string; margen: number } | null }
+    servicios: { ranking: { nombre: string; cantidad: number }[]; mejor: { nombre: string; margen: number } | null; porHora?: { nombre: string; margen: number } | null; conCostos?: number; turnos?: number }
     resultados: { completadas: number; canceladas: number; ausentes: number; pendientes: number }
 }
 type RequestAnalysis = (ruta: string, options?: RequestInit) => Promise<any>
@@ -67,7 +67,7 @@ function Ocupacion({ mensual, semanal, periodo }: { mensual: Analisis["ocupacion
                     })}
                 </tr>)}</tbody>
             </table>
-            <p className="analisis-note">Porcentaje del horario de atención reservado entre todas las sedes. El guion indica que no hubo atención.</p>
+            <p className="analisis-note">Minutos reservados sobre el horario disponible de los profesionales de todas las sedes. Los pendientes y ausentes quedan fuera.</p>
         </> : <p className="analisis-note">Todavía no hay franjas de atención para mostrar en este mes.</p>}
     </Tarjeta>
 }
@@ -140,17 +140,19 @@ function Fidelizacion({ clientes, periodo }: { clientes: Analisis["clientes"]; p
 }
 
 function Servicios({ analisis }: { analisis: Analisis }) {
-    const { ranking, mejor } = analisis.servicios
+    const { ranking, mejor, porHora, conCostos, turnos } = analisis.servicios
     const mayor = ranking[0]?.cantidad || 1
-    return <Tarjeta titulo="Tus servicios más solicitados" subtitulo={mesLabel(analisis.mes)}>
+    return <Tarjeta titulo="Tus servicios más realizados" subtitulo={mesLabel(analisis.mes)}>
         {ranking.length ? <ol className="analisis-servicios">{ranking.map(servicio => <li key={servicio.nombre}>
             <div><strong>{servicio.nombre}</strong><span>{servicio.cantidad} {servicio.cantidad === 1 ? "reserva" : "reservas"}</span></div>
             <div className="analisis-barra" aria-hidden="true"><span style={{ width: porcentaje(servicio.cantidad, mayor) + "%" }} /></div>
         </li>)}</ol> : <p className="analisis-note">Todavía no hay reservas con servicio en este período.</p>}
-        <div className="analisis-rentabilidad"><h3>Servicio más rentable</h3>{mejor && <span className="analisis-badge">{mejor.nombre}</span>}</div>
+        <div className="analisis-rentabilidad"><h3>Mayor margen total</h3>{mejor && <span className="analisis-badge">{mejor.nombre}</span>}</div>
         <p className="analisis-note">{mejor
             ? "Margen estimado de " + pesos.format(mejor.margen / 100) + " después de comisiones registradas y del costo vigente por turno. Se comparan servicios con costo cargado."
             : "Cargá el costo por turno desde Servicios para ver el margen estimado."}</p>
+        {porHora && <p className="analisis-note">Mayor margen por hora: <strong>{porHora.nombre} · {pesos.format(porHora.margen / 100)}</strong></p>}
+        {turnos !== undefined && conCostos !== undefined && conCostos < turnos && <p className="analisis-note">Margen calculado con costos de {conCostos} de {turnos} turnos atendidos.</p>}
     </Tarjeta>
 }
 
@@ -177,7 +179,7 @@ function EstadoReservas({ analisis }: { analisis: Analisis }) {
         <Leyenda items={estados} />
         <div className="analisis-metricas analisis-tasas">
             <div><strong>{total ? porcentaje(canceladas, total) + "%" : "—"}</strong><span>Cancelaciones</span></div>
-            <div><strong>{total ? porcentaje(ausentes, total) + "%" : "—"}</strong><span>Ausencias</span></div>
+            <div><strong>{completadas + ausentes ? porcentaje(ausentes, completadas + ausentes) + "%" : "—"}</strong><span>Ausencias</span></div>
         </div>
         <p className="analisis-note">Completadas incluye los turnos ya transcurridos que siguen confirmados y no tienen ausencia registrada.
             {!!pendientes && " Pendientes fuera del gráfico: " + pendientes + "."}</p>
