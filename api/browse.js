@@ -1,3 +1,4 @@
+import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { validNewPassword, PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
 import { validInternationalPhone } from "../web/src/shared/phone-policy.js";
 import crypto from "node:crypto";
@@ -258,7 +259,7 @@ export function createBrowse({
         .limit(1000),
       supabase
         .from("equipo")
-        .select("id,slug,nombre,apellido,activo,sucursal_id")
+        .select("id,slug,nombre,apellido,activo,sucursal_id,sucursales_ids")
         .in("slug", slugs)
         .eq("activo", true),
       supabase
@@ -288,14 +289,9 @@ export function createBrowse({
     );
     const branches = result(br) || [],
       members = (result(er) || []).filter(
-        (m) =>
-          !m.sucursal_id ||
-          branches.some(
-            (b) =>
-              b.id === m.sucursal_id &&
-              (b.es_principal ||
-                users.find((n) => n.slug === m.slug)?.plan === "premium"),
-          ),
+        (m) => sedesDelProfesional(m).some(id => id === "principal" || branches.some(
+          b => b.id === id && users.find(n => n.slug === m.slug)?.plan === "premium",
+        )),
       ),
       variants = result(vr) || [],
       services = result(sr) || [],
@@ -316,7 +312,7 @@ export function createBrowse({
           longitud: b?.longitud ?? null,
           sucursales: [
             ...branches.filter((branch) => branch.slug === p.slug && (branch.es_principal || n.plan === "premium")).map(branch=>({...branch,id:branch.es_principal?"principal":branch.id})),
-            ...(!branches.some(branch=>branch.slug===p.slug && branch.es_principal) && members.some(member=>member.slug===p.slug && !member.sucursal_id) ? [{id:"principal",nombre:"Sede principal",latitud:null,longitud:null}] : []),
+            ...(!branches.some(branch=>branch.slug===p.slug && branch.es_principal) && members.some(member=>member.slug===p.slug && sedesDelProfesional(member).includes("principal")) ? [{id:"principal",nombre:"Sede principal",latitud:null,longitud:null}] : []),
           ],
         };
       });
@@ -833,7 +829,7 @@ export function createBrowse({
                   slug: o.slug,
                   servicio_id: o.servicio_id,
                   equipo_id: o.equipo_id,
-                  sucursal_id: ctx.member.sucursal_id || "principal",
+                  sucursal_id: sedeDelDia(ctx.member, today),
                   nombre: ctx.service.nombre,
                   precio: price,
                   precio_original: ctx.service.precio,
@@ -876,7 +872,8 @@ export function createBrowse({
     const duration = Number(ctx.service.duracion || 30);
     if (!offerWindowAllowed(offer.franjas, input.fecha, input.hora, duration)) fail("La oferta no está disponible en este día y horario.", 409);
     if (!(intervals(ctx.config.horarios, ctx.config.excepciones, input.fecha) || []).some(([start, end]) => minute >= start && minute + duration <= end && (minute - start) % duration === 0)) fail("Este horario ya no está disponible.", 409);
-    return { ctx, quote: { id: offer.id, slug: offer.slug, servicio_id: offer.servicio_id, equipo_id: offer.equipo_id, sucursal_id: ctx.member.sucursal_id || "principal", fecha: input.fecha, hora: input.hora, precio: price, precio_original: ctx.service.precio, cierre: close.toISOString() } };
+    await validateMember(offer.slug, offer.equipo_id, input.fecha, input.sucursal_id);
+    return { ctx, quote: { id: offer.id, slug: offer.slug, servicio_id: offer.servicio_id, equipo_id: offer.equipo_id, sucursal_id: sedeDelDia(ctx.member, input.fecha), fecha: input.fecha, hora: input.hora, precio: price, precio_original: ctx.service.precio, cierre: close.toISOString() } };
   }
   app.get("/browse/ofertas/:id/cotizacion", limiterRead, (req,res,next)=>req.headers.authorization?auth(req,res,next):next(), route(async (req, res) => {
     const { quote } = await quoteOffer(req.params.id, req.query);

@@ -1,3 +1,5 @@
+import { filtrarEquipoDeSede } from "./schedule-branches.js";
+
 // Branch administrators keep employee sessions. Their scope is resolved from
 // the database on every authenticated request, never from a client-supplied id.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,11 +78,13 @@ export function branchRouteAllowed(req) {
   };
   return (rules[req.method] || []).some((pattern) => pattern.test(req.path));
 }
-export function createBranchPanel({ app, supabase, requireAuth, cleanSlug }) {
+export function createBranchPanel({ app, supabase, requireAuth, cleanSlug, sedesParaHorarios }) {
   const from = (req, table) => {
     if (!req.sucursalAdmin) return supabase.from(table);
     const build = () => supabase.from(table);
     const filter = (query) => {
+      if (table === "equipo" && (req.method === "GET" || req.path === "/admin/turnos/manual"))
+        return filtrarEquipoDeSede(query, req.sucursalAdmin.id);
       if (["turnos", "equipo", "finanzas_gastos"].includes(table))
         return branchQuery(req, query, table);
       if (["servicio_equipo", "promocion_equipo"].includes(table))
@@ -116,7 +120,7 @@ export function createBranchPanel({ app, supabase, requireAuth, cleanSlug }) {
           build().select(
             table === "reprogramaciones"
               ? columns.includes("turnos!inner(")
-                ? columns.replace("turnos!inner(", "turnos!inner(sucursal_id,")
+                ? columns.replace(/turnos!inner\((?![^)]*\bsucursal_id\b)/, "turnos!inner(sucursal_id,")
                 : `${columns},turnos!inner(sucursal_id)`
               : columns,
             options,
@@ -143,11 +147,10 @@ export function createBranchPanel({ app, supabase, requireAuth, cleanSlug }) {
   const guard = async (req) => {
     if (!branchRouteAllowed(req)) throw deny();
     const branch = req.sucursalAdmin;
-    const { data: members, error } = await branchQuery(
-      req,
-      supabase.from("equipo").select("id,es_dueño").eq("slug", req.auth.slug),
-      "equipo",
-    );
+    const consultaEquipo = supabase.from("equipo").select("id,es_dueño").eq("slug", req.auth.slug);
+    const { data: members, error } = await (req.method === "GET" || req.path === "/admin/turnos/manual"
+      ? filtrarEquipoDeSede(consultaEquipo, branch.id)
+      : branchQuery(req, consultaEquipo, "equipo"));
     if (error) throw error;
     branch.equipo_ids = (members || []).map((m) => m.id);
     const member = req.path.match(/^\/admin\/equipo\/([^/]+)(?:\/|$)/)?.[1];
@@ -254,7 +257,7 @@ export function createBranchPanel({ app, supabase, requireAuth, cleanSlug }) {
         await Promise.all([
           supabase
             .from("equipo")
-            .select("id,horarios,excepciones,anticipacion_minutos")
+            .select("id,horarios,excepciones,anticipacion_minutos,sucursal_id,sucursales_ids")
             .eq("id", req.params.id)
             .eq("slug", slug)
             .maybeSingle(),
@@ -273,6 +276,7 @@ export function createBranchPanel({ app, supabase, requireAuth, cleanSlug }) {
         success: true,
         settings: {
           plan: user.plan,
+          sucursales_horario: req.sucursalAdmin ? [] : await sedesParaHorarios(slug, member),
           horarios: member.horarios ?? user.horarios ?? {},
           excepciones: member.excepciones ?? user.excepciones ?? [],
           anticipacion_minutos:

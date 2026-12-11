@@ -1,5 +1,6 @@
 import { publicLinkPages } from "./public-link-pages.js";
 import crypto from "node:crypto";
+import { filtrarEquipoDeSede, sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import {
   SOCIAL_LINKS,
   normalizarEnlaceRed,
@@ -212,7 +213,7 @@ export function crearSucursales({
         supabase
           .from("equipo")
           .select(
-            "id,nombre,apellido,foto_url,color,activo,es_dueño,sucursal_id,login_email,login_activado",
+            "id,nombre,apellido,foto_url,color,activo,es_dueño,sucursal_id,sucursales_ids,login_email,login_activado",
           )
           .eq("slug", slug)
           .order("created_at"),
@@ -316,7 +317,8 @@ export function crearSucursales({
           error: "No tenés permiso para administrar esta sucursal.",
         });
       if (req.params.id) {
-        const { data, error } = await scopeSede(
+        const filtrar = req.method === "GET" ? (query, sede) => filtrarEquipoDeSede(query, sede.id) : scopeSede;
+        const { data, error } = await filtrar(
           supabase
             .from("equipo")
             .select("id")
@@ -591,7 +593,7 @@ export function crearSucursales({
         fail("El encargado debe estar asignado a la sucursal.");
       if (!hasPremium) {
         const current = await rows(slug);
-        const members = current.equipo.filter((e) => !e.sucursal_id).map((e) => e.id);
+        const members = current.equipo.filter((e) => sedesDelProfesional(e).includes("principal")).map((e) => e.id);
         if (b.nombre !== "Local" || b.activo !== current.principal.activo ||
             b.admin_equipo_id !== current.principal.admin_equipo_id ||
             b.miembros.length !== members.length || b.miembros.some((id) => !members.includes(id)))
@@ -713,7 +715,7 @@ export function crearSucursales({
             equipo_ids: data.equipo
               .filter(
                 (e) =>
-                  isActivo(e.activo) && (e.sucursal_id || "principal") === id,
+                  isActivo(e.activo) && sedesDelProfesional(e).includes(id),
               )
               .map((e) => e.id),
           }),
@@ -735,14 +737,14 @@ export function crearSucursales({
         });
       const [{ data: equipo, error }, { data: turnos, error: te }] =
         await Promise.all([
-          scopeSede(
+          filtrarEquipoDeSede(
             supabase
               .from("equipo")
               .select(
                 "id,nombre,apellido,color,foto_url,activo,login_activado,es_dueño",
               )
               .eq("slug", sucursal.slug),
-            sucursal,
+            sucursal.id,
           ).order("created_at"),
           scopeSede(
             supabase
@@ -802,62 +804,60 @@ export function crearSucursales({
     );
     const permitidos = new Set(
       data.equipo
-        .filter((e) =>
-          e.sucursal_id
-            ? activas.has(e.sucursal_id)
-            : !premium(user) || data.principal.activo,
-        )
+        .filter((e) => sedesDelProfesional(e).some(id =>
+          id === "principal" ? !premium(user) || data.principal.activo : activas.has(id)))
         .map((e) => e.id),
     );
     return equipo.filter((e) => permitidos.has(e.id));
   };
-  const validarEquipoReserva = async (slug, id) => {
-    if (!id || !UUID.test(id)) {
-      const user = await negocio(slug);
-      if (!premium(user)) return;
-      const data = await rows(slug);
-      if (!data.principal.activo)
-        throw new Error(
-          "La sede principal no está disponible para nuevas reservas.",
-        );
-      return;
+  const sedesActivas = async (slug, user) => {
+    if (!premium(user)) return new Set(["principal"]);
+    const { data, error } = await supabase.from("sucursales")
+      .select("id,es_principal,activo").eq("slug", slug);
+    if (error && faltaSchemaSucursales(error)) return new Set(["principal"]);
+    if (error) throw error;
+    const principales = (data || []).find(s => s.es_principal);
+    return new Set([
+      ...(!principales || principales.activo ? ["principal"] : []),
+      ...(data || []).filter(s => !s.es_principal && s.activo).map(s => s.id),
+    ]);
+  };
+  const sedesParaHorarios = async (slug, miembro) => {
+    const { data, error } = await supabase.from("sucursales")
+      .select("id,nombre,es_principal").eq("slug", slug).order("nombre");
+    if (error && faltaSchemaSucursales(error)) return [];
+    if (error) throw error;
+    const nombres = new Map((data || []).map(s => [s.es_principal ? "principal" : s.id, s.nombre]));
+    const predeterminada = miembro.sucursal_id || "principal";
+    return sedesDelProfesional(miembro).map(id => ({
+      id, nombre: nombres.get(id) ?? "Sede principal", predeterminada: id === predeterminada,
+    }));
+  };
+  const validarEquipoReserva = async (slug, id, fecha, sucursalId) => {
+    const user = await negocio(slug);
+    const activas = await sedesActivas(slug, user);
+    let miembro = null;
+    if (id && UUID.test(id)) {
+      const { data, error } = await supabase.from("equipo")
+        .select("sucursal_id,sucursales_ids,horarios,excepciones,puede_configurar_horarios")
+        .eq("slug", slug).eq("id", id).eq("activo", true).maybeSingle();
+      if (error && faltaSchemaSucursales(error)) return;
+      if (error) throw error;
+      if (!data) fail("El profesional no está disponible.");
+      miembro = data;
     }
-    const { data: miembro, error } = await supabase
-      .from("equipo")
-      .select("sucursal_id")
-      .eq("slug", slug)
-      .eq("id", id)
-      .maybeSingle();
-    if (error) {
-      if (faltaSchemaSucursales(error)) return;
-      throw error;
+    if (fecha) {
+      const sede = sedeDelDia(miembro, fecha);
+      if ((sucursalId && sucursalId !== sede) || !activas.has(sede))
+        fail("El profesional no atiende en esa sucursal para la fecha elegida.", 409);
+    } else if (!sedesDelProfesional(miembro).some(id => activas.has(id))) {
+      fail("El profesional o su sucursal no está disponible para nuevas reservas.", 409);
     }
-    if (!miembro) throw new Error("El profesional no está disponible.");
-    if (!miembro.sucursal_id) {
-      const user = await negocio(slug);
-      if (!premium(user)) return;
-      const data = await rows(slug);
-      if (!data.principal.activo)
-        throw new Error(
-          "La sede principal no está disponible para nuevas reservas.",
-        );
-      return;
-    }
-    const { data: sucursal, error: se } = await supabase
-      .from("sucursales")
-      .select("id")
-      .eq("slug", slug)
-      .eq("id", miembro.sucursal_id)
-      .eq("activo", true)
-      .maybeSingle();
-    if (se) throw se;
-    if (!sucursal || !premium(await negocio(slug)))
-      throw new Error(
-        "El profesional o su sucursal no está disponible para nuevas reservas.",
-      );
   };
   return {
     equipoMiddleware,
+    sedesActivas,
+    sedesParaHorarios,
     puedeGestionarTurno,
     filtroEquipoPublico,
     resolverAdmin,

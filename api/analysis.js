@@ -1,3 +1,4 @@
+import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { camposAjusteTurno, compararCobroOriginal, resumenCobroTurno, camposIngreso, camposCobroConComisiones, centavos, crearCobroTurno } from "./booking-income.js";
 
@@ -81,7 +82,7 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
   };
 }
 
-export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, desde, hasta, hoy, sumarDiasISO, obtenerIntervalosDia }) {
+export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, desde, hasta, hoy, minutosHoy = 1440, sumarDiasISO, obtenerIntervalosDia }) {
   const franjas = Array.from({ length: 24 }, (_, hora) => ({
     hora, dias: Array.from({ length: 7 }, () => ({ disponible: 0, ocupado: 0 })),
   }));
@@ -89,14 +90,6 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
   const sedes = new Map([["principal", []]]);
   for (const sede of sucursales) {
     if (!sede.es_principal && sede.activo) sedes.set(sede.id, []);
-  }
-  for (const miembro of equipo) {
-    const sede = miembro.sucursal_id === principal ? "principal" : miembro.sucursal_id || "principal";
-    if (sedes.has(sede)) sedes.get(sede).push({
-      id: miembro.id,
-      horarios: miembro.horarios ?? negocio.horarios,
-      excepciones: miembro.excepciones ?? negocio.excepciones,
-    });
   }
   const porFecha = new Map();
   for (const turno of turnos) {
@@ -108,9 +101,12 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
     if (hoy && fecha > hoy && !porFecha.has(fecha)) continue;
     const dia = (new Date(fecha + "T12:00:00Z").getUTCDay() + 6) % 7;
     const ordenados = [...(porFecha.get(fecha) || [])].sort((a, b) => Number(Boolean(b.equipo_id)) - Number(Boolean(a.equipo_id)));
-    for (const [sede, agendas] of sedes) {
+    for (const [sede] of sedes) {
+      const agendas = equipo.filter(miembro => sedeDelDia(miembro, fecha) === sede).map(miembro => ({
+        id: miembro.id, horarios: miembro.horarios ?? negocio.horarios, excepciones: miembro.excepciones ?? negocio.excepciones,
+      }));
       const turnosSede = ordenados.filter(t => (t.sucursal_id === principal ? "principal" : t.sucursal_id || "principal") === sede);
-      if (sede !== "principal" && !agendas.length && !turnosSede.length) continue;
+      if (!agendas.length && !turnosSede.length && (sede !== "principal" || equipo.some(miembro => sedesDelProfesional(miembro).includes("principal")))) continue;
       const carriles = (agendas.length ? agendas : [negocio]).map(agenda => {
         const disponible = new Uint8Array(1440);
         for (const [inicio, fin] of obtenerIntervalosDia(agenda.horarios, agenda.excepciones, fecha) || []) {
@@ -127,7 +123,8 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
         carril?.ocupado.fill(1, inicio, fin);
       }
       for (const { disponible, ocupado } of carriles) {
-        for (let minuto = 0; minuto < 1440; minuto++) {
+        const limiteMinutos = fecha === hoy ? minutosHoy : 1440;
+        for (let minuto = 0; minuto < limiteMinutos; minuto++) {
           const celda = franjas[Math.floor(minuto / 60)].dias[dia];
           celda.disponible += disponible[minuto];
           celda.ocupado += disponible[minuto] * ocupado[minuto];
@@ -191,7 +188,7 @@ export function registerAnalysis({ app, supabase, ajusteEstadoTurno, requireAuth
         leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
           .in("estado", visitasValidas).eq("ausente", false).lt("fecha", desde)),
         leerPaginas(() => supabase.from("sucursales").select("id,activo,es_principal").eq("slug", slug)),
-        leerPaginas(() => supabase.from("equipo").select("id,sucursal_id,horarios,excepciones").eq("slug", slug).eq("activo", true)),
+        leerPaginas(() => supabase.from("equipo").select("id,sucursal_id,sucursales_ids,puede_configurar_horarios,horarios,excepciones").eq("slug", slug).eq("activo", true)),
       ]);
       if (cuenta.error) throw cuenta.error;
       const negocio = cuenta.data;
@@ -208,7 +205,8 @@ export function registerAnalysis({ app, supabase, ajusteEstadoTurno, requireAuth
         else if (idsAtendidos.has(t.id)) resultados.completadas++;
       }
       const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
-      const datosOcupacion = { turnos, negocio, sucursales, equipo, duraciones, hasta: siguiente, hoy, sumarDiasISO, obtenerIntervalosDia };
+      const horaLocal = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ahora);
+      const datosOcupacion = { turnos, negocio, sucursales, equipo, duraciones, hasta: limite, hoy, minutosHoy: horaMin(horaLocal), sumarDiasISO, obtenerIntervalosDia };
       res.json({
         mes: mesSeleccionado, mesActual, desde, hasta: sumarDiasISO(limite, -1),
         ocupacion: ocupacion({ ...datosOcupacion, desde }),

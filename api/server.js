@@ -16,6 +16,7 @@ import webpush        from "web-push";
 import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDate } from "../web/src/shared/promotions.js";
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
+import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { ajusteDeCajaPorEstado, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
@@ -611,6 +612,7 @@ function esFechaAgenda(fecha) {
   return Number.isFinite(dia.getTime()) && dia.toISOString().slice(0, 10) === fecha;
 }
 
+const esDuracionManualValida = value => Number.isInteger(value) && value >= 1 && value <= 1440;
 const HORA_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DIAS_SEMANA_VALIDOS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 
@@ -1063,7 +1065,7 @@ async function requireAuth(req, res, next) {
 // COMISIONES TURNITS — saldo mensual por efectivo / transferencia
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
-const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug});
+const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug,sedesParaHorarios:sucursalesApp.sedesParaHorarios});
 allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
 registerAccountPasswordCode({ app, db: supabase, requireAuth, limiter: limiterAuth, bcrypt, rounds: BCRYPT_ROUNDS, validatePassword, passwordError: PASSWORD_ERROR });
 registerMembresias({ app, supabase, requireAuth, cleanSlug, isActivo, diasHastaVencer, catalogoConProfesionales });
@@ -1071,7 +1073,7 @@ const consumerAccounts=createConsumerAccounts({app,supabase,bcrypt,jwt,limiterAu
   rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});
 const receiptAccess = createReceiptAccess({ secret: () => process.env.JWT_SECRET, supabase, consumerAccounts });
 const browse=createBrowse({app,supabase,jwt,bcrypt,requireAuth,consumerAccounts,limiterAuth,limiterBooking,limiterRead:rateLimit({windowMs:60000,max:90,standardHeaders:true,legacyHeaders:false}),multer,
- configForMember:configNegocioParaEquipo,intervals:obtenerIntervalosDia,available:promoDisponibilidad,validateMember:(slug,id)=>sucursalesApp.validarEquipoReserva(slug,id),
+ configForMember:configNegocioParaEquipo,intervals:obtenerIntervalosDia,available:promoDisponibilidad,validateMember:sucursalesApp.validarEquipoReserva,
  checkCommissions:agendaPausadaPorComisiones,createCheckout:crearCheckoutOffer,
  notifyBooking:(t,u)=>{crearNotificacion({slug:t.slug,tipo:'turno_nuevo',titulo:'Canje de T-Coins',mensaje:`${t.nombre} canjeó ${t.tc_gastados} T-Coins por ${t.servicio_nombre}.`,data:{turno_id:t.id,equipo_id:t.equipo_id,fecha:t.fecha,hora:t.hora}});enviarMailTurno({adminEmail:u.email,emailCliente:t.email,nombreCliente:t.nombre,fechaHora:`${t.fecha} ${t.hora}`,slug:t.slug,servicio:t.servicio_nombre,profesional:t.equipo_nombre,precioTotal:Number(t.precio_cobrado),montoOnline:0,metodoPago:'canje',reprogramarUrl:armarReprogramarUrl(t.id,t.gestion_token,t.slug),extras:t.extras});invalidateCache(t.slug)},
  mail:sendNotificationEmail
@@ -2775,7 +2777,7 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
     let miembrosAgenda = [];
     if (UUID_REGEX.test(equipoIdQuery)) {
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, nombre, apellido, es_dueño, horarios, excepciones, anticipacion_minutos, puede_configurar_horarios")
+        .select("id, nombre, apellido, es_dueño, sucursal_id, sucursales_ids, horarios, excepciones, anticipacion_minutos, puede_configurar_horarios")
         .eq("id", equipoIdQuery).eq("slug", slug).eq("activo", true).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro) return res.status(400).json({ success: false, error: "El profesional seleccionado no está disponible." });
@@ -2788,7 +2790,7 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
       const ids = [...new Set((asignaciones || []).map((x) => x.equipo_id).filter(Boolean))];
       if (ids.length) {
         const { data, error: equipoError } = await supabase.from("equipo")
-          .select("id, nombre, apellido, es_dueño, horarios, excepciones, anticipacion_minutos, puede_configurar_horarios")
+          .select("id, nombre, apellido, es_dueño, sucursal_id, sucursales_ids, horarios, excepciones, anticipacion_minutos, puede_configurar_horarios")
           .eq("slug", slug).eq("activo", true).in("id", ids);
         if (equipoError) throw equipoError;
         miembrosAgenda = data || [];
@@ -2823,7 +2825,11 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
     const duracionPorServicio = {};
     (todosServicios || []).forEach((s) => { duracionPorServicio[s.id] = s.duracion; });
     const slotsPorHora = new Map();
+    const sedesActivas = await sucursalesApp.sedesActivas(slug, user);
+    const sedeSolicitada = req.query.sucursal_id;
     for (const miembro of miembrosAgenda) {
+      const sede = sedeDelDia(miembro, fecha);
+      if (!sedesActivas.has(sede) || (sedeSolicitada && sede !== sedeSolicitada)) continue;
       if(promocionSlots && miembro) {try{await resolverPromoBooking(slug,req.query.promocion_id,servicio_id,fecha,miembro.id);}catch(e){if(e.promoValidacion)continue;throw e;}}
       const configAgenda = configNegocioParaEquipo(user, miembro);
       const duracionSolicitada = promocionSlots?.duracion || servicioBase?.duracion || user.duracion_turno || 30;
@@ -2851,7 +2857,7 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
         const disponibles = Math.max(0, capacidad - ocupados);
         const hora = fromMin(slotInicio);
         const anterior = slotsPorHora.get(hora);
-        const candidato = { hora, disponibles, lleno: disponibles <= 0, equipo_id: miembro?.id || null };
+        const candidato = { hora, disponibles, lleno: disponibles <= 0, equipo_id: miembro?.id || null, sucursal_id: sede };
         if (!anterior || (candidato.disponibles > 0 && anterior.disponibles <= 0)) slotsPorHora.set(hora, candidato);
       }
     }
@@ -2929,7 +2935,7 @@ app.get("/servicios/:slug", async (req, res) => {
       if (!equipoIds.length) return res.json({ success: true, servicios: [] });
 
       const { data: vinculos, error } = await supabase.from("servicio_equipo")
-        .select("precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, precio, capacidad, activo, orden, slug, owner_equipo_id)")
+        .select("precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, slug, owner_equipo_id)")
         .in("equipo_id", equipoIds)
         .eq("servicios.slug", slug)
         .eq("servicios.activo", "true");
@@ -2949,7 +2955,7 @@ app.get("/servicios/:slug", async (req, res) => {
     // Filtrado por profesional: solo servicios vinculados a ese equipo_id
     if (equipo_id && UUID_REGEX.test(equipo_id)) {
       const { data: vinculos, error } = await supabase.from("servicio_equipo")
-        .select("servicio_id, precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, precio, capacidad, activo, orden, slug, owner_equipo_id)")
+        .select("servicio_id, precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, slug, owner_equipo_id)")
         .eq("equipo_id", equipo_id)
         .eq("servicios.slug", slug)
         .eq("servicios.activo", "true");
@@ -2970,7 +2976,7 @@ app.get("/servicios/:slug", async (req, res) => {
 
     // Sin filtro: comportamiento original
     const { data, error } = await supabase.from("servicios")
-      .select("id, nombre, descripcion, duracion, precio, capacidad, orden")
+      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, orden")
       .eq("slug", slug).is("owner_equipo_id",null).eq("activo", "true")
       .order("orden", { ascending: true }).order("created_at", { ascending: true });
     if (error) throw error;
@@ -3105,7 +3111,7 @@ app.get("/admin/servicios/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { data, error } = await branchPanel.from(req, "servicios")
-      .select("id, nombre, descripcion, duracion, precio, capacidad, activo, orden, owner_equipo_id")
+      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, owner_equipo_id")
       .eq("slug", slug)
       .order("orden", { ascending: true }).order("created_at", { ascending: true });
     if (error) throw error;
@@ -3126,7 +3132,7 @@ app.get("/admin/servicios/:slug", requireAuth, async (req, res) => {
 // POST /admin/servicios — crear servicio
 app.post("/admin/servicios", requireAuth, async (req, res) => {
   try {
-    const { slug, nombre, descripcion, duracion, precio, capacidad, orden } = req.body;
+    const { slug, nombre, descripcion, duracion, duracion_variable, precio, capacidad, orden } = req.body;
     const slugClean = cleanSlug(slug || req.auth.slug);
 
     const quoteMode = await esAgendaPresupuesto(slugClean);
@@ -3160,6 +3166,7 @@ app.post("/admin/servicios", requireAuth, async (req, res) => {
       nombre: nombre.trim(),
       descripcion: descripcion?.trim() || null,
       duracion: Number.isFinite(dur) && dur > 0 ? dur : 30,
+      duracion_variable: duracion === null,
       precio: quoteMode ? 0 : Number(precio),
       capacidad: Number.isFinite(cap) && cap > 0 ? cap : 1,
       orden: parseInt(orden) || 0,
@@ -3216,7 +3223,8 @@ app.put("/admin/servicios/:id", requireAuth, async (req, res) => {
       }
       update.descripcion = descripcion?.trim() || null;
     }
-    if (duracion !== undefined) {
+    if (duracion !== undefined) update.duracion_variable = duracion === null;
+    if (duracion !== undefined && duracion !== null) {
       const d = parseInt(duracion);
       if (!Number.isFinite(d) || d <= 0 || d > 1440) {
         return res.status(400).json({ success: false, error: "Duración inválida." });
@@ -3291,7 +3299,7 @@ app.get(["/admin/equipo/:id/servicios-disponibles","/empleado/:slug/sucursal/mie
     if (!miembro) return res.status(404).json({ success: false, error: "Integrante no encontrado." });
 
     const [{ data: servicios, error: e1 }, { data: vinculos, error: e2 }] = await Promise.all([
-      branchPanel.from(req, "servicios").select("id, nombre, descripcion, precio, duracion, activo, orden")
+      branchPanel.from(req, "servicios").select("id, nombre, descripcion, precio, duracion, duracion_variable, activo, orden")
         .eq("slug", slugClean).or(`owner_equipo_id.is.null,owner_equipo_id.eq.${id}`)
         .order("orden", { ascending: true }).order("created_at", { ascending: true }),
       branchPanel.from(req, "servicio_equipo").select("servicio_id, precio_override, imagen_url_override, orden_override").eq("equipo_id", id),
@@ -3807,12 +3815,15 @@ app.post("/turnos/reservar", limiterBooking, async (req, res) => {
     let empleadoReserva = null;
     if (equipo_id && UUID_REGEX.test(equipo_id)) {
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, nombre, apellido, es_dueño, activo, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, puede_configurar_horarios, puede_recibir_pagos_personales")
+        .select("id, nombre, apellido, es_dueño, activo, sucursal_id, sucursales_ids, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, puede_configurar_horarios, puede_recibir_pagos_personales")
         .eq("id", equipo_id).eq("slug", slugClean).eq("activo", true).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro) return res.status(400).json({ success: false, error: "Profesional inválido." });
       empleadoReserva = miembro;
     }
+    const sedeReserva = sedeDelDia(empleadoReserva, fecha);
+    if ((req.body?.sucursal_id && req.body.sucursal_id !== sedeReserva) || !(await sucursalesApp.sedesActivas(slugClean, user)).has(sedeReserva))
+      return res.status(409).json({ success: false, error: "El profesional no atiende en esa sucursal para la fecha elegida." });
     const configReserva = configNegocioParaEquipo(user, empleadoReserva);
     if (!horaDentroDeIntervalos(configReserva.horarios, configReserva.excepciones, fecha, hora))
       return res.status(400).json({ success: false, error: "Ese horario ya no está disponible para este profesional." });
@@ -4004,12 +4015,15 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
     let empleadoReserva = null;
     if (equipo_id && UUID_REGEX.test(equipo_id)) {
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, nombre, apellido, es_dueño, activo, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, puede_configurar_horarios, puede_recibir_pagos_personales")
+        .select("id, nombre, apellido, es_dueño, activo, sucursal_id, sucursales_ids, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, puede_configurar_horarios, puede_recibir_pagos_personales")
         .eq("id", equipo_id).eq("slug", slugClean).eq("activo", true).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro) return res.status(400).json({ success: false, error: "Profesional inválido." });
       empleadoReserva = miembro;
     }
+    const sedeReserva = sedeDelDia(empleadoReserva, fecha);
+    if ((req.body?.sucursal_id && req.body.sucursal_id !== sedeReserva) || !(await sucursalesApp.sedesActivas(slugClean, user)).has(sedeReserva))
+      return res.status(409).json({ success: false, error: "El profesional no atiende en esa sucursal para la fecha elegida." });
     const configReserva = configNegocioParaEquipo(user, empleadoReserva);
     if (!horaDentroDeIntervalos(configReserva.horarios, configReserva.excepciones, fecha, hora))
       return res.status(400).json({ success: false, error: "Ese horario ya no está disponible para este profesional." });
@@ -4672,13 +4686,16 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     } else if (equipo_id) {
       if (!UUID_REGEX.test(String(equipo_id))) return res.status(400).json({ success: false, error: "Profesional inválido." });
       const { data: miembro, error: miembroError } = await branchPanel.from(req, "equipo")
-        .select("id, slug, nombre, apellido, activo, es_dueño, horarios, excepciones, anticipacion_minutos, puede_configurar_horarios, puede_recibir_pagos_personales, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token")
+        .select("id, slug, nombre, apellido, activo, es_dueño, sucursal_id, sucursales_ids, horarios, excepciones, anticipacion_minutos, puede_configurar_horarios, puede_recibir_pagos_personales, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token")
         .eq("id", equipo_id).eq("slug", slugClean).eq("activo", true).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro) return res.status(400).json({ success: false, error: "Profesional inválido." });
       miembroManual = miembro;
     }
 
+    if (req.sucursalAdmin && sedeDelDia(miembroManual, fecha) !== req.sucursalAdmin.id) {
+      return res.status(409).json({ success: false, error: "El profesional trabaja en otra sucursal en esa fecha." });
+    }
     if (!esPasado && req.auth?.rol === "empleado" && !req.sucursalAdmin) {
       const configEmpleado = configNegocioParaEquipo(user, miembroManual);
       if (!horaDentroDeIntervalos(configEmpleado.horarios, configEmpleado.excepciones, fecha, hora)) {
@@ -4706,7 +4723,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     let capacidad      = user.capacidad_por_turno || 1;
     if (servicio_id) {
       const { data: srvBase, error: srvError } = await branchPanel.from(req, "servicios")
-        .select("nombre, precio, duracion, capacidad").eq("id", servicio_id).eq("slug", slugClean).maybeSingle();
+        .select("nombre, precio, duracion, duracion_variable, capacidad").eq("id", servicio_id).eq("slug", slugClean).maybeSingle();
       if (srvError) throw srvError;
       if (!srvBase) return res.status(400).json({ success: false, error: "Servicio no encontrado." });
       let srv = srvBase;
@@ -4719,7 +4736,10 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       }
       servicioNombre = srv.nombre;
       precio         = Number(srv.precio || 0);
-      duracion       = srv.duracion  || duracion;
+      const minutos = req.body.duracion_minutos;
+      if (srv.duracion_variable && !esDuracionManualValida(minutos))
+        return res.status(400).json({ success: false, error: "Ingresá la duración real del turno, entre 1 y 1440 minutos." });
+      duracion = srv.duracion_variable ? minutos : srv.duracion || duracion;
       capacidad      = srv.capacidad || capacidad;
     }
 
@@ -5173,6 +5193,21 @@ function clientePuedeCancelarTurno(turno, minutos) {
     cumpleAnticipacionReserva(turno.fecha, turno.hora, minutos);
 }
 
+async function configReprogramacion(turno, user, slug, fecha) {
+  let miembro = null;
+  if (turno.equipo_id) {
+    const { data, error } = await supabase.from("equipo")
+      .select("horarios,excepciones,sucursal_id,sucursales_ids,puede_configurar_horarios")
+      .eq("slug", slug).eq("id", turno.equipo_id).eq("activo", true).maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    miembro = data;
+  }
+  const sede = sedeDelDia(miembro, fecha);
+  if (sede !== (turno.sucursal_id || "principal") || !(await sucursalesApp.sedesActivas(slug, user)).has(sede)) return null;
+  return configNegocioParaEquipo(user, miembro);
+}
+
 app.get("/reprogramar/info/:turno_id", async (req, res) => {
   try {
     const { turno_id } = req.params;
@@ -5184,7 +5219,7 @@ app.get("/reprogramar/info/:turno_id", async (req, res) => {
     }
  
     const { data: turno, error } = await supabase.from("turnos")
-      .select("id, slug, nombre, fecha, hora, servicio_nombre, estado, gestion_token")
+      .select("id, slug, nombre, fecha, hora, servicio_nombre, servicio_id, equipo_id, sucursal_id, estado, gestion_token")
       .eq("id", turno_id).eq("slug", slug).maybeSingle();
     if (error) throw error;
     if (!turno) return res.status(404).json({ success: false, error: "Turno no encontrado." });
@@ -5209,6 +5244,9 @@ app.get("/reprogramar/info/:turno_id", async (req, res) => {
         fecha:     turno.fecha,
         hora:      turno.hora.slice(0, 5),
         servicio:  turno.servicio_nombre,
+        servicio_id: turno.servicio_id,
+        equipo_id: turno.equipo_id,
+        sucursal_id: turno.sucursal_id || "principal",
         estado:    turno.estado,
       },
       puede_reprogramar: puedeReprogramar,
@@ -5296,7 +5334,7 @@ app.post("/reprogramar/solicitar", limiterBooking, async (req, res) => {
     }
  
     const { data: turno, error: turnoError } = await supabase.from("turnos")
-      .select("id, slug, fecha, hora, estado, servicio_id, gestion_token")
+      .select("id, slug, fecha, hora, estado, servicio_id, equipo_id, sucursal_id, gestion_token")
       .eq("id", turno_id).eq("slug", slugClean).maybeSingle();
     if (turnoError) throw turnoError;
     if (!turno) return res.status(404).json({ success: false, error: "Turno no encontrado." });
@@ -5318,7 +5356,7 @@ app.post("/reprogramar/solicitar", limiterBooking, async (req, res) => {
     }
  
     const { data: user, error: userError } = await supabase.from("usuarios")
-      .select("horarios, excepciones, capacidad_por_turno, activo, estado_suscripcion, fecha_vencimiento, email, business_name")
+      .select("horarios, excepciones, capacidad_por_turno, activo, plan, estado_suscripcion, fecha_vencimiento, email, business_name")
       .eq("slug", slugClean).maybeSingle();
     if (userError) throw userError;
     if (!user || !isActivo(user.activo)) return res.status(404).json({ success: false, error: "Negocio no encontrado." });
@@ -5327,7 +5365,8 @@ app.post("/reprogramar/solicitar", limiterBooking, async (req, res) => {
     const estaSuspendido = user.estado_suscripcion === "suspendido" || (diasRestantes !== null && diasRestantes <= 0);
     if (estaSuspendido) return res.status(403).json({ success: false, error: "Este servicio está pausado temporalmente." });
  
-    if (!horaDentroDeIntervalos(user.horarios, user.excepciones, fecha_nueva, hora_nueva)) {
+    const config = await configReprogramacion(turno, user, slugClean, fecha_nueva);
+    if (!config || !horaDentroDeIntervalos(config.horarios, config.excepciones, fecha_nueva, hora_nueva)) {
       return res.status(400).json({ success: false, error: "Ese día u horario no está disponible." });
     }
  
@@ -5427,7 +5466,7 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     }
  
     const { data: solicitud, error: fetchError } = await branchPanel.from(req, "reprogramaciones")
-      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id, fecha, hora, estado)")
+      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id, equipo_id, sucursal_id, fecha, hora, estado)")
       .eq("id", id).eq("slug", slugClean).eq("estado", "pendiente").maybeSingle();
     if (fetchError) throw fetchError;
     if (!solicitud) return res.status(404).json({ success: false, error: "Solicitud no encontrada o ya resuelta." });
@@ -5469,7 +5508,12 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     if (!sigueVigente()) return vencida();
 
     let capacidad = 1;
-    const { data: userCap } = await supabase.from("usuarios").select("capacidad_por_turno").eq("slug", slugClean).maybeSingle();
+    const { data: userCap, error: configError } = await supabase.from("usuarios")
+      .select("capacidad_por_turno,horarios,excepciones,activo,plan,estado_suscripcion,fecha_vencimiento").eq("slug", slugClean).maybeSingle();
+    if (configError) throw configError;
+    const config = userCap && await configReprogramacion(turno, userCap, slugClean, solicitud.fecha_propuesta);
+    if (!config || !horaDentroDeIntervalos(config.horarios, config.excepciones, solicitud.fecha_propuesta, solicitud.hora_propuesta))
+      return res.status(409).json({ success: false, error: "El profesional ya no atiende en esa sucursal en el horario propuesto." });
     capacidad = userCap?.capacidad_por_turno || 1;
     if (turno.servicio_id) {
       const { data: srv } = await branchPanel.from(req, "servicios").select("capacidad").eq("id", turno.servicio_id).maybeSingle();
@@ -5762,6 +5806,17 @@ app.post(["/admin/equipo","/empleado/:slug/sucursal/miembros"], requireAuth, suc
       }
     }
 
+    let sucursalInicial = null;
+    if (!req.sucursalAdmin && req.body.sucursal_id && req.body.sucursal_id !== "principal") {
+      if (negocio.plan !== "premium" || !UUID_REGEX.test(req.body.sucursal_id))
+        return res.status(400).json({ success: false, error: "Elegí una sucursal de tu negocio." });
+      const { data: sucursal, error } = await supabase.from("sucursales").select("id")
+        .eq("slug", slugClean).eq("id", req.body.sucursal_id).eq("es_principal", false).maybeSingle();
+      if (error) throw error;
+      if (!sucursal) return res.status(400).json({ success: false, error: "No encontramos esa sucursal." });
+      sucursalInicial = sucursal.id;
+    }
+
     let loginResetToken = null;
     let loginResetExpiry = null;
     if (loginEmail) {
@@ -5792,6 +5847,7 @@ app.post(["/admin/equipo","/empleado/:slug/sucursal/miembros"], requireAuth, suc
       login_activado: false,
       ...permisos,
       comision_por_servicio: comision,
+      sucursal_id: sucursalInicial,
       ...(req.sucursalAdmin ? {sucursal_id:sucursalesApp.idEquipoSede(req.sucursalAdmin),puede_configurar_horarios:false,puede_recibir_pagos_personales:false,puede_crear_servicios:false} : {}),
     }]).select("id, slug, nombre, apellido, color, rol, activo, created_at, foto_url, es_dueño, login_email, login_activado, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio").single();
 
@@ -6153,7 +6209,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     let servicios = [];
     if (servicioIds.length) {
       const { data, error } = await supabase.from("servicios")
-        .select("id, nombre, descripcion, duracion, precio, capacidad, orden, activo, owner_equipo_id")
+        .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, orden, activo, owner_equipo_id")
         .eq("slug", slug).in("id", servicioIds).order("nombre", { ascending: true });
       if (error) throw error;
       const variantes = new Map(vinculos.map((v) => [v.servicio_id, v]));
@@ -6320,7 +6376,7 @@ app.post("/empleado/:slug/servicios", requireAuth, async (req, res) => {
     // Si el catálogo ya tiene un servicio del mismo nombre, el empleado lo
     // reutiliza y personaliza el vínculo; nunca crea duplicados por nombre.
     const { data: existente, error: existenteError } = await supabase.from("servicios")
-      .select("id, nombre, descripcion, duracion, precio, capacidad, activo, orden")
+      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden")
       .eq("slug", slug).eq("owner_equipo_id", miembro.id).ilike("nombre", nombre.trim()).limit(1).maybeSingle();
     if (existenteError) throw existenteError;
     let servicio = existente;
@@ -6333,11 +6389,12 @@ app.post("/empleado/:slug/servicios", requireAuth, async (req, res) => {
       nombre: nombre.trim(),
       descripcion: `${imagen_url ? `[img:${imagen_url}]` : ""}${descripcion?.trim() || ""}` || null,
       duracion: Number.isFinite(dur) && dur > 0 ? dur : 30,
+      duracion_variable: duracion === null,
       precio: quoteMode ? 0 : Number(precio),
       capacidad: Number.isFinite(cap) && cap > 0 ? cap : 1,
       orden: 0,
       activo: "true",
-      }]).select("id, nombre, descripcion, duracion, precio, capacidad, activo, orden").single();
+      }]).select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden").single();
       servicio = creado.data;
       servicioError = creado.error;
       servicioCreadoAhora = !creado.error && !!creado.data;
@@ -6381,7 +6438,7 @@ app.put("/empleado/:slug/servicios/:id", requireAuth, async (req, res) => {
     if (!miembro || miembro.slug !== slug) return res.status(403).json({ success: false, error: "No autorizado." });
     if (!miembro.puede_crear_servicios) return res.status(403).json({ success: false, error: "El titular no habilitó la edición de servicios." });
     const { data: servicio, error: servicioError } = await supabase.from("servicios")
-      .select("id, slug, nombre, descripcion, duracion, precio, capacidad, activo, orden, owner_equipo_id")
+      .select("id, slug, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, owner_equipo_id")
       .eq("id", id).eq("slug", slug).maybeSingle();
     if (servicioError) throw servicioError;
     if (!servicio) return res.status(404).json({ success: false, error: "Servicio no encontrado." });
@@ -6392,7 +6449,8 @@ app.put("/empleado/:slug/servicios/:id", requireAuth, async (req, res) => {
       const validation=validarServicioBody({nombre:body.nombre ?? servicio.nombre,precio:body.precio ?? servicio.precio},await esAgendaPresupuesto(slug));if(validation)return res.status(400).json({success:false,error:validation});
       if(body.nombre!==undefined)fields.nombre=body.nombre.trim();
       if(body.descripcion!==undefined){if(largoDescripcionServicio(body.descripcion)>1000)return res.status(400).json({success:false,error:"Descripción demasiado larga."});fields.descripcion=body.descripcion;}
-      for(const key of ["duracion","capacidad"]){if(body[key]!==undefined){const n=Number(body[key]);if(!Number.isInteger(n)||n<1||n>10000)return res.status(400).json({success:false,error:"Duración o capacidad inválida."});fields[key]=n;}}
+      for(const key of ["duracion","capacidad"]){if(body[key]!==undefined && (key !== "duracion" || body[key] !== null)){const n=Number(body[key]);if(!Number.isInteger(n)||n<1||n>10000)return res.status(400).json({success:false,error:"Duración o capacidad inválida."});fields[key]=n;}}
+      if (body.duracion !== undefined) fields.duracion_variable = body.duracion === null;
       if(Object.keys(fields).length){const {error:ue}=await supabase.from("servicios").update(fields).eq("slug",slug).eq("id",id).eq("owner_equipo_id",miembro.id);if(ue)throw ue;Object.assign(servicio,fields);}
     }
     const { precio, imagen_url, orden } = req.body || {};
@@ -6461,7 +6519,7 @@ app.get("/empleado/:slug/config", requireAuth, async (req, res) => {
     const miembro = req.empleado;
     if (!miembro || miembro.slug !== slug) return res.status(403).json({ success: false, error: "No autorizado." });
     const [miembroRes, negocioRes] = await Promise.all([
-      supabase.from("equipo").select("horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios")
+      supabase.from("equipo").select("sucursal_id,sucursales_ids,horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios")
         .eq("id", miembro.id).eq("slug", slug).single(),
       supabase.from("usuarios").select("business_name, plan, estado_suscripcion, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token")
         .eq("slug", slug).single(),
@@ -6501,6 +6559,7 @@ app.get("/empleado/:slug/config", requireAuth, async (req, res) => {
     settings.puede_recibir_pagos_personales = !!personal.puede_recibir_pagos_personales;
     settings.puede_crear_servicios = !!personal.puede_crear_servicios;
     settings.heredados = heredados;
+    settings.sucursales_horario = puedeConfigurarHorarios ? await sucursalesApp.sedesParaHorarios(slug, personal) : [];
     res.json({ success: true, settings });
   } catch (e) {
     console.error("Error cargando configuración del empleado:", e.message);
@@ -6508,7 +6567,7 @@ app.get("/empleado/:slug/config", requireAuth, async (req, res) => {
   }
 });
 
-async function actualizarConfigEquipo(slug, equipoId, body) {
+async function actualizarConfigEquipo(slug, equipoId, body, puedeElegirSede = true) {
   const fields = ["horarios", "excepciones", "anticipacion_minutos", "metodo_pago", "porcentaje_sena", "acepta_transferencia", "acepta_efectivo", "datos_bancarios", "agenda_sin_pagos"];
   const update = {};
   fields.forEach((key) => { if (body[key] !== undefined) update[key] = body[key]; });
@@ -6519,11 +6578,24 @@ async function actualizarConfigEquipo(slug, equipoId, body) {
       fecha,
       type: exc?.type || "block",
       ...(Array.isArray(exc?.slots) ? { slots: exc.slots } : {}),
+      ...(exc?.sucursal_id !== undefined ? { sucursal_id: exc.sucursal_id } : {}),
     }));
   }
   if (!Object.keys(update).length) return { error: "No hay cambios para guardar." };
   if (update.horarios !== undefined && !validarHorarios(update.horarios)) return { error: "Formato de horarios inválido." };
   if (update.excepciones !== undefined && !validarExcepciones(update.excepciones)) return { error: "Formato de excepciones inválido." };
+  const sedes = [...Object.values(update.horarios || {}), ...(update.excepciones || [])]
+    .map(cambio => cambio?.sucursal_id).filter(id => id !== undefined);
+  if (sedes.length || (!puedeElegirSede && (update.horarios || update.excepciones))) {
+    const { data: miembro, error } = await supabase.from("equipo").select("sucursal_id,sucursales_ids")
+      .eq("slug", slug).eq("id", equipoId).single();
+    if (error) throw error;
+    const asignadas = sedesDelProfesional(miembro);
+    if (!puedeElegirSede && (asignadas.length > 1 || sedes.length))
+      return { error: "El titular o el profesional configura el horario entre varias sucursales." };
+    if (sedes.some(id => !asignadas.includes(id)))
+      return { error: "Elegí una sucursal asignada al profesional." };
+  }
   if (update.anticipacion_minutos !== undefined) {
     const val = Number(update.anticipacion_minutos);
     if (!Number.isInteger(val) || val < 1 || val > ANTICIPACION_MINUTOS_MAX) return { error: "La anticipación debe ser entre 1 minuto y 30 días." };
@@ -6588,7 +6660,7 @@ app.put("/admin/equipo/:id/config", requireAuth, async (req, res) => {
       .eq("id", req.params.id).eq("slug", slug).eq("es_dueño", false).maybeSingle();
     if (error) throw error;
     if (!miembro) return res.status(404).json({ success: false, error: "Integrante no encontrado." });
-    const result = await actualizarConfigEquipo(slug, miembro.id, req.body || {});
+    const result = await actualizarConfigEquipo(slug, miembro.id, req.body || {}, !req.sucursalAdmin);
     if (result.error) return res.status(400).json({ success: false, error: result.error });
     res.json({ success: true });
   } catch (e) {
@@ -8415,6 +8487,7 @@ async function prepararReservaGrupo(req, { tickets = false } = {}) {
   if(user.estado_suscripcion === "suspendido" || (diasRestantes !== null && diasRestantes <= 0))throw promoError("La agenda está pausada.");
   if(await agendaPausadaPorComisiones(slug,user.plan))throw promoError("La agenda está pausada por un saldo pendiente.");
   const items=[];
+  const sedesActivas = await sucursalesApp.sedesActivas(slug, user);
   let baseConfig=null, sellerId=null;
   for(const input of requested) {
     const servicioId=String(input?.servicio_id || "");
@@ -8434,6 +8507,9 @@ async function prepararReservaGrupo(req, { tickets = false } = {}) {
       if(ae)throw ae;
       if(!assignment)throw promoError("Un profesional ya no ofrece el servicio elegido.");
     }
+    const sede = sedeDelDia(empleado, fecha);
+    if (!sedesActivas.has(sede) || (input?.sucursal_id && sede !== input.sucursal_id))
+      throw promoError("Un profesional trabaja en otra sucursal en la fecha elegida.");
     const config=configNegocioParaEquipo(user,empleado);
     const itemSeller=usaCuentaMpPersonal(empleado) ? empleado.id : "negocio";
     if(!tickets && sellerId !== null && itemSeller !== sellerId)throw promoError("Estos profesionales cobran en cuentas distintas. Reservalos por separado.");
@@ -8455,7 +8531,7 @@ async function prepararReservaGrupo(req, { tickets = false } = {}) {
     const price=Math.round(Number(promo?.precio_final ?? service.precio ?? 0)*100)/100;
     if(!Number.isFinite(price) || price<0)throw promoError("El precio de un servicio no es válido.");
     items.push({servicio_id:servicioId,servicio_nombre:promo?.nombre || service.nombre,equipo_id:empleado?.id || null,
-      es_dueno:empleado?.es_dueño === true, sucursal_id:empleado?.sucursal_id || null,
+      es_dueno:empleado?.es_dueño === true, sucursal_id:sede === "principal" ? null : sede,
       equipo_nombre:empleado ? `${empleado.nombre}${empleado.apellido ? " " + empleado.apellido : ""}` : null,
       fecha,hora,duracion:Number(promo?.duracion || service.duracion || config.duracion_turno || 30),
       capacidad:Number(promo?.capacidad || service.capacidad || config.capacidad_por_turno || 1),
@@ -8633,7 +8709,7 @@ app.post("/membresias/:slug/canjear", limiterBooking, async (req, res) => {
     const customer = await consumerAccounts.findById(consumidorId);
     const group = await prepararReservaGrupo({ body: {
       slug, nombre: req.body.nombre, apellido: req.body.apellido, telefono: req.body.telefono,
-      email: customer.email, reservas: [{ servicio_id, equipo_id, fecha, hora }],
+      email: customer.email, reservas: [{ servicio_id, equipo_id, fecha, hora, sucursal_id: req.body.sucursal_id }],
     } });
     group.consumidorId = consumidorId;
     const item = group.items[0];
@@ -8734,12 +8810,15 @@ app.post("/api/create-preference", limiterBooking, async (req, res) => {
     let empleadoReserva = null;
     if (equipo_id && UUID_REGEX.test(equipo_id)) {
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, nombre, apellido, es_dueño, activo, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, puede_configurar_horarios, puede_recibir_pagos_personales")
+        .select("id, nombre, apellido, es_dueño, activo, sucursal_id, sucursales_ids, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, acepta_transferencia, acepta_efectivo, datos_bancarios, agenda_sin_pagos, mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, puede_configurar_horarios, puede_recibir_pagos_personales")
         .eq("id", equipo_id).eq("slug", slugClean).eq("activo", true).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro) return res.status(400).json({ success: false, error: "Profesional inválido." });
       empleadoReserva = miembro;
     }
+    const sedeReserva = sedeDelDia(empleadoReserva, fecha);
+    if ((req.body?.sucursal_id && req.body.sucursal_id !== sedeReserva) || !(await sucursalesApp.sedesActivas(slugClean, user)).has(sedeReserva))
+      return res.status(409).json({ success: false, error: "El profesional no atiende en esa sucursal para la fecha elegida." });
     const configReserva = configNegocioParaEquipo(user, empleadoReserva);
     if (!horaDentroDeIntervalos(configReserva.horarios, configReserva.excepciones, fecha, hora))
       return res.status(400).json({ success: false, error: "Ese horario ya no está disponible para este profesional." });
