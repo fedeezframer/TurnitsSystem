@@ -13,18 +13,18 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
     const calculado = computado ?? cobrado
     const automatico = calculado >= total && total > 0 ? "total" : ""
     const valorGuardado = estado || automatico
-    const sugerido = valorGuardado || (editable && finalizado && !anulada && total > 0 ? "total" : "")
-    const [modo, setModo] = useState<EstadoCobro | "">(sugerido)
+    const guardadoAutomatico = Boolean(finalizado && editable && !anulada)
+    const [modo, setModo] = useState<EstadoCobro | "">(valorGuardado)
     const [importe, setImporte] = useState(estado === "otro" ? String(calculado / 100) : "")
     const [error, setError] = useState("")
     const [guardando, setGuardando] = useState(false)
-    const [medio, setMedio] = useState("otros")
+    const [medio, setMedio] = useState("transferencia")
     const enCurso = useRef(false)
     const reducirMovimiento = useReducedMotion()
     const duracion = reducirMovimiento ? 0 : 0.2
     const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30
     const sena = Math.round(precio * tasa)
-    useEffect(() => { setModo(sugerido) }, [sugerido])
+    useEffect(() => { setModo(valorGuardado) }, [valorGuardado])
 
     async function guardar(tipo: EstadoCobro, centavos: number) {
         if (enCurso.current || !editable || (tipo === valorGuardado && centavos === calculado)) return
@@ -64,7 +64,17 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
             setImporte(calculado > 0 && calculado < total ? String(calculado / 100) : "")
             return
         }
+        if (guardadoAutomatico) void guardar(tipo, importeDelEstado(tipo))
     }
+
+    const importeDelEstado = (tipo: EstadoCobro) => tipo === "total" ? total : tipo === "sena" ? sena : 0
+    const selectorMedio = <label style={AgendaPanel_labelStyle}>Medio del cobro o ajuste
+        <select style={AgendaPanel_inputStyle} value={medio} onChange={event => setMedio(event.target.value)} disabled={guardando}>
+            <option value="otros">Sin especificar</option>
+            <option value="efectivo">Efectivo</option>
+            <option value="transferencia">Transferencia</option>
+        </select>
+    </label>
 
     function guardarImporte() {
         if (modo !== "otro") return
@@ -78,6 +88,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
     return <motion.section className="agenda-cobro agenda-reservation-facts" aria-label="Cobro del turno"
         initial={reducirMovimiento ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duracion }}>
         <dl className="agenda-cobro-resumen">
+            <div><dt>Importe del turno</dt><dd>{AgendaPanel_formatMonto(precio)}</dd></div>
             <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(cobrado / 100)}</dd></div>
             {(!editable || total <= 0) && <div><dt>Estado del pago</dt><dd>{valorGuardado ? etiquetas[valorGuardado] : "Sin estado registrado"}</dd></div>}
             {!anulada && <div><dt>Saldo pendiente</dt><dd>{AgendaPanel_formatMonto(Math.max(0, total - calculado) / 100)}</dd></div>}
@@ -86,13 +97,17 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
             onSubmit={event => {
                 event.preventDefault()
                 if (modo === "otro") guardarImporte()
-                else if (modo) void guardar(modo, modo === "total" ? total : modo === "sena" ? sena : 0)
+                else if (modo && !guardadoAutomatico) void guardar(modo, importeDelEstado(modo))
             }}>
+            {guardadoAutomatico && <div className="agenda-payment-status">{selectorMedio}</div>}
+            {guardando && <small className="agenda-payment-status" role="status">Guardando…</small>}
             <label className="agenda-payment-status" style={AgendaPanel_labelStyle}>Estado del pago
                 <select value={modo} disabled={guardando} style={AgendaPanel_inputStyle}
                     onChange={event => elegir(event.target.value as EstadoCobro)}>
                     <option value="" disabled>Elegí un estado</option>
-                    {Object.entries(etiquetas).map(([tipo, label]) => <option key={tipo} value={tipo}>{label}</option>)}
+                    {Object.entries(etiquetas).map(([tipo, label]) => <option key={tipo} value={tipo}>
+                        {tipo === "total" && guardadoAutomatico && !valorGuardado ? "Pago completo (sugerido)" : label}
+                    </option>)}
                 </select>
             </label>
             <AnimatePresence initial={false} mode="wait">
@@ -105,23 +120,21 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
                             <input value={importe} inputMode="decimal" placeholder="0,00" disabled={guardando}
                                 style={{ ...AgendaPanel_inputStyle, paddingLeft: 36 }}
                                 onChange={event => { setImporte(event.target.value); setError("") }}
+                                onBlur={event => {
+                                    if (guardadoAutomatico && !(event.relatedTarget instanceof HTMLSelectElement)) guardarImporte()
+                                }}
                                 />
                         </span>
                     </label>
+                    {guardadoAutomatico && <small>El importe se guarda al salir del campo.</small>}
                 </motion.div>}
                 {modo === "sena" && <motion.small key="sena" className="agenda-cobro-sena"
                     initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: duracion }}>
                     Seña {AgendaPanel_formatMonto(sena / 100)}
                 </motion.small>}
             </AnimatePresence>
-            {modo && <>
-                <label style={AgendaPanel_labelStyle}>Medio del cobro o ajuste
-                    <select style={AgendaPanel_inputStyle} value={medio} onChange={event => setMedio(event.target.value)} disabled={guardando}>
-                        <option value="otros">Sin especificar</option>
-                        <option value="efectivo">Efectivo</option>
-                        <option value="transferencia">Transferencia</option>
-                    </select>
-                </label>
+            {modo && !guardadoAutomatico && <>
+                {selectorMedio}
                 <button type="submit" className="svc-create-button" disabled={guardando}>Guardar cobro</button>
                 {modo === "total" && calculado < total && <small className="agenda-payment-status">El total se registra al guardar.</small>}
             </>}

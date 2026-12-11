@@ -113,7 +113,8 @@ html[data-turnits-ui-theme="dark"] .agenda-appointment[data-in-progress] { backg
 .agenda-turn-status button[data-status="ausente"] { --agenda-status-bg: #fff1e4; --agenda-status-text: #9b4a0b; }
 .agenda-turn-status button[data-status="cancelar"] { --agenda-status-bg: #feeeee; --agenda-status-text: #a72727; }
 .agenda-turn-status button[aria-pressed="true"] { background: var(--agenda-status-text); color: white; opacity: 1; }
-.agenda-turn-status button:disabled:not([aria-pressed="true"]) { opacity: .55; }
+.agenda-turn-status button:disabled { opacity: .22; cursor: not-allowed; }
+.agenda-turn-status button:disabled[aria-pressed="true"] { opacity: .42; }
 .agenda-quick-link { display: inline-flex; align-items: center; width: fit-content; text-decoration: none; margin-block: 4px; }
 .agenda-cobro-form :is(input,select) { width: 100%; min-width: 0; min-height: 38px; padding: 6px 8px; border: 1px solid #d7e5d5; border-radius: 8px; background: white; color: #244629; font: inherit; }
 .agenda-cobro-sena { align-self: end; padding-bottom: 10px; color: #576957; }
