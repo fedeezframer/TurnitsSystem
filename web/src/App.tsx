@@ -171,13 +171,13 @@ export default function App() {
     <Route path="/consultas" element={<LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
-    <Route path="/app/cuenta" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
+    <Route path="/app/cuenta" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
     <Route path="/plan-vencido" element={appConfig.nativeBusinessApp ? <NativeExpiredPlan /> : <ExpiredPlan />} />
     <Route path="/renovar" element={<LegacyRenewalRedirect />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />
-    <Route path="/planes" element={<PublicPlans />} />
+    <Route path="/planes" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <PublicPlans />} />
     <Route path="/perfil/:slug" element={<LegacyProfileRedirect />} />
     <Route path="/perfil/:slug/publicaciones" element={<LegacyProfileRedirect publications />} />
     <Route path="/store-login" element={<Store />} />

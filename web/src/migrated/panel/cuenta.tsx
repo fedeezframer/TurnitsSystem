@@ -3,6 +3,8 @@ import { OverlayFade } from "../../components/OverlayFade"
 import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { PaymentSpinner } from "../../components/PaymentSpinner"
+import { appConfig } from "../../config"
+import { precargarCreditos } from "./creditos-saldo"
 import * as React from "react"
 import {
     useState,
@@ -1186,7 +1188,6 @@ function MenuCuenta({
     baseUrl,
     logoutUrl,
     logoImage,
-    checkoutLogo,
     onAvatarReady,
     onNameReady,
 }: {
@@ -1215,8 +1216,6 @@ function MenuCuenta({
     const [email, setEmail] = React.useState("")
     const [plan, setPlan] = React.useState("")
     const [borrarAbierto, setBorrarAbierto] = React.useState(false)
-    const [creditosAbierto, setCreditosAbierto] = React.useState(false)
-    const [planesAbierto, setPlanesAbierto] = React.useState(false)
 
     const triggerRef = React.useRef<HTMLButtonElement>(null)
     const menuRef = React.useRef<HTMLDivElement>(null)
@@ -1366,12 +1365,6 @@ function MenuCuenta({
 
     return (
         <>
-            {creditosAbierto && <React.Suspense fallback={null}>
-                <CreditosCuenta baseUrl={api} slug={MenuFooter_getSlug()} token={MenuFooter_getToken()} onClose={() => {
-                    setCreditosAbierto(false)
-                    window.requestAnimationFrame(() => triggerRef.current?.focus())
-                }} />
-            </React.Suspense>}
             <style>{`.tn-cuenta-name > div { overflow: hidden; text-overflow: ellipsis; }`}</style>
             <button
                 ref={triggerRef}
@@ -1468,6 +1461,13 @@ function MenuCuenta({
                                         label="Mi cuenta"
                                         onClick={() => {
                                             cerrar()
+                                            if (appConfig.nativeBusinessApp) {
+                                                const url = new URL("/app/cuenta?origen=ios-universal", appConfig.siteUrl).href
+                                                void import("@capacitor/inappbrowser").then(({ InAppBrowser }) =>
+                                                    InAppBrowser.openInExternalBrowser({ url }),
+                                                ).catch(() => window.open(url, "_blank", "noopener,noreferrer"))
+                                                return
+                                            }
                                             navigate("/app/cuenta")
                                         }}
                                     />
@@ -1503,19 +1503,25 @@ function MenuCuenta({
                                         </div>
                                     )}
 
-                                    <MenuCuentaItem
+                                    {!appConfig.nativeBusinessApp && <><MenuCuentaItem
                                         icon={<img src="/assets/account/akar-icons_ticket.svg" width={18} height={18} alt="" />}
                                         label="Comprar créditos"
-                                        onClick={() => { cerrar(); setCreditosAbierto(true) }}
+                                        onClick={() => {
+                                            cerrar()
+                                            const slug = MenuFooter_getSlug()
+                                            const token = MenuFooter_getToken()
+                                            if (slug && token) precargarCreditos(api, slug, token)
+                                            navigate("/planes#creditos")
+                                        }}
                                     />
                                     <MenuCuentaItem
                                         icon={MenuCuentaIconPlanes}
                                         label="Planes"
                                         onClick={() => {
                                             cerrar()
-                                            navigate("/app/cuenta?seccion=plan")
+                                            navigate("/planes#planes")
                                         }}
-                                    />
+                                    /></>}
                                     {MenuCuentaDivider}
                                     <MenuCuentaItem
                                         danger
@@ -1554,7 +1560,6 @@ function MenuCuenta({
                         </AnimatePresence>
 
                         <AnimatePresence>
-                        {planesAbierto && <MenuCuentaPlanesModal key="planes" api={api} checkoutLogo={checkoutLogo} onClose={() => setPlanesAbierto(false)} />}
                         {borrarAbierto && (
                             <MenuCuentaEliminarModal
                                 key="eliminar"

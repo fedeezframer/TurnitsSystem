@@ -1,15 +1,11 @@
-import { registerPlugin } from "@capacitor/core"
 import { useEffect, useRef, useState } from "react"
 import { Navigate, useNavigate } from "react-router"
 import { appConfig } from "../config"
 import { clearStoredBusinessSession, isVerifiedBusinessPlanState, selectStoredSession, verifyStoredSession } from "../shared/session-startup"
 import "./ExpiredPlan.css"
 
-const PlanBrowser = registerPlugin<{ open(options: { url: string; token: string; slug: string }): Promise<void> }>("PlanBrowser")
-
 export default function ExpiredPlan() {
   const heading = useRef<HTMLHeadingElement>(null)
-  const checking = useRef(false)
   const navigate = useNavigate()
   const session = selectStoredSession()
   const token = session?.token
@@ -17,7 +13,6 @@ export default function ExpiredPlan() {
   const role = session?.role
   const [confirmedToken, setConfirmedToken] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const [browserError, setBrowserError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const confirmed = Boolean(token && confirmedToken === token)
   const changeAccount = () => {
@@ -43,19 +38,6 @@ export default function ExpiredPlan() {
     return () => { active = false }
   }, [token, slug, role, navigate, attempt])
   useEffect(() => { if (confirmed) heading.current?.focus({ preventScroll: true }) }, [confirmed])
-  async function openPlans() {
-    if (checking.current || !token || !slug) return
-    setBrowserError(false)
-    checking.current = true
-    try {
-      await PlanBrowser.open({ url: new URL("/planes", appConfig.siteUrl).href, token, slug })
-      if (selectStoredSession()?.token === token) void navigate("/app", { replace: true })
-    } catch {
-      setBrowserError(true)
-    } finally {
-      checking.current = false
-    }
-  }
   if (!slug) return <Navigate to="/login" replace />
   if (!confirmed) return <main className="expired-plan">
     <section className="expired-plan-content">
@@ -71,10 +53,9 @@ export default function ExpiredPlan() {
       </div>
       <h1 ref={heading} tabIndex={-1} id="expired-plan-title">Tu plan venció</h1>
       <p>Tu agenda se encuentra deshabilitada temporalmente</p>
-      <button type="button" className="expired-plan-primary" onClick={openPlans}>
-        Ver planes <img src="/assets/account/expired-plan-arrow.svg" alt="" width="18" height="18" />
+      <button type="button" className="expired-plan-primary" onClick={() => void navigate("/app", { replace: true })}>
+        Actualizar estado
       </button>
-      {browserError && <p role="alert">No pudimos abrir los planes. Volvé a intentar.</p>}
       <button type="button" className="expired-plan-switch" onClick={changeAccount}>Cambiar de cuenta</button>
     </section>
   </main>
