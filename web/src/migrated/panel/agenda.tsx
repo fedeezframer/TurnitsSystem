@@ -3,7 +3,7 @@ import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { CobroTurno } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
-import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno } from "./agenda-dias"
+import { AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno, finAgendaTurno, useAgendaClock } from "./agenda-dias"
 import { confirmDeletion } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
@@ -34,13 +34,13 @@ function reprogramacionVencida(modal: any, ahora = Date.now()) {
         || instante(propuesta.fecha_propuesta, propuesta.hora_propuesta) <= ahora
 }
 
-async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean) {
+async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean, completado = false) {
     const slug = AgendaPanel_getSlug()
     const token = AgendaPanel_getToken()
     const url = baseUrl.replace(/\/+$/, "") + "/admin/turnos/" + encodeURIComponent(slug) + "/" + encodeURIComponent(id) + "/asistencia"
     const response = await fetch(url, {
         method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ ausente }),
+        body: JSON.stringify({ ausente, completado }),
     })
     if (!response.ok) {
         const data = await response.json().catch(() => null)
@@ -48,32 +48,9 @@ async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean
     }
 }
 
-function AsistenciaTurno({ baseUrl, id, ausente, onChange }: {
-    baseUrl: string; id: string; ausente: boolean; onChange: (ausente: boolean) => void
-}) {
-    const [guardando, setGuardando] = useState(false)
-    const [error, setError] = useState("")
-    async function guardar() {
-        if (guardando) return
-        setGuardando(true)
-        setError("")
-        try {
-            await registrarAsistencia(baseUrl, id, !ausente)
-            onChange(!ausente)
-        } catch (err) { setError(err instanceof Error ? err.message : "No pudimos actualizar la asistencia.") }
-        finally { setGuardando(false) }
-    }
-    return <div className="agenda-asistencia">
-        <span>Asistencia{ausente && " · Ausente"}</span>
-        <button className="agenda-secondary-button" type="button" disabled={guardando} onClick={() => void guardar()}>
-            {guardando ? "Guardando…" : ausente ? "Quitar ausencia" : "Marcar ausente"}
-        </button>
-        {error && <p role="alert">{error}</p>}
-    </div>
-}
-
 function AgendaPanel(props: any) {
     const branchAdmin = useBranchAdmin()
+    const ahora = useAgendaClock()
     const {
         baseUrl = appConfig.apiUrl,
         accentColor = "#22c55e",
@@ -171,7 +148,6 @@ function AgendaPanel(props: any) {
     const [permiteCorreo, setPermiteCorreo] = useState<boolean | null>(null)
     const [nuevoGuardando, setNuevoGuardando] = React.useState(false)
     const [nuevoError, setNuevoError] = React.useState("")
-    const [nuevoConflicto, setNuevoConflicto] = React.useState(false)
     const [nuevoOk, setNuevoOk] = React.useState(false)
     const [gestionUrl, setGestionUrl] = useState("")
     const [linkCopiado, setLinkCopiado] = useState(false)
@@ -383,10 +359,13 @@ function AgendaPanel(props: any) {
         })
         const data = await res.json().catch(() => null)
         if (!res.ok || !data?.success) throw Error(data?.error || "No se pudo cancelar el turno.")
+        if (!calendario) setModal((actual: any) => actual?.turno.id === id ? {
+            ...actual, turno: { ...actual.turno, estado: "cancelado", gestion_url: null, reprogramacion_pendiente: null },
+        } : actual)
         setDias(anteriores => anteriores.map(dia => ({
             ...dia, turnos: dia.turnos.flatMap((turno: Turno) => {
                 if (turno.id !== id) return [turno]
-                return calendario && !fechaConsulta ? [] : [{ ...turno, estado: "cancelado", reprogramacion_pendiente: null }]
+                return calendario && !fechaConsulta ? [] : [{ ...turno, estado: "cancelado", gestion_url: null, reprogramacion_pendiente: null }]
             }),
         })).filter(dia => dia.turnos.length))
         window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
@@ -674,7 +653,6 @@ function AgendaPanel(props: any) {
             }).catch(() => setPermiteCorreo(false))
         } else setPermiteCorreo(false)
         setNuevoError("")
-        setNuevoConflicto(false)
         setNuevoOk(false)
         setNuevo(borradorTurno.current ?? {
             solicitud_id: crypto.randomUUID(),
@@ -703,7 +681,6 @@ function AgendaPanel(props: any) {
         dialogoNuevo.current?.close()
         setNuevo(null)
         setNuevoError("")
-        setNuevoConflicto(false)
         setNuevoOk(false)
     }
 
@@ -712,12 +689,11 @@ function AgendaPanel(props: any) {
         setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
         if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
-        setNuevoConflicto(false)
     }
 
     const precioManual = Number(servicios.find(servicio => servicio.id === nuevo?.servicio_id)?.precio || 0) + (nuevo?.monto_extras || 0)
 
-    const handleCrearManual = async (forzar = false) => {
+    const handleCrearManual = async () => {
         if (!nuevo) return
         if (serviciosCargando || permiteCorreo === null || nuevoGuardandoRef.current) return
 
@@ -771,7 +747,6 @@ function AgendaPanel(props: any) {
                     extra_ids: Object.keys(nuevo.extra_cantidades),
                     extra_cantidades: nuevo.extra_cantidades,
                     equipo_id: nuevo.equipo_id || null,
-                    forzar,
                 }),
             })
             const data = await res.json()
@@ -788,9 +763,6 @@ function AgendaPanel(props: any) {
                         detail: { id: data.turno_id },
                     })
                 )
-            } else if (res.status === 409 && data.conflicto) {
-                setNuevoConflicto(true)
-                setNuevoError(data.error || "Ya hay un turno en ese horario.")
             } else {
                 setNuevoError(data.codigo === "sin_creditos"
                     ? "Revisá tu saldo en el menú de la cuenta para registrar otro turno manual."
@@ -873,6 +845,7 @@ function AgendaPanel(props: any) {
         cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
         editable={!modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
         anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
+        finalizado={modal.turno.estado === "completado" || ahora >= finAgendaTurno(modal.turno, modal.fecha)}
         onCobro={(cobrado_centavos, computado_centavos, estado_cobro) => {
             const id = modal.turno.id
             setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos, estado_cobro } } : actual)
@@ -883,18 +856,18 @@ function AgendaPanel(props: any) {
 
     const permisosModal = modal && accionesTurno(modal.turno, modal.fecha, !branchAdmin)
 
-    function actualizarAsistencia(id: string, ausente: boolean) {
-        window.dispatchEvent(new Event("turno_actualizado"))
-        setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ausente } } : actual)
+    function actualizarAsistencia(id: string, ausente: boolean, completado = false) {
+        const cambios = { ausente, ...(completado ? { estado: "completado" } : {}) }
+        setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ...cambios } } : actual)
         setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
-            turno.id === id ? { ...turno, ausente } : turno) })))
+            turno.id === id ? { ...turno, ...cambios } : turno) })))
         window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
     }
 
-    async function ejecutarAccion(turno: Turno, fecha: string, accion: "asistencia" | "cancelar") {
+    async function ejecutarAccion(turno: Turno, fecha: string, accion: "asistencia" | "cancelar" | "completar" | "ausente") {
         if (cancelandoRef.current) return
         const permiso = accionesTurno(turno, fecha, !branchAdmin)
-        if (!permiso[accion]) { setAccionTurno({ mensaje: permiso.motivo, error: true }); return }
+        if (!(accion === "cancelar" ? permiso.cancelar : permiso.asistencia)) { setAccionTurno({ mensaje: permiso.motivo, error: true }); return }
         cancelandoRef.current = true
         setAccionTurno({ id: turno.id })
         try {
@@ -906,10 +879,11 @@ function AgendaPanel(props: any) {
                 await cancelarTurno(turno.id)
                 setAccionTurno({ mensaje: "Turno cancelado." })
             } else {
-                const ausente = !turno.ausente
-                await registrarAsistencia(baseUrl, turno.id, ausente)
-                actualizarAsistencia(turno.id, ausente)
-                setAccionTurno({ mensaje: ausente ? "Turno marcado como ausente." : "Ausencia quitada." })
+                const completado = accion === "completar"
+                const ausente = accion === "ausente" || (accion === "asistencia" && !turno.ausente)
+                await registrarAsistencia(baseUrl, turno.id, ausente, completado)
+                actualizarAsistencia(turno.id, ausente, completado)
+                setAccionTurno({ mensaje: ausente ? "Turno marcado como ausente." : completado ? "Turno completado." : "Ausencia quitada." })
             }
         } catch (error) {
             setAccionTurno({ mensaje: error instanceof Error ? error.message : "No pudimos actualizar el turno.", error: true })
@@ -918,9 +892,19 @@ function AgendaPanel(props: any) {
         }
     }
 
-    const asistencia = modal && permisosModal.asistencia && <AsistenciaTurno
-        key={modal.turno.id} baseUrl={baseUrl} id={modal.turno.id} ausente={modal.turno.ausente}
-        onChange={ausente => actualizarAsistencia(modal.turno.id, ausente)} />
+    const estadoModal = !modal ? null : modal.turno.estado === "cancelado" ? "cancelar"
+        : modal.turno.ausente || modal.turno.estado === "no_asistio" ? "ausente"
+        : modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))
+            ? "completar" : null
+    const asistencia = modal && <div className="agenda-turn-status" role="group" aria-label="Estado del turno">
+        {([["completar", "Turno completo"], ["ausente", "Ausente"], ["cancelar", "Cancelado"]] as const).map(([accion, etiqueta]) => (
+            <button key={accion} type="button" data-status={accion} aria-pressed={estadoModal === accion}
+                disabled={Boolean(accionTurno.id) || (accion === "cancelar" ? !permisosModal.cancelar : !permisosModal.asistencia)
+                    || (accion === "ausente" && estadoModal === "ausente") || (accion === "completar" && modal.turno.estado === "completado" && !modal.turno.ausente)}
+                onClick={() => void ejecutarAccion(modal.turno, modal.fecha, accion)}>{etiqueta}</button>
+        ))}
+        {accionTurno.error && <p role="alert">{accionTurno.mensaje}</p>}
+    </div>
 
     const selectorSucursal = sucursales.length > 0 && <div className="agenda-actions">
         <label className="negocio-field">
@@ -966,7 +950,7 @@ function AgendaPanel(props: any) {
             </div>
 
             {modal && (calendario || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
-                comprobante={comprobante} asistencia={calendario ? undefined : asistencia} cobro={calendario ? undefined : cobro} onClose={() => setModal(null)} />}
+                comprobante={comprobante} asistencia={asistencia} cobro={calendario ? undefined : cobro} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
             {createPortal(<AnimatePresence>
@@ -1591,7 +1575,8 @@ function AgendaPanel(props: any) {
                                         </div>
                                     )}
 
-                                    <ComprobantePanel turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
+                                    {modal.turno.gestion_url && <a className="agenda-secondary-button agenda-quick-link" href={modal.turno.gestion_url} target="_blank" rel="noopener noreferrer">Link de reprogramación</a>}
+                                    <ComprobantePanel etiqueta="Comprobante" turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
 
                                     {/* Comprobante de transferencia — signed URL
                                 de corta duración, nunca URL pública. */}
@@ -1879,43 +1864,7 @@ function AgendaPanel(props: any) {
                                                             WhatsApp
                                                         </button>
                                                     )}
-                                                    <button
-                                                        onClick={handleCancelar}
-                                                        disabled={cancelando || !permisosModal.cancelar}
-                                                        title={permisosModal.motivo || undefined}
-                                                        style={{
-                                                            display: "flex",
-                                                            alignItems:
-                                                                "center",
-                                                            justifyContent:
-                                                                "center",
-                                                            gap: 8,
-                                                            padding: isMobile
-                                                                ? "14px 16px"
-                                                                : "12px 16px",
-                                                            borderRadius: 13,
-                                                            cursor: cancelando
-                                                                ? "wait"
-                                                                : "pointer",
-                                                            background:
-                                                                "#FEF2F2",
-                                                            border: "1px solid #FECACA",
-                                                            color: "#EF4444",
-                                                            fontSize: isMobile
-                                                                ? 15
-                                                                : 14,
-                                                            fontWeight: 700,
-                                                            fontFamily:
-                                                                AgendaPanel_FONT_BODY,
-                                                            opacity: cancelando
-                                                                ? 0.7
-                                                                : 1,
-                                                        }}
-                                                    >
-                                                        {cancelando
-                                                            ? "Cancelando…"
-                                                            : "Cancelar turno"}
-                                                    </button>
+
                                                 </>
                                             )}
                                             {(cancelError !== "" ||
@@ -1970,7 +1919,7 @@ function AgendaPanel(props: any) {
                 onClick={event => { if (event.target === event.currentTarget) cerrarNuevo() }}>
                 {nuevo && <form className="agenda-manual-content" onSubmit={event => {
                     event.preventDefault()
-                    handleCrearManual(nuevoConflicto)
+                    handleCrearManual()
                 }}>
                     <header>
                         <h2 id="agenda-manual-title">{nuevoOk ? "Turno agendado" : "Registrar turno"}</h2>
@@ -2040,8 +1989,8 @@ function AgendaPanel(props: any) {
                         </div>
                         {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
                         <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteCorreo === null}
-                            style={{ background: nuevoConflicto ? "#9a4b07" : "#1b6b1a" }}>
-                            {nuevoGuardando ? "Agendando…" : nuevoConflicto ? "Agendar igual" : "Agendar turno"}
+                            style={{ background: "#1b6b1a" }}>
+                            {nuevoGuardando ? "Agendando…" : "Agendar turno"}
                         </button>
                     </>}
                 </form>}

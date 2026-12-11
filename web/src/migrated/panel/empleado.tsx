@@ -483,7 +483,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const precioManual = Number(data?.servicios?.find((servicio: any) => servicio.id === manualServicio)?.precio || 0) + manualTotalProductos
     const porcentajeManual = Number(data?.perfil?.porcentaje_sena) || 30
 
-    const crearTurnoManualEmpleado = async (forzar = false) => {
+    const crearTurnoManualEmpleado = async () => {
         if (manualGuardando || !puedeRegistrarTurnos) return
         if (
             manualNombre.trim().length < 2 ||
@@ -528,23 +528,9 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     extra_ids: Object.keys(manualProductos),
                     extra_cantidades: manualProductos,
                     equipo_id: data?.perfil?.id,
-                    forzar,
                 }),
             })
             const body = await res.json().catch(() => ({}))
-            if (res.status === 409 && body.conflicto && !forzar) {
-                if (
-                    await confirmAction(
-                        body.error ||
-                            "Ya hay un turno en ese horario.", "Agendar igual", "¿Querés agendarlo igual?"
-                    )
-                ) {
-                    setManualGuardando(false)
-                    return crearTurnoManualEmpleado(true)
-                }
-                setManualError(body.error || "Ya hay un turno en ese horario.")
-                return
-            }
             if (!res.ok || !body.success)
                 throw new Error(body.error || "No se pudo agendar el turno.")
             setManualAbierto(false)

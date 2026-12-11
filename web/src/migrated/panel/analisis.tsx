@@ -11,7 +11,6 @@ type Analisis = {
     desde: string
     hasta: string
     ocupacion: { hora: number; dias: Franja[] }[]
-    ocupacionSemana?: Analisis["ocupacion"]
     clientes: { nuevos: number; recurrentes: number; sinIdentificar: number; evolucion: Punto[]; evolucionDiaria?: Punto[] }
     servicios: { ranking: { nombre: string; cantidad: number }[]; mejor: { nombre: string; margen: number } | null; porHora?: { nombre: string; margen: number } | null; conCostos?: number; turnos?: number }
     resultados: { completadas: number; canceladas: number; ausentes: number; pendientes: number }
@@ -42,17 +41,8 @@ function Tarjeta({ titulo, subtitulo, children }: { titulo: string; subtitulo: s
     </section>
 }
 
-function Ocupacion({ mensual, semanal, periodo }: { mensual: Analisis["ocupacion"]; semanal?: Analisis["ocupacion"]; periodo: string }) {
-    const [vista, setVista] = useState("mes")
-    const semana = vista === "semana" && semanal !== undefined
-    const franjas = semana ? semanal : mensual
+function Ocupacion({ franjas, periodo }: { franjas: Analisis["ocupacion"]; periodo: string }) {
     return <Tarjeta titulo="Ocupación de tu agenda" subtitulo={periodo}>
-        {semanal && <label className="analisis-ocupacion-filtro">Período de ocupación
-            <select value={vista} onChange={event => setVista(event.target.value)}>
-                <option value="mes">Mes hasta esta semana</option>
-                <option value="semana">Esta semana</option>
-            </select>
-        </label>}
         {franjas.length ? <>
             <table className="analisis-heatmap">
                 <thead><tr><th scope="col">Horario</th>{dias.map((dia, indice) =>
@@ -228,7 +218,7 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
                 <strong aria-live="polite">{mesLabel(analisis.mes)}</strong>
                 <button type="button" aria-label="Mes siguiente" disabled={cargandoMes || analisis.mes >= analisis.mesActual} onClick={() => setMes(moverMes(analisis.mes, 1))}>›</button>
             </div>
-            <Ocupacion key={analisis.mes} mensual={analisis.ocupacion} semanal={analisis.ocupacionSemana} periodo={mesLabel(analisis.mes)} />
+            <Ocupacion franjas={analisis.ocupacion} periodo={mesLabel(analisis.mes)} />
             <Fidelizacion key={analisis.mes} clientes={analisis.clientes} periodo={mesLabel(analisis.mes)} />
             <Servicios analisis={analisis} />
             <EstadoReservas analisis={analisis} />

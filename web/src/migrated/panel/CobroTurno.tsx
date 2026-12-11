@@ -5,15 +5,16 @@ import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle
 export type EstadoCobro = "total" | "sena" | "otro" | "sin_cobro"
 const etiquetas = { total: "Pago completo", sena: "Seña", otro: "Otro importe", sin_cobro: "Sin cobro" }
 
-export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, onCobro }: {
+export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, finalizado, onCobro }: {
     api: string; slug: string; token: string; id: string; precio: number; cobrado: number; computado?: number; porcentaje?: number;
-    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; onCobro: (cobrado: number, computado: number, estado: EstadoCobro) => void
+    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; onCobro: (cobrado: number, computado: number, estado: EstadoCobro) => void
 }) {
     const total = Math.round(precio * 100)
     const calculado = computado ?? cobrado
     const automatico = calculado >= total && total > 0 ? "total" : ""
     const valorGuardado = estado || automatico
-    const [modo, setModo] = useState<EstadoCobro | "">(valorGuardado)
+    const sugerido = valorGuardado || (editable && finalizado && !anulada && total > 0 ? "total" : "")
+    const [modo, setModo] = useState<EstadoCobro | "">(sugerido)
     const [importe, setImporte] = useState(estado === "otro" ? String(calculado / 100) : "")
     const [error, setError] = useState("")
     const [guardando, setGuardando] = useState(false)
@@ -23,7 +24,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
     const duracion = reducirMovimiento ? 0 : 0.2
     const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30
     const sena = Math.round(precio * tasa)
-    useEffect(() => { setModo(valorGuardado) }, [valorGuardado])
+    useEffect(() => { setModo(sugerido) }, [sugerido])
 
     async function guardar(tipo: EstadoCobro, centavos: number) {
         if (enCurso.current || !editable || (tipo === valorGuardado && centavos === calculado)) return
@@ -87,7 +88,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
                 if (modo === "otro") guardarImporte()
                 else if (modo) void guardar(modo, modo === "total" ? total : modo === "sena" ? sena : 0)
             }}>
-            <label style={AgendaPanel_labelStyle}>Estado del pago
+            <label className="agenda-payment-status" style={AgendaPanel_labelStyle}>Estado del pago
                 <select value={modo} disabled={guardando} style={AgendaPanel_inputStyle}
                     onChange={event => elegir(event.target.value as EstadoCobro)}>
                     <option value="" disabled>Elegí un estado</option>
@@ -122,6 +123,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
                     </select>
                 </label>
                 <button type="submit" className="svc-create-button" disabled={guardando}>Guardar cobro</button>
+                {modo === "total" && calculado < total && <small className="agenda-payment-status">El total se registra al guardar.</small>}
             </>}
         </form>}
         {error && <p role="alert">{error}</p>}

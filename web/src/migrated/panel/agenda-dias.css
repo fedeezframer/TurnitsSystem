@@ -103,6 +103,18 @@
 .agenda-cobro { margin-block: 12px; }
 .agenda-cobro-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .agenda-cobro-form label { display: grid; gap: 5px; color: #576957; font-size: 13px; }
+.agenda-cobro-form .agenda-payment-status { grid-column: 1 / -1; }
+.agenda-cobro-form .agenda-payment-status select { min-height: 44px; padding-inline: 12px 28px; box-sizing: border-box; }
+.agenda-appointment[data-in-progress] { background: #e9f8e9; box-shadow: inset 3px 0 #3b9f4e; }
+html[data-turnits-ui-theme="dark"] .agenda-appointment[data-in-progress] { background: #254333; }
+.agenda-turn-status { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px; }
+.agenda-turn-status button { border: 1px solid currentColor; border-radius: 9px; padding: 8px 10px; background: var(--agenda-status-bg); color: var(--agenda-status-text); font: inherit; font-weight: 650; }
+.agenda-turn-status button[data-status="completar"] { --agenda-status-bg: #e9f8e9; --agenda-status-text: #176c20; }
+.agenda-turn-status button[data-status="ausente"] { --agenda-status-bg: #fff1e4; --agenda-status-text: #9b4a0b; }
+.agenda-turn-status button[data-status="cancelar"] { --agenda-status-bg: #feeeee; --agenda-status-text: #a72727; }
+.agenda-turn-status button[aria-pressed="true"] { background: var(--agenda-status-text); color: white; opacity: 1; }
+.agenda-turn-status button:disabled:not([aria-pressed="true"]) { opacity: .55; }
+.agenda-quick-link { display: inline-flex; align-items: center; width: fit-content; text-decoration: none; margin-block: 4px; }
 .agenda-cobro-form :is(input,select) { width: 100%; min-width: 0; min-height: 38px; padding: 6px 8px; border: 1px solid #d7e5d5; border-radius: 8px; background: white; color: #244629; font: inherit; }
 .agenda-cobro-sena { align-self: end; padding-bottom: 10px; color: #576957; }
 
