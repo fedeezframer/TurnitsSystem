@@ -7227,7 +7227,6 @@ const turnosHoyDetalle = turnosData
     const clientesFrecuentes = Object.values(conteoPorCliente).filter(total => total >= 3).length;
     let clientesFieles = 0; // 5 o más turnos históricos: logro "Cliente fiel"
     Object.values(conteoPorCliente).forEach((cantidad) => {
-      if (cantidad >= 3) clientesFrecuentes++;
       if (cantidad >= 5) clientesFieles++;
     });
 
