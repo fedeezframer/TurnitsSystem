@@ -17,7 +17,7 @@ export default defineConfig(({ mode, command }) => {
     name: "turnits-public-metadata",
     transformIndexHtml: {
       order: "pre",
-      handler: html => html.replaceAll("__TURNITS_PUBLIC_ORIGIN__", siteUrl.origin).replaceAll("__TURNITS_API_ORIGIN__", apiUrl.origin).replace("<!-- TURNITS_SESSION_STARTUP -->", sessionStartupHtml(startupApiUrl)).replace("<!-- TURNITS_STARTUP_PRELOADER -->", startupPreloaderHtml()),
+      handler: html => html.replaceAll("__TURNITS_PUBLIC_ORIGIN__", siteUrl.origin).replaceAll("__TURNITS_API_ORIGIN__", apiUrl.origin).replace("<!-- TURNITS_SESSION_STARTUP -->", sessionStartupHtml(startupApiUrl, mode === "native")).replace("<!-- TURNITS_STARTUP_PRELOADER -->", startupPreloaderHtml(mode === "native")),
     },
   }, {
     name: "turnits-session-module-preload",

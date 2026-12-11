@@ -197,7 +197,7 @@ export default function Register({
       if (mounted.current) setBusy(false);
     }
   }
-  function saveSession(result: any) {
+  async function saveSession(result: any) {
     const consumer =
       result.rol === "consumidor" && result.tipo_cuenta === "usuario";
     if (
@@ -235,6 +235,10 @@ export default function Register({
     setFields((values) => ({ ...values, password: "" }));
     const requestedReturn = new URLSearchParams(window.location.search).get("volver") || "";
     const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin);
+    if (appConfig.nativeBusinessApp) {
+      const { requestFirstSessionPermissions } = await import("../shared/native-session-permissions");
+      await requestFirstSessionPermissions();
+    }
     window.location.replace(
       consumer ? messagesReturn || "/browse" : `/panel/${encodeURIComponent(result.slug)}`,
     );
@@ -256,7 +260,7 @@ export default function Register({
           ...(type === "usuario" ? { registro_id: registrationId } : {}),
         },
       );
-      if (mounted.current) saveSession(result);
+      if (mounted.current) await saveSession(result);
     } catch (e) {
       if (mounted.current)
         setError(

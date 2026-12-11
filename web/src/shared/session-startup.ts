@@ -21,7 +21,8 @@ export type SessionVerification = {
   } | null;
 };
 
-export function planRecoveryPath(search = "") {
+export function planRecoveryPath(search = "", native = false) {
+  if (native) return "/plan-vencido";
   const status = new URLSearchParams(search).get("status");
   if (!status?.startsWith("renovacion_")) return "/plan-vencido";
   const query = new URLSearchParams({ seccion: "plan", motivo: "vencido" });
@@ -50,6 +51,20 @@ export function selectStoredSession(): StoredSession | null {
   }
   const now = Math.floor(Date.now() / 1000);
   return sessions.sort((a, b) => b.iat - a.iat).find(session => !session.exp || session.exp > now) || null;
+}
+
+export function clearStoredBusinessSession() {
+  for (const key of ["access_token", "user_token", "token", "auth_token", "turnits_token",
+    "account_type", "user_slug", "auth_slug", "slug", "business_name", "user_email"]) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+}
+
+export function isVerifiedBusinessPlanState(session: StoredSession, response: SessionVerification, expired: boolean) {
+  const data = response.data;
+  return response.ok && data?.active === true && data.slug === session.slug &&
+    (!session.role || session.role === "owner") && (!data.rol || data.rol === "owner") &&
+    data.suscripcion?.vencida === expired;
 }
 
 export async function verifyStoredSession(apiUrl: string, token: string): Promise<SessionVerification> {
@@ -92,9 +107,9 @@ export function takeStartupVerification(session: StoredSession, apiUrl: string) 
     : verifyStoredSession(apiUrl, session.token);
 }
 
-export function sessionStartupHtml(apiUrl: string) {
+export function sessionStartupHtml(apiUrl: string, native = false) {
   const api = JSON.stringify(apiUrl).replace(/</g, "\\u003c");
-  return `<script>(()=>{if(!/^\\/app\\/?$/i.test(location.pathname))return;const select=${selectStoredSession.toString()};const verify=${verifyStoredSession.toString()};const session=select();if(!session)return;const apiUrl=${api};const request=verify(apiUrl,session.token);void request.catch(()=>{});window.__turnitsSessionStartup={token:session.token,role:session.role,apiUrl,request};})()</script>`;
+  return `<script>(()=>{if(!/^\\/app\\/?$/i.test(location.pathname)&&!(${native}&&location.pathname==="/"))return;const select=${selectStoredSession.toString()};const verify=${verifyStoredSession.toString()};const session=select();if(!session)return;const apiUrl=${api};const request=verify(apiUrl,session.token);void request.catch(()=>{});window.__turnitsSessionStartup={token:session.token,role:session.role,apiUrl,request};})()</script>`;
 }
 
 export function sessionPreloadHtml(assets: { panel: string[]; browse: string[] }) {

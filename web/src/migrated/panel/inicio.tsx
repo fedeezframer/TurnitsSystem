@@ -1224,7 +1224,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
 
     // ── Web Push: chequeo inicial (¿ya está suscripto este navegador?) ──
     useEffect(() => {
-        if (!mostrarBotonPush) return
+        if (!mostrarBotonPush || appConfig.nativeBusinessApp) return
         let cancelado = false
 
         async function chequear() {
@@ -1394,7 +1394,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
         estadoPush === "activando" || estadoPush === "desactivando"
     const requierePwaIOS = estadoPush === "requiere_pwa_ios"
     const mostrarPush =
-        mostrarBotonPush &&
+        !appConfig.nativeBusinessApp && mostrarBotonPush &&
         estadoPush !== "cargando" &&
         estadoPush !== "no_soportado"
 

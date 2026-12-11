@@ -6,10 +6,20 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "npm run check && vite build && node scripts/check-panel-startup.mjs && node scripts/check-content-security.mjs",
+    "build:native": "npm run check && vite build --mode native && node scripts/prune-native-assets.mjs && node scripts/check-panel-startup.mjs && node scripts/check-content-security.mjs",
+    "native:sync": "npm run build:native && cap sync android",
+    "native:sync:ios": "npm run build:native && cap sync ios",
+    "native:open": "cap open android",
+    "native:open:ios": "cap open ios",
     "preview": "vite preview --host 127.0.0.1",
     "check": "tsc --noEmit && node scripts/check-migration.mjs && node scripts/check-map-assets.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/inappbrowser": "^5.0.0",
+    "@capacitor/ios": "^9.0.0",
     "@maplibre/maplibre-gl-leaflet": "0.1.4",
     "framer-motion": "^12.0.0",
     "jspdf": "4.2.1",
@@ -22,6 +32,8 @@
     "react-router": "^7.0.0"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.0.0",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^24.19.2",
     "@types/react": "^18.3.0",

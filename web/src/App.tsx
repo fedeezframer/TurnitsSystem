@@ -1,9 +1,8 @@
 import React, { lazy, Suspense } from "react"
 import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-router"
 import { appConfig } from "./config"
-import Receipt from "./pages/Receipt"
 import ResetPassword from "./pages/ResetPassword"
-import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
+import BrandPreloader, { NativePanelPreloaderOnResume, PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
 import AgendaClosed, { MissingPage } from "./pages/AgendaClosed"
@@ -13,6 +12,7 @@ import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreference
 import { selectStoredSession } from "./shared/session-startup"
 
 const Login = lazy(() => import("./migrated/Login"))
+const Receipt = lazy(() => import("./pages/Receipt"))
 const Register = lazy(() => import("./migrated/Register"))
 const Browse = lazy(loadBrowse)
 const Booking = lazy(() => import("./migrated/Booking"))
@@ -22,6 +22,7 @@ const Legal = lazy(() => import("./pages/Legal"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
 const Store = lazy(() => import("./pages/Store"))
 const ExpiredPlan = lazy(() => import("./pages/ExpiredPlan"))
+const NativeExpiredPlan = lazy(() => import("./pages/NativeExpiredPlan"))
 const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
 const AnimationTest = lazy(() => import("./pages/AnimationTest"))
@@ -133,6 +134,20 @@ function BusinessRegisterRedirect() {
 export default function App() {
   const location = useLocation()
   const loginType = new URLSearchParams(location.search).get("tipo")
+  React.useEffect(() => {
+    if (!appConfig.nativeBusinessApp) return
+    const openExternal = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return
+      const url = new URL(link.href, window.location.href)
+      if (!["https:", "http:"].includes(url.protocol) || url.origin === window.location.origin) return
+      event.preventDefault()
+      void import("@capacitor/browser").then(({ Browser }) => Browser.open({ url: url.href }))
+        .catch(() => window.open(url.href, "_blank", "noopener,noreferrer"))
+    }
+    document.addEventListener("click", openExternal, true)
+    return () => document.removeEventListener("click", openExternal, true)
+  }, [])
   React.useLayoutEffect(() => {
     const view = location.pathname.startsWith("/panel") ? "panel" : location.pathname === "/app/cuenta" ? "account" : ""
     applyAccountAppearance(storedAccountAppearance(), view)
@@ -146,7 +161,7 @@ export default function App() {
     return () => controller.abort()
   }, [location.pathname])
   return <Suspense fallback={<BrandPreloader />}>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
-    <Route path="/" element={<Home />} />
+    <Route path="/" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Home />} />
     <Route path="/login" element={!appConfig.consumerAccountsEnabled && loginType === "usuario" ? <Navigate to="/" replace /> : <Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
     <Route path="/registro" element={<BusinessRegisterRedirect />} />
     <Route path="/registro/negocio" element={<RegisterPage accountType="negocio" />} />
@@ -157,7 +172,7 @@ export default function App() {
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/app/cuenta" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
-    <Route path="/plan-vencido" element={<ExpiredPlan />} />
+    <Route path="/plan-vencido" element={appConfig.nativeBusinessApp ? <NativeExpiredPlan /> : <ExpiredPlan />} />
     <Route path="/renovar" element={<LegacyRenewalRedirect />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
@@ -188,5 +203,5 @@ export default function App() {
     {/* turnits.com/{slug}: las rutas fijas de arriba tienen prioridad sobre este comodín. */}
     <Route path="/:slug" element={<PublicBookingLoading><BusinessLanding /></PublicBookingLoading>} />
     <Route path="*" element={<MissingPage />} />
-  </Routes><StartupRouteReady /></Suspense>
+  </Routes><StartupRouteReady />{appConfig.nativeBusinessApp && <NativePanelPreloaderOnResume />}</Suspense>
 }

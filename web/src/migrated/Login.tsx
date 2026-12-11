@@ -366,7 +366,7 @@ export default function LoginApp(props: Props) {
         setSuccess(false)
         setPassword("")
     }
-    function finishLogin(result: any) {
+    async function finishLogin(result: any) {
         const consumer = result.rol === "consumidor" && result.tipo_cuenta === "usuario"
         const slug = String(result.slug || "")
             .trim()
@@ -411,7 +411,11 @@ export default function LoginApp(props: Props) {
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
         const accountReturn = !consumer && ["/renovar", "/planes"].includes(requestedReturn) ? requestedReturn
             : !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?origen=ios" || requestedReturn === "/app/cuenta?origen=ios-universal" || requestedReturn === "/app/cuenta?seccion=datos" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
-            : !consumer && result.redirect === "renovar" ? planRecoveryPath() : ""
+            : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp) : ""
+        if (appConfig.nativeBusinessApp) {
+            const { requestFirstSessionPermissions } = await import("../shared/native-session-permissions")
+            await requestFirstSessionPermissions()
+        }
         window.location.replace(
             `${window.location.origin}${result.es_admin ? "/internal" : accountReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )
@@ -445,7 +449,7 @@ export default function LoginApp(props: Props) {
                 throw new Error(
                     result?.error || "No pudimos iniciar sesión con Google."
                 )
-            finishLogin(result)
+            await finishLogin(result)
         } catch (error) {
             setMessage(
                 controller.signal.aborted
@@ -534,7 +538,7 @@ export default function LoginApp(props: Props) {
                 )
                 return
             }
-            finishLogin(result)
+            await finishLogin(result)
         } catch (error) {
             setMessage(
                 controller.signal.aborted

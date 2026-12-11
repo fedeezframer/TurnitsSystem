@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
+import { appConfig } from "../config";
 export const STREET_ATTRIBUTION =
   '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 
@@ -39,7 +40,7 @@ export function streetMapStyle(sourceUrl: string): StyleSpecification {
     name: "Turnits · Calles",
     glyphs: new URL(
       "/maps/fonts/{fontstack}/{range}.pbf",
-      window.location.origin,
+      appConfig.nativeBusinessApp ? appConfig.siteUrl : window.location.origin,
     ).href
       .replaceAll("%7B", "{")
       .replaceAll("%7D", "}"),

@@ -7,12 +7,13 @@ import {
 } from "pmtiles";
 import { addProtocol } from "maplibre-gl";
 import manifest from "../generated/argentina-map.json";
+import { appConfig } from "../config";
 
 // One standard PMTiles archive, stored in bounded files so data updates do not
 // require Git LFS or a separate map service. Only the requested byte ranges load.
 export class LocalMapSource implements Source {
   private parts: FetchSource[];
-  constructor(private origin = window.location.origin) {
+  constructor(private origin = appConfig.nativeBusinessApp ? appConfig.siteUrl : window.location.origin) {
     this.parts = manifest.parts.map(
       (part) => new FetchSource(new URL(part.path, origin).href),
     );

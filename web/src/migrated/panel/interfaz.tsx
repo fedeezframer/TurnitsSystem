@@ -846,7 +846,7 @@ function TurnitsBetaInstallPrompt({
 
     React.useEffect(() => {
         if (
-            false ||
+            appConfig.nativeBusinessApp ||
             typeof window === "undefined"
         )
             return

@@ -1,4 +1,5 @@
 import { planRecoveryPath, selectStoredSession, verifyStoredSession } from "../../shared/session-startup"
+import { registerNativePush } from "../../shared/native-push"
 import { useNavigate } from "react-router"
 import * as React from "react"
 import BrandPreloader from "../../components/BrandPreloader"
@@ -31,6 +32,20 @@ function TurnitsPanel_SessionRouter(props: any) {
     } | null>(null)
     const [error, setError] = React.useState("")
     const [intento, setIntento] = React.useState(0)
+    React.useEffect(() => {
+        if (!sesion || !appConfig.nativeBusinessApp) return
+        let pending = false
+        const register = () => {
+            if (pending || document.hidden) return
+            pending = true
+            void registerNativePush()
+                .catch(() => console.warn("No se pudo activar el registro de notificaciones de iOS."))
+                .finally(() => { pending = false })
+        }
+        register()
+        document.addEventListener("visibilitychange", register)
+        return () => document.removeEventListener("visibilitychange", register)
+    }, [sesion])
     React.useEffect(() => {
         let alive = true
         let checking = false
@@ -83,7 +98,7 @@ function TurnitsPanel_SessionRouter(props: any) {
                         if (response.data.slug) {
                             try { localStorage.setItem("user_slug", response.data.slug) } catch {}
                         }
-                        void navigate(planRecoveryPath(window.location.search), { replace: true })
+                        void navigate(planRecoveryPath(window.location.search, appConfig.nativeBusinessApp), { replace: true })
                         return
                     }
                     deadline = response.data.suscripcion?.vencimiento_en ?? null
