@@ -2,6 +2,11 @@ name: Turnits Negocios - TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_web_commit:
+        description: Commit currently live on the production website (optional verification)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -19,8 +24,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: bab28caaf239c55d0e8d7c21fabf533691cf2441
+          ref: refs/heads/codex/local-branch-location-ui
           persist-credentials: false
+      - name: Verify production web source
+        env:
+          EXPECTED_WEB_COMMIT: ${{ inputs.expected_web_commit }}
+        run: |
+          set -euo pipefail
+          source_commit="$(git rev-parse HEAD)"
+          if [[ -n "$EXPECTED_WEB_COMMIT" && "$EXPECTED_WEB_COMMIT" != "$source_commit" ]]; then
+            echo "::error::The checked-out web commit does not match the expected production deployment."
+            exit 1
+          fi
+          printf 'Production web commit: `%s`\n' "$source_commit" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -31,6 +47,7 @@ jobs:
         run: |
           npm ci
           npm run native:sync:ios
+          test -n "$(find ios/App/App/public/assets -name 'analisis-*.js' -print -quit)"
       - name: Install distribution signing assets
         env:
           CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
