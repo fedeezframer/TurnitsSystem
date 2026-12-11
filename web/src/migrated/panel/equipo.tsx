@@ -351,10 +351,12 @@ function TeamManager_TmInput({
 }
 
 async function respuestaEquipo(res: Response) {
-    if (!res.ok) throw new Error("No se pudo completar el cambio (" + res.status + ").")
-    if (!res.headers.get("content-type")?.includes("application/json")) throw new Error("Respuesta inesperada del servidor.")
-    const data = await res.json()
-    if (!data.success) throw new Error(data.error || "No se pudo completar la solicitud.")
+    const esJson = res.headers.get("content-type")?.includes("application/json")
+    const data = esJson ? await res.json().catch(() => null) : null
+    const detalle = typeof data?.error === "string" ? data.error.trim() : ""
+    if (!res.ok) throw new Error(detalle || "No se pudo completar el cambio (" + res.status + ").")
+    if (!data) throw new Error("Respuesta inesperada del servidor.")
+    if (!data.success) throw new Error(detalle || "No se pudo completar la solicitud.")
     return data
 }
 
@@ -1896,8 +1898,6 @@ function TeamManager(props: any) {
                 }),
             })
             const data = await respuestaEquipo(res)
-            if (!res.ok || !data.success)
-                throw new Error(data.error || `Error ${res.status}`)
             setEquipo((p) => [...p, data.miembro])
             setAviso(
                 form.login_email.trim()
@@ -1950,8 +1950,6 @@ function TeamManager(props: any) {
                 }),
             })
             const data = await respuestaEquipo(res)
-            if (!res.ok || !data.success)
-                throw new Error(data.error || `Error ${res.status}`)
             setEquipo((p) =>
                 p.map((m) => (m.id === editando.id ? data.miembro : m))
             )
