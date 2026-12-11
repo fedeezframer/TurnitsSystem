@@ -16,6 +16,17 @@
     min-block-size: 44px;
     font-size: 16px !important;
 }
-@media (max-width: 480px) {
-    .panel-date-time-row { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) {
+    .panel-date-time-row {
+        grid-template-columns: repeat(2, minmax(0, 45%));
+        justify-content: space-between;
+        column-gap: 0;
+    }
+    .panel-date-time-row input:is([type="date"], [type="time"]) {
+        padding-inline: 6px !important;
+    }
+    .panel-date-time-row input::-webkit-date-and-time-value {
+        min-width: 0;
+        text-align: start;
+    }
 }
