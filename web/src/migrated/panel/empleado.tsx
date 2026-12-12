@@ -18,7 +18,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { AgendaPanel_hoyISO, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_money } from "./common"
 import { MenuFooterMiembro, NotificacionesFlotantes } from "./cuenta"
 import { TurnitsBetaInstallPrompt, TurnitsGlobalSaveBar, QrFlotante } from "./interfaz"
-import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
+import { AmbientOrbs, BrandMark, NavButton, NavSubsection, BottomNavIcon, BottomNavMore } from "./navigation"
 import { TurnitsDashboard_Content } from "./dashboard"
 import "./design-refresh.css"
 
@@ -137,6 +137,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [menuMobileAbierto, setMenuMobileAbierto] = React.useState(false)
     const [mostrarNotificaciones, setMostrarNotificaciones] =
         React.useState(false)
+    const [menuAgendaAbierto, setMenuAgendaAbierto] = React.useState(false)
     const [vistaAgenda, setVistaAgenda] = React.useState<"calendario" | "turnos">("turnos")
     const rootRef = React.useRef<HTMLDivElement>(null)
     const isMobile = ancho < 860
@@ -359,6 +360,17 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     }
     const items = NAV_ITEMS.filter(item => secciones[item.id as keyof typeof secciones])
         .map(item => item.id === "equipo" ? { ...item, label: "Mi sucursal" } : item)
+    const enlacesAgenda = [
+        { id: "calendario", label: "Calendario", icon: "/assets/panel-nav/agenda-calendar.svg" },
+        { id: "turnos", label: "Turnos", icon: "/assets/panel-nav/agenda-appointments.svg" },
+    ] as const
+    const submenuAgenda = () => enlacesAgenda.map(({id, label, icon}) =>
+        <NavSubsection key={id} label={label} icon={icon} selected={tab === "agenda" && vistaAgenda === id}
+            onClick={() => {
+                setVistaAgenda(id)
+                navegarA("agenda")
+                setMenuMobileAbierto(false)
+            }} />)
     const opcionesMobile = items.filter(item => !["inicio", "agenda", "servicios"].includes(item.id))
     const avisoSoloLectura: React.CSSProperties = {
         ...card,
@@ -472,7 +484,13 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             flex: 1,
                         }}
                     >
-                        {items.map((item) => (
+                        {items.map((item) => item.id === "agenda" ? (
+                            <div key={item.id}>
+                                <NavButton item={item} active={tab === "agenda"} accentColor={accentColor} navIconos={navIconos}
+                                    showChevron chevronDown={menuAgendaAbierto} onClick={() => setMenuAgendaAbierto(abierto => !abierto)} />
+                                {menuAgendaAbierto && <div style={{ paddingLeft: 16 }}>{submenuAgenda()}</div>}
+                            </div>
+                        ) : (
                             <NavButton
                                 key={item.id}
                                 item={item}
@@ -619,12 +637,6 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         />
                     ) : tab === "agenda" ? (
                         <section aria-label="Mi agenda">
-                            <div className="svc-toolbar-filters" role="group" aria-label="Vista de agenda">
-                                <button type="button" className={"svc-filter-button" + (vistaAgenda === "calendario" ? " is-active" : "")}
-                                    aria-pressed={vistaAgenda === "calendario"} onClick={() => setVistaAgenda("calendario")}>Calendario</button>
-                                <button type="button" className={"svc-filter-button" + (vistaAgenda === "turnos" ? " is-active" : "")}
-                                    aria-pressed={vistaAgenda === "turnos"} onClick={() => setVistaAgenda("turnos")}>Turnos</button>
-                            </div>
                             {data?.perfil?.id && <AgendaPanel baseUrl={api} accentColor={accentColor} vista={vistaAgenda}
                                 empleado={{ id: data.perfil.id, slug, token, puedeCrear: puedeRegistrarTurnos }} />}
                         </section>
@@ -830,7 +842,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 id="agenda"
                                 active={tab === "agenda"}
                                 accentColor={accentColor}
-                                onClick={() => navegarA("agenda")}
+                                onClick={() => setMenuMobileAbierto(true)}
                                 navIconos={navIconos}
                             />
                             <BottomNavMore
@@ -917,6 +929,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                             gap: 4,
                                         }}
                                     >
+                                        {submenuAgenda()}
                                         {opcionesMobile.map((item) => (
                                             <NavButton
                                                 key={item.id}

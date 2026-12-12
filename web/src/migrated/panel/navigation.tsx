@@ -409,3 +409,25 @@ export {
   NavGlyph,
   NavButton,
 };
+
+export function NavSubsection({ label, icon, selected, onClick }: { label: string; icon: string; selected: boolean; onClick: () => void }) {
+    return <button
+            type="button"
+        onClick={onClick}
+        aria-current={selected ? "page" : undefined}
+        style={{
+            display: "flex", alignItems: "center", gap: 10, width: "100%",
+            padding: "11px 8px", border: 0, borderRadius: 8,
+            background: "transparent", color: selected ? "#176b24" : "#2b342d",
+            fontFamily: "inherit", fontSize: 14, fontWeight: selected ? 600 : 450,
+            lineHeight: 1.2, textAlign: "left", cursor: "pointer",
+        }}
+    >
+        <span aria-hidden="true" style={{
+            width: 18, height: 18, flexShrink: 0, backgroundColor: "currentColor",
+            WebkitMask: `url(${icon}) center / contain no-repeat`,
+            mask: `url(${icon}) center / contain no-repeat`,
+        }} />
+        {label}
+    </button>
+}
