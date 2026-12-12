@@ -4469,7 +4469,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       const ajuste = await ajusteCompletarTurno(turnoExistente, slugClean, req.sucursalAdmin?.id);
       if (ajuste) updateData.ajuste_cobro = ajuste;
     }
-    if (req.auth?.rol === "empleado" && !req.sucursalAdmin && estado === "cancelado") updateData.pago_estado = "rechazado";
+    if (req.auth?.rol === "empleado" && !req.sucursalAdmin && estado === "cancelado" && turnoExistente.pago_estado !== "aprobado") updateData.pago_estado = "rechazado";
     if (notas !== undefined) updateData.notas = notas;
     if (equipoAsignado !== undefined) {
       updateData.equipo_id     = equipoAsignado.id;
