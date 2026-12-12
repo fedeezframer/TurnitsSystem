@@ -1037,7 +1037,7 @@ async function requireAuth(req, res, next) {
         catch (error) {
           return res.status(error.status || 500).json({ success: false, error: error.publicMessage || "No se pudo verificar el acceso a la sucursal." });
         }
-      } else if (!req.path.startsWith("/empleado/") && !puedeGestionarPush && !puedeAprobarTurnoPropio && !puedeCrearTurnoManualPropio && !/^\/sesion\/panel\//.test(req.path)) {
+      } else if (!req.path.startsWith("/empleado/") && !puedeGestionarPush && !puedeAprobarTurnoPropio && !puedeCrearTurnoManualPropio && !(req.method === "GET" && /^\/agenda\/[^/]+$/.test(req.path)) && !/^\/sesion\/panel\//.test(req.path)) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       return next();
@@ -4845,6 +4845,12 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, error: "Fecha inválida." });
     }
 
+    const equipoPropio = req.empleado && !req.sucursalAdmin ? req.empleado.id : null;
+    const turnosVisibles = (fields) => {
+      const query = branchPanel.from(req, "turnos").select(fields).eq("slug", slug);
+      return equipoPropio ? query.eq("equipo_id", equipoPropio) : query;
+    };
+
     const agendaFields = [
       "id", "created_at", "fecha_pago", "fecha", "hora", "nombre", "apellido",
       "servicio_nombre", "servicio_id", "promocion", "equipo_id", "equipo_nombre", "sucursal_id",
@@ -4856,8 +4862,8 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const vistaTurnos = req.query.vista === "turnos";
     const incluirEstados = vistaTurnos && req.query.estados === "1";
     const historial = vistaTurnos && req.query.historial === "1";
-    const turnosAgenda = branchPanel.from(req, "turnos").select(agendaFields)
-      .eq("slug", slug).order("fecha", { ascending: true }).order("hora", { ascending: true });
+    const turnosAgenda = turnosVisibles(agendaFields)
+      .order("fecha", { ascending: true }).order("hora", { ascending: true });
     if (!incluirEstados) turnosAgenda.neq("estado", "cancelado");
     const rangoAgenda = fechaConsulta
       ? turnosAgenda.eq("fecha", fechaConsulta)
@@ -4874,19 +4880,20 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       }
     })() : rangoAgenda;
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-    const recentPayments = !historial && !fechaConsulta && vistaTurnos ? branchPanel.from(req, "turnos").select(agendaFields)
-      .eq("slug", slug).lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
+    const recentPayments = !historial && !fechaConsulta && vistaTurnos ? turnosVisibles(agendaFields)
+      .lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
       .gte("fecha_pago", since).order("fecha_pago", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
     const ayer = sumarDiasISO(hoyISO, -1);
-    const historicoEstados = !historial && !fechaConsulta && incluirEstados ? branchPanel.from(req, "turnos").select(agendaFields)
-      .eq("slug", slug).gte("fecha", since.slice(0, 10)).lt("fecha", hoyISO)
+    const historicoEstados = !historial && !fechaConsulta && incluirEstados ? turnosVisibles(agendaFields)
+      .gte("fecha", since.slice(0, 10)).lt("fecha", hoyISO)
       .or("estado.in.(cancelado,no_asistio),ausente.eq.true,and(fecha.gte." + ayer + ",estado.in.(confirmado,completado))")
       .order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(100) : Promise.resolve({ data: [] });
     const pendingReschedules = branchPanel.from(req, "reprogramaciones")
-      .select("turno_id, fecha_propuesta, hora_propuesta, id")
+      .select("turno_id, fecha_propuesta, hora_propuesta, id" + (equipoPropio ? ",turnos!inner(equipo_id)" : ""))
       .eq("slug", slug).eq("estado", "pendiente");
+    if (equipoPropio) pendingReschedules.eq("turnos.equipo_id", equipoPropio);
     const solicitado = !fechaConsulta && UUID_REGEX.test(String(req.query.turno_id || ""))
-      ? branchPanel.from(req, "turnos").select(agendaFields).eq("slug", slug).eq("id", req.query.turno_id)
+      ? turnosVisibles(agendaFields).eq("id", req.query.turno_id)
         .neq("estado", "cancelado").maybeSingle() : Promise.resolve({ data: null });
     const [future, recent, historico, { data: pendientesReprog }, seleccionado] = await Promise.all([
       upcoming, recentPayments, historicoEstados, pendingReschedules, solicitado,
