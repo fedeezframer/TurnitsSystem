@@ -1,3 +1,4 @@
+import { prepareApple, linkAppleWeb } from "../shared/web-apple-sign-in"
 import { InlineLoading } from "../components/LoadingRunner"
 import { appConfig } from "../config"
 import * as React from "react"
@@ -246,7 +247,28 @@ export default function LoginApp(props: Props) {
         height: number
         top: number
     } | null>(null)
+    const leaving = React.useRef(false)
     const busy = React.useRef(false)
+    const [appleLogin, setAppleLogin] = React.useState<Awaited<ReturnType<typeof prepareApple>> | null>(null)
+    const [appleError, setAppleError] = React.useState("")
+    const [appleAttempt, setAppleAttempt] = React.useState(0)
+    React.useEffect(() => {
+        if (appConfig.nativeBusinessApp || recover || accountType !== "negocio") return
+        let active = true
+        setAppleLogin(null)
+        setAppleError("")
+        const timer = window.setTimeout(() => {
+            prepareApple(apiUrl).then(login => {
+                if (active) setAppleLogin(() => login)
+            }).catch(error => {
+                if (active) setAppleError(error instanceof Error ? error.message : "No pudimos cargar Apple.")
+            })
+        }, 0)
+        const refresh = window.setInterval(() => {
+            if (!busy.current && !document.hidden) setAppleAttempt(n => n + 1)
+        }, 240000)
+        return () => { active = false; clearTimeout(timer); clearInterval(refresh) }
+    }, [apiUrl, appleAttempt, recover, accountType])
     const request = React.useRef<AbortController | null>(null)
     const accesoNativo = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" &&
         import.meta.env.VITE_IOS_SOCIAL_LOGIN_ENABLED === "true"
@@ -332,8 +354,13 @@ export default function LoginApp(props: Props) {
                 window.clearTimeout(setupTimeout)
             }
         }
-        void setup()
+        const start = window.setTimeout(() => void setup(), 0)
+        const renew = window.setInterval(() => {
+            if (!busy.current && !document.hidden && document.hasFocus()) setGoogleAttempt(n => n + 1)
+        }, 240000)
         return () => {
+            clearTimeout(start)
+            clearInterval(renew)
             active = false
             window.clearTimeout(setupTimeout)
             controller.abort()
@@ -428,6 +455,7 @@ export default function LoginApp(props: Props) {
         window.location.replace(
             `${window.location.origin}${result.es_admin ? "/internal" : accountReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )
+        leaving.current = true
     }
     async function authenticateApple() {
         if (busy.current) return
@@ -436,11 +464,13 @@ export default function LoginApp(props: Props) {
         setMessage("")
         setSuccess(false)
         try {
-            const { signInWithAppleOnIOS } = await import("../shared/native-apple-sign-in")
-            const result = await signInWithAppleOnIOS(apiUrl)
+            const result = accesoNativo
+                ? await (await import("../shared/native-apple-sign-in")).signInWithAppleOnIOS(apiUrl)
+                : await appleLogin?.()
             if (!result) return
             if (result.code === "apple_registration_required") {
                 startSocialRegistration(registrationHref, "apple", result)
+                leaving.current = true
                 return
             }
             if (!result.success) throw new Error(result.error || "No pudimos iniciar sesión con Apple.")
@@ -448,8 +478,11 @@ export default function LoginApp(props: Props) {
         } catch (error) {
             setMessage(error instanceof Error ? error.message : "No pudimos iniciar sesión con Apple.")
         } finally {
-            busy.current = false
-            setLoading(false)
+            if (!leaving.current) {
+                busy.current = false
+                setLoading(false)
+                if (!accesoNativo) setAppleAttempt(n => n + 1)
+            }
         }
     }
     async function authenticateGoogle(credential?: string, nonce?: string) {
@@ -468,6 +501,7 @@ export default function LoginApp(props: Props) {
                 if (!result) return
                 if (result.code === "google_registration_required") {
                     startSocialRegistration(registrationHref, "google", result)
+                    leaving.current = true
                     return
                 }
                 if (!result.success) throw new Error(result.error || "No pudimos iniciar sesión con Google.")
@@ -487,6 +521,7 @@ export default function LoginApp(props: Props) {
             const result = await response.json().catch(() => null)
             if (result?.code === "google_registration_required") {
                 startSocialRegistration(registrationHref, "google", result)
+                leaving.current = true
                 return
             }
             if (!response.ok || !result?.success)
@@ -506,8 +541,7 @@ export default function LoginApp(props: Props) {
         } finally {
             window.clearTimeout(timeout)
             request.current = null
-            busy.current = false
-            setLoading(false)
+            if (!leaving.current) { busy.current = false; setLoading(false) }
         }
     }
     googleCallback.current = (credential, nonce) => {
@@ -583,8 +617,8 @@ export default function LoginApp(props: Props) {
                 return
             }
             if (registroSocial?.provider === "apple") {
-                const { linkAppleOnIOS } = await import("../shared/native-apple-sign-in")
-                await linkAppleOnIOS(apiUrl, registroSocial.ticket, result.token)
+                if (accesoNativo) await (await import("../shared/native-apple-sign-in")).linkAppleOnIOS(apiUrl, registroSocial.ticket, result.token)
+                else await linkAppleWeb(apiUrl, registroSocial.ticket, result.token)
                 clearSocialRegistration()
             }
             await finishLogin(result)
@@ -601,8 +635,7 @@ export default function LoginApp(props: Props) {
         } finally {
             window.clearTimeout(timeout)
             request.current = null
-            busy.current = false
-            setLoading(false)
+            if (!leaving.current) { busy.current = false; setLoading(false) }
         }
     }
     const rootStyle: React.CSSProperties = canvas
@@ -862,7 +895,7 @@ export default function LoginApp(props: Props) {
                         </button>
                     </div>}
                     {!recover && !appConfig.nativeBusinessApp && (
-                        <div className="tt-login-v2-google-area">
+                        <div className="tt-login-v2-google-area tt-login-v2-native-social">
                             <>
                                 <div className="tt-login-v2-google-divider">
                                     <span>o</span>
@@ -881,6 +914,14 @@ export default function LoginApp(props: Props) {
                                     canvas ? <p className="tt-login-v2-google-status">Continuar con Google · disponible en vista previa</p>
                                         : <InlineLoading label="Cargando Google…" size="small" />
                                 )}
+                                {accountType === "negocio" && <>
+                                    <button type="button" className="tt-login-v2-primary" style={{width:"100%",maxWidth:340,justifySelf:"center"}} disabled={loading || (!appleLogin && !appleError)}
+                                        onClick={() => appleError ? setAppleAttempt(n => n + 1) : void authenticateApple()}>
+                                        <svg aria-hidden="true" width="18" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M17.1 1c.2 2.4-1.9 5-4.5 5 .01-2.5 2.1-4.8 4.5-5ZM20 17.5c-.6 1.5-2.5 5.2-4.6 5.2-1.1 0-2-.8-3.5-.8-1.6 0-2.5.8-3.6.8C6 22.7 2 16.6 2 12c0-3.6 2.4-6 5.4-6 1.6 0 3.1 1 4.1 1s2.8-1.2 4.6-1.2c1.9 0 3.5.9 4.4 2.3-4 2.4-3.7 7.5.5 9.4Z"/></svg>
+                                        Continuar con Apple
+                                    </button>
+                                    {appleError && <p role="status" className="tt-login-v2-google-status">{appleError}</p>}
+                                </>}
                                 {googleError && (
                                     <>
                                         <p

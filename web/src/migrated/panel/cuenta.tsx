@@ -934,7 +934,20 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             heading?.scrollIntoView({ block: "start" })
         }
     }, [inline, reductionOverlay, isCheckout, isSuccess, metodoActual, avisoPlan, gestionRenovacion])
+    const premio = cuenta?.premio_basico
+    async function canjearPremio() {
+        const equipo = cuenta?.reducciones?.basico?.miembros_a_eliminar || []
+        const aviso = equipo.length ? " Se eliminarán del equipo " + equipo.map((m: { nombre: string }) => m.nombre).join(", ") + "." : ""
+        if (!window.confirm("Vas a activar " + premio.dias + " días de Básico sin cargo desde hoy. Se cancelará la renovación automática si está activa y se aplicarán los límites de Básico." + aviso + " Al terminar el regalo pasarás a Gratis. ¿Confirmás el canje?")) return
+        await request(subscriptionPath + "/canjear-basico", { confirmar: true })
+        window.location.replace("/panel/" + encodeURIComponent(slug))
+    }
     const planCards = <>
+                {!guest && premio && (cuenta.vencida || cuenta.plan === "gratis") && <section style={{ background: "#edf8ed", color: "#16451d", borderRadius: 16, padding: 20, marginBottom: 24, textAlign: "center" }}>
+                    <strong>Ganaste {premio.dias} días de Básico por referidos</strong>
+                    <p style={{ margin: "10px 0 16px" }}>{cuenta.vencida ? "Podés renovar tu plan abajo y guardar el regalo o usarlo hoy sin pagar." : "Usá tu regalo hoy sin pagar."}</p>
+                    <button type="button" disabled={busy} style={{ ...button, background: "#196b1f", color: "#fff" }} onClick={() => action(canjearPremio)}>Canjear Básico gratis</button>
+                </section>}
                 <div style={{ display: "flex", justifyContent: "center" }}><div role="group" aria-label="Período del plan" style={{ display: "inline-flex", gap: 4, background: "#f1f5f9", borderRadius: 12, padding: 4 }}>
                     {["mensual", "anual"].map(v => <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} style={{ border: 0, borderRadius: 9, padding: "10px 15px", fontFamily: "inherit", background: periodo === v ? "#fff" : "transparent", boxShadow: periodo === v ? "0 2px 5px #0f172a0c" : "none", color: periodo === v ? "#196b1f" : "#64748b", fontWeight: 650, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>{v === "anual" ? "Anual" : "Mensual"}{v === "anual" && <span style={{ fontSize: 10, background: "#e8f4e9", padding: "3px 6px", borderRadius: 5 }}>33% OFF</span>}</button>)}
                 </div></div>
