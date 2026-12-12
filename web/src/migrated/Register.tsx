@@ -30,7 +30,7 @@ const empty: Fields = {
 };
 const cleanEmail = (email: string) => email.trim().toLowerCase();
 const cleanReferral = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");
-const validReferral = (code: string) => /^[A-Z0-9]{6,12}$/.test(code);
+const REFERRAL_CODE_LENGTH = 8;
 function internationalPhone(
   number: string,
   country: (typeof PHONE_COUNTRIES)[number],
@@ -116,33 +116,46 @@ export default function Register({
     setReferidoAbierto(false);
     referidoBoton.current?.focus();
   }
-  async function confirmarReferido(codigo: string) {
-    if (!codigo || codigo === referidoValidado) {
-      cerrarReferido();
+  useEffect(() => {
+    if (!referidoAbierto || referidoCompleto || codigoReferido.length !== REFERRAL_CODE_LENGTH) {
+      setVerificandoReferido(false);
       return;
     }
+    const controller = new AbortController();
+    let cancelled = false;
     setVerificandoReferido(true);
-    setReferidoError("");
-    try {
-      const api = baseUrl.replace(/\/+$/, "");
-      const response = await fetch(api + "/registro/referido/validar", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ codigo }), signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok) throw new Error();
-      const result = await response.json();
-      if (result.valido !== true) {
-        setReferidoError("No encontramos ese código de referido.");
-        return;
+    const debounce = window.setTimeout(async () => {
+      const timeout = window.setTimeout(() => controller.abort(), 10000);
+      try {
+        const api = baseUrl.replace(/\/+$/, "");
+        const response = await fetch(api + "/registro/referido/validar", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ codigo: codigoReferido }),
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (cancelled) return;
+        if (result.valido !== true) {
+          setReferidoError("No encontramos ese código de referido.");
+          return;
+        }
+        setReferidoValidado(codigoReferido);
+        setReferidoAbierto(false);
+        if (document.activeElement === referidoInput.current) referidoBoton.current?.focus();
+      } catch {
+        if (!cancelled) setReferidoError("No pudimos comprobar el código. Volvé a intentar.");
+      } finally {
+        window.clearTimeout(timeout);
+        if (!cancelled) setVerificandoReferido(false);
       }
-      setReferidoValidado(codigo);
-      cerrarReferido();
-    } catch {
-      setReferidoError("No pudimos comprobar el código. Volvé a intentar.");
-    } finally {
-      setVerificandoReferido(false);
-    }
-  }
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(debounce);
+      controller.abort();
+    };
+  }, [baseUrl, codigoReferido, referidoAbierto, referidoCompleto]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -202,9 +215,7 @@ export default function Register({
       setReferidoAbierto(true);
       requestAnimationFrame(() => {
         referidoInput.current?.focus();
-        if (referidoInput.current?.reportValidity() && !referidoError) {
-          setReferidoError("Tocá Listo para comprobar el código.");
-        }
+        if (codigoReferido.length < REFERRAL_CODE_LENGTH) setReferidoError("Completá los ocho caracteres del código.");
       });
       return;
     }
@@ -442,48 +453,49 @@ export default function Register({
       </header>
       <div className="registration-referral-sticky">
         {type === "negocio" && step === 2 && <div className="registration-referral" onKeyDown={(event) => {
-          if (event.key === "Escape" && referidoAbierto && !verificandoReferido) {
+          if (event.key === "Escape" && referidoAbierto) {
             event.preventDefault();
             cerrarReferido();
           }
         }}>
           <button ref={referidoBoton} className="registration-referral-toggle" type="button"
             aria-expanded={referidoAbierto} aria-controls={referidoId}
-            data-valid={referidoCompleto} aria-disabled={verificandoReferido}
+            data-valid={referidoCompleto}
             aria-label={referidoCompleto ? "Editar código de referido" : "Agregar código de referido"}
             title={referidoCompleto ? "Editar código de referido" : "Agregar código de referido"}
-            onClick={() => { if (!verificandoReferido) setReferidoAbierto((open) => !open); }}>
+            onClick={() => { setReferidoError(""); setReferidoAbierto((open) => !open); }}>
             <img src={handshakeIcon} alt="" />
           </button>
           <AnimatePresence initial={false}>
-            {referidoAbierto && <motion.form id={referidoId} className="registration-referral-popover"
+            {referidoAbierto && <motion.div id={referidoId} className="registration-referral-popover"
               initial={sinAnimacion ? false : { opacity: 0, scale: 0.95, y: -5 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: sinAnimacion ? 1 : 0.96, y: sinAnimacion ? 0 : -4 }}
               transition={{ duration: sinAnimacion ? 0 : 0.18, ease: "easeOut" }}
-              onSubmit={(event) => { event.preventDefault(); if (!verificandoReferido) void confirmarReferido(codigoReferido); }}>
+              aria-busy={verificandoReferido}>
               <label htmlFor={referidoId + "-codigo"}>Código de referido</label>
               <div className="registration-referral-entry">
                 <input ref={referidoInput} id={referidoId + "-codigo"} type="text" value={codigoReferido}
                   autoFocus autoComplete="off" autoCapitalize="characters" enterKeyHint="done" spellCheck={false}
-                  maxLength={12} pattern="[A-Z0-9]{6,12}" placeholder="Ingresá tu código"
-                  title="Entre 6 y 12 letras o números" readOnly={verificandoReferido}
+                  maxLength={REFERRAL_CODE_LENGTH} placeholder="Ingresá tu código"
+                  title="Ocho letras o números"
                   aria-describedby={referidoError ? referidoId + "-error" : undefined}
                   onPaste={(event) => {
                     const code = cleanReferral(event.clipboardData.getData("text"));
-                    if (verificandoReferido || !validReferral(code)) return;
+                    if (code.length !== REFERRAL_CODE_LENGTH) return;
                     event.preventDefault();
                     setCodigoReferido(code);
-                    void confirmarReferido(code);
+                    setReferidoError("");
                   }}
                   onChange={(event) => {
                     setCodigoReferido(cleanReferral(event.target.value));
                     setReferidoError("");
                   }} />
-                <button type="submit" disabled={verificandoReferido}>{verificandoReferido ? "Comprobando…" : "Listo"}</button>
+                {verificandoReferido && <img className="registration-referral-spinner"
+                  src="/assets/mingcute_loading-line.svg" alt="" aria-hidden="true" />}
               </div>
               {referidoError && <p id={referidoId + "-error"} className="registration-referral-error" role="status">{referidoError}</p>}
-            </motion.form>}
+            </motion.div>}
           </AnimatePresence>
         </div>}
       </div>

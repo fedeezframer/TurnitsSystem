@@ -900,14 +900,18 @@
   box-shadow: 0 12px 28px #16382130; transform-origin: top right;
 }
 .registration-referral-popover label { font-size: 14px; font-weight: 650; }
-.registration-referral-entry { display: flex; gap: 8px; }
+.registration-referral-entry { display: flex; position: relative; }
 .registration-referral-entry input {
-  flex: 1; width: 0; min-width: 0; min-height: 42px; padding: 8px 10px;
+  flex: 1; width: 0; min-width: 0; min-height: 42px; padding: 8px 40px 8px 10px;
   border: 0; border-radius: 8px; background: #fff; color: var(--reg-ink); font: inherit; font-size: 16px;
 }
-.registration-referral-entry button {
-  flex: none; padding: 0 10px; border: 1px solid #ffffff90; border-radius: 8px;
-  background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+.registration-referral-spinner {
+  position: absolute; right: 10px; top: 50%; width: 20px; height: 20px;
+  transform: translateY(-50%); pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .registration-referral-spinner { animation: registration-referral-spin .8s linear infinite; }
+  @keyframes registration-referral-spin { to { transform: translateY(-50%) rotate(360deg); } }
 }
 .registration-referral-toggle:focus-visible, .registration-referral-entry :focus-visible {
   outline: 2px solid #fff; outline-offset: 2px;
