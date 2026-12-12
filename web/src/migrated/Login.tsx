@@ -1,6 +1,7 @@
 import { InlineLoading } from "../components/LoadingRunner"
 import { appConfig } from "../config"
 import * as React from "react"
+import { Capacitor } from "@capacitor/core"
 import { Link } from "react-router"
 import { safeMessagesReturn } from "../shared/consultation-session.js"
 import { planRecoveryPath } from "../shared/session-startup"
@@ -165,6 +166,9 @@ const css = `
 @keyframes tt-turno-appear{0%,100%{opacity:0;transform:translateY(20px) scale(.96)}12%,75%{opacity:1}38%{transform:translateY(-7px) scale(1)}75%{transform:translateY(-15px) scale(1)}90%{opacity:0;transform:translateY(-30px) scale(.98)}}
 @media(max-width:700px){.tt-login-v2-turnos{display:none}}
 @media(prefers-reduced-motion:reduce){.tt-login-v2-turno-float{animation:none;opacity:1;will-change:auto}}
+.tt-login-v2-native-social{display:grid;gap:8px}
+.tt-login-v2-native-social img{width:18px;height:18px}
+.tt-login-v2-native-social button span{font-family:-apple-system,sans-serif;font-size:20px}
 .tt-login-v2-google-area{margin-top:18px;min-height:40px}
 .tt-login-v2-google-divider{display:flex;align-items:center;gap:12px;color:#929892;font-size:12px;margin-bottom:16px}
 .tt-login-v2-google-divider::before,.tt-login-v2-google-divider::after{content:"";height:1px;flex:1;background:#eaede9}
@@ -241,6 +245,9 @@ export default function LoginApp(props: Props) {
     } | null>(null)
     const busy = React.useRef(false)
     const request = React.useRef<AbortController | null>(null)
+    const [applePendiente, setApplePendiente] = React.useState<{ nonce: string; credential: string; authorizationCode: string } | null>(null)
+    const accesoNativo = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" &&
+        import.meta.env.VITE_IOS_SOCIAL_LOGIN_ENABLED === "true"
     const googleHost = React.useRef<HTMLDivElement | null>(null)
     const googleCallback = React.useRef<
         (credential: string, nonce: string) => void
@@ -420,7 +427,33 @@ export default function LoginApp(props: Props) {
             `${window.location.origin}${result.es_admin ? "/internal" : accountReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )
     }
-    async function authenticateGoogle(credential: string, nonce: string) {
+    async function authenticateApple() {
+        if (busy.current) return
+        busy.current = true
+        setLoading(true)
+        setMessage("")
+        setSuccess(false)
+        setApplePendiente(null)
+        try {
+            const { signInWithAppleOnIOS } = await import("../shared/native-apple-sign-in")
+            const signIn = await signInWithAppleOnIOS(apiUrl)
+            if (!signIn) return
+            if (signIn.result?.code === "apple_link_required") {
+                setApplePendiente(signIn.pending)
+                setSuccess(true)
+                setMessage("Ingresá con tu correo y contraseña para vincular Apple por única vez.")
+                return
+            }
+            if (!signIn.result?.success) throw new Error(signIn.result?.error || "No pudimos iniciar sesión con Apple.")
+            await finishLogin(signIn.result)
+        } catch (error) {
+            setMessage(error instanceof Error ? error.message : "No pudimos iniciar sesión con Apple.")
+        } finally {
+            busy.current = false
+            setLoading(false)
+        }
+    }
+    async function authenticateGoogle(credential?: string, nonce?: string) {
         if (busy.current) return
         busy.current = true
         setLoading(true)
@@ -430,6 +463,18 @@ export default function LoginApp(props: Props) {
         request.current = controller
         const timeout = window.setTimeout(() => controller.abort(), 60000)
         try {
+            if (!credential || !nonce) {
+                const { signInWithGoogleOnIOS } = await import("../shared/native-google-sign-in")
+                const result = await signInWithGoogleOnIOS(apiUrl)
+                if (!result) return
+                if (result.code === "google_registration_required") {
+                    window.location.assign(registrationHref)
+                    return
+                }
+                if (!result.success) throw new Error(result.error || "No pudimos iniciar sesión con Google.")
+                await finishLogin(result)
+                return
+            }
             const response = await fetch(
                 `${apiUrl.replace(/\/+$/, "")}/auth/google`,
                 {
@@ -537,6 +582,11 @@ export default function LoginApp(props: Props) {
                     "Si ese correo tiene una cuenta, recibirás un enlace para cambiar tu contraseña."
                 )
                 return
+            }
+            if (applePendiente) {
+                const { linkAppleOnIOS } = await import("../shared/native-apple-sign-in")
+                setApplePendiente(null)
+                await linkAppleOnIOS(apiUrl, applePendiente, result.token)
             }
             await finishLogin(result)
         } catch (error) {
@@ -801,6 +851,18 @@ export default function LoginApp(props: Props) {
                             </a>
                         )}
                     </div>
+                    {!recover && accesoNativo && <div className="tt-login-v2-google-area tt-login-v2-native-social">
+                        <button type="button" className="tt-login-v2-secondary" disabled={loading}
+                            onClick={() => void authenticateGoogle()}>
+                            <img src="/assets/account/akar-icons_google-fill.svg" alt="" /> Continuar con Google
+                        </button>
+                        <button type="button" className="tt-login-v2-primary" disabled={loading}
+                            onClick={() => void authenticateApple()}>
+                            <span aria-hidden="true">&#xF8FF;</span> Continuar con Apple
+                        </button>
+                        {applePendiente && <button type="button" className="tt-login-v2-google-retry"
+                            onClick={() => { setApplePendiente(null); setMessage(""); setSuccess(false) }}>Cancelar vinculación</button>}
+                    </div>}
                     {!recover && !appConfig.nativeBusinessApp && (
                         <div className="tt-login-v2-google-area">
                             <>

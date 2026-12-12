@@ -4,6 +4,8 @@ import Capacitor
 import UserNotifications
 import Photos
 import AVFoundation
+import GoogleSignIn
+import AuthenticationServices
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -18,6 +20,110 @@ private final class TurnitsBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(FirstSessionPermissionsPlugin())
         bridge?.registerPluginInstance(PlanBrowserPlugin())
         bridge?.registerPluginInstance(TurnitsPushPlugin())
+        bridge?.registerPluginInstance(TurnitsGoogleSignInPlugin())
+        bridge?.registerPluginInstance(TurnitsAppleSignInPlugin())
+    }
+}
+
+@objc(TurnitsAppleSignInPlugin)
+final class TurnitsAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "TurnitsAppleSignInPlugin"
+    let jsName = "TurnitsAppleSignIn"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "signIn", returnType: CAPPluginReturnPromise)]
+
+    @MainActor private var coordinator: AppleSignInCoordinator?
+
+    @objc func signIn(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard coordinator == nil, let nonce = call.getString("nonce"), !nonce.isEmpty,
+                  let window = bridge?.viewController?.view.window else {
+                call.reject("No pudimos iniciar el acceso con Apple.")
+                return
+            }
+            let operation = AppleSignInCoordinator(window: window) { [weak self] result in
+                self?.coordinator = nil
+                switch result {
+                case .success(let values): call.resolve(values)
+                case .failure: call.reject("No pudimos verificar el acceso con Apple.")
+                }
+            }
+            coordinator = operation
+            operation.start(nonce: nonce)
+        }
+    }
+}
+
+@MainActor
+private final class AppleSignInCoordinator: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private enum SignInError: Error { case missingCredential }
+
+    private let window: UIWindow
+    private let complete: (Result<[String: Any], Error>) -> Void
+    private var controller: ASAuthorizationController?
+
+    init(window: UIWindow, complete: @escaping (Result<[String: Any], Error>) -> Void) {
+        self.window = window
+        self.complete = complete
+    }
+
+    func start(nonce: String) {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.nonce = nonce
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.presentationContextProvider = self
+        controller.delegate = self
+        self.controller = controller
+        controller.performRequests()
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        window
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }),
+              let code = credential.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) }) else {
+            complete(.failure(SignInError.missingCredential))
+            return
+        }
+        complete(.success(["credential": token, "authorizationCode": code]))
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        if (error as? ASAuthorizationError)?.code == .canceled {
+            complete(.success(["cancelled": true]))
+        } else {
+            complete(.failure(error))
+        }
+    }
+}
+
+@objc(TurnitsGoogleSignInPlugin)
+final class TurnitsGoogleSignInPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "TurnitsGoogleSignInPlugin"
+    let jsName = "TurnitsGoogleSignIn"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "signIn", returnType: CAPPluginReturnPromise)]
+
+    @objc func signIn(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let nonce = call.getString("nonce"), !nonce.isEmpty,
+                  let presenter = bridge?.viewController else {
+                call.reject("No pudimos iniciar el acceso con Google.")
+                return
+            }
+            GIDSignIn.sharedInstance.signIn(withPresenting: presenter, hint: nil, additionalScopes: nil, nonce: nonce) { result, error in
+                if let error = error as NSError?, error.domain == "com.google.GIDSignIn", error.code == -5 {
+                    call.resolve(["cancelled": true])
+                    return
+                }
+                guard let token = result?.user.idToken?.tokenString else {
+                    call.reject("No pudimos verificar el acceso con Google.")
+                    return
+                }
+                call.resolve(["credential": token])
+            }
+        }
     }
 }
 

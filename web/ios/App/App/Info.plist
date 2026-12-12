@@ -22,6 +22,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GIDClientID</key>
+	<string>506021794027-qdrsihspgejv5kbgo8mptmun08bu2ir8.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -32,6 +34,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.turnits.business</string>
+				<string>com.googleusercontent.apps.506021794027-qdrsihspgejv5kbgo8mptmun08bu2ir8</string>
 			</array>
 		</dict>
 	</array>
