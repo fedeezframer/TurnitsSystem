@@ -16,15 +16,17 @@ test("Apple sign-in verifies identity and stores a revocable encrypted token", a
   const identity = (nonce, audience = appId) => jwt.sign({ nonce }, signing.privateKey, {
     issuer, audience, subject: "apple-subject", algorithm: "RS256", keyid: "apple-test", expiresIn: "10m",
   });
-  let revoked;
+  let revoked, expected = appId;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (url.endsWith("/auth/keys")) {
       return Response.json({ keys: [{ ...signing.publicKey.export({ format: "jwk" }), kid: "apple-test" }] });
     }
-    jwt.verify(options.body.get("client_secret"), client.publicKey, { algorithms: ["ES256"], audience: issuer, subject: appId });
+    jwt.verify(options.body.get("client_secret"), client.publicKey, { algorithms: ["ES256"], audience: issuer, subject: expected });
+    assert.equal(options.body.get("client_id"), expected);
     if (url.endsWith("/auth/token")) {
       assert.equal(options.body.get("code"), "one-use-code");
-      return Response.json({ id_token: identity(undefined), refresh_token: "refresh-secret" });
+      if (expected !== appId) assert.equal(options.body.get("redirect_uri"), "https://turnits.com/login");
+      return Response.json({ id_token: identity(undefined, expected), refresh_token: "refresh-secret" });
     }
     assert.ok(url.endsWith("/auth/revoke"));
     revoked = options.body.get("token");
@@ -37,5 +39,13 @@ test("Apple sign-in verifies identity and stores a revocable encrypted token", a
   const encrypted = await exchangeAppleCode("one-use-code", "apple-subject");
   assert.equal(Buffer.from(encrypted, "base64").includes("refresh-secret"), false);
   await revokeAppleToken(encrypted);
+  assert.equal(revoked, "refresh-secret");
+  expected = "com.turnits.test.web";
+  const web = identity("once", expected);
+  await assert.rejects(verifiedAppleSubject(web, "once"));
+  assert.equal(await verifiedAppleSubject(web, "once", expected), "apple-subject");
+  const stored = await exchangeAppleCode("one-use-code", "apple-subject", expected, "https://turnits.com/login");
+  revoked = null;
+  await revokeAppleToken(stored);
   assert.equal(revoked, "refresh-secret");
 });

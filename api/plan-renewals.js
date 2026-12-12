@@ -237,6 +237,22 @@ export function registerPlanRenewals({
     return cancelAutomatic(await userBySlug(req.params.slug), req.body?.checkout_id, req.body?.solo_pendiente === true);
   }));
 
+  app.post("/suscripcion/:slug/canjear-basico", limiter, requireAuth, respond(async (req) => {
+    if (req.auth?.rol !== "owner" || req.auth.slug !== req.params.slug)
+      throw conflict("Solo el titular puede canjear el premio.");
+    if (req.body?.confirmar !== true) throw conflict("Confirmá el cambio a Básico.");
+    const user = await userBySlug(req.params.slug);
+    const redeem = async verify => read(await db.rpc("canjear_basico_referido", {
+      p_usuario_id: user.id, p_verificar: verify,
+    }));
+    await redeem(true);
+    const subscription = await current(user.id);
+    if (subscription) await cancelAutomatic(user, subscription.id);
+    const fecha_vencimiento = await redeem(false);
+    invalidateCache(user.slug);
+    return { plan: "basico", fecha_vencimiento };
+  }));
+
   app.post("/suscripcion/:slug/cancelar-al-vencimiento", limiter, requireAuth, respond(async (req) => {
     if (req.auth?.rol && req.auth.rol !== "owner") throw conflict("Solo el titular puede cancelar la suscripción.");
     const user = await userBySlug(req.params.slug);

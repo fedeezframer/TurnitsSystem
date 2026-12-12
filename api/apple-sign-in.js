@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 
 const issuer = "https://appleid.apple.com";
 const clientId = "com.turnits.business";
-const audience = clientId;
+
 
 export function appleSignInConfigured(env = process.env) {
   return Boolean(env.APPLE_SIGN_IN_PRIVATE_KEY_BASE64 && env.APPLE_SIGN_IN_KEY_ID && env.APPLE_SIGN_IN_TEAM_ID && env.JWT_SECRET);
@@ -30,7 +30,7 @@ async function getKeys() {
   return requestKeys;
 }
 
-export async function verifiedAppleSubject(token, nonce) {
+export async function verifiedAppleSubject(token, nonce, audience = clientId) {
   const decoded = jwt.decode(token, { complete: true });
   if (decoded?.header?.alg !== "RS256" || typeof decoded.header.kid !== "string") throw new Error("Invalid Apple header");
   const jwk = (await getKeys()).find(key => key.kid === decoded.header.kid && key.kty === "RSA");
@@ -44,15 +44,15 @@ export async function verifiedAppleSubject(token, nonce) {
   return claims.sub;
 }
 
-function makeClientSecret(env = process.env) {
+function makeClientSecret(audience, env = process.env) {
   return jwt.sign({}, Buffer.from(env.APPLE_SIGN_IN_PRIVATE_KEY_BASE64, "base64"), {
     algorithm: "ES256", keyid: env.APPLE_SIGN_IN_KEY_ID, issuer: env.APPLE_SIGN_IN_TEAM_ID,
-    audience: issuer, subject: clientId, expiresIn: "5m",
+    audience: issuer, subject: audience, expiresIn: "5m",
   });
 }
 
-async function applePost(path, fields) {
-  const body = new URLSearchParams({ ...fields, client_id: clientId, client_secret: makeClientSecret() });
+async function applePost(path, fields, audience = clientId) {
+  const body = new URLSearchParams({ ...fields, client_id: audience, client_secret: makeClientSecret(audience) });
   return fetch(issuer + path, { method: "POST", body, signal: AbortSignal.timeout(10000) });
 }
 
@@ -60,15 +60,15 @@ function tokenKey() {
   return Buffer.from(hkdfSync("sha256", process.env.JWT_SECRET, "turnits-apple-login", "apple-refresh-token", 32));
 }
 
-export async function exchangeAppleCode(code, subject) {
-  const res = await applePost("/auth/token", { grant_type: "authorization_code", code });
+export async function exchangeAppleCode(code, subject, audience = clientId, redirectURI) {
+  const res = await applePost("/auth/token", { grant_type: "authorization_code", code, ...(redirectURI ? {redirect_uri:redirectURI} : {}) }, audience);
   if (!res.ok) throw new Error("Apple code exchange failed");
   const result = await res.json();
   if (typeof result.refresh_token !== "string" || typeof result.id_token !== "string" ||
-      await verifiedAppleSubject(result.id_token) !== subject) throw new Error("Apple code did not match identity");
+      await verifiedAppleSubject(result.id_token, undefined, audience) !== subject) throw new Error("Apple code did not match identity");
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", tokenKey(), iv);
-  const encrypted = Buffer.concat([cipher.update(result.refresh_token, "utf8"), cipher.final()]);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify({ token: result.refresh_token, audience }), "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64");
 }
 
@@ -76,7 +76,9 @@ export async function revokeAppleToken(value) {
   const data = Buffer.from(value, "base64");
   const decipher = createDecipheriv("aes-256-gcm", tokenKey(), data.subarray(0, 12));
   decipher.setAuthTag(data.subarray(12, 28));
-  const token = Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8");
-  const response = await applePost("/auth/revoke", { token, token_type_hint: "refresh_token" });
+  const raw = Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8");
+  // Previously stored native tokens contain only the raw refresh token.
+  const { token, audience } = raw.startsWith("{") ? JSON.parse(raw) : { token: raw, audience: clientId };
+  const response = await applePost("/auth/revoke", { token, token_type_hint: "refresh_token" }, audience);
   if (!response.ok) throw new Error("Apple token revocation failed");
 }

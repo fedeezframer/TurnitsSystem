@@ -1011,7 +1011,7 @@ async function requireAuth(req, res, next) {
     if (payload.rol === "empleado") {
       // Las sesiones de empleado sólo entran a su panel privado y a la
       // aprobación acotada de pagos pendientes de sus propios turnos.
-      const puedeVincularApple = req.path === "/auth/ios/apple/link" && req.method === "POST";
+      const puedeVincularApple = ["/auth/ios/apple/link","/auth/apple/link"].includes(req.path) && req.method === "POST";
       const puedeGestionarPush = ["/push/subscribe", "/push/ios-device"].includes(req.path) && ["POST", "DELETE"].includes(req.method);
       const puedeAprobarTurnoPropio = req.path === `/turnos/${req.params.id}` && req.method === "PUT" && !!req.params.id;
       const puedeCrearTurnoManualPropio = req.path === "/admin/turnos/manual" && req.method === "POST";
@@ -2026,6 +2026,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
       if (tipo_cuenta && !['usuario','negocio'].includes(tipo_cuenta)) return res.status(400).json({success:false,error:'Elegí el tipo de cuenta.'});
       const challenge = typeof nonce === 'string' ? challenges.get(nonce) : null;
       if (typeof credential !== 'string' || credential.length > 16000 || !challenge || challenge.audience !== audience || challenge.expiry < Date.now()) return res.status(401).json({success:false,error:'Volvé a seleccionar tu cuenta de Google.'});
+      challenges.delete(nonce); // Consume synchronously before provider verification.
       let google;
       try { google = await verifyGoogle(credential, audience); }
       catch (error) {
@@ -2050,7 +2051,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
       } else {
         // Sólo el email del token verificado; nunca se toma un email enviado por el navegador.
         const authoritative = email.endsWith('@gmail.com') || (typeof google.hd === 'string' && google.hd.length > 0);
-        if (!email || !authoritative) return res.status(403).json({success:false,code:'google_email_not_authoritative',error:'Para este correo, ingresá con tu acceso habitual. También podés usar una cuenta Gmail o Google Workspace.'});
+        if (!email || (!authoritative && tipo_cuenta !== 'negocio')) return res.status(403).json({success:false,code:'google_email_not_authoritative',error:'Para este correo, ingresá con tu acceso habitual. También podés usar una cuenta Gmail o Google Workspace.'});
         if (tipo_cuenta !== 'usuario') {
           const {data:owner,error:ownerError} = await supabase.from('usuarios').select('*').eq('email',email).maybeSingle();
           if (ownerError) throw ownerError;
@@ -2066,8 +2067,8 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
           if(error) throw error;
           consumer=data;
         }
+        if (!authoritative && (user || member || consumer)) return res.status(403).json({success:false,error:'Ingresá con tu acceso habitual para este correo.'});
         if (!user && !member && !consumer) {
-          if (!challenges.delete(nonce)) return res.status(401).json({ success: false, error: 'Volvé a seleccionar tu cuenta de Google.' });
           return res.status(404).json({
             success: false, code: 'google_registration_required',
             error: 'Completá el registro de tu cuenta para empezar.', email,
@@ -2082,8 +2083,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
       const session = await datosSesionSocial(user, member, consumer);
       if (session.error) return res.status(403).json({ success: false, error: session.error });
       const { payload, result } = session;
-      // Consume el desafío antes de vincular/emitir la sesión: evita reutilizaciones concurrentes.
-      if (!challenges.delete(nonce)) return res.status(401).json({success:false,error:'Volvé a seleccionar tu cuenta de Google.'});
+
       if (!binding) {
         const {error} = await supabase.from('google_login_accounts').insert({google_sub:google.sub,usuario_id:user?.id || null,equipo_id:member?.id || null,consumidor_id:consumer?.id || null});
         if (error?.code === '23505') return res.status(409).json({success:false,error:'Esta cuenta ya está conectada a otra cuenta de Google. Usá esa cuenta o tu acceso habitual.'});
@@ -2122,8 +2122,15 @@ const appleRoute = "/auth/ios/apple";
 function appleRequest(req, res, next) {
   res.setHeader("Cache-Control", "no-store");
   const origin = req.headers.origin;
-  if ((origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
+  const web = req.path.startsWith("/auth/apple");
+  const origins = (process.env.APPLE_WEB_ORIGINS || "https://turnits.com,https://www.turnits.com").split(",").map(v => v.trim());
+  if ((web ? !origin || !origins.includes(origin) || !origin.startsWith("https://") : origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
     return res.status(403).json({ success: false, error: "Origen no autorizado." });
+  }
+  if (web) {
+    req.appleAudience = process.env.APPLE_WEB_CLIENT_ID;
+    req.appleRedirect = origin + "/login";
+    if (!req.appleAudience) return res.status(503).json({ success:false, error:"Apple todavía no está disponible en la web." });
   }
   if (!appleSignInConfigured()) {
     return res.status(503).json({ success: false, error: "El acceso con Apple todavía no está disponible." });
@@ -2131,26 +2138,29 @@ function appleRequest(req, res, next) {
   return next();
 }
 
-app.post(appleRoute + "/challenge", limiterAuth, appleRequest, (_req, res) => {
+app.post([appleRoute + "/challenge", "/auth/apple/challenge"], limiterAuth, appleRequest, (req, res) => {
   const now = Date.now();
-  for (const [nonce, expiry] of appleChallenges) if (expiry <= now) appleChallenges.delete(nonce);
+  for (const [nonce, item] of appleChallenges) if (item.expiry <= now) appleChallenges.delete(nonce);
   if (appleChallenges.size >= 2000) return res.status(503).json({ success: false, error: "Probá de nuevo en un momento." });
   const nonce = crypto.randomBytes(32).toString("hex");
-  appleChallenges.set(nonce, now + 5 * 60 * 1000);
-  return res.json({ success: true, nonce });
+  appleChallenges.set(nonce, { expiry:now + 5 * 60 * 1000, audience:req.appleAudience, redirect:req.appleRedirect });
+  return res.json({ success: true, nonce, clientId:req.appleAudience, redirectURI:req.appleRedirect });
 });
 
-async function appleIdentity(body) {
+async function appleIdentity(req) {
+  const body = req.body;
   const { credential, nonce } = body || {};
-  if (typeof credential !== "string" || credential.length > 16000 || typeof nonce !== "string" ||
-      (appleChallenges.get(nonce) ?? 0) <= Date.now()) return null;
-  try { return await verifiedAppleSubject(credential, nonce); }
+  const item = appleChallenges.get(nonce);
+  if (typeof credential !== "string" || credential.length > 16000 || !item || item.expiry <= Date.now() ||
+      item.audience !== req.appleAudience || item.redirect !== req.appleRedirect) return null;
+  appleChallenges.delete(nonce);
+  try { return await verifiedAppleSubject(credential, nonce, req.appleAudience); }
   catch { return null; }
 }
 
-app.post(appleRoute, limiterAuth, appleRequest, async (req, res) => {
+app.post([appleRoute, "/auth/apple"], limiterAuth, appleRequest, async (req, res) => {
   try {
-    const subject = await appleIdentity(req.body);
+    const subject = await appleIdentity(req);
     if (!subject) return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
     const { data: binding, error } = await supabase.from("apple_login_accounts")
       .select("slug,usuario_id,equipo_id").eq("apple_sub", subject).maybeSingle();
@@ -2158,10 +2168,10 @@ app.post(appleRoute, limiterAuth, appleRequest, async (req, res) => {
     if (!binding) {
       const { authorizationCode, nonce } = req.body;
       if (authorizationCode === undefined) return res.status(409).json({ success: false, code: "apple_link_required" });
-      if (typeof authorizationCode !== "string" || !authorizationCode || authorizationCode.length > 4096 || !appleChallenges.delete(nonce)) {
+      if (typeof authorizationCode !== "string" || !authorizationCode || authorizationCode.length > 4096) {
         return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
       }
-      const refresh = await exchangeAppleCode(authorizationCode, subject);
+      const refresh = await exchangeAppleCode(authorizationCode, subject, req.appleAudience, req.appleRedirect);
       return res.status(409).json({
         success: false, code: "apple_registration_required",
         registro_social: emitirRegistroSocial("apple", subject, { refresh }),
@@ -2174,7 +2184,6 @@ app.post(appleRoute, limiterAuth, appleRequest, async (req, res) => {
       binding.usuario_id ? account : null, binding.equipo_id ? account : null, null,
     );
     if (sessionError) return res.status(403).json({ success: false, error: sessionError });
-    if (!appleChallenges.delete(req.body.nonce)) return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: JWT_EXPIRY });
     return res.json({ success: true, ...result, token });
   } catch (error) {
@@ -2183,7 +2192,7 @@ app.post(appleRoute, limiterAuth, appleRequest, async (req, res) => {
   }
 });
 
-app.post(appleRoute + "/link", limiterAuth, appleRequest, requireAuth, async (req, res) => {
+app.post([appleRoute + "/link", "/auth/apple/link"], limiterAuth, appleRequest, requireAuth, async (req, res) => {
   try {
     const { rol, negocioId, equipoId, slug } = req.auth;
     const usuario_id = rol === "owner" ? negocioId : null;
@@ -2197,11 +2206,11 @@ app.post(appleRoute + "/link", limiterAuth, appleRequest, requireAuth, async (re
     if (!ticket && (typeof authorizationCode !== "string" || authorizationCode.length > 4096)) {
       return res.status(400).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
     }
-    const subject = ticket?.sub ?? await appleIdentity(req.body);
-    if (!subject || (!ticket && !appleChallenges.delete(nonce))) {
+    const subject = ticket?.sub ?? await appleIdentity(req);
+    if (!subject) {
       return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
     }
-    const refresh_token_encrypted = ticket?.refresh ?? await exchangeAppleCode(authorizationCode, subject);
+    const refresh_token_encrypted = ticket?.refresh ?? await exchangeAppleCode(authorizationCode, subject, req.appleAudience, req.appleRedirect);
     const { error } = await supabase.from("apple_login_accounts")
       .insert({ apple_sub: subject, slug, usuario_id, equipo_id, refresh_token_encrypted });
     if (error?.code === "23505") {
@@ -9338,7 +9347,10 @@ app.get("/suscripcion/:slug", requireAuth, async(req,res)=>{
       .eq("estado","approved").is("fecha_activada",null)
       .not("fecha_inicio_programada","is",null).maybeSingle();
     if(scheduledChangeError)throw scheduledChangeError;
-    res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,vencida:planVencido(u),cancelacion_programada:scheduled,
+    const {data:regalo,error:regaloError}=await supabase.from("premios_basico_pendientes")
+      .select("dias").eq("usuario_id",u.id).maybeSingle();
+    if(regaloError)throw regaloError;
+    res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,vencida:planVencido(u),premio_basico:regalo,cancelacion_programada:scheduled,
       tarjeta_disponible:!!(process.env.MP_TURNERO_PUBLIC_KEY && MP_PLATFORM_TOKEN),
       compra:retomada?compraParaPanel(retomada,u.email):null,
       cambio_programado:programada?{plan:programada.plan,periodo:programada.periodo,fecha_inicio:programada.fecha_inicio_programada}:null,reducciones});
@@ -10499,43 +10511,6 @@ async function progresoGrupoReferidos(referidorSlug, grupoNro) {
   return detalle;
 }
 
-async function otorgarMesGratis(slug) {
-  const { data: u, error } = await supabase.from("usuarios")
-    .select("id, email, nombre_persona, plan, estado_suscripcion, fecha_vencimiento")
-    .eq("slug", slug).maybeSingle();
-  if (error) throw error;
-  if (!u) return;
-  if (esPlanVip(u.plan)) return; // Premium ya tiene todo; no se lo pisa con un Básico con vencimiento
-
-  const vigente    = u.fecha_vencimiento && new Date(u.fecha_vencimiento) > new Date();
-  const nuevaFecha = calcularVencimiento(REFERIDOS_DIAS_PREMIO, vigente ? u.fecha_vencimiento : null);
-  const eraPremium = u.plan === "basico";
-
-  const upd = {
-    plan: "basico",
-    // Un Básico en trial sigue en trial (el fee de MP depende de eso).
-    estado_suscripcion: eraPremium && u.estado_suscripcion === "trial" ? "trial" : "activo",
-    fecha_vencimiento: nuevaFecha,
-  };
-  if (!eraPremium) upd.premium_promo = true; // al vencer vuelve a gratis, no se suspende
-
-  const { error: upErr } = await supabase.from("usuarios").update(upd).eq("slug", slug);
-  if (upErr) throw upErr;
-  invalidateCache(slug);
-
-  crearNotificacion({
-    slug,
-    tipo: "sistema",
-    titulo: "¡Ganaste 1 mes de Básico!",
-    mensaje: `Tu grupo de referidos completó las ${REFERIDOS_TURNOS_MIN} turnos válidos. Tu Básico gratis vence el ${nuevaFecha}.`,
-    data: { nuevaFecha, seccion: "pagos", clave: "referidos_premio" },
-  });
-  console.log(`🎁 Referidos: +${REFERIDOS_DIAS_PREMIO} días Básico para ${slug} (vence ${nuevaFecha})`);
-}
-
-// Si los 3 llegaron a la meta, entrega el premio a los que todavía no lo tienen.
-// El "claim" (update ... WHERE premio_entregado_at IS NULL) hace que dos
-// ejecuciones simultáneas (cron + panel) nunca den el mes dos veces.
 async function evaluarGrupoReferidos(referidorSlug, grupoNro) {
   const detalle  = await progresoGrupoReferidos(referidorSlug, grupoNro);
   const completo = detalle.length >= REFERIDOS_GRUPO_SIZE && detalle.every((d) => d.completo);
@@ -10544,21 +10519,21 @@ async function evaluarGrupoReferidos(referidorSlug, grupoNro) {
   const entregados = [];
   for (const d of detalle) {
     if (d.premio_entregado) continue;
-    const { data: claim, error } = await supabase.from("referidos")
-      .update({ premio_entregado_at: new Date().toISOString() })
-      .eq("invitado_slug", d.slug).is("premio_entregado_at", null)
-      .select("invitado_slug");
-    if (error || !claim?.length) continue; // otro proceso ya lo reclamó
-
-    try {
-      await otorgarMesGratis(d.slug);
-      d.premio_entregado = true;
-      entregados.push(d.slug);
-    } catch (e) {
-      console.error(`Error entregando premio de referidos a ${d.slug}:`, e.message);
-      // se devuelve el claim para que el próximo intento lo reintente
-      await supabase.from("referidos").update({ premio_entregado_at: null }).eq("invitado_slug", d.slug);
-    }
+    const { data: premio, error } = await supabase.rpc("adjudicar_referido", {
+      p_slug: d.slug, p_dias: REFERIDOS_DIAS_PREMIO,
+    });
+    if (error) throw error;
+    if (!premio) continue;
+    d.premio_entregado = true;
+    entregados.push(d.slug);
+    invalidateCache(d.slug);
+    crearNotificacion({
+      slug: d.slug, tipo: "sistema", titulo: "¡Ganaste Básico por referidos!",
+      mensaje: premio.reservado
+        ? "Guardamos " + REFERIDOS_DIAS_PREMIO + " días de Básico. Si programás la baja de Premium, se activan al finalizar. Si vence por falta de pago, podés renovar o canjear el regalo."
+        : "Tu Básico gratis vence el " + premio.fecha + ".",
+      data: { nuevaFecha: premio.fecha || null, seccion: "pagos", clave: "referidos_premio" },
+    });
   }
   return { completo: true, detalle, entregados };
 }
@@ -10745,7 +10720,7 @@ app.get("/cron/check-vencimientos", requireAdminKey, async (req, res) => {
         plan: "gratis", estado_suscripcion: "activo", fecha_vencimiento: null,
         metodo_pago: "total",
         premium_promo: false,
-      }).in("slug", promoVencidos);
+      }).in("slug", promoVencidos).eq("premium_promo",true).lt("fecha_vencimiento",hoyISO);
       promoVencidos.forEach((s) => invalidateCache(s));
     }
 
