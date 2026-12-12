@@ -1016,7 +1016,7 @@ async function requireAuth(req, res, next) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, slug, nombre, apellido, rol, activo, foto_url, es_dueño, sucursal_id, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio")
+        .select("id, slug, nombre, apellido, rol, activo, foto_url, color, es_dueño, sucursal_id, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio")
         .eq("id", payload.equipoId).eq("slug", payload.slug).eq("es_dueño", false).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro || !isActivo(miembro.activo) || !miembro.login_activado) {
@@ -6187,7 +6187,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     const [anioEmpleado, mesEmpleado] = hoyEmpleado.slice(0, 7).split("-");
     const inicioMesEmpleado = `${anioEmpleado}-${mesEmpleado}-01`;
     const finMesEmpleado = new Date(Date.UTC(Number(anioEmpleado), Number(mesEmpleado), 0)).toISOString().slice(0, 10);
-    const columnasTurnoEmpleado = "id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, notas, precio_cobrado, monto_pagado, metodo_pago, pago_estado, tipo_cobro, porcentaje_sena, extras, equipo_nombre, comprobante_path, tc_gastados";
+    const columnasTurnoEmpleado = "id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, notas, precio_cobrado, monto_pagado, metodo_pago, pago_estado, tipo_cobro, porcentaje_sena, extras, equipo_nombre, comprobante_path, tc_gastados, ausente";
     const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes, cobroTurno, turnosFechaRes] = await Promise.all([
       supabase.from("turnos").select(columnasTurnoEmpleado)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
@@ -6196,7 +6196,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .lt("fecha", hoyEmpleado).order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(150),
       supabase.from("servicio_equipo").select("servicio_id, precio_override, imagen_url_override, orden_override").eq("equipo_id", miembro.id),
-      supabase.from("turnos").select("id,nombre,apellido,telefono,email,servicio_nombre,estado," + camposIngreso + "," + camposCobroConComisiones)
+      supabase.from("turnos").select("id,nombre,apellido,telefono,email,servicio_nombre,estado,consumidor_id," + camposIngreso + "," + camposCobroConComisiones)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .gte("fecha", inicioMesEmpleado).lte("fecha", finMesEmpleado).limit(1000),
       cargarCobroTurno(supabase, slug),
@@ -6236,7 +6236,8 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     }
 
     const clientesPorClave = new Map();
-    (turnos || []).forEach((turno) => {
+    turnos.filter(turno => ["confirmado", "completado"].includes(turno.estado) && !turno.ausente &&
+      (turno.fecha < hoyEmpleado || edadTurno(turno.fecha, turno.hora) >= 0)).forEach((turno) => {
       const clave = String(turno.telefono || turno.email || `${turno.nombre}|${turno.apellido || ""}`).toLowerCase();
       const anterior = clientesPorClave.get(clave);
       const fechaTurno = `${turno.fecha || ""}T${String(turno.hora || "").slice(0, 5)}`;
@@ -6258,7 +6259,13 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     const comisionDelTurno = (turno) => turno.estado === "pendiente"
       ? 0 : Math.round(Math.max(0, cobroTurno(turno).neto) * porcentajeComision / 100);
     const ingresosMes = turnosMes.reduce((total, turno) => total + comisionDelTurno(turno), 0) / 100;
-    const clientesMes = new Set(turnosMes.map((t) => String(t.telefono || t.email || `${t.nombre}|${t.apellido || ""}`).toLowerCase())).size;
+    const visitasDelMes = turnosMes.filter(t => ["confirmado", "completado"].includes(t.estado) && !t.ausente);
+    const clientesMes = new Set(visitasDelMes.map(t => t.consumidor_id ||
+      String(t.telefono || t.email || `${t.nombre}|${t.apellido || ""}`).toLowerCase())).size;
+    const serviciosMasPedidos = calcularServiciosMasPedidos(visitasDelMes);
+    const clientesRecientes = [...clientesPorClave.values()]
+      .sort((a, b) => b.ultimoTurno.localeCompare(a.ultimoTurno)).slice(0, 4)
+      .map(cliente => ({ ...cliente, fecha: cliente.ultimoTurno.slice(0, 10) }));
     const semanas = [0, 0, 0, 0, 0];
     const ingresosPorSemana = [0, 0, 0, 0, 0];
     const ventasPorDia = {};
@@ -6312,7 +6319,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         tiene_comprobante: !!turno.comprobante_path,
         tc_gastados: Number(turno.tc_gastados || 0),
       })),
-      servicios: await catalogoConProfesionales(slug,servicios,"servicio"),
+      servicios,
       clientes: [...clientesPorClave.values()].sort((a, b) => b.ultimoTurno.localeCompare(a.ultimoTurno)),
       inicio: {
         turnos: turnosMes.length,
@@ -6324,6 +6331,8 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         stats: {
           chartData: semanas.map((turnos, i) => ({ label: `Sem ${i + 1}`, turnos, ingresos: ingresosPorSemana[i] })),
           ventasPorDia,
+          serviciosMasPedidos,
+          clientesRecientes,
           turnosLista: turnosHoy.map((t) => ({
             id: t.id, fecha: t.fecha, hora: String(t.hora || "").slice(0, 5),
             nombre: t.nombre, apellido: t.apellido, servicio: t.servicio_nombre,
