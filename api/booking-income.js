@@ -57,17 +57,10 @@ export function resumenCobroTurno(turno) {
   };
 }
 
-export function ajustePorEstado(turno, estado, movimiento) {
+export function ajusteAlCompletar(turno, movimiento) {
   const precio = centavos(turno.precio_cobrado);
-  const porcentaje = Number(turno.porcentaje_sena);
-  const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30;
-  const sena = Math.round(precio * tasa / 100);
   const verificado = turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0;
-  const objetivo = estado === "completado" ? precio : estado === "no_asistio" ? sena : 0;
-  const importe = Math.max(verificado, objetivo);
-  const tipo = estado === "completado" || (precio > 0 && importe >= precio) ? "total"
-    : estado === "no_asistio" || importe > 0 ? "sena" : "sin_cobro";
-  return actualizarCobro(turno, importe, tipo, movimiento);
+  return actualizarCobro(turno, Math.max(verificado, precio), "total", movimiento);
 }
 
 export function compararCobroOriginal(query, turno) {

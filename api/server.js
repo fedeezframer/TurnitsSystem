@@ -17,7 +17,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
-import { ajusteDeCajaPorEstado, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
+import { ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, pagoAprobado, compararCobroOriginal, resumenCobroTurno } from "./booking-income.js";
@@ -4465,8 +4465,8 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 
     const updateData = {};
     if (estado !== undefined) updateData.estado = estado;
-    if (["cancelado", "no_asistio", "completado"].includes(estado) && estado !== turnoExistente.estado) {
-      const ajuste = await ajusteEstadoTurno(turnoExistente, estado, slugClean, req.sucursalAdmin?.id);
+    if (estado === "completado" && estado !== turnoExistente.estado) {
+      const ajuste = await ajusteCompletarTurno(turnoExistente, slugClean, req.sucursalAdmin?.id);
       if (ajuste) updateData.ajuste_cobro = ajuste;
     }
     if (req.auth?.rol === "empleado" && !req.sucursalAdmin && estado === "cancelado") updateData.pago_estado = "rechazado";
@@ -7062,13 +7062,13 @@ app.delete("/finanzas/:slug/gastos/:id", requireAuth, async (req, res) => {
 // ADMIN STATS
 // GET /admin-stats/:slug
 // ══════════════════════════════════════════════════════════════
-function ajusteEstadoTurno(turno, estado, slug, alcance) {
-  return ajusteDeCajaPorEstado(supabase, turno, estado, {
+function ajusteCompletarTurno(turno, slug, alcance) {
+  return ajusteDeCajaAlCompletar(supabase, turno, {
     slug, fecha: promoHoyArgentina(), alcance, ahora: new Date(),
   });
 }
 
-registerAnalysis({ app, supabase, ajusteEstadoTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+registerAnalysis({ app, supabase, ajusteCompletarTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
   obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX, invalidateCache });
 
 app.get("/admin/analisis/:slug", requireAuth, async (req, res) => {

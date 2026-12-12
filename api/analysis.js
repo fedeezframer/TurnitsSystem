@@ -158,7 +158,7 @@ function rendimiento(turnos, servicios, negocio) {
     conCostos: turnos.filter(t => catalogo.get(t.servicio_id)?.costo_por_turno != null).length, turnos: turnos.length };
 }
 
-export function registerAnalysis({ app, supabase, ajusteEstadoTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+export function registerAnalysis({ app, supabase, ajusteCompletarTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
   obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX, invalidateCache }) {
   const titular = (req, res, next) => req.auth.rol === "empleado" ? res.sendStatus(403) : next();
   const estados = ["confirmado", "completado", "cancelado", "pendiente", "no_asistio"];
@@ -252,11 +252,11 @@ export function registerAnalysis({ app, supabase, ajusteEstadoTurno, requireAuth
     if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
     if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ error: ERROR_PLAZO_TURNO });
     const estado = ausente ? "no_asistio" : completado === true ? "completado" : null;
-    const cambiaEstado = estado === "no_asistio" ? !turno.ausente : estado === "completado" && (turno.ausente || turno.estado !== estado);
+    const cambiaEstado = estado === "completado" && (turno.ausente || turno.estado !== estado);
     const cambios = { ausente, ...(estado === "completado" ? { estado } : {}) };
     if (cambiaEstado) {
       try {
-        const ajuste = await ajusteEstadoTurno(turno, estado, slug);
+        const ajuste = await ajusteCompletarTurno(turno, slug);
         if (ajuste) cambios.ajuste_cobro = ajuste;
       } catch {
         return res.status(500).json({ error: "No pudimos preparar el ajuste del cobro." });

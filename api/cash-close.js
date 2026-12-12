@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ajustePorEstado, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, centavos, montoDelTurno, pagoAprobado, saldoDelTurno } from "./booking-income.js";
+import { ajusteAlCompletar, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, centavos, montoDelTurno, pagoAprobado, saldoDelTurno } from "./booking-income.js";
 
 const TOTAL_KEYS = ["efectivo", "transferencia", "mercadopago", "otros"];
 const INPUTS = ["fondo_centavos", "entradas_centavos", "salidas_centavos", "contado_centavos"];
@@ -17,10 +17,10 @@ async function getCierre(db, { slug, fecha, alcance }) {
   return data;
 }
 
-export async function ajusteDeCajaPorEstado(db, turno, estado, { slug, fecha, alcance, ahora }) {
+export async function ajusteDeCajaAlCompletar(db, turno, { slug, fecha, alcance, ahora }) {
   const medio = ["efectivo", "transferencia"].includes(turno.metodo_pago) ? turno.metodo_pago :
-    estado === "cancelado" ? "otros" : "transferencia";
-  const ajuste = ajustePorEstado(turno, estado, { id: randomUUID(), medio, fecha: ahora.toISOString() });
+    "transferencia";
+  const ajuste = ajusteAlCompletar(turno, { id: randomUUID(), medio, fecha: ahora.toISOString() });
   if (ajuste.centavos !== montoDelTurno(turno)) {
     const cierre = await getCierre(db, { slug, fecha, alcance: "negocio" });
     const cierreSucursal = (alcance || turno.sucursal_id) && await getCierre(db, {

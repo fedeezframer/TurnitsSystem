@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ajustePorEstado, actualizarCobro, crearCobroTurno, montoDelTurno, saldoDelTurno } from "./booking-income.js";
+import { ajusteAlCompletar, actualizarCobro, crearCobroTurno, montoDelTurno, saldoDelTurno } from "./booking-income.js";
 
 const turno = { estado: "confirmado", fecha: "2026-12-12", hora: "17:00", duracion_reservada: 30,
   precio_cobrado: 10000, monto_pagado: 3000, pago_estado: "aprobado", metodo_pago: "mercadopago" };
@@ -29,22 +29,15 @@ test("explicit payments and corrections keep the original deposit and record onl
   assert.equal(nuevo.ajuste_cobro.pagos.filter(pago => pago.fecha).length, 1);
 });
 
-test("appointment actions calculate their default collection and keep verified payments", () => {
-  const manual = { ...turno, metodo_pago: "transferencia", porcentaje_sena: 25 };
-  const completo = ajustePorEstado(manual, "completado", movimiento);
+test("completion collects the balance and attendance changes preserve existing receipts", () => {
+  const manual = { ...turno, metodo_pago: "transferencia" };
+  const completo = ajusteAlCompletar(manual, movimiento);
   assert.equal(completo.tipo, "total");
   assert.equal(completo.centavos, 1000000);
   assert.equal(completo.pagos.at(-1).centavos, 700000);
-
-  const ausencia = ajustePorEstado(manual, "no_asistio", movimiento);
-  assert.equal(ausencia.tipo, "sena");
-  assert.equal(ausencia.centavos, 250000);
-  assert.equal(ajustePorEstado({ ...manual, porcentaje_sena: null }, "no_asistio", movimiento).centavos, 300000);
-
-  const cancelado = ajustePorEstado(manual, "cancelado", movimiento);
-  assert.equal(cancelado.tipo, "sin_cobro");
-  assert.equal(cancelado.pagos.at(-1).centavos, -300000);
-  assert.equal(montoDelTurno({ ...manual, ajuste_cobro: cancelado }), 0);
-  assert.equal(montoDelTurno({ ...turno, ajuste_cobro: ajustePorEstado(turno, "cancelado", movimiento) }), 300000);
-  assert.equal(ajustePorEstado({ ...manual, ajuste_cobro: cancelado }, "cancelado", movimiento).pagos.length, 1);
+  for (const cambio of [{ estado: "cancelado" }, { ausente: true }]) {
+    assert.equal(montoDelTurno({ ...manual, ...cambio }), 300000);
+    assert.equal(montoDelTurno({ ...manual, monto_pagado: 0, ...cambio }), 0);
+    assert.equal(montoDelTurno({ ...manual, ajuste_cobro: completo, ...cambio }), 1000000);
+  }
 });
