@@ -63,11 +63,15 @@ function AgendaPanel(props: any) {
         columnasDias = 2,
         vista = "calendario",
         turnoInicial,
+        empleado,
         style,
     } = props
 
+    const esEmpleado = Boolean(empleado)
+    const slugAgenda = () => empleado?.slug || AgendaPanel_getSlug()
+    const tokenAgenda = () => empleado?.token || AgendaPanel_getToken()
     const calendario = vista === "calendario"
-    const membershipPayments = useAgendaMembershipPayments(baseUrl, !calendario && !branchAdmin)
+    const membershipPayments = useAgendaMembershipPayments(baseUrl, !calendario && !branchAdmin && !esEmpleado)
     const containerRef = React.useRef<HTMLDivElement>(null)
     const containerWidth = AgendaPanel_useContainerWidth(containerRef)
 
@@ -91,7 +95,7 @@ function AgendaPanel(props: any) {
     const [sucursales,setSucursales]=React.useState<any[]>([])
     const [sucursalFiltro,setSucursalFiltro]=React.useState('todas')
     const [principalNombre,setPrincipalNombre]=React.useState('Sede principal')
-    React.useEffect(()=>{if(branchAdmin)return;let alive=true;const slug=AgendaPanel_getSlug(),token=AgendaPanel_getToken();if(slug && token)fetch(`${baseUrl.replace(/\/+$/,'')}/admin/sucursales/${slug}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(alive && d?.premium && d?.habilitado){setSucursales(d.sucursales || []);setPrincipalNombre(d.principal?.nombre || 'Sede principal')}}).catch(()=>{});return()=>{alive=false}},[baseUrl,branchAdmin]);
+    React.useEffect(()=>{if(branchAdmin || esEmpleado)return;let alive=true;const slug=slugAgenda(),token=tokenAgenda();if(slug && token)fetch(`${baseUrl.replace(/\/+$/,'')}/admin/sucursales/${slug}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(alive && d?.premium && d?.habilitado){setSucursales(d.sucursales || []);setPrincipalNombre(d.principal?.nombre || 'Sede principal')}}).catch(()=>{});return()=>{alive=false}},[baseUrl,branchAdmin,esEmpleado]);
     const agendaRequestId = React.useRef(0)
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
@@ -188,8 +192,8 @@ function AgendaPanel(props: any) {
 
     const fetchAgenda = React.useCallback(async () => {
         const requestId = ++agendaRequestId.current
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         if (!slug || !token) {
             setError("Sin sesión.")
             setLoading(false)
@@ -236,7 +240,7 @@ function AgendaPanel(props: any) {
         } finally {
             if (requestId === agendaRequestId.current) setLoading(false)
         }
-    }, [baseUrl, calendario, historial, fechaConsulta, turnoInicial])
+    }, [baseUrl, calendario, historial, fechaConsulta, turnoInicial, empleado?.slug, empleado?.token])
 
     React.useEffect(() => {
         if (false) {
@@ -245,7 +249,7 @@ function AgendaPanel(props: any) {
         }
         let retries = 0
         const tryInit = () => {
-            if (AgendaPanel_getSlug() && AgendaPanel_getToken()) {
+            if (slugAgenda() && tokenAgenda()) {
                 fetchAgenda()
                 return
             }
@@ -263,9 +267,9 @@ function AgendaPanel(props: any) {
     // en el modal). No es crítico para ver la agenda, así que un error
     // acá no bloquea nada: el selector simplemente no aparece.
     React.useEffect(() => {
-        if (calendario) return
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        if (calendario || esEmpleado) return
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         if (!slug || !token) return
         const api = baseUrl.replace(/\/+$/, "")
         fetch(`${api}/admin/equipo/${slug}`, {
@@ -280,7 +284,7 @@ function AgendaPanel(props: any) {
                 setEquipo(lista)
             })
             .catch(() => {})
-    }, [baseUrl, calendario])
+    }, [baseUrl, calendario, esEmpleado])
 
     React.useEffect(() => {
         const refrescar = () => {
@@ -310,14 +314,14 @@ function AgendaPanel(props: any) {
         setAsignarProfesionalError("")
 
         if (modal?.turno.metodo_pago !== "transferencia" || modal.turno.tiene_comprobante === false) return
-        const slug = encodeURIComponent(AgendaPanel_getSlug())
-        const token = AgendaPanel_getToken()
+        const slug = encodeURIComponent(slugAgenda())
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         const controller = new AbortController()
 
         setComprobante({ url: "", loading: true, error: "" })
         fetch(
-            `${api}/admin/turnos/${encodeURIComponent(modal.turno.id)}/comprobante?slug=${slug}`,
+            `${api}/${esEmpleado ? "empleado/" + slug : "admin"}/turnos/${encodeURIComponent(modal.turno.id)}/comprobante?slug=${slug}`,
             { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal }
         ).then(async response => {
             const data = await response.json()
@@ -351,8 +355,8 @@ function AgendaPanel(props: any) {
     }, [modal, nuevo])
 
     const cancelarTurno = async (id: string) => {
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         const res = await fetch(api + "/turnos/" + encodeURIComponent(id), {
             method: "PUT",
@@ -375,7 +379,7 @@ function AgendaPanel(props: any) {
     }
 
     const handleCancelar = async () => {
-        if (!modal || cancelandoRef.current) return
+        if (!modal || cancelandoRef.current || !puedeRevisarPago) return
         const permiso = accionesTurno(modal.turno, modal.fecha, !branchAdmin)
         if (!permiso.cancelar) { setCancelError(permiso.motivo); return }
         const id = modal.turno.id
@@ -402,12 +406,12 @@ function AgendaPanel(props: any) {
     // profesional asignado porque el cliente eligió "Cualquiera" al
     // reservar: el dueño lo puede repartir a mano acá.
     const handleAsignarProfesional = async (equipoIdElegido: string) => {
-        if (!modal) return
+        if (!modal || !puedeRevisarPago) return
         if (false) return
         setAsignandoProfesional(true)
         setAsignarProfesionalError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(`${api}/turnos/${modal.turno.id}`, {
@@ -479,8 +483,8 @@ function AgendaPanel(props: any) {
         aprobandoRef.current = true
         setAprobando(true)
         setAprobarError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(`${api}/turnos/${modal.turno.id}`, {
@@ -567,8 +571,8 @@ function AgendaPanel(props: any) {
         setReprogramando(true)
         setReprogramandoAccion(accion)
         setReprogramarError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(
@@ -613,7 +617,7 @@ function AgendaPanel(props: any) {
 
     // ─── NUEVO: alta manual ────────────────────────────────────
     const fetchServicios = React.useCallback(async (equipoId = "") => {
-        const slug = AgendaPanel_getSlug()
+        const slug = slugAgenda()
         if (!slug) return
         const request = ++serviciosRequest.current
         setServiciosCargando(true)
@@ -623,7 +627,7 @@ function AgendaPanel(props: any) {
             const path = branchAdmin && !equipoId ? "admin/servicios" : "servicios"
             const query = equipoId ? "?equipo_id=" + encodeURIComponent(equipoId) : ""
             const res = await fetch(`${api}/${path}/${slug}${query}`, {
-                ...(branchAdmin ? {headers:{Authorization:`Bearer ${AgendaPanel_getToken()}`}} : {}),
+                ...(branchAdmin ? {headers:{Authorization:`Bearer ${tokenAgenda()}`}} : {}),
                 cache: "no-cache",
             })
             const data = await res.json()
@@ -641,14 +645,14 @@ function AgendaPanel(props: any) {
     }, [baseUrl,branchAdmin])
 
     const abrirNuevo = (fecha = fechaConsulta || AgendaPanel_hoyISO()) => {
-        if (dialogoNuevo.current?.open) return
+        if (dialogoNuevo.current?.open || (esEmpleado && !empleado.puedeCrear)) return
         setPermiteCorreo(null)
         setGestionUrl("")
         setLinkCopiado(false)
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         if (slug && token) {
-            fetchPanelRead(baseUrl.replace(/\/+$/, "") + "/settings/" + slug, {
+            fetchPanelRead(baseUrl.replace(/\/+$/, "") + (esEmpleado ? "/empleado/" + encodeURIComponent(slug) + "/config" : "/settings/" + slug), {
                 headers: { Authorization: "Bearer " + token },
             }).then(response => response.ok ? response.json() : null).then(data => {
                 setPorcentajeSena(Number(data?.settings?.porcentaje_sena) || 30)
@@ -669,9 +673,9 @@ function AgendaPanel(props: any) {
             servicio_id: "",
             extra_cantidades: {},
             monto_extras: 0,
-            equipo_id: branchAdmin?.equipo_id || "",
+            equipo_id: empleado?.id || branchAdmin?.equipo_id || "",
         })
-        fetchServicios(borradorTurno.current?.equipo_id ?? branchAdmin?.equipo_id ?? "")
+        fetchServicios(borradorTurno.current?.equipo_id ?? empleado?.id ?? branchAdmin?.equipo_id ?? "")
     }
 
     useLayoutEffect(() => {
@@ -728,8 +732,8 @@ function AgendaPanel(props: any) {
         nuevoGuardandoRef.current = true
         setNuevoGuardando(true)
         setNuevoError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(`${api}/admin/turnos/manual`, {
@@ -814,10 +818,11 @@ function AgendaPanel(props: any) {
             </div>
         )
 
-    const modalPendiente = modal
+    const puedeRevisarPago = !esEmpleado || (modal?.turno.estado === "pendiente" && ["transferencia", "efectivo"].includes(modal.turno.metodo_pago))
+    const modalPendiente = modal && puedeRevisarPago
         ? AgendaPanel_esPendienteAprobacion(modal.turno)
         : false
-    const modalReprogramacion = modal
+    const modalReprogramacion = modal && !esEmpleado
         ? modal.turno.reprogramacion_pendiente
         : null
     const cambioVencido = reprogramacionExpirada || reprogramacionVencida(modal)
@@ -837,9 +842,9 @@ function AgendaPanel(props: any) {
 
     const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
-        slug={AgendaPanel_getSlug()} token={AgendaPanel_getToken()} precio={modal.turno.precio_cobrado}
+        slug={slugAgenda()} token={tokenAgenda()} precio={modal.turno.precio_cobrado}
         cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
-        editable={!calendario && !modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
+        editable={!esEmpleado && !calendario && !modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
         anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
         finalizado={modal.turno.estado === "completado" || ahora >= finAgendaTurno(modal.turno, modal.fecha)}
         onCobro={(cobrado_centavos, computado_centavos, estado_cobro) => {
@@ -903,7 +908,7 @@ function AgendaPanel(props: any) {
     </div>
 
     const estadoYCobro = modal && <>
-        {asistencia}
+        {!esEmpleado && asistencia}
         {cobro || <dl className="agenda-reservation-facts">
             <div><dt>Importe del turno</dt><dd>{AgendaPanel_formatMonto(modal.turno.precio_cobrado)}</dd></div>
             <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(modal.turno.monto_pagado)}</dd></div>
@@ -911,7 +916,7 @@ function AgendaPanel(props: any) {
         </dl>}
     </>
     const reprogramacionLink = modal?.turno.gestion_url && <CopiarLinkReprogramacion key={modal.turno.id} url={modal.turno.gestion_url} />
-    const comprobanteTurno = modal && <ComprobantePanel etiqueta="Comprobante" turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
+    const comprobanteTurno = modal && <ComprobantePanel etiqueta="Comprobante" turno={{ ...modal.turno, fecha: modal.fecha, slug: slugAgenda(), servicio_nombre: modal.turno.servicio }} />
     const telefono = String(modal?.turno.telefono || "").trim().replace(/^00/, "+")
     const digitos = telefono.replace(/\D/g, "")
     const numeroWhatsapp = !telefono.startsWith("+") && validNationalPhone(digitos, "AR") ? "54" + digitos : digitos
@@ -956,18 +961,18 @@ function AgendaPanel(props: any) {
             >
                 {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
-                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={calendario ? undefined : () => abrirNuevo()} membership={membershipPayments} includeMembership={!calendario && !fechaConsulta && sucursalFiltro === "todas"}
+                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={calendario || (esEmpleado && !empleado.puedeCrear) ? undefined : () => abrirNuevo()} membership={membershipPayments} includeMembership={!esEmpleado && !calendario && !fechaConsulta && sucursalFiltro === "todas"}
                         fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
-                        onAccion={calendario ? undefined : ejecutarAccion} />}
+                        onAccion={calendario || esEmpleado ? undefined : ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 
-            {modal && (calendario || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
+            {modal && ((calendario && !(esEmpleado && modalPendiente)) || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
                 comprobante={comprobante} estadoYCobro={estadoYCobro} whatsapp={whatsapp} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
             {createPortal(<AnimatePresence>
-                {!calendario && modal && modal.turno.estado !== "cancelado" && (
+                {modal && (!calendario || (esEmpleado && modalPendiente)) && modal.turno.estado !== "cancelado" && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -1865,8 +1870,8 @@ function AgendaPanel(props: any) {
                             {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
                                 onChange={id => setCampoNuevo("servicio_id", id)} />}
                             <ManualProductPicker
-                                url={baseUrl.replace(/\/+$/, "") + "/admin/extras/" + AgendaPanel_getSlug()}
-                                token={AgendaPanel_getToken()}
+                                url={baseUrl.replace(/\/+$/, "") + (esEmpleado ? "/empleado/" + encodeURIComponent(slugAgenda()) + "/extras" : "/admin/extras/" + slugAgenda())}
+                                token={tokenAgenda()}
                                 professionalId={nuevo.equipo_id}
                                 value={nuevo.extra_cantidades}
                                 onChange={(ids, total) => {
@@ -1892,7 +1897,7 @@ function AgendaPanel(props: any) {
                                 </label>}
                             <TurnoManualPago pago={nuevo.recibido} disabled={precioManual <= 0}
                                 total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
-                            {equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
+                            {!esEmpleado && equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
                                 <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}
                                     onChange={event => setCampoNuevo("equipo_id", event.target.value)}>
