@@ -4765,6 +4765,11 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, error: "La seña tiene que ser mayor a cero y menor que el total del turno." });
     }
     const cobrado = total > 0 && medio !== "none";
+    const tipoParcial = req.body?.tipo_pago_manual;
+    if (tipoParcial != null && !["sena", "otro"].includes(tipoParcial)) {
+      return res.status(400).json({ success: false, error: "Elegí un estado de pago válido." });
+    }
+    const estadoPagoManual = !cobrado ? "sin_cobro" : senaCentavos == null ? "total" : tipoParcial;
     const filaTurno = {
       slug:            slugClean,
       equipo_id:       miembroManual?.id || null,
@@ -4784,6 +4789,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       estado:          "confirmado",
       metodo_pago:     cobrado ? medio : "none",
       pago_estado:     cobrado ? "aprobado" : "sin_pago",
+      ...(estadoPagoManual ? { ajuste_cobro: { tipo: estadoPagoManual, solo_estado: true } } : {}),
       ...(cobrado ? { fecha_pago: new Date().toISOString() } : {}),
     };
 
