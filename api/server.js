@@ -10404,6 +10404,22 @@ function normalizarReferralCode(raw) {
   return /^[A-Z0-9]{6,12}$/.test(c) ? c : null;
 }
 
+app.post("/registro/referido/validar", rateLimit({ windowMs: 15 * 60 * 1000, limit: 20 }), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const raw = req.body?.codigo;
+  const codigo = typeof raw === "string" && raw.length <= 12 ? normalizarReferralCode(raw) : null;
+  if (!codigo) return res.json({ valido: false });
+  try {
+    const { data, error } = await supabase.from("usuarios").select("id")
+      .eq("referral_code", codigo).maybeSingle();
+    if (error) throw error;
+    return res.json({ valido: Boolean(data) });
+  } catch (error) {
+    console.error("Error validando referido:", error.code || error.name);
+    return res.status(503).json({ error: "No pudimos comprobar el código. Volvé a intentar." });
+  }
+});
+
 async function asegurarReferralCode(slug) {
   const { data: u, error } = await supabase.from("usuarios")
     .select("referral_code").eq("slug", slug).maybeSingle();
