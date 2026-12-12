@@ -1,6 +1,7 @@
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
+import { Capacitor } from "@capacitor/core"
 import * as React from "react"
 import {
     useState,
@@ -652,7 +653,7 @@ function PlanEstado(props: any) {
                             {etiquetaDias}
                         </span>
                     ) : null
-                ) : (
+                ) : menuStyle && appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" ? null : (
                     <button
                         onClick={handleCheckout}
                         disabled={redirigiendo}
