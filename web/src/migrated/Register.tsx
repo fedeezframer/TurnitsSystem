@@ -2,6 +2,7 @@ import { validRegistrationPassword, REGISTRATION_PASSWORD_ERROR, PASSWORD_MIN_LE
 import { PHONE_COUNTRIES, phoneLimit, validNationalPhone, parsePhoneInput, phoneHint } from "../shared/phone-policy.js";
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import "./Register.css";
 import { appConfig } from "../config";
 import { readQuoteBookingDraft } from "../shared/quote-booking-draft";
@@ -27,6 +28,8 @@ const empty: Fields = {
   password: "",
 };
 const cleanEmail = (email: string) => email.trim().toLowerCase();
+const cleanReferral = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const validReferral = (code: string) => /^[A-Z0-9]{6,12}$/.test(code);
 function internationalPhone(
   number: string,
   country: (typeof PHONE_COUNTRIES)[number],
@@ -99,6 +102,20 @@ export default function Register({
       : "gratis";
   });
   const [codigoReferido, setCodigoReferido] = useState("");
+  const [referidoAbierto, setReferidoAbierto] = useState(false);
+  const referidoBoton = useRef<HTMLButtonElement>(null);
+  const referidoInput = useRef<HTMLInputElement>(null);
+  const referidoId = React.useId();
+  const sinAnimacion = useReducedMotion();
+  const referidoCompleto = validReferral(codigoReferido);
+  function cerrarReferido() {
+    setReferidoAbierto(false);
+    referidoBoton.current?.focus();
+  }
+  function guardarReferido(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    cerrarReferido();
+  }
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -153,6 +170,11 @@ export default function Register({
       setError(invalid);
       return;
     }
+    if (codigoReferido && !referidoCompleto) {
+      setReferidoAbierto(true);
+      requestAnimationFrame(() => referidoInput.current?.reportValidity());
+      return;
+    }
     void start();
   }
   async function start() {
@@ -181,7 +203,7 @@ export default function Register({
               business_name: fields.usuario,
               ...(appConfig.quoteBookingEnabled ? { modo_agenda: "normal" } : {}),
               plan,
-              ...(codigoReferido ? { codigo_referido: codigoReferido } : {}),
+              ...(referidoCompleto ? { codigo_referido: codigoReferido } : {}),
             },
       );
       if (mounted.current) {
@@ -383,7 +405,49 @@ export default function Register({
         <Link to="/" aria-label="Turnits, inicio">
           <img src="/assets/turnits-logo-completo.png" alt="Turnits" />
         </Link>
-        <Link className="registration-login" to="/login">Ya tengo cuenta <img className="registration-login-arrow" src={arrowUpRightIcon} alt="" aria-hidden="true" /></Link>
+        <div className="registration-header-actions">
+          <Link className="registration-login" to="/login">Ya tengo cuenta <img className="registration-login-arrow" src={arrowUpRightIcon} alt="" aria-hidden="true" /></Link>
+          {type === "negocio" && step === 2 && <div className="registration-referral" onKeyDown={(event) => {
+            if (event.key === "Escape" && referidoAbierto) {
+              event.preventDefault();
+              cerrarReferido();
+            }
+          }}>
+            <button ref={referidoBoton} className="registration-referral-toggle" type="button"
+              aria-expanded={referidoAbierto} aria-controls={referidoId}
+              aria-label={referidoCompleto ? "Editar código de referido" : "Agregar código de referido"}
+              title={referidoCompleto ? "Editar código de referido" : "Agregar código de referido"}
+              onClick={() => setReferidoAbierto((open) => !open)}>
+              <img src="/assets/panel-nav/hugeicons_sale-tag-01.svg" alt="" />
+              {referidoCompleto && <span className="registration-referral-applied" aria-hidden="true">✓</span>}
+            </button>
+            <AnimatePresence initial={false}>
+              {referidoAbierto && <motion.form id={referidoId} className="registration-referral-popover"
+                initial={sinAnimacion ? false : { opacity: 0, scale: 0.95, y: -5 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: sinAnimacion ? 1 : 0.96, y: sinAnimacion ? 0 : -4 }}
+                transition={{ duration: sinAnimacion ? 0 : 0.18, ease: "easeOut" }}
+                onSubmit={guardarReferido}>
+                <label htmlFor={referidoId + "-codigo"}>Código de referido</label>
+                <div className="registration-referral-entry">
+                  <input ref={referidoInput} id={referidoId + "-codigo"} type="text" value={codigoReferido}
+                    autoFocus autoComplete="off" autoCapitalize="characters" enterKeyHint="done" spellCheck={false}
+                    maxLength={12} pattern="[A-Z0-9]{6,12}" placeholder="Ingresá tu código"
+                    title="Entre 6 y 12 letras o números"
+                    onPaste={(event) => {
+                      const code = cleanReferral(event.clipboardData.getData("text"));
+                      if (!validReferral(code)) return;
+                      event.preventDefault();
+                      setCodigoReferido(code);
+                      cerrarReferido();
+                    }}
+                    onChange={(event) => setCodigoReferido(cleanReferral(event.target.value))} />
+                  <button type="submit">Listo</button>
+                </div>
+              </motion.form>}
+            </AnimatePresence>
+          </div>}
+        </div>
       </header>
       <div className="registration-shell">
       <div className="registration-content">
@@ -394,6 +458,7 @@ export default function Register({
           disabled={busy}
           onClick={() => {
             setStep(2);
+            setReferidoAbierto(false);
             setError("");
             setNotice("");
           }}
@@ -516,12 +581,6 @@ export default function Register({
                 .
               </p>
             </div>
-            {type === "negocio" && <label className="registration-field registration-referral">
-              <span>Código de referido <small>(opcional)</small></span>
-              <input type="text" value={codigoReferido} autoComplete="off" autoCapitalize="characters"
-                spellCheck={false} maxLength={12} placeholder="Ingresá tu código"
-                onChange={event => setCodigoReferido(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
-            </label>}
           </form>
         )}
         {step === 2 && type === "usuario" && <p className="registration-business-link">¿Tenés un negocio? <Link to="/registro/negocio">Registralo desde acá</Link></p>}

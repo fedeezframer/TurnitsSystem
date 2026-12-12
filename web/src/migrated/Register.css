@@ -873,9 +873,36 @@
 .registration-login-arrow { display: block; flex: none; width: 16px; height: 16px; margin-left: 0 !important; object-fit: contain; }
 @media (max-width: 760px) { .registration-header > a:first-child img { width: 125px; } }
 
-.registration-referral {
-  margin-top: 12px;
+.registration-header-actions { display: flex; align-items: center; gap: clamp(10px, 2vw, 22px); }
+.registration-referral { position: relative; flex: none; z-index: 2; }
+.registration-referral-toggle {
+  position: relative; display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--reg-green); color: #fff; cursor: pointer;
 }
-.registration-referral small {
-  font-weight: 400;
+.registration-referral-toggle img { width: 21px; height: 21px; filter: brightness(0) invert(1); }
+.registration-referral-applied {
+  position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center;
+  width: 17px; height: 17px; border: 1px solid var(--reg-green); border-radius: 50%;
+  background: #fff; color: var(--reg-green); font-size: 11px; font-weight: 800;
 }
+.registration-referral-popover {
+  position: absolute; top: calc(100% + 10px); right: 0;
+  display: grid; gap: 10px; width: min(290px, calc(100vw - 40px)); padding: 14px;
+  border-radius: 16px; background: var(--reg-green); color: #fff;
+  box-shadow: 0 12px 28px #16382130; transform-origin: top right;
+}
+.registration-referral-popover label { font-size: 14px; font-weight: 650; }
+.registration-referral-entry { display: flex; gap: 8px; }
+.registration-referral-entry input {
+  flex: 1; width: 0; min-width: 0; min-height: 42px; padding: 8px 10px;
+  border: 0; border-radius: 8px; background: #fff; color: var(--reg-ink); font: inherit; font-size: 16px;
+}
+.registration-referral-entry button {
+  flex: none; padding: 0 10px; border: 1px solid #ffffff90; border-radius: 8px;
+  background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.registration-referral-toggle:focus-visible, .registration-referral-entry :focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px;
+}
+.registration-referral-toggle:focus-visible { outline-color: var(--reg-green); }
