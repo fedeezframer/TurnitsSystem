@@ -873,19 +873,26 @@
 .registration-login-arrow { display: block; flex: none; width: 16px; height: 16px; margin-left: 0 !important; object-fit: contain; }
 @media (max-width: 760px) { .registration-header > a:first-child img { width: 125px; } }
 
-.registration-header-actions { display: flex; align-items: center; gap: clamp(10px, 2vw, 22px); }
-.registration-referral { position: relative; flex: none; z-index: 2; }
+.registration-referral-sticky {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 3; height: 0;
+}
+.registration-referral {
+  position: absolute; top: 10px;
+  right: max(clamp(14px, 4vw, 64px), env(safe-area-inset-right, 0px));
+}
 .registration-referral-toggle {
   position: relative; display: grid; place-items: center;
-  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-  background: var(--reg-green); color: #fff; cursor: pointer;
+  width: 44px; height: 44px; padding: 0; border: 1px solid #000; border-radius: 50%;
+  background: #fff; color: #000; cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
-.registration-referral-toggle img { width: 21px; height: 21px; filter: brightness(0) invert(1); }
-.registration-referral-applied {
-  position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center;
-  width: 17px; height: 17px; border: 1px solid var(--reg-green); border-radius: 50%;
-  background: #fff; color: var(--reg-green); font-size: 11px; font-weight: 800;
+.registration-referral-toggle[data-valid="true"] {
+  border-color: var(--reg-green); background: var(--reg-green); color: #fff;
 }
+.registration-referral-toggle img { width: 24px; height: 24px; filter: brightness(0); }
+.registration-referral-toggle[data-valid="true"] img { filter: none; }
+.registration-referral-error { margin: 0; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .registration-referral-toggle { transition: none; } }
 .registration-referral-popover {
   position: absolute; top: calc(100% + 10px); right: 0;
   display: grid; gap: 10px; width: min(290px, calc(100vw - 40px)); padding: 14px;
