@@ -5,6 +5,7 @@ import {
   MercadoPagoConexion_getSlug as getSlug,
   MercadoPagoConexion_getToken as getToken,
   MercadoPagoConexion_CBU_REGEX,
+  MercadoPagoConexion_solicitarUrlOAuth,
   MercadoPagoConexion_ALIAS_REGEX,
   Pagos_baselineDesdeSettings,
   TurnitsGlobalSaveManager_get,
@@ -223,10 +224,11 @@ function Calculadora({
   );
 }
 
-export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile }: any) {
+export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile, employeeMode = false }: any) {
   const api = baseUrl.replace(/\/+$/, ""),
     slug = encodeURIComponent(getSlug()),
-    url = api + "/settings/" + slug + "?vista=cobros";
+    configUrl = employeeMode ? api + "/empleado/" + slug + "/config" : api + "/settings/" + slug,
+    url = employeeMode ? configUrl : configUrl + "?vista=cobros";
   const seccion = seccionesPagos.find(s => s.id === vista) || seccionesPagos[0];
   const [config, setConfig] = useState<Config | null>(null),
     [revision, retry] = useState(0);
@@ -268,7 +270,11 @@ export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile }: any)
     setConfig(null);
     setNotice("");
     json(url, { signal: controller.signal })
-      .then(({ settings: s }) => {
+      .then(({ settings }) => {
+        const plan = settings?.plan;
+        const s = employeeMode && ["basico", "premium"].includes(plan) ? {
+          ...settings, planes: { [plan]: { mediosOffline: true } }, mp_conectado: settings.mp_personal_conectado,
+        } : settings;
         if (!s?.planes?.[s.plan])
           throw Error("Configuración de pagos incompleta.");
         const manager = TurnitsGlobalSaveManager_get();
@@ -392,7 +398,7 @@ export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile }: any)
       bankRequest.current = request;
       setBankLoading(true);
       try {
-        const { settings } = await json(api + "/settings/" + slug, { signal: request.signal });
+        const { settings } = await json(configUrl, { signal: request.signal });
         stored = Pagos_baselineDesdeSettings(settings).datos_bancarios;
         if (!stored.cbu) throw Error("No pudimos cargar los datos bancarios.");
       } catch (error) {
@@ -441,6 +447,10 @@ export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile }: any)
     setBusy(true);
     setNotice("Abriendo Mercado Pago…");
     try {
+      if (employeeMode) {
+        window.location.assign(await MercadoPagoConexion_solicitarUrlOAuth(api, getSlug(), getToken(), true));
+        return;
+      }
       const data = await json(api + "/mp/connect/" + slug, { method: "POST" });
       if (!data.authorization_url)
         throw Error("No se pudo iniciar la vinculación.");
@@ -454,7 +464,7 @@ export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile }: any)
     <div className="cb-panel">
       <SeccionHeader title={seccion.titulo} subtitle={seccion.descripcion} isMobile={isMobile} />
       <fieldset disabled={busy || saving} aria-label={seccion.titulo} className={"cb-card cb-" + vista}>
-        {vista === "costos" && (
+        {!employeeMode && vista === "costos" && (
           <Calculadora config={config} api={api} slug={slug} logos={logos} />
         )}
         {vista === "tipo" && (

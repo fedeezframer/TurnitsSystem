@@ -1,7 +1,9 @@
+import CobrosNegocio from "./cobros-negocio"
+import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { AgendaPanel } from "./agenda"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { confirmDeletion } from "../../components/confirmDeletion"
-import { ServiciosManager, HorariosConfig, ExcepcionesConfig, MercadoPagoConexion, ConfigPagos, SucursalEmpleado } from "./section-components"
+import { ServiciosManager, HorariosConfig, ExcepcionesConfig, SucursalEmpleado } from "./section-components"
 import LoadingRunner, { SectionLoadingBoundary } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
 import { useGlobalDiscardRevision } from "./common"
@@ -14,7 +16,7 @@ import {
     useLayoutEffect,
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { AgendaPanel_hoyISO, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_money } from "./common"
+import { SeccionHeader, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_money } from "./common"
 import { MenuFooterMiembro, NotificacionesFlotantes } from "./cuenta"
 import { TurnitsBetaInstallPrompt, TurnitsGlobalSaveBar, QrFlotante } from "./interfaz"
 import { AmbientOrbs, BrandMark, NavButton, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
@@ -136,7 +138,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [menuMobileAbierto, setMenuMobileAbierto] = React.useState(false)
     const [mostrarNotificaciones, setMostrarNotificaciones] =
         React.useState(false)
-    const [menuAgendaAbierto, setMenuAgendaAbierto] = React.useState(false)
+    const [menuExpandido, setMenuExpandido] = React.useState<string | null>(null)
+    const [vistaCatalogo, setVistaCatalogo] = React.useState<"servicios" | "extras" | "promociones">("servicios")
+    const [vistaHorarios, setVistaHorarios] = React.useState<"weekly" | "exceptions">("weekly")
+    const [vistaPagos, setVistaPagos] = React.useState<VistaPagos>("metodos")
     const [vistaAgenda, setVistaAgenda] = React.useState<"calendario" | "turnos">("turnos")
     const rootRef = React.useRef<HTMLDivElement>(null)
     const isMobile = ancho < 860
@@ -359,77 +364,51 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     }
     const items = NAV_ITEMS.filter(item => secciones[item.id as keyof typeof secciones])
         .map(item => item.id === "equipo" ? { ...item, label: "Mi sucursal" } : item)
-    const enlacesAgenda = [
-        { id: "calendario", label: "Calendario", icon: "/assets/panel-nav/agenda-calendar.svg" },
-        { id: "turnos", label: "Turnos", icon: "/assets/panel-nav/agenda-appointments.svg" },
-    ] as const
-    const submenuAgenda = () => enlacesAgenda.map(({id, label, icon}) =>
-        <NavSubsection key={id} label={label} icon={icon} selected={tab === "agenda" && vistaAgenda === id}
-            onClick={() => {
-                setVistaAgenda(id)
-                navegarA("agenda")
-                setMenuMobileAbierto(false)
-            }} />)
-    const renderNavItems = () => items.map((item) => item.id === "agenda" ? (
-                            <div key={item.id}>
-                                <NavButton item={item} active={tab === "agenda"} accentColor={accentColor} navIconos={navIconos}
-                                    showChevron chevronDown={menuAgendaAbierto} onClick={() => setMenuAgendaAbierto(abierto => !abierto)} />
-                                {menuAgendaAbierto && <div style={{ paddingLeft: 16 }}>{submenuAgenda()}</div>}
-                            </div>
-                        ) : (
-                            <NavButton
-                                key={item.id}
-                                item={item}
-                                active={tab === item.id}
-                                accentColor={accentColor}
-                                onClick={() => { navegarA(item.id as any); setMenuMobileAbierto(false) }}
-                                navIconos={navIconos}
-                            />
-                        ))
-    const avisoSoloLectura: React.CSSProperties = {
-        ...card,
-        padding: "10px 14px",
-        color: "#64748b",
-        fontSize: 12,
-        background: "#f1f3f5",
-        borderColor: "#e2e5e9",
-        boxShadow: "none",
+    const submenu = {
+        agenda: [
+            { id: "calendario", label: "Calendario", icon: "/assets/panel-nav/agenda-calendar.svg", open: () => setVistaAgenda("calendario") },
+            { id: "turnos", label: "Turnos", icon: "/assets/panel-nav/agenda-appointments.svg", open: () => setVistaAgenda("turnos") },
+        ],
+        servicios: [
+            { id: "servicios", label: "Mis Servicios", icon: "/assets/panel-nav/ant-design_product-outlined.svg", open: () => setVistaCatalogo("servicios") },
+            { id: "extras", label: "Productos", icon: "/assets/panel-nav/ix_product-management.svg", open: () => setVistaCatalogo("extras") },
+            { id: "promociones", label: "Promociones", icon: "/assets/panel-nav/hugeicons_sale-tag-01.svg", open: () => setVistaCatalogo("promociones") },
+        ],
+        horarios: [
+            { id: "weekly", label: "Horario semanal", icon: "/assets/panel-nav/hugeicons_time-quarter-02.svg", open: () => setVistaHorarios("weekly") },
+            { id: "exceptions", label: "Excepciones laborales", icon: "/assets/panel-nav/fa7-regular_calendar-alt.svg", open: () => setVistaHorarios("exceptions") },
+        ],
+        pagos: seccionesPagos.filter(item => item.id !== "costos").map(item =>
+            ({ id: item.id, label: item.titulo, icon: item.icono, open: () => setVistaPagos(item.id) })),
     }
-    const inicioStats = React.useMemo(() => {
-        const inicio = data?.inicio
-        const propios = (Array.isArray(data?.turnos) ? data.turnos : [])
-            .filter((turno: any) => turno.estado !== "pendiente" && turno.estado !== "cancelado")
-        const mes = AgendaPanel_hoyISO().slice(0, 7)
-        const servicios = new Map<string, number>()
-        for (const turno of propios) {
-            if (turno.fecha?.startsWith(mes) && turno.servicio) {
-                servicios.set(turno.servicio, (servicios.get(turno.servicio) || 0) + 1)
-            }
+    const vistas = { agenda: vistaAgenda, servicios: vistaCatalogo, horarios: vistaHorarios, pagos: vistaPagos }
+    const renderNavItems = () => items.map(item => {
+        const opciones = submenu[item.id as keyof typeof submenu]
+        const abierto = menuExpandido === item.id
+        const abrir = () => {
+            navegarA(item.id as typeof tab)
+            setMenuMobileAbierto(false)
         }
-        const turnosDelMes = [...servicios.values()].reduce((total, cantidad) => total + cantidad, 0)
-        return {
-            ...inicio?.stats,
-            turnosMes: inicio?.turnos,
-            ventas: { volumenMes: inicio?.ingresos },
-            clientesNuevos: inicio?.clientes,
-            serviciosMasPedidos: [...servicios].sort((a, b) => b[1] - a[1]).map(([nombre, cantidad]) => ({
-                nombre,
-                porcentaje: cantidad / turnosDelMes * 100,
-            })),
-            clientesRecientes: [...propios].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
-                .map(turno => ({ ...turno, nombre: turno.cliente })),
-        }
-    }, [data])
-    const titulo = (
-        {
-            inicio: "Inicio",
-            agenda: "Mi Agenda",
-            servicios: "Mis Servicios",
-            horarios: "Mis Horarios",
-            pagos: "Mis Pagos",
-            equipo: "Mi sucursal",
-        } as any
-    )[tab]
+        return <div key={item.id}>
+            <NavButton item={item} active={tab === item.id} accentColor={accentColor} navIconos={navIconos}
+                showChevron={!!opciones} chevronDown={abierto}
+                onClick={opciones ? () => setMenuExpandido(abierto ? null : item.id) : abrir} />
+            {abierto && opciones && <div style={{ paddingLeft: 16 }}>
+                {opciones.map(({ id, label, icon, open }) =>
+                    <NavSubsection key={id} label={label} icon={icon} selected={tab === item.id && vistas[item.id as keyof typeof vistas] === id}
+                        onClick={() => { open(); abrir() }} />)}
+            </div>}
+        </div>
+    })
+    const inicio = data?.inicio
+    const inicioStats = React.useMemo(() => ({
+        ...inicio?.stats,
+        turnosMes: inicio?.turnos,
+        ventas: { volumenMes: inicio?.ingresos },
+        clientesNuevos: inicio?.clientes,
+    }), [inicio])
+    const titulo = tab === "equipo" ? "Mi sucursal" : tab === "servicios" && vistaCatalogo === "servicios" ? "Servicios"
+        : submenu[tab as keyof typeof submenu]?.find(item => item.id === vistas[tab as keyof typeof vistas])?.label
 
     return (
         <div
@@ -548,42 +527,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         padding: isMobile ? "16px 16px 112px" : 0,
                     }}
                 >
-                    {tab !== "inicio" && <div className="turnits-section-heading" style={{ margin: "6px 0 20px" }}>
-                        <div
-                            style={{
-                                color: "#64748b",
-                                fontSize: 12,
-                                marginBottom: 4,
-                            }}
-                        >
-                            Mi espacio de trabajo
-                        </div>
-                        <h1
-                            className="turnits-section-heading-title"
-                            style={{
-                                fontSize: 28,
-                                letterSpacing: "-.03em",
-                                margin: 0,
-                                fontWeight: 750,
-                            }}
-                        >
-                            {titulo}
-                        </h1>
-                        <div
-                            className="turnits-section-heading-subtitle"
-                            style={{
-                                color: "#8491a3",
-                                fontSize: 13,
-                                marginTop: 5,
-                            }}
-                        >
-                            Hola
-                            {data?.perfil?.nombre
-                                ? `, ${data.perfil.nombre}`
-                                : ""}
-                            . Administrá tu agenda y tus servicios.
-                        </div>
-                    </div>}
+                    {titulo && tab !== "pagos" && <SeccionHeader title={titulo} isMobile={isMobile} />}
                     {((tab === "horarios" && puedeHorarios) ||
                         (tab === "pagos" && puedePagos)) && (
                         <div
@@ -636,24 +580,18 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         />
                     ) : tab === "agenda" ? (
                         <section aria-label="Mi agenda">
-                            {data?.perfil?.id && <AgendaPanel baseUrl={api} accentColor={accentColor} vista={vistaAgenda}
+                            {data?.perfil?.id && <AgendaPanel key={vistaAgenda} baseUrl={api} accentColor={accentColor} vista={vistaAgenda}
                                 empleado={{ id: data.perfil.id, slug, token, puedeCrear: puedeRegistrarTurnos }} />}
                         </section>
                     ) : tab === "servicios" ? (
                         <div style={{ display: "grid", gap: 10 }}>
-                            {!puedeServicios && (
-                                <div style={avisoSoloLectura}>
-                                    Vista de solo lectura. El titular administra
-                                    los servicios; podés quitar un servicio de
-                                    tu agenda con la X.
-                                </div>
-                            )}
                             <div id="catalog-save-slot" style={{position:"sticky",top:66,zIndex:30}} />
                             <ServiciosManager
                                 baseUrl={api}
                                 accentColor={accentColor}
                                 employeeMode
                                 employeeCanCreate={puedeServicios}
+                                initialView={vistaCatalogo}
                                 iconoPlaceholderUrl={iconos.servicioPlaceholder}
                                 iconoFormUrl={iconos.servicioForm}
                                 iconoVacioUrl={iconos.servicioVacio}
@@ -667,79 +605,12 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             />
                         </div>
                     ) : tab === "horarios" ? (
-                        <div style={{ display: "grid", gap: 10 }}>
-                            {!puedeHorarios && (
-                                <div style={avisoSoloLectura}>
-                                    Horarios y excepciones del negocio · solo
-                                    lectura.
-                                </div>
-                            )}
-                            <div
-                                aria-disabled={!puedeHorarios}
-                                style={{
-                                    display: "grid",
-                                    gap: 14,
-                                    opacity: puedeHorarios ? 1 : 0.55,
-                                    pointerEvents: puedeHorarios
-                                        ? "auto"
-                                        : "none",
-                                    filter: puedeHorarios
-                                        ? "none"
-                                        : "grayscale(.18)",
-                                }}
-                            >
-                                <HorariosConfig
-                                    baseUrl={api}
-                                    accentColor={accentColor}
-                                    employeeMode
-                                    mostrarBotonGuardar={false}
-                                />
-                                <ExcepcionesConfig
-                                    baseUrl={api}
-                                    accentColor={accentColor}
-                                    employeeMode
-                                />
-                            </div>
+                        <div data-schedule-view={vistaHorarios}>
+                            <HorariosConfig baseUrl={api} accentColor={accentColor} employeeMode mostrarBotonGuardar={false} />
+                            <ExcepcionesConfig baseUrl={api} accentColor={accentColor} employeeMode />
                         </div>
                     ) : tab === "pagos" ? (
-                        <div style={{ display: "grid", gap: 10 }}>
-                            {!puedePagos && (
-                                <div style={avisoSoloLectura}>
-                                    Se muestran los medios de pago del negocio ·
-                                    solo lectura.
-                                </div>
-                            )}
-                            <div
-                                aria-disabled={!puedePagos}
-                                style={{
-                                    display: "grid",
-                                    gap: 14,
-                                    opacity: puedePagos ? 1 : 0.55,
-                                    pointerEvents: puedePagos ? "auto" : "none",
-                                    filter: puedePagos
-                                        ? "none"
-                                        : "grayscale(.18)",
-                                }}
-                            >
-                                <MercadoPagoConexion
-                                    key={`mp-${puedePagos ? "editable" : "readonly"}`}
-                                    baseUrl={api}
-                                    employeeMode
-                                    allowPersonalAccount={puedePagos}
-                                    logoMP={iconos.logoMercadoPago}
-                                    logoTransferencia={iconos.logoTransferencia}
-                                    logoEfectivo={iconos.logoEfectivo}
-                                    mpClientId={props.mpClientId}
-                                />
-                                <ConfigPagos
-                                    key={`pagos-${puedePagos ? "editable" : "readonly"}`}
-                                    baseUrl={api}
-                                    accentColor={accentColor}
-                                    employeeMode
-                                    mpClientId={props.mpClientId}
-                                />
-                            </div>
-                        </div>
+                        <CobrosNegocio vista={vistaPagos} baseUrl={api} iconos={iconos} isMobile={isMobile} employeeMode />
                     ) : (
                         <section style={{ display: "grid", gap: 10 }}>
                             {(data?.clientes || []).length ? (
@@ -834,14 +705,14 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 id="servicios"
                                 active={tab === "servicios"}
                                 accentColor={accentColor}
-                                onClick={() => navegarA("servicios")}
+                                onClick={() => { setMenuExpandido("servicios"); setMenuMobileAbierto(true) }}
                                 navIconos={navIconos}
                             />}
                             <BottomNavIcon
                                 id="agenda"
                                 active={tab === "agenda"}
                                 accentColor={accentColor}
-                                onClick={() => { setMenuAgendaAbierto(true); setMenuMobileAbierto(true) }}
+                                onClick={() => { setMenuExpandido("agenda"); setMenuMobileAbierto(true) }}
                                 navIconos={navIconos}
                             />
                             <BottomNavMore
