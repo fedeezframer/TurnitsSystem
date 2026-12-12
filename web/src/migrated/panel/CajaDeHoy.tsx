@@ -135,13 +135,11 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         return importe > 0 && importe < turno.precio && importe >= turno.pago_verificado
     }
 
-    const guardadoAutomatico = (turno: Turno) => turno.finalizado || turno.estado === "completado"
-
     function cambiarTipo(turno: Turno, elegido: Tipo) {
         setTipo(elegido)
         setMensaje("")
         setErrorAjuste("")
-        if (guardadoAutomatico(turno) && elegido !== "sena") void guardar(turno, elegido)
+        if (elegido !== "sena") void guardar(turno, elegido)
     }
 
     function guardarSeña(turno: Turno, valor: string) {
@@ -180,7 +178,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
             window.dispatchEvent(new Event("turno_actualizado"))
             void onChange(true)
         } catch (err) {
-            if (guardadoAutomatico(turno) && elegido !== "sena") {
+            if (elegido !== "sena") {
                 setTipo(turno.ajuste?.tipo === "otro" ? "sena" : turno.ajuste?.tipo ?? "automatico")
             }
             setErrorAjuste(err instanceof Error ? err.message : "No pudimos registrar el cobro.")
@@ -222,7 +220,6 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                             {editable(turno) && <form className="fin-caja-editor" onSubmit={event => {
                                 event.preventDefault()
                                 if (tipo === "sena") guardarSeña(turno, sena)
-                                else if (!guardadoAutomatico(turno)) void guardar(turno, tipo)
                             }}>
                                 <label>Medio del cobro o ajuste
                                     <select value={medio} onChange={event => setMedio(event.target.value)} disabled={guardando || abierto !== turno.id}>
@@ -245,13 +242,12 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                                         disabled={guardando || abierto !== turno.id}
                                         onChange={event => { setSena(event.target.value); setErrorAjuste(""); setMensaje("") }}
                                         onBlur={event => {
-                                            if (guardadoAutomatico(turno) && !(event.relatedTarget instanceof HTMLSelectElement) && sena.trim()) guardarSeña(turno, sena)
+                                            if (!(event.relatedTarget instanceof HTMLSelectElement) && sena.trim()) guardarSeña(turno, sena)
                                         }}
                                         />
-                                    <small>{guardadoAutomatico(turno) ? "La seña se guarda al salir del campo." : "Ingresá el total recibido hasta ahora."}</small>
+                                    <small>La seña se guarda al salir del campo.</small>
                                 </label>}
                                 {tipo === "automatico" && <p>Se contabiliza únicamente el pago confirmado.</p>}
-                                {!guardadoAutomatico(turno) && <button type="submit" className="svc-create-button" disabled={guardando || abierto !== turno.id}>Guardar cobro</button>}
                                 {errorAjuste && abierto === turno.id && <p role="alert" className="fin-caja-error">{errorAjuste}</p>}
                                 {guardando && abierto === turno.id && <p role="status">Guardando…</p>}
                             </form>}
