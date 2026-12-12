@@ -1,8 +1,6 @@
-import { OverlayFade } from "../../components/OverlayFade"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
-import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import LoadingRunner, { SectionLoadingBoundary } from "../../components/LoadingRunner"
 import { BranchAccountFooter, BranchSchedule, OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
@@ -23,7 +21,7 @@ import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
 import { SeccionId, Turnits_useElementWidth, TurnitsGlobalSaveManager_get, MenuFooter_getSlug, MenuFooter_getToken, NAV_ITEMS, SeccionHeader } from "./common"
 import { TurnitsBetaInstallPrompt, QrFlotante, TurnitsGlobalSaveBar } from "./interfaz"
-import { AmbientOrbs, BrandMark, NavButton, NavSubsection, BottomNavIcon, BottomNavMore } from "./navigation"
+import { AmbientOrbs, BrandMark, NavButton, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
 import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, MenuCuentaCreditosRetorno, NotificacionesFlotantes } from "./cuenta"
 import { SeccionInicio, TurnitsDashboardSidePanel } from "./dashboard"
 
@@ -554,79 +552,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
             )}
 
             {/* Menú completo mobile: hoja inferior, como el "más" de Instagram */}
-            <AnimatePresence>
-                {isMobile && menuMobileAbierto && (
-                    <OverlayFade transition={undefined}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        style={{
-                            position: "fixed",
-                            inset: 0,
-                            background: "rgba(15,23,42,0.45)",
-                            zIndex: 100,
-                            display: "flex",
-                            alignItems: "flex-end",
-                        }}
-                        onClick={() => setMenuMobileAbierto(false)}
-                    >
-                        <motion.div
-                            className="turnits-mobile-menu-sheet"
-                            initial={{ y: "100%" }}
-                            animate={{ y: 0 }}
-                            exit={{ y: "100%" }}
-                            transition={{
-                                type: "spring",
-                                stiffness: 340,
-                                damping: 34,
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            style={
-                                {
-                                    position: "relative",
-                                    overflow: "hidden",
-                                    width: "100%",
-                                    height: "100dvh", display: "flex", flexDirection: "column",
-                                    maxHeight: "100dvh",
-                                    overflowY: "auto",
-                                    overscrollBehavior: "contain",
-                                    background: "linear-gradient(180deg, #fbfffb 0%, #ffffff 58%)",
-                                    borderRadius: 0,
-                                    padding:
-                                        "calc(14px + env(safe-area-inset-top, 0px)) 18px calc(28px + env(safe-area-inset-bottom, 0px))",
-                                    boxSizing: "border-box",
-                                    "--accent": accentColor,
-                                } as React.CSSProperties
-                            }
-                        >
-                            <div
-                                style={{
-                                    position: "relative",
-                                    width: 40,
-                                    height: 4,
-                                    borderRadius: 2,
-                                    background: "#e2e8f0",
-                                    margin: "6px auto 18px",
-                                }}
-                            />
-                            <div
-                                style={{
-                                    position: "relative",
-                                    marginBottom: 16,
-                                    paddingLeft: 4,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "space-between",
-                                }}
-                            >
-                                    <BrandMark logoImage={logoImage} logoText={logoText} width={260} height={68} />
-                                    <BackButton aria-label="Cerrar menú" onClick={() => setMenuMobileAbierto(false)} />
-                            </div>
-                            
-                            <div style={{position:"relative",display:"grid",gridTemplateColumns:"1fr",gap:2}}>{renderNavItems()}</div>
-
-                            <div style={{ marginTop: "auto", paddingTop: 16 }}>
-                                <MenuFooter
+            <MobilePanelMenu open={isMobile && menuMobileAbierto} onClose={() => setMenuMobileAbierto(false)}
+                logoImage={logoImage} logoText={logoText} accentColor={accentColor} footer={<MenuFooter
                                     mobile={isMobile}
                         checkoutLogo={logoImage}
                         baseUrl={baseUrl}
@@ -639,12 +566,9 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                                     referidosCardBgDesde={referidosCardBgDesde}
                                     referidosCardBgHasta={referidosCardBgHasta}
                                     referidosCardIcono={referidosCardIcono}
-                                />
-                            </div>
-                        </motion.div>
-                    </OverlayFade>
-                )}
-            </AnimatePresence>
+                                />}>
+                {renderNavItems()}
+            </MobilePanelMenu>
 
             {!appConfig.nativeBusinessApp && <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /><MenuCuentaCreditosRetorno api={baseUrl} /></OwnerOnly>}
             {/* Botón flotante de notificaciones + overlay (fuera del menú) */}

@@ -1,5 +1,4 @@
 import { AgendaPanel } from "./agenda"
-import { OverlayFade } from "../../components/OverlayFade"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { confirmDeletion } from "../../components/confirmDeletion"
 import { ServiciosManager, HorariosConfig, ExcepcionesConfig, MercadoPagoConexion, ConfigPagos, SucursalEmpleado } from "./section-components"
@@ -18,7 +17,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { AgendaPanel_hoyISO, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_money } from "./common"
 import { MenuFooterMiembro, NotificacionesFlotantes } from "./cuenta"
 import { TurnitsBetaInstallPrompt, TurnitsGlobalSaveBar, QrFlotante } from "./interfaz"
-import { AmbientOrbs, BrandMark, NavButton, NavSubsection, BottomNavIcon, BottomNavMore } from "./navigation"
+import { AmbientOrbs, BrandMark, NavButton, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
 import { TurnitsDashboard_Content } from "./dashboard"
 import "./design-refresh.css"
 
@@ -371,7 +370,22 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                 navegarA("agenda")
                 setMenuMobileAbierto(false)
             }} />)
-    const opcionesMobile = items.filter(item => !["inicio", "agenda", "servicios"].includes(item.id))
+    const renderNavItems = () => items.map((item) => item.id === "agenda" ? (
+                            <div key={item.id}>
+                                <NavButton item={item} active={tab === "agenda"} accentColor={accentColor} navIconos={navIconos}
+                                    showChevron chevronDown={menuAgendaAbierto} onClick={() => setMenuAgendaAbierto(abierto => !abierto)} />
+                                {menuAgendaAbierto && <div style={{ paddingLeft: 16 }}>{submenuAgenda()}</div>}
+                            </div>
+                        ) : (
+                            <NavButton
+                                key={item.id}
+                                item={item}
+                                active={tab === item.id}
+                                accentColor={accentColor}
+                                onClick={() => { navegarA(item.id as any); setMenuMobileAbierto(false) }}
+                                navIconos={navIconos}
+                            />
+                        ))
     const avisoSoloLectura: React.CSSProperties = {
         ...card,
         padding: "10px 14px",
@@ -484,22 +498,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             flex: 1,
                         }}
                     >
-                        {items.map((item) => item.id === "agenda" ? (
-                            <div key={item.id}>
-                                <NavButton item={item} active={tab === "agenda"} accentColor={accentColor} navIconos={navIconos}
-                                    showChevron chevronDown={menuAgendaAbierto} onClick={() => setMenuAgendaAbierto(abierto => !abierto)} />
-                                {menuAgendaAbierto && <div style={{ paddingLeft: 16 }}>{submenuAgenda()}</div>}
-                            </div>
-                        ) : (
-                            <NavButton
-                                key={item.id}
-                                item={item}
-                                active={tab === item.id}
-                                accentColor={accentColor}
-                                onClick={() => navegarA(item.id as any)}
-                                navIconos={navIconos}
-                            />
-                        ))}
+                        {renderNavItems()}
                     </nav>
                     <FooterEmpleado />
                 </aside>
@@ -842,113 +841,19 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 id="agenda"
                                 active={tab === "agenda"}
                                 accentColor={accentColor}
-                                onClick={() => setMenuMobileAbierto(true)}
+                                onClick={() => { setMenuAgendaAbierto(true); setMenuMobileAbierto(true) }}
                                 navIconos={navIconos}
                             />
                             <BottomNavMore
-                                label={opcionesMobile.length ? "Más opciones" : "Cuenta"}
+                                label="Más opciones"
                                 onClick={() => setMenuMobileAbierto(true)}
                             />
                         </div>
                     </div>
-                    <AnimatePresence>
-                        {menuMobileAbierto && (
-                            <OverlayFade transition={undefined}
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                onClick={() => setMenuMobileAbierto(false)}
-                                style={{
-                                    position: "fixed",
-                                    inset: 0,
-                                    zIndex: 100,
-                                    background: "rgba(15,23,42,.45)",
-                                    display: "flex",
-                                    alignItems: "flex-end",
-                                }}
-                            >
-                                <motion.div
-                                    initial={{ y: "100%" }}
-                                    animate={{ y: 0 }}
-                                    exit={{ y: "100%" }}
-                                    transition={{
-                                        type: "spring",
-                                        stiffness: 340,
-                                        damping: 34,
-                                    }}
-                                    onClick={(e) => e.stopPropagation()}
-                                    style={
-                                        {
-                                            width: "100%",
-                                            maxHeight: "78svh",
-                                            overflowY: "auto",
-                                            position: "relative",
-                                            background:
-                                                "linear-gradient(180deg,#fbfcff 0%,#f6f7fb 100%)",
-                                            borderTopLeftRadius: 24,
-                                            borderTopRightRadius: 24,
-                                            padding:
-                                                "10px 18px calc(28px + env(safe-area-inset-bottom,0px))",
-                                            boxSizing: "border-box",
-                                            "--accent": accentColor,
-                                        } as React.CSSProperties
-                                    }
-                                >
-                                    <AmbientOrbs accentColor={accentColor} />
-                                    <div
-                                        style={{
-                                            position: "relative",
-                                            width: 40,
-                                            height: 4,
-                                            borderRadius: 2,
-                                            background: "#e2e8f0",
-                                            margin: "6px auto 18px",
-                                        }}
-                                    />
-                                    <div
-                                        style={{
-                                            position: "relative",
-                                            marginBottom: 16,
-                                            paddingLeft: 4,
-                                        }}
-                                    >
-                                        <BrandMark
-                                            logoImage={props.logoImage}
-                                            logoText={
-                                                props.logoText || "turnits"
-                                            }
-                                            width={104}
-                                            height={52}
-                                        />
-                                    </div>
-                                    <div
-                                        style={{
-                                            position: "relative",
-                                            display: "grid",
-                                            gridTemplateColumns: "1fr 1fr",
-                                            gap: 4,
-                                        }}
-                                    >
-                                        {submenuAgenda()}
-                                        {opcionesMobile.map((item) => (
-                                            <NavButton
-                                                key={item.id}
-                                                item={item}
-                                                active={tab === item.id}
-                                                accentColor={accentColor}
-                                                onClick={() => {
-                                                    navegarA(item.id as any)
-                                                    setMenuMobileAbierto(false)
-                                                }}
-                                                navIconos={navIconos}
-                                            />
-                                        ))}
-                                    </div>
-                                    <FooterEmpleado mobile />
-                                </motion.div>
-                            </OverlayFade>
-                        )}
-                    </AnimatePresence>
+                    <MobilePanelMenu open={menuMobileAbierto} onClose={() => setMenuMobileAbierto(false)}
+                        logoImage={props.logoImage} logoText={props.logoText || "turnits"} accentColor={accentColor} footer={<FooterEmpleado mobile />}>
+                        {renderNavItems()}
+                    </MobilePanelMenu>
                 </>
             )}
             <NotificacionesFlotantes

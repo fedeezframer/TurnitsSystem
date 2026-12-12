@@ -1,5 +1,7 @@
+import { OverlayFade } from "../../components/OverlayFade"
+import { BackButton } from "../../components/BackButton"
 import * as React from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import type { SeccionId } from "./common";
 
 const NAV_ASSETS: Partial<Record<SeccionId, string>> = {
@@ -430,4 +432,87 @@ export function NavSubsection({ label, icon, selected, onClick }: { label: strin
         }} />
         {label}
     </button>
+}
+
+export function MobilePanelMenu({open, onClose, logoImage, logoText, accentColor, footer, children}: {open: boolean; onClose: () => void; logoImage?: any; logoText: string; accentColor: string; footer: React.ReactNode; children: React.ReactNode}) {
+    return (
+            <AnimatePresence>
+                {open && (
+                    <OverlayFade transition={undefined}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        style={{
+                            position: "fixed",
+                            inset: 0,
+                            background: "rgba(15,23,42,0.45)",
+                            zIndex: 100,
+                            display: "flex",
+                            alignItems: "flex-end",
+                        }}
+                        onClick={onClose}
+                    >
+                        <motion.div
+                            className="turnits-mobile-menu-sheet"
+                            initial={{ y: "100%" }}
+                            animate={{ y: 0 }}
+                            exit={{ y: "100%" }}
+                            transition={{
+                                type: "spring",
+                                stiffness: 340,
+                                damping: 34,
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            style={
+                                {
+                                    position: "relative",
+                                    overflow: "hidden",
+                                    width: "100%",
+                                    height: "100dvh", display: "flex", flexDirection: "column",
+                                    maxHeight: "100dvh",
+                                    overflowY: "auto",
+                                    overscrollBehavior: "contain",
+                                    background: "linear-gradient(180deg, #fbfffb 0%, #ffffff 58%)",
+                                    borderRadius: 0,
+                                    padding:
+                                        "calc(14px + env(safe-area-inset-top, 0px)) 18px calc(28px + env(safe-area-inset-bottom, 0px))",
+                                    boxSizing: "border-box",
+                                    "--accent": accentColor,
+                                } as React.CSSProperties
+                            }
+                        >
+                            <div
+                                style={{
+                                    position: "relative",
+                                    width: 40,
+                                    height: 4,
+                                    borderRadius: 2,
+                                    background: "#e2e8f0",
+                                    margin: "6px auto 18px",
+                                }}
+                            />
+                            <div
+                                style={{
+                                    position: "relative",
+                                    marginBottom: 16,
+                                    paddingLeft: 4,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                }}
+                            >
+                                    <BrandMark logoImage={logoImage} logoText={logoText} width={260} height={68} />
+                                    <BackButton aria-label="Cerrar menú" onClick={onClose} />
+                            </div>
+
+                            <div style={{position:"relative",display:"grid",gridTemplateColumns:"1fr",gap:2}}>{children}</div>
+
+                            <div style={{ marginTop: "auto", paddingTop: 16 }}>
+                                {footer}
+                            </div>
+                        </motion.div>
+                    </OverlayFade>
+                )}
+            </AnimatePresence>
+    )
 }
