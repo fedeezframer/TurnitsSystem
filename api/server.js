@@ -43,6 +43,7 @@ import { createReferenceCleanup } from "./quote-references.js";
 import { validateEnvironment, stagingMiddleware } from "./environment.js";
 import path from "node:path";
 import { createReceiptAccess } from "./receipt-access.js";
+import { appleSignInConfigured, exchangeAppleCode, revokeAppleToken, verifiedAppleSubject } from "./apple-sign-in.js";
 import { securityHeaders, allowedOrigins, originGuard } from "./http-security.js";
 import { validNewPassword, PASSWORD_ERROR, validRegistrationPassword, REGISTRATION_PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
 import { validInternationalPhone } from "../web/src/shared/phone-policy.js";
@@ -420,6 +421,7 @@ async function generarSlugUnico(businessName) {
 // referencias cruzadas de presupuestos se validan al confirmar la transacción.
 // Si alguna relación impide el borrado, se conserva la cuenta completa.
 async function borrarNegocioCompleto(slug) {
+  await desvincularApple(slug);
   const { error } = await supabase.from("usuarios").delete().eq("slug", slug);
   if (error) throw new Error(`usuarios: ${error.message}`);
 
@@ -1009,6 +1011,7 @@ async function requireAuth(req, res, next) {
     if (payload.rol === "empleado") {
       // Las sesiones de empleado sólo entran a su panel privado y a la
       // aprobación acotada de pagos pendientes de sus propios turnos.
+      const puedeVincularApple = req.path === "/auth/ios/apple/link" && req.method === "POST";
       const puedeGestionarPush = ["/push/subscribe", "/push/ios-device"].includes(req.path) && ["POST", "DELETE"].includes(req.method);
       const puedeAprobarTurnoPropio = req.path === `/turnos/${req.params.id}` && req.method === "PUT" && !!req.params.id;
       const puedeCrearTurnoManualPropio = req.path === "/admin/turnos/manual" && req.method === "POST";
@@ -1037,7 +1040,7 @@ async function requireAuth(req, res, next) {
         catch (error) {
           return res.status(error.status || 500).json({ success: false, error: error.publicMessage || "No se pudo verificar el acceso a la sucursal." });
         }
-      } else if (!req.path.startsWith("/empleado/") && !puedeGestionarPush && !puedeAprobarTurnoPropio && !puedeCrearTurnoManualPropio && !(req.method === "GET" && /^\/agenda\/[^/]+$/.test(req.path)) && !/^\/sesion\/panel\//.test(req.path)) {
+      } else if (!req.path.startsWith("/empleado/") && !puedeGestionarPush && !puedeVincularApple && !puedeAprobarTurnoPropio && !puedeCrearTurnoManualPropio && !(req.method === "GET" && /^\/agenda\/[^/]+$/.test(req.path)) && !/^\/sesion\/panel\//.test(req.path)) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       return next();
@@ -1940,31 +1943,61 @@ app.post("/turnos/check-cliente", limiterBooking, async (req, res) => {
 // al loguear con éxito.
 // ══════════════════════════════════════════════════════════════
 // Acceso Google integrado en el servidor principal.
+async function datosSesionSocial(user, member, consumer) {
+  let payload, result;
+  if (user) {
+    const days = user.fecha_vencimiento ? diasHastaVencer(user.fecha_vencimiento) : null;
+    const expired = days !== null && days <= 0;
+    if (!isActivo(user.activo) && !expired) return { error: 'Este negocio está desactivado.' };
+    payload = {slug:user.slug,negocioId:user.id,rol:'owner'};
+    result = {slug:user.slug,email:user.email,business_name:user.business_name,nombre_persona:user.nombre_persona,apellido:user.apellido || '',plan:user.plan || 'gratis',suscripcion:{estado:expired?'suspendido':user.estado_suscripcion || 'trial',fecha_vencimiento:user.fecha_vencimiento,dias_restantes:days,vencida:expired}};
+    if (expired && planTieneFuncionesPremium(user.plan)) result.redirect='renovar';
+  } else if(consumer && consumer.activo === true && consumer.email_verificado === true) {
+    payload={consumidorId:consumer.id,rol:'consumidor'};
+    result={tipo_cuenta:'usuario',rol:'consumidor',consumidor_id:consumer.id,email:consumer.email,nombre_persona:consumer.nombre_persona,apellido:consumer.apellido || '',intereses:consumer.intereses,redirect:'browse'};
+  } else if (member && !member.es_dueño && member.login_activado && isActivo(member.activo)) {
+    const {data:business,error} = await supabase.from('usuarios').select('activo,plan,fecha_vencimiento').eq('slug',member.slug).maybeSingle();
+    if (error) throw error;
+    if (!business || !isActivo(business.activo) || !planTieneFuncionesPremium(business.plan) || (business.fecha_vencimiento && diasHastaVencer(business.fecha_vencimiento) <= 0)) return { error: 'El acceso del equipo no está habilitado para este negocio.' };
+    payload = {slug:member.slug,equipoId:member.id,rol:'empleado'};
+    result = {slug:member.slug,email:member.login_email,rol:'empleado',equipo_id:member.id,nombre_persona:`${member.nombre}${member.apellido ? ' '+member.apellido : ''}`};
+  } else return { error: 'El acceso a esta cuenta está desactivado.' };
+  return { payload, result };
+}
+
 function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto, JWT_EXPIRY, isActivo, diasHastaVencer, planTieneFuncionesPremium, verificarPassword, chequearBloqueoLogin, registrarIntentoFallidoLogin, limpiarIntentosLogin, verifyGoogle, env = process.env }) {
   const challenges = new Map();
+  const iosGoogleClientId = '506021794027-qdrsihspgejv5kbgo8mptmun08bu2ir8.apps.googleusercontent.com';
+  const isNative = req => req.path.toLowerCase().startsWith('/auth/ios/google');
+  const clientFor = req => isNative(req) ? iosGoogleClientId : env.GOOGLE_CLIENT_ID;
   const origins = new Set((env.GOOGLE_ALLOWED_ORIGINS || 'https://turnits.com,https://www.turnits.com').split(',').map(v => v.trim()).filter(Boolean));
   function onlyOrigin(req, res, next) {
-    if (!origins.has(req.headers.origin) || !req.is('application/json')) return res.status(403).json({success:false,error:'Origen no autorizado.'});
+    const origin = req.headers.origin;
+    const allowed = isNative(req) ? !origin || origin === 'capacitor://localhost' : origins.has(origin);
+    if (!allowed || !req.is('application/json')) return res.status(403).json({success:false,error:'Origen no autorizado.'});
     res.setHeader('Cache-Control', 'no-store');
-    next();
+    return next();
   }
-  function cleanup() { for (const [key, expiry] of challenges) if (expiry < Date.now()) challenges.delete(key); }
-  app.post('/auth/google/challenge', limiterAuth, onlyOrigin, (req, res) => {
-    if (!env.GOOGLE_CLIENT_ID) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
+  function cleanup() { for (const [key, challenge] of challenges) if (challenge.expiry < Date.now()) challenges.delete(key); }
+  app.post(['/auth/google/challenge', '/auth/ios/google/challenge'], limiterAuth, onlyOrigin, (req, res) => {
+    const audience = clientFor(req);
+    if (!audience) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
     cleanup();
     if (challenges.size >= 2000) return res.status(503).json({success:false,error:'Probá de nuevo en un momento.'});
     const nonce = crypto.randomBytes(32).toString('hex');
-    challenges.set(nonce, Date.now() + 5 * 60 * 1000);
+    challenges.set(nonce, { audience, expiry: Date.now() + 5 * 60 * 1000 });
     return res.json({success:true,nonce});
   });
-  app.post('/auth/google', limiterAuth, onlyOrigin, async (req, res) => {
+  app.post(['/auth/google', '/auth/ios/google'], limiterAuth, onlyOrigin, async (req, res) => {
     try {
-      if (!env.GOOGLE_CLIENT_ID || !env.JWT_SECRET) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
+      const audience = clientFor(req);
+      if (!audience || !env.JWT_SECRET) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
       const {credential, nonce, tipo_cuenta} = req.body || {};
       if (tipo_cuenta && !['usuario','negocio'].includes(tipo_cuenta)) return res.status(400).json({success:false,error:'Elegí el tipo de cuenta.'});
-      if (typeof credential !== 'string' || credential.length > 16000 || typeof nonce !== 'string' || !challenges.has(nonce) || challenges.get(nonce) < Date.now()) return res.status(401).json({success:false,error:'Volvé a seleccionar tu cuenta de Google.'});
+      const challenge = typeof nonce === 'string' ? challenges.get(nonce) : null;
+      if (typeof credential !== 'string' || credential.length > 16000 || !challenge || challenge.audience !== audience || challenge.expiry < Date.now()) return res.status(401).json({success:false,error:'Volvé a seleccionar tu cuenta de Google.'});
       let google;
-      try { google = await verifyGoogle(credential, env.GOOGLE_CLIENT_ID); }
+      try { google = await verifyGoogle(credential, audience); }
       catch (error) {
         if (error.code === 'ERR_MODULE_NOT_FOUND') return res.status(503).json({success:false,error:'Falta configurar Google en el servidor.'});
         return res.status(401).json({success:false,error:'No pudimos verificar tu cuenta de Google. Volvé a intentar.'});
@@ -2009,24 +2042,9 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
           ...(tipo_cuenta === 'usuario' ? { email } : {}),
         });
       }
-      let payload, result;
-      if (user) {
-        const days = user.fecha_vencimiento ? diasHastaVencer(user.fecha_vencimiento) : null;
-        const expired = days !== null && days <= 0;
-        if (!isActivo(user.activo) && !expired) return res.status(403).json({success:false,error:'Este negocio está desactivado.'});
-        payload = {slug:user.slug,negocioId:user.id,rol:'owner'};
-        result = {slug:user.slug,email:user.email,business_name:user.business_name,nombre_persona:user.nombre_persona,apellido:user.apellido || '',plan:user.plan || 'gratis',suscripcion:{estado:expired?'suspendido':user.estado_suscripcion || 'trial',fecha_vencimiento:user.fecha_vencimiento,dias_restantes:days,vencida:expired}};
-        if (expired && planTieneFuncionesPremium(user.plan)) result.redirect='renovar';
-      } else if(consumer && consumer.activo === true && consumer.email_verificado === true) {
-        payload={consumidorId:consumer.id,rol:'consumidor'};
-        result={tipo_cuenta:'usuario',rol:'consumidor',consumidor_id:consumer.id,email:consumer.email,nombre_persona:consumer.nombre_persona,apellido:consumer.apellido || '',intereses:consumer.intereses,redirect:'browse'};
-      } else if (member && !member.es_dueño && member.login_activado && isActivo(member.activo)) {
-        const {data:business,error} = await supabase.from('usuarios').select('activo,plan,fecha_vencimiento').eq('slug',member.slug).maybeSingle();
-        if (error) throw error;
-        if (!business || !isActivo(business.activo) || !planTieneFuncionesPremium(business.plan) || (business.fecha_vencimiento && diasHastaVencer(business.fecha_vencimiento) <= 0)) return res.status(403).json({success:false,error:'El acceso del equipo no está habilitado para este negocio.'});
-        payload = {slug:member.slug,equipoId:member.id,rol:'empleado'};
-        result = {slug:member.slug,email:member.login_email,rol:'empleado',equipo_id:member.id,nombre_persona:`${member.nombre}${member.apellido ? ' '+member.apellido : ''}`};
-      } else return res.status(403).json({success:false,error:'El acceso a esta cuenta está desactivado.'});
+      const session = await datosSesionSocial(user, member, consumer);
+      if (session.error) return res.status(403).json({ success: false, error: session.error });
+      const { payload, result } = session;
       // Consume el desafío antes de vincular/emitir la sesión: evita reutilizaciones concurrentes.
       if (!challenges.delete(nonce)) return res.status(401).json({success:false,error:'Volvé a seleccionar tu cuenta de Google.'});
       if (!binding) {
@@ -2053,6 +2071,98 @@ async function verifyGoogle(credential, audience) {
   return ticket.getPayload();
 }
 registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto, JWT_EXPIRY, isActivo, diasHastaVencer, planTieneFuncionesPremium, verificarPassword, chequearBloqueoLogin, registrarIntentoFallidoLogin, limpiarIntentosLogin, verifyGoogle });
+async function desvincularApple(slug, equipoId) {
+  if (!appleSignInConfigured()) return;
+  const query = supabase.from("apple_login_accounts").select("refresh_token_encrypted").eq("slug", slug);
+  if (equipoId) query.eq("equipo_id", equipoId);
+  const { data, error } = await query;
+  if (error) throw error;
+  for (const binding of data) await revokeAppleToken(binding.refresh_token_encrypted);
+}
+
+const appleChallenges = new Map();
+const appleRoute = "/auth/ios/apple";
+function appleRequest(req, res, next) {
+  res.setHeader("Cache-Control", "no-store");
+  const origin = req.headers.origin;
+  if ((origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
+    return res.status(403).json({ success: false, error: "Origen no autorizado." });
+  }
+  if (!appleSignInConfigured()) {
+    return res.status(503).json({ success: false, error: "El acceso con Apple todavía no está disponible." });
+  }
+  return next();
+}
+
+app.post(appleRoute + "/challenge", limiterAuth, appleRequest, (_req, res) => {
+  const now = Date.now();
+  for (const [nonce, expiry] of appleChallenges) if (expiry <= now) appleChallenges.delete(nonce);
+  if (appleChallenges.size >= 2000) return res.status(503).json({ success: false, error: "Probá de nuevo en un momento." });
+  const nonce = crypto.randomBytes(32).toString("hex");
+  appleChallenges.set(nonce, now + 5 * 60 * 1000);
+  return res.json({ success: true, nonce });
+});
+
+async function appleIdentity(body) {
+  const { credential, nonce } = body || {};
+  if (typeof credential !== "string" || credential.length > 16000 || typeof nonce !== "string" ||
+      (appleChallenges.get(nonce) ?? 0) <= Date.now()) return null;
+  try { return await verifiedAppleSubject(credential, nonce); }
+  catch { return null; }
+}
+
+app.post(appleRoute, limiterAuth, appleRequest, async (req, res) => {
+  try {
+    const subject = await appleIdentity(req.body);
+    if (!subject) return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
+    const { data: binding, error } = await supabase.from("apple_login_accounts")
+      .select("slug,usuario_id,equipo_id").eq("apple_sub", subject).maybeSingle();
+    if (error) throw error;
+    if (!binding) return res.status(409).json({ success: false, code: "apple_link_required" });
+    const { data: account, error: accountError } = await supabase.from(binding.usuario_id ? "usuarios" : "equipo")
+      .select("*").eq("id", binding.usuario_id || binding.equipo_id).eq("slug", binding.slug).maybeSingle();
+    if (accountError) throw accountError;
+    const { payload, result, error: sessionError } = await datosSesionSocial(
+      binding.usuario_id ? account : null, binding.equipo_id ? account : null, null,
+    );
+    if (sessionError) return res.status(403).json({ success: false, error: sessionError });
+    if (!appleChallenges.delete(req.body.nonce)) return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
+    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: JWT_EXPIRY });
+    return res.json({ success: true, ...result, token });
+  } catch (error) {
+    console.error("Error de login Apple:", error.code || error.name);
+    return res.status(500).json({ success: false, error: "No pudimos completar el acceso con Apple." });
+  }
+});
+
+app.post(appleRoute + "/link", limiterAuth, appleRequest, requireAuth, async (req, res) => {
+  try {
+    const { rol, negocioId, equipoId, slug } = req.auth;
+    const usuario_id = rol === "owner" ? negocioId : null;
+    const equipo_id = rol === "empleado" ? equipoId : null;
+    if (!usuario_id && !equipo_id) return res.status(403).json({ success: false, error: "Este perfil no puede vincular Apple." });
+    const { authorizationCode, nonce } = req.body || {};
+    if (typeof authorizationCode !== "string" || authorizationCode.length > 4096) {
+      return res.status(400).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
+    }
+    const subject = await appleIdentity(req.body);
+    if (!subject || !appleChallenges.delete(nonce)) {
+      return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
+    }
+    const refresh_token_encrypted = await exchangeAppleCode(authorizationCode, subject);
+    const { error } = await supabase.from("apple_login_accounts")
+      .insert({ apple_sub: subject, slug, usuario_id, equipo_id, refresh_token_encrypted });
+    if (error?.code === "23505") {
+      return res.status(409).json({ success: false, error: "Esta cuenta de Turnits o de Apple ya está vinculada." });
+    }
+    if (error) throw error;
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Error al vincular Apple:", error.code || error.name);
+    return res.status(500).json({ success: false, error: "No pudimos vincular el acceso con Apple. Volvé a intentar." });
+  }
+});
+
 app.post("/login", limiterAuth, async (req, res) => {
   try {
     const rawSlug  = cleanSlug(req.body.slug || "");
@@ -5979,6 +6089,7 @@ app.delete("/admin/equipo/:id", requireAuth, async (req, res) => {
       return res.status(403).json({ success: false, error: "No podés eliminar al titular de la cuenta." });
     }
 
+    if (actual) await desvincularApple(slugClean, id);
     const { error } = await branchPanel.from(req, "equipo").delete().eq("id", id).eq("slug", slugClean);
     if (error) throw error;
     res.json({ success: true });
