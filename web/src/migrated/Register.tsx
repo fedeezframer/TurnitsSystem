@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import "./Register.css";
 import { appConfig } from "../config";
 import { readQuoteBookingDraft } from "../shared/quote-booking-draft";
+import { clearSocialRegistration, readSocialRegistration } from "../shared/social-registration";
 import { safeMessagesReturn } from "../shared/consultation-session.js";
 import arrowUpRightIcon from "../components/akar-icons-arrow-up-right.svg";
 
@@ -63,6 +64,8 @@ export default function Register({
 }: any) {
   const [step, setStep] = useState(2);
   const type = accountType as AccountType;
+  const [social] = useState(() => type === "negocio" ? readSocialRegistration() : null);
+  const missingSocial = type === "negocio" && !social && new URLSearchParams(window.location.search).has("vinculacion");
   const [quoteDraft] = useState(() => type === "usuario" ? readQuoteBookingDraft() : null);
   const [fields, setFields] = useState<Fields>(() => quoteDraft ? {
     ...empty,
@@ -70,7 +73,7 @@ export default function Register({
     apellido: quoteDraft.apellido,
     email: quoteDraft.email,
     telefono: quoteDraft.telefono,
-  } : empty);
+  } : { ...empty, email: social?.email || "", nombre_persona: social?.name || "", apellido: social?.surname || "" });
   const [phoneCountry, setPhoneCountry] = useState(() => PHONE_COUNTRIES.some((country) => country.code === quoteDraft?.countryCode) ? quoteDraft!.countryCode : "AR");
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [registrationId, setRegistrationId] = useState("");
@@ -153,7 +156,7 @@ export default function Register({
     void start();
   }
   async function start() {
-    if (lock.current) return;
+    if (lock.current || missingSocial) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -257,10 +260,13 @@ export default function Register({
         {
           email: cleanEmail(fields.email),
           codigo: code,
-          ...(type === "usuario" ? { registro_id: registrationId } : {}),
+          ...(type === "usuario" ? { registro_id: registrationId } : social ? { registro_social: social.ticket } : {}),
         },
       );
-      if (mounted.current) await saveSession(result);
+      if (mounted.current) {
+        if (social) clearSocialRegistration();
+        await saveSession(result);
+      }
     } catch (e) {
       if (mounted.current)
         setError(
@@ -339,6 +345,7 @@ export default function Register({
           minLength={key === "password" ? PASSWORD_MIN_LENGTH : undefined}
           maxLength={key === "email" ? 254 : key === "usuario" ? 30 : 80}
           value={fields[key]}
+          readOnly={key === "email" && social?.provider === "google"}
           onChange={(event) => {
             setFields((values) => ({
               ...values,
@@ -406,13 +413,21 @@ export default function Register({
         </h1>
           <p className="registration-subtitle">
             {step === 2 ? (
-              type === "usuario" ? "Encontrá servicios, descubrí negocios y reservá en Turnits." : "Creá tu cuenta y empezá a preparar tu agenda."
+              social ? "Completá los datos de tu negocio para terminar de vincular tu acceso." : type === "usuario" ? "Encontrá servicios, descubrí negocios y reservá en Turnits." : "Creá tu cuenta y empezá a preparar tu agenda."
             ) : (
               <>
                 Hemos enviado un código a {maskEmail(cleanEmail(fields.email))}
               </>
             )}
           </p>
+        {step === 2 && missingSocial && <p className="registration-business-link">
+          La vinculación venció. <Link to="/login">Volvé a iniciar sesión con Apple o Google</Link>
+        </p>}
+        {step === 2 && social && <p className="registration-business-link">
+          ¿Ya tenés una cuenta? <Link to={social.provider === "apple" ? "/login?vinculacion=" + encodeURIComponent(social.id) : "/login"}>
+            {social.provider === "apple" ? "Ingresá para vincular Apple" : "Iniciá sesión"}
+          </Link>
+        </p>}
         {step === 2 && (
           <form className={`registration-form ${type}`} noValidate onSubmit={nextDetails}>
             {field("nombre_persona", "Nombre", "text", "given-name")}
@@ -476,7 +491,7 @@ export default function Register({
                 className="registration-next"
                 type="submit"
                 data-ready={detailsComplete}
-                disabled={busy}
+                disabled={busy || missingSocial}
                 aria-describedby="registration-consent"
               >
                 {busy ? "Enviando código…" : "Crear cuenta"}

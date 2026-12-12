@@ -1,6 +1,5 @@
 import { CapacitorHttp, registerPlugin } from "@capacitor/core"
 
-type AppleCredential = { nonce: string; credential: string; authorizationCode: string }
 const AppleSignIn = registerPlugin<{
     signIn(options: { nonce: string }): Promise<{
         credential?: string; authorizationCode?: string; cancelled?: boolean
@@ -26,12 +25,10 @@ export async function signInWithAppleOnIOS(apiUrl: string) {
     const { credential, authorizationCode, cancelled } = await AppleSignIn.signIn({ nonce })
     if (cancelled) return null
     if (!credential || !authorizationCode) throw new Error("Apple no devolvió una credencial.")
-    const result = await appleRequest(apiUrl, "", { nonce, credential })
-    const pending: AppleCredential = { nonce, credential, authorizationCode }
-    return { result, pending }
+    return appleRequest(apiUrl, "", { nonce, credential, authorizationCode })
 }
 
-export async function linkAppleOnIOS(apiUrl: string, pending: AppleCredential, token: string) {
-    const result = await appleRequest(apiUrl, "/link", pending, token)
+export async function linkAppleOnIOS(apiUrl: string, registrationTicket: string, token: string) {
+    const result = await appleRequest(apiUrl, "/link", { registro_social: registrationTicket }, token)
     if (!result?.success) throw new Error(result?.error || "No pudimos vincular el acceso con Apple.")
 }

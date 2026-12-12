@@ -199,7 +199,7 @@ export default function BookingLogin({ api, onSession, accent, loginRequest, slu
                 if (request.signal.aborted || width < 200 || width === renderedWidth) return
                 renderedWidth = width
                 host.replaceChildren()
-                identity.renderButton(host, { type: "standard", theme: "outline", size: "large", text: "signin_with", width, locale: "es" })
+                identity.renderButton(host, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "rectangular", logo_alignment: "left", width, locale: "es" })
             })
             observer.observe(host)
         }
@@ -353,7 +353,7 @@ export default function BookingLogin({ api, onSession, accent, loginRequest, slu
             <dialog ref={dialog} className="turnits-booking-login" aria-labelledby={titleId}
                 onCancel={event => { event.preventDefault(); if (!busy) close() }}
                 onClose={onDialogClosed}
-                style={{ width: "min(calc(100% - 32px), 400px)", maxWidth: "none", height: "min(440px, calc(100% - 24px))", boxSizing: "border-box", border: 0, borderRadius: 20, padding: "28px clamp(16px, 5vw, 28px)", color: "#171a17", background: "#fff", boxShadow: "0 24px 90px #1115" }}>
+                style={{ width: "min(calc(100% - 32px), 400px)", maxWidth: "none", maxHeight: "calc(100% - 24px)", boxSizing: "border-box", border: 0, borderRadius: 20, padding: "28px clamp(16px, 5vw, 28px)", color: "#171a17", background: "#fff", boxShadow: "0 24px 90px #1115" }}>
                 <BackButton floating aria-label={challenge || signup ? "Volver" : "Cerrar"} disabled={busy}
                     onClick={() => {
                         setError("")
@@ -402,9 +402,14 @@ export default function BookingLogin({ api, onSession, accent, loginRequest, slu
                             <p style={{ margin: "8px 0 0", color: "#555" }}>Con tu cuenta de Turnits podés acceder a una experiencia personalizada según tus gustos.</p>
                             <p style={{ margin: 0, color: "#555" }}>Al continuar, aceptás los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{ color: actionColor }}>Términos y Condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer" style={{ color: actionColor }}>Política de Privacidad</a>.</p>
                         </> : <>
-                            {open && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", marginTop: 8 }}>
-                                <div ref={googleHost} style={{ gridArea: "1 / 1", minHeight: 40, opacity: googleReady ? 1 : 0 }} aria-hidden={!googleReady} />
-                                {!googleReady && <button type="button" disabled style={{ ...button, gridArea: "1 / 1", minHeight: 40, padding: "6px 12px", cursor: "default", background: "#fff", zIndex: 1 }}>
+                            {open && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", rowGap: 12, margin: "6px 0 4px" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 12, color: "#666c66", fontSize: 12 }}>
+                                    <span aria-hidden="true" style={{ flex: 1, height: 1, background: "#d6d9d6" }} />
+                                    <span>o</span>
+                                    <span aria-hidden="true" style={{ flex: 1, height: 1, background: "#d6d9d6" }} />
+                                </div>
+                                <div ref={googleHost} style={{ gridArea: "2 / 1", minHeight: 40, opacity: googleReady ? 1 : 0 }} aria-hidden={!googleReady} />
+                                {!googleReady && <button type="button" disabled style={{ ...button, gridArea: "2 / 1", minHeight: 40, padding: "6px 12px", cursor: "default", borderRadius: 4, borderColor: "#dadce0", background: "#fff", zIndex: 1 }}>
                                     {googleError ? "Google no disponible" : <InlineLoading label="Cargando Google…" size="small" />}
                                 </button>}
                             </div>}
