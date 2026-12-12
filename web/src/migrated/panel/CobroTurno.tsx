@@ -11,20 +11,24 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
 }) {
     const total = Math.round(precio * 100)
     const calculado = computado ?? cobrado
-    const automatico = calculado >= total && total > 0 ? "total" : ""
-    const valorGuardado = estado || automatico
-    const [modo, setModo] = useState<EstadoCobro | "">(valorGuardado)
-    const [importe, setImporte] = useState(estado === "otro" ? String(calculado / 100) : "")
+    const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30
+    const sena = Math.round(precio * tasa)
+    const automatico: EstadoCobro = calculado <= 0 ? "sin_cobro"
+        : calculado >= total && total > 0 ? "total"
+        : calculado === sena ? "sena" : "otro"
+    const valorGuardado = estado ?? automatico
+    const [modo, setModo] = useState<EstadoCobro>(valorGuardado)
+    const [importe, setImporte] = useState(valorGuardado === "otro" ? String(calculado / 100) : "")
     const [error, setError] = useState("")
     const [guardando, setGuardando] = useState(false)
     const [medio, setMedio] = useState("transferencia")
     const enCurso = useRef(false)
     const reducirMovimiento = useReducedMotion()
     const duracion = reducirMovimiento ? 0 : 0.2
-    const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30
-    const sena = Math.round(precio * tasa)
-    const estadoVisible = valorGuardado || (calculado === 0 ? "sin_cobro" : calculado === sena ? "sena" : "otro")
-    useEffect(() => { setModo(valorGuardado) }, [valorGuardado])
+    useEffect(() => {
+        setModo(valorGuardado)
+        if (valorGuardado === "otro") setImporte(String(calculado / 100))
+    }, [valorGuardado, calculado])
 
     async function guardar(tipo: EstadoCobro, centavos: number) {
         if (enCurso.current || !editable || (tipo === valorGuardado && centavos === calculado)) return
@@ -90,7 +94,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
         <dl className="agenda-cobro-resumen">
             <div><dt>Importe del turno</dt><dd>{AgendaPanel_formatMonto(precio)}</dd></div>
             <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(cobrado / 100)}</dd></div>
-            {(!editable || total <= 0) && <div><dt>Estado del pago</dt><dd>{etiquetas[estadoVisible]}</dd></div>}
+            {(!editable || total <= 0) && <div><dt>Estado del pago</dt><dd>{etiquetas[valorGuardado]}</dd></div>}
             {!anulada && <div><dt>Saldo pendiente</dt><dd>{AgendaPanel_formatMonto(Math.max(0, total - calculado) / 100)}</dd></div>}
         </dl>
         {editable && total > 0 && <form className="agenda-cobro-form" aria-busy={guardando}
@@ -99,13 +103,11 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
                 if (modo === "otro") guardarImporte()
             }}>
             <div className="agenda-payment-status">{selectorMedio}</div>
-            {guardando && <small className="agenda-payment-status" role="status">Guardando…</small>}
             <label className="agenda-payment-status" style={AgendaPanel_labelStyle}>Estado del pago
                 <select value={modo} disabled={guardando} style={AgendaPanel_inputStyle}
                     onChange={event => elegir(event.target.value as EstadoCobro)}>
-                    <option value="" disabled>Elegí un estado</option>
                     {Object.entries(etiquetas).map(([tipo, label]) => <option key={tipo} value={tipo}>
-                        {tipo === "total" && finalizado && !valorGuardado ? "Pago completo (sugerido)" : label}
+                        {tipo === "total" && finalizado && valorGuardado === "sin_cobro" ? "Pago completo (sugerido)" : label}
                     </option>)}
                 </select>
             </label>

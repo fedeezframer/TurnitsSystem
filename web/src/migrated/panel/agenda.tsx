@@ -752,6 +752,7 @@ function AgendaPanel(props: any) {
                     hora: nuevo.hora,
                     medio_cobro: nuevo.recibido.modo === "none" ? "none" : nuevo.recibido.medio,
                     sena_centavos: importeParcial(nuevo.recibido, precioManual, porcentajeSena),
+                    tipo_pago_manual: ["sena", "otro"].includes(nuevo.recibido.modo) ? nuevo.recibido.modo : undefined,
                     servicio_id: nuevo.servicio_id || null,
                     duracion_minutos: duracionVariable ? Number(nuevo.duracion_minutos) : undefined,
                     extra_ids: Object.keys(nuevo.extra_cantidades),

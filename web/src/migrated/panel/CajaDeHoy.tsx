@@ -249,7 +249,6 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                                 </label>}
                                 {tipo === "automatico" && <p>Se contabiliza únicamente el pago confirmado.</p>}
                                 {errorAjuste && abierto === turno.id && <p role="alert" className="fin-caja-error">{errorAjuste}</p>}
-                                {guardando && abierto === turno.id && <p role="status">Guardando…</p>}
                             </form>}
                         </div>
                     </div>
