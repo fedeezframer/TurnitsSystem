@@ -1599,6 +1599,25 @@ app.get("/planes", (_req,res) => res.json({success:true, moneda:"ARS", dias_prue
   {id:"premium",creditos_manual_incluidos:500,nombre:"Premium",precio_mensual:PRECIO_PREMIUM,precio_anual:precioAnualPlan("premium"),descuento_anual:33,dias_anual:365,miembros_adicionales:null,comision_minima:0,comision_tasa:0,comision_umbral_ars:0,clientes_visibles:null,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:true,soporte:"prioritario"}
 ]}));
 
+function emitirRegistroSocial(provider, sub, extras = {}) {
+  return jwt.sign({ provider, ...extras }, process.env.JWT_SECRET, {
+    algorithm: "HS256", subject: sub, audience: "turnits-registro-negocio-social", expiresIn: "45m",
+  });
+}
+
+function leerRegistroSocial(ticket) {
+  if (typeof ticket !== "string" || ticket.length > 4096) return null;
+  try {
+    const data = jwt.verify(ticket, process.env.JWT_SECRET, {
+      algorithms: ["HS256"], audience: "turnits-registro-negocio-social",
+    });
+    if (!["apple", "google"].includes(data.provider) || typeof data.sub !== "string") return null;
+    if (data.provider === "apple" && typeof data.refresh !== "string") return null;
+    if (data.provider === "google" && typeof data.email !== "string") return null;
+    return data;
+  } catch { return null; }
+}
+
 app.post("/registro/iniciar", limiterAuth, async (req, res) => {
   try {
     if (!process.env.RESEND_API_KEY)
@@ -1712,11 +1731,18 @@ app.post("/registro/iniciar", limiterAuth, async (req, res) => {
 // ══════════════════════════════════════════════════════════════
 app.post("/registro/verificar", limiterAuth, limiterCodigo, async (req, res) => {
   try {
-    const { email, codigo } = req.body;
+    const { email, codigo, registro_social } = req.body;
     if (!email || !codigo)
       return res.status(400).json({ success: false, error: "Faltan email y código." });
 
     const emailClean = email.trim().toLowerCase();
+    const social = registro_social === undefined ? null : leerRegistroSocial(registro_social);
+    if (registro_social !== undefined && !social) return res.status(400).json({
+      success: false, error: "La vinculación venció. Volvé a iniciar sesión con Apple o Google.",
+    });
+    if (social?.provider === "google" && emailClean !== social.email) return res.status(400).json({
+      success: false, error: "Registrá el negocio con el mismo correo que verificaste con Google.",
+    });
 
     const { data: pendiente, error } = await supabase
       .from("registros_pendientes").select("*")
@@ -1772,14 +1798,18 @@ app.post("/registro/verificar", limiterAuth, limiterCodigo, async (req, res) => 
     if (pendiente.horarios)       insertData.horarios       = pendiente.horarios;
     if (pendiente.duracion_turno) insertData.duracion_turno = pendiente.duracion_turno;
 
-    const { data: nuevo, error: insertError } = await supabase
-      .from("usuarios").insert([insertData])
-      .select("id, slug, business_name, email, nombre_persona, plan, estado_suscripcion, fecha_vencimiento")
-      .single();
+    const { data: nuevo, error: insertError } = social
+      ? await supabase.rpc("registrar_negocio_social", {
+        p_usuario: insertData, p_proveedor: social.provider, p_sub: social.sub, p_refresh: social.refresh ?? null,
+      })
+      : await supabase.from("usuarios").insert([insertData])
+        .select("id, slug, business_name, email, nombre_persona, plan, estado_suscripcion, fecha_vencimiento").single();
 
     if (insertError) {
       if (insertError.code === "23505")
-        return res.status(409).json({ success: false, error: "El email o usuario ya está registrado. Volvé atrás para revisarlo." });
+        return res.status(409).json({ success: false, error: social
+          ? "El correo, el nombre de usuario o el acceso con Apple o Google ya están asociados. Revisá tus datos o ingresá a la cuenta existente."
+          : "El email o usuario ya está registrado. Volvé atrás para revisarlo." });
       throw insertError;
     }
 
@@ -2036,11 +2066,18 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
           if(error) throw error;
           consumer=data;
         }
-        if (!user && !member && !consumer) return res.status(404).json({
-          success:false, code:'google_registration_required',
-          error:'Completá el registro de tu cuenta para empezar.',
-          ...(tipo_cuenta === 'usuario' ? { email } : {}),
-        });
+        if (!user && !member && !consumer) {
+          if (!challenges.delete(nonce)) return res.status(401).json({ success: false, error: 'Volvé a seleccionar tu cuenta de Google.' });
+          return res.status(404).json({
+            success: false, code: 'google_registration_required',
+            error: 'Completá el registro de tu cuenta para empezar.', email,
+            ...(tipo_cuenta === 'negocio' ? {
+              registro_social: emitirRegistroSocial('google', google.sub, { email }),
+              nombre: typeof google.given_name === 'string' ? google.given_name.slice(0, 80) : '',
+              apellido: typeof google.family_name === 'string' ? google.family_name.slice(0, 80) : '',
+            } : {}),
+          });
+        }
       }
       const session = await datosSesionSocial(user, member, consumer);
       if (session.error) return res.status(403).json({ success: false, error: session.error });
@@ -2118,7 +2155,18 @@ app.post(appleRoute, limiterAuth, appleRequest, async (req, res) => {
     const { data: binding, error } = await supabase.from("apple_login_accounts")
       .select("slug,usuario_id,equipo_id").eq("apple_sub", subject).maybeSingle();
     if (error) throw error;
-    if (!binding) return res.status(409).json({ success: false, code: "apple_link_required" });
+    if (!binding) {
+      const { authorizationCode, nonce } = req.body;
+      if (authorizationCode === undefined) return res.status(409).json({ success: false, code: "apple_link_required" });
+      if (typeof authorizationCode !== "string" || !authorizationCode || authorizationCode.length > 4096 || !appleChallenges.delete(nonce)) {
+        return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
+      }
+      const refresh = await exchangeAppleCode(authorizationCode, subject);
+      return res.status(409).json({
+        success: false, code: "apple_registration_required",
+        registro_social: emitirRegistroSocial("apple", subject, { refresh }),
+      });
+    }
     const { data: account, error: accountError } = await supabase.from(binding.usuario_id ? "usuarios" : "equipo")
       .select("*").eq("id", binding.usuario_id || binding.equipo_id).eq("slug", binding.slug).maybeSingle();
     if (accountError) throw accountError;
@@ -2141,18 +2189,26 @@ app.post(appleRoute + "/link", limiterAuth, appleRequest, requireAuth, async (re
     const usuario_id = rol === "owner" ? negocioId : null;
     const equipo_id = rol === "empleado" ? equipoId : null;
     if (!usuario_id && !equipo_id) return res.status(403).json({ success: false, error: "Este perfil no puede vincular Apple." });
-    const { authorizationCode, nonce } = req.body || {};
-    if (typeof authorizationCode !== "string" || authorizationCode.length > 4096) {
+    const { authorizationCode, nonce, registro_social } = req.body || {};
+    const ticket = registro_social === undefined ? null : leerRegistroSocial(registro_social);
+    if (registro_social !== undefined && ticket?.provider !== "apple") {
+      return res.status(400).json({ success: false, error: "La vinculación venció. Volvé a iniciar sesión con Apple." });
+    }
+    if (!ticket && (typeof authorizationCode !== "string" || authorizationCode.length > 4096)) {
       return res.status(400).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
     }
-    const subject = await appleIdentity(req.body);
-    if (!subject || !appleChallenges.delete(nonce)) {
+    const subject = ticket?.sub ?? await appleIdentity(req.body);
+    if (!subject || (!ticket && !appleChallenges.delete(nonce))) {
       return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
     }
-    const refresh_token_encrypted = await exchangeAppleCode(authorizationCode, subject);
+    const refresh_token_encrypted = ticket?.refresh ?? await exchangeAppleCode(authorizationCode, subject);
     const { error } = await supabase.from("apple_login_accounts")
       .insert({ apple_sub: subject, slug, usuario_id, equipo_id, refresh_token_encrypted });
     if (error?.code === "23505") {
+      const { data: existing, error: lookupError } = await supabase.from("apple_login_accounts")
+        .select("usuario_id,equipo_id").eq("apple_sub", subject).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing && existing.usuario_id === usuario_id && existing.equipo_id === equipo_id) return res.json({ success: true });
       return res.status(409).json({ success: false, error: "Esta cuenta de Turnits o de Apple ya está vinculada." });
     }
     if (error) throw error;
