@@ -373,7 +373,6 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
             exit={{ opacity: 0, x: reducirMovimiento ? 0 : historial ? 16 : -16 }}
             transition={{ duration: reducirMovimiento ? 0 : 0.16 }}>
             {historial && <header className="agenda-historial-header">
-                <BackButton onClick={() => { onFechaConsulta(""); onHistorial(false) }} aria-label="Volver a los turnos recientes" />
                 <h2 tabIndex={-1} ref={enfocarHistorial}>Historial de turnos</h2>
             </header>}
             <div className="svc-toolbar agenda-turn-toolbar">
@@ -383,9 +382,11 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
                             aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{label}</button>)}
                 </div>
                 <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />
-                {onCreateTurno && <button className="svc-create-button" type="button" onClick={onCreateTurno}>
-                    Crear turno <span aria-hidden="true">+</span>
-                </button>}
+                {historial ? <BackButton className="agenda-turn-back" onClick={() => { onFechaConsulta(""); onHistorial(false) }}
+                    aria-label="Volver a los turnos recientes" />
+                    : onCreateTurno && <button className="svc-create-button" type="button" onClick={onCreateTurno}>
+                        Crear turno <span aria-hidden="true">+</span>
+                    </button>}
             </div>
             {accion.mensaje && <p className="agenda-empty-note" role={accion.error ? "alert" : "status"}>{accion.mensaje}</p>}
             {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
