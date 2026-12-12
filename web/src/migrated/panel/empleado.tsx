@@ -15,11 +15,11 @@ import {
     useCallback,
     useLayoutEffect,
 } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 import { SeccionHeader, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_money } from "./common"
 import { MenuFooterMiembro, NotificacionesFlotantes } from "./cuenta"
 import { TurnitsBetaInstallPrompt, TurnitsGlobalSaveBar, QrFlotante } from "./interfaz"
-import { AmbientOrbs, BrandMark, NavButton, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
+import { AmbientOrbs, BrandMark, NavButton, NavSubmenu, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
 import { TurnitsDashboard_Content } from "./dashboard"
 import "./design-refresh.css"
 
@@ -393,11 +393,11 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             <NavButton item={item} active={tab === item.id} accentColor={accentColor} navIconos={navIconos}
                 showChevron={!!opciones} chevronDown={abierto}
                 onClick={opciones ? () => setMenuExpandido(abierto ? null : item.id) : abrir} />
-            {abierto && opciones && <div style={{ paddingLeft: 16 }}>
+            {opciones && <NavSubmenu open={abierto}>
                 {opciones.map(({ id, label, icon, open }) =>
                     <NavSubsection key={id} label={label} icon={icon} selected={tab === item.id && vistas[item.id as keyof typeof vistas] === id}
                         onClick={() => { open(); abrir() }} />)}
-            </div>}
+            </NavSubmenu>}
         </div>
     })
     const inicio = data?.inicio

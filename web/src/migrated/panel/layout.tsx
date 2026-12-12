@@ -21,7 +21,7 @@ import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
 import { SeccionId, Turnits_useElementWidth, TurnitsGlobalSaveManager_get, MenuFooter_getSlug, MenuFooter_getToken, NAV_ITEMS, SeccionHeader } from "./common"
 import { TurnitsBetaInstallPrompt, QrFlotante, TurnitsGlobalSaveBar } from "./interfaz"
-import { AmbientOrbs, BrandMark, NavButton, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
+import { AmbientOrbs, BrandMark, NavButton, NavSubmenu, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
 import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, MenuCuentaCreditosRetorno, NotificacionesFlotantes } from "./cuenta"
 import { SeccionInicio, TurnitsDashboardSidePanel } from "./dashboard"
 
@@ -257,45 +257,26 @@ function TurnitsPanel_Inner(props: any) {
     const renderNavItems = () => navItemsVisibles.map((item) => (item.id === "servicios" || item.id === "agenda" || item.id === "horarios" || item.id === "pagos" || item.id === "perfil" || (item.id === "equipo" && !branchAdmin)) ? (
         <div key={item.id} style={{width:"100%",padding:0,margin:0,background:"transparent"}}>
             <NavButton item={item} active={seccionActiva === item.id} accentColor={accentColor} onClick={() => setMenuExpandido(current => current === item.id ? null : item.id)} navIconos={navIconos} showChevron chevronDown={menuExpandido === item.id} />
-            <AnimatePresence initial={false}>
-                {menuExpandido === item.id && <motion.div
-                    key={item.id+"-submenu"}
-                    initial={{height:0,opacity:0,y:-7}}
-                    animate={{height:"auto",opacity:1,y:0}}
-                    exit={{height:0,opacity:0,y:-5}}
-                    transition={{height:{duration:.28,ease:[.22,1,.36,1]},opacity:{duration:.18},y:{duration:.22,ease:[.22,1,.36,1]}}}
-                    style={{overflow:"hidden"}}
-                >
-                    <div style={{display:"flex",flexDirection:"column",gap:0,padding:"2px 0 0 16px"}}>
-                        {item.id === "perfil" ? <>
-                            {renderSubsection("negocio", "Perfil del negocio", "/assets/panel-nav/famicons_share-social-sharp.svg", seccionActiva === "perfil" && !publicaciones, () => irA("perfil", "negocio"))}
-                            {renderSubsection("publicaciones", "Publicaciones", "/assets/panel-nav/boxicons_photo-album.svg", seccionActiva === "perfil" && publicaciones, () => irA("perfil", "publicaciones"))}
-                            {!equipoDisponible && renderSubsection("local", "Local", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
-                        </> : item.id === "equipo" ? <>
-                            {renderSubsection("miembros", "Miembros", "/assets/panel-nav/streamline-ultimate_team-meeting-bold.svg", seccionActiva === "equipo" && !sucursales, () => irA("equipo", "miembros"))}
-                            {renderSubsection("sucursales", "Sucursales", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
-                        </> : item.id === "agenda" ? <>
-                            {renderSubsection("calendario", "Calendario", "/assets/panel-nav/agenda-calendar.svg", seccionActiva === "agenda" && vistaAgenda === "calendario", () => irA("agenda", "calendario"))}
-                            {renderSubsection("turnos", "Turnos", "/assets/panel-nav/agenda-appointments.svg", seccionActiva === "agenda" && vistaAgenda === "turnos", () => irA("agenda", "turnos"))}
-                        </> : item.id === "pagos" ? seccionesPagos.map(({id,titulo,icono}) => renderSubsection(id,titulo,icono,seccionActiva === "pagos" && vistaPagos === id, () => irA("pagos",id))) : item.id==="horarios" ? <>
-                            {renderSubsection("weekly","Horario semanal","/assets/panel-nav/hugeicons_time-quarter-02.svg", seccionActiva === "horarios" && scheduleView === "weekly", () => {setScheduleView("weekly");irA("horarios")})}
-                            {renderSubsection("exceptions","Excepciones laborales","/assets/panel-nav/fa7-regular_calendar-alt.svg", seccionActiva === "horarios" && scheduleView === "exceptions", () => {setScheduleView("exceptions");irA("horarios")})}
-                        </> : <>{renderSubsection("servicios","Mis Servicios","/assets/panel-nav/ant-design_product-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "servicios", () => abrirCatalogo("servicios"))}
-                        {renderSubsection("extras","Productos","/assets/panel-nav/ix_product-management.svg", seccionActiva === "servicios" && serviciosVistaInicial === "extras", () => abrirCatalogo("extras"))}
-                        {renderSubsection("promociones","Promociones","/assets/panel-nav/hugeicons_sale-tag-01.svg", seccionActiva === "servicios" && serviciosVistaInicial === "promociones", () => abrirCatalogo("promociones"))}
-                        {!branchAdmin && renderSubsection("suscripciones","Suscripciones","/assets/panel-nav/iconmind_subscription-upgrade-outline-regular.svg", seccionActiva === "servicios" && serviciosVistaInicial === "suscripciones", () => abrirCatalogo("suscripciones"))}
-                        {!branchAdmin && renderSubsection("offers","Ofertas de último momento","/assets/browse/ant-design_fire-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "offers", () => abrirCatalogo("offers"))}</>}
-                    </div>
-                    <motion.div
-                        aria-hidden="true"
-                        initial={{scaleX:0,opacity:0}}
-                        animate={{scaleX:1,opacity:1}}
-                        exit={{scaleX:0,opacity:0}}
-                        transition={{duration:.24,ease:[.22,1,.36,1],delay:.05}}
-                        style={{height:1,margin:"0 12px 6px 8px",background:"#8e9690",transformOrigin:"left center"}}
-                    />
-                </motion.div>}
-            </AnimatePresence>
+            <NavSubmenu open={menuExpandido === item.id}>
+                {item.id === "perfil" ? <>
+                    {renderSubsection("negocio", "Perfil del negocio", "/assets/panel-nav/famicons_share-social-sharp.svg", seccionActiva === "perfil" && !publicaciones, () => irA("perfil", "negocio"))}
+                    {renderSubsection("publicaciones", "Publicaciones", "/assets/panel-nav/boxicons_photo-album.svg", seccionActiva === "perfil" && publicaciones, () => irA("perfil", "publicaciones"))}
+                    {!equipoDisponible && renderSubsection("local", "Local", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
+                </> : item.id === "equipo" ? <>
+                    {renderSubsection("miembros", "Miembros", "/assets/panel-nav/streamline-ultimate_team-meeting-bold.svg", seccionActiva === "equipo" && !sucursales, () => irA("equipo", "miembros"))}
+                    {renderSubsection("sucursales", "Sucursales", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
+                </> : item.id === "agenda" ? <>
+                    {renderSubsection("calendario", "Calendario", "/assets/panel-nav/agenda-calendar.svg", seccionActiva === "agenda" && vistaAgenda === "calendario", () => irA("agenda", "calendario"))}
+                    {renderSubsection("turnos", "Turnos", "/assets/panel-nav/agenda-appointments.svg", seccionActiva === "agenda" && vistaAgenda === "turnos", () => irA("agenda", "turnos"))}
+                </> : item.id === "pagos" ? seccionesPagos.map(({id,titulo,icono}) => renderSubsection(id,titulo,icono,seccionActiva === "pagos" && vistaPagos === id, () => irA("pagos",id))) : item.id==="horarios" ? <>
+                    {renderSubsection("weekly","Horario semanal","/assets/panel-nav/hugeicons_time-quarter-02.svg", seccionActiva === "horarios" && scheduleView === "weekly", () => {setScheduleView("weekly");irA("horarios")})}
+                    {renderSubsection("exceptions","Excepciones laborales","/assets/panel-nav/fa7-regular_calendar-alt.svg", seccionActiva === "horarios" && scheduleView === "exceptions", () => {setScheduleView("exceptions");irA("horarios")})}
+                </> : <>{renderSubsection("servicios","Mis Servicios","/assets/panel-nav/ant-design_product-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "servicios", () => abrirCatalogo("servicios"))}
+                {renderSubsection("extras","Productos","/assets/panel-nav/ix_product-management.svg", seccionActiva === "servicios" && serviciosVistaInicial === "extras", () => abrirCatalogo("extras"))}
+                {renderSubsection("promociones","Promociones","/assets/panel-nav/hugeicons_sale-tag-01.svg", seccionActiva === "servicios" && serviciosVistaInicial === "promociones", () => abrirCatalogo("promociones"))}
+                {!branchAdmin && renderSubsection("suscripciones","Suscripciones","/assets/panel-nav/iconmind_subscription-upgrade-outline-regular.svg", seccionActiva === "servicios" && serviciosVistaInicial === "suscripciones", () => abrirCatalogo("suscripciones"))}
+                {!branchAdmin && renderSubsection("offers","Ofertas de último momento","/assets/browse/ant-design_fire-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "offers", () => abrirCatalogo("offers"))}</>}
+            </NavSubmenu>
         </div>
     ) : <NavButton key={item.id} item={item} active={seccionActiva === item.id} accentColor={accentColor} onClick={() => {setMenuExpandido(null);irA(item.id)}} navIconos={navIconos} showChevron={["horarios","pagos","equipo","perfil"].includes(item.id)} />)
 

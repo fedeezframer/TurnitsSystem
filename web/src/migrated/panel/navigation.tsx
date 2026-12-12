@@ -412,6 +412,32 @@ export {
   NavButton,
 };
 
+export function NavSubmenu({ open, children }: { open: boolean; children: React.ReactNode }) {
+    return (
+        <AnimatePresence initial={false}>
+            {open && <motion.div
+                initial={{height:0,opacity:0,y:-7}}
+                animate={{height:"auto",opacity:1,y:0}}
+                exit={{height:0,opacity:0,y:-5}}
+                transition={{height:{duration:.28,ease:[.22,1,.36,1]},opacity:{duration:.18},y:{duration:.22,ease:[.22,1,.36,1]}}}
+                style={{overflow:"hidden"}}
+            >
+                <div style={{display:"flex",flexDirection:"column",gap:0,padding:"2px 0 0 16px"}}>
+                    {children}
+                </div>
+                <motion.div
+                    aria-hidden="true"
+                    initial={{scaleX:0,opacity:0}}
+                    animate={{scaleX:1,opacity:1}}
+                    exit={{scaleX:0,opacity:0}}
+                    transition={{duration:.24,ease:[.22,1,.36,1],delay:.05}}
+                    style={{height:1,margin:"0 12px 6px 8px",background:"#8e9690",transformOrigin:"left center"}}
+                />
+            </motion.div>}
+        </AnimatePresence>
+    )
+}
+
 export function NavSubsection({ label, icon, selected, onClick }: { label: string; icon: string; selected: boolean; onClick: () => void }) {
     return <button
             type="button"

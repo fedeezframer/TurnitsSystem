@@ -249,7 +249,7 @@ export default function LoginApp(props: Props) {
     const [googleError, setGoogleError] = React.useState("")
     const [googleAttempt, setGoogleAttempt] = React.useState(0)
     React.useEffect(() => {
-        if (canvas || recover) return
+        if (canvas || recover || appConfig.nativeBusinessApp) return
         let active = true
         const controller = new AbortController()
         const setupTimeout = window.setTimeout(() => controller.abort(), 25000)
@@ -801,7 +801,7 @@ export default function LoginApp(props: Props) {
                             </a>
                         )}
                     </div>
-                    {!recover && (
+                    {!recover && !appConfig.nativeBusinessApp && (
                         <div className="tt-login-v2-google-area">
                             <>
                                 <div className="tt-login-v2-google-divider">
