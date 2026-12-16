@@ -1,15 +1,31 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import "./business-review.css"
 
 type Period = { desde: string; hasta: string; turnos: number; clientes_nuevos: number; ingresos: number }
 type Comparison = { actual: Period; anterior: Period }
 type Metrics = {
     comparativas?: { semana?: Comparison; mes?: Comparison }
-    serviciosMasPedidos?: { nombre: string; cantidad: number; porcentaje: number }[]
 }
 type Topic = "turnos" | "clientes_nuevos" | "ingresos"
 const labels: Record<Topic, string> = { turnos: "Turnos", clientes_nuevos: "Clientes nuevos", ingresos: "Cobros" }
 const topics: Topic[] = ["turnos", "clientes_nuevos", "ingresos"]
+const guidance: Record<Topic, { up: string; down: string; action: string }> = {
+    turnos: {
+        up: "Identificá qué días recibieron más reservas.",
+        down: "Revisá qué días perdieron actividad y qué horarios podés volver a ofrecer.",
+        action: "Abrir agenda",
+    },
+    clientes_nuevos: {
+        up: "Revisá quiénes llegaron por primera vez para planear cómo invitarlos a volver.",
+        down: "Revisá la fecha de la primera visita en Clientes y dónde estás compartiendo tu agenda.",
+        action: "Abrir clientes",
+    },
+    ingresos: {
+        up: "Revisá qué cobros explican el aumento.",
+        down: "Revisá si quedaron cobros pendientes antes de sacar conclusiones.",
+        action: "Abrir finanzas",
+    },
+}
 const currency = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
 const number = new Intl.NumberFormat("es-AR")
 const date = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" })
@@ -24,17 +40,22 @@ export default function BusinessReview({ stats, onExit, onNavigate }: {
     onNavigate: (section: "agenda" | "clientes" | "finanzas") => void
 }) {
     const [range, setRange] = useState<"semana" | "mes">("mes")
-    const [topic, setTopic] = useState<Topic>("turnos")
+    const [selection, setSelection] = useState<Topic | null>(null)
+    const evidence = useRef<HTMLDivElement>(null)
     const comparison = stats.comparativas?.[range]
     const hasActivity = comparison && topics.some(key => comparison.actual[key] > 0 || comparison.anterior[key] > 0)
     const positive = hasActivity ? topics.filter(key => comparison.actual[key] > comparison.anterior[key]) : []
     const negative = hasActivity ? topics.filter(key => comparison.actual[key] < comparison.anterior[key]) : []
-    const services = stats.serviciosMasPedidos ?? []
-    const format = (value: number) => topic === "ingresos" ? currency.format(value) : number.format(value)
+    const priority = negative.includes("clientes_nuevos") ? "clientes_nuevos" : negative[0] ?? positive[0]
+    const topic = selection ?? priority ?? "turnos"
+    const format = (key: Topic, value: number) => key === "ingresos" ? currency.format(value) : number.format(value)
     const current = comparison?.actual[topic] ?? 0
     const previous = comparison?.anterior[topic] ?? 0
     const maximum = Math.max(current, previous, 1)
     const section = { turnos: "agenda", clientes_nuevos: "clientes", ingresos: "finanzas" } as const
+    const highlight = comparison && priority
+        ? `${labels[priority]}: ${format(priority, comparison.actual[priority])} frente a ${format(priority, comparison.anterior[priority])}.`
+        : ""
 
     return (
         <section className="business-review" aria-labelledby="business-review-title">
@@ -48,56 +69,63 @@ export default function BusinessReview({ stats, onExit, onNavigate }: {
                 <button className="business-review__exit" type="button" onClick={onExit}>Volver al inicio clásico</button>
             </header>
             <div className="business-review__analysis">
-                <div className="business-review__brief" aria-live="polite">
+                <div className="business-review__brief">
                     <div className="business-review__range" role="group" aria-label="Período de análisis">
-                        <button type="button" aria-pressed={range === "semana"} onClick={() => setRange("semana")}>Semana</button>
-                        <button type="button" aria-pressed={range === "mes"} onClick={() => setRange("mes")}>Mes</button>
+                        <button type="button" aria-pressed={range === "semana"} onClick={() => { setRange("semana"); setSelection(null) }}>Semana</button>
+                        <button type="button" aria-pressed={range === "mes"} onClick={() => { setRange("mes"); setSelection(null) }}>Mes</button>
                     </div>
-                    <h2>{!hasActivity ? "Todavía falta actividad para evaluar tendencias"
-                        : positive.length && negative.length ? "Hay avances y señales para revisar"
-                        : positive.length ? "Tu negocio muestra avances"
-                        : negative.length ? "Hay indicadores por debajo del período anterior"
-                        : "Tus indicadores se mantuvieron estables"}</h2>
-                    {!hasActivity && <p>{comparison
-                        ? "En estos dos tramos todavía no hay turnos, clientes nuevos ni cobros registrados."
-                        : "El panel todavía no recibió la comparación de estos períodos."}</p>}
-                    {positive.length > 0 && <p><strong>Puntos fuertes.</strong> Subieron {positive.map(key => labels[key].toLowerCase()).join(", ")}.</p>}
-                    {negative.length > 0 && <p><strong>A revisar.</strong> Bajaron {negative.map(key => labels[key].toLowerCase()).join(", ")}.</p>}
-                    {hasActivity && !negative.length && <p>No hay caídas en los tres indicadores de estos tramos.</p>}
+                    <div className="business-review__message" aria-live="polite">
+                        <span className="business-review__voice">Asistente de Turnits</span>
+                        <h2>{!hasActivity ? "Todavía estoy reuniendo señales de tu negocio."
+                            : priority === "clientes_nuevos" && negative.includes(priority) && positive.includes("turnos")
+                                ? "Tenés más turnos. Ahora miraría cómo están llegando los clientes nuevos."
+                                : negative.length ? `Empezaría por revisar ${labels[negative.includes("clientes_nuevos") ? "clientes_nuevos" : negative[0]].toLowerCase()}.`
+                                : positive.length ? `Tus ${labels[positive[0]].toLowerCase()} van en alza.`
+                                : "Tu actividad se mantuvo estable."}</h2>
+                        <p>{highlight || (comparison ? "Todavía no hay actividad suficiente en estos dos tramos." : "Aún no hay una comparación disponible para este período.")}</p>
+                    </div>
+                    {comparison && hasActivity && <div className="business-review__signals" aria-label="Señales del negocio">
+                        {[...negative, ...positive].map(key => {
+                            const delta = comparison.actual[key] - comparison.anterior[key]
+                            return <button key={key} type="button" aria-pressed={topic === key} onClick={() => {
+                                setSelection(key)
+                                if (window.matchMedia("(max-width: 780px)").matches) {
+                                    evidence.current?.scrollIntoView({ block: "nearest" })
+                                }
+                            }}>
+                                <span className={delta < 0 ? "business-review__signal--down" : "business-review__signal--up"}>
+                                    {delta < 0 ? "A revisar" : "A favor"}
+                                </span>
+                                <strong>{labels[key]}</strong>
+                                <span>{delta > 0 ? "+" : "−"}{format(key, Math.abs(delta))}</span>
+                            </button>
+                        })}
+                    </div>}
                 </div>
-                <div className="business-review__detail">
+                <div className="business-review__detail" ref={evidence}>
                     <div className="business-review__topics" role="group" aria-label="Profundizar por indicador">
-                        {topics.map(key => <button key={key} type="button" aria-pressed={topic === key} onClick={() => setTopic(key)}>{labels[key]}</button>)}
+                        {topics.map(key => <button key={key} type="button" aria-pressed={topic === key} onClick={() => setSelection(key)}>{labels[key]}</button>)}
                     </div>
                     <div key={range + topic} className="business-review__comparison" aria-live="polite">
                         {comparison && <>
                             <div className="business-review__bar-row">
-                                <span>{periodLabel(comparison.actual)}</span><strong>{format(current)}</strong>
+                                <span>{periodLabel(comparison.actual)}</span><strong>{format(topic, current)}</strong>
                                 <div className="business-review__track" aria-hidden="true"><div style={{ width: `${100 * current / maximum}%` }} /></div>
                             </div>
                             <div className="business-review__bar-row business-review__bar-row--previous">
-                                <span>{periodLabel(comparison.anterior)}</span><strong>{format(previous)}</strong>
+                                <span>{periodLabel(comparison.anterior)}</span><strong>{format(topic, previous)}</strong>
                                 <div className="business-review__track" aria-hidden="true"><div style={{ width: `${100 * previous / maximum}%` }} /></div>
                             </div>
-                            <p>{current === previous ? "Sin diferencia entre los tramos."
-                                : `${format(Math.abs(current - previous))} ${current > previous ? "más" : "menos"} en el tramo actual.`}</p>
+                            {current !== previous && <p className="business-review__next"><strong>Qué haría ahora</strong>
+                                {guidance[topic][current > previous ? "up" : "down"]}
+                            </p>}
                         </>}
                         <button className="business-review__link" type="button" onClick={() => onNavigate(section[topic])}>
-                            Revisar {topic === "turnos" ? "la agenda" : topic === "clientes_nuevos" ? "clientes" : "finanzas"}
+                            {guidance[topic].action}
                         </button>
                     </div>
                 </div>
             </div>
-            {services.length > 0 && <section className="business-review__services" aria-labelledby="business-review-services">
-                <h2 id="business-review-services">Qué servicios concentraron los turnos del mes</h2>
-                <ol>
-                    {services.map(service => <li key={service.nombre}>
-                        <span>{service.nombre}</span>
-                        <progress max={100} value={service.porcentaje} aria-label={service.nombre} />
-                        <span>{service.cantidad} · {service.porcentaje}%</span>
-                    </li>)}
-                </ol>
-            </section>}
         </section>
     )
 }
