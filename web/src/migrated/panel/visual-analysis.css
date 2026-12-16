@@ -103,30 +103,25 @@
 .daily-race { background: #eef6ec; color: #21452d; }
 .daily-race h2, .daily-appointments h2 { margin: 0; font-size: clamp(17px, 2vw, 23px); letter-spacing: -.025em; }
 .daily-race p, .daily-appointments p { margin: 5px 0 0; font-size: 14px; }
-.daily-race__course { margin: 27px 0 0; }
+.daily-race__course { margin: 16px 0 0; }
 .daily-race__track {
     position: relative;
     height: 48px;
-    border-block: 3px solid #a8b4a9;
-    border-radius: 1px;
-    background: linear-gradient(180deg, #4a5750 0%, #35423c 90%);
-    box-shadow: 5px 6px 0 #26332c;
 }
-.daily-race__track::before {
+.daily-race__road {
+    position: absolute;
+    inset: 3px 3px 4px;
+    transform: skewX(-8deg);
+    border-block: 2px solid #a8b4a9;
+    background: linear-gradient(180deg, #46534b, #39463e);
+    box-shadow: 1px 3px 0 #68796e;
+}
+.daily-race__road::before {
     content: "";
     position: absolute;
     inset: calc(50% - 1px) 12px auto;
     height: 2px;
     background: repeating-linear-gradient(90deg, #d7ddd3 0 10px, transparent 10px 19px);
-}
-.daily-race__track::after {
-    content: "";
-    position: absolute;
-    inset: 100% 0 auto;
-    height: 5px;
-    transform-origin: top left;
-    transform: skewX(42deg);
-    background: #68796e;
 }
 .daily-race__start, .daily-race__finish {
     position: absolute;
@@ -141,42 +136,24 @@
     width: 10px;
     background: repeating-conic-gradient(#222d27 0% 25%, #fafcf7 0% 50%) 0 0 / 10px 10px;
 }
-.daily-race__flag {
-    position: absolute;
-    bottom: calc(100% - 3px);
-    right: 15px;
-    width: 2px;
-    height: 23px;
-    background: #26392e;
-}
-.daily-race__flag::after {
-    content: "";
-    position: absolute;
-    right: 0;
-    top: 0;
-    width: 21px;
-    height: 14px;
-    border: 1px solid #26392e;
-    background: repeating-conic-gradient(#26392e 0% 25%, #fafcf7 0% 50%) 0 0 / 8px 8px;
-}
 .daily-race__lane { position: absolute; inset: 0 23px 0 14px; z-index: 1; }
 .daily-race__car {
     position: absolute;
     top: 3px;
     left: var(--position);
     translate: calc(-1 * var(--position)) 0;
-    width: 65px;
+    width: 49px;
     height: 34px;
     z-index: 1;
     animation: daily-race-drive 600ms cubic-bezier(.18,.8,.22,1) both;
 }
 .daily-race__car-roof {
     position: absolute;
-    inset: 0 6px auto 8px;
-    height: 19px;
+    inset: 0 4px auto 0;
+    height: 20px;
     z-index: 2;
     background: #a9e9a0;
-    clip-path: polygon(15% 0, 72% 0, 93% 45%, 100% 100%, 0 100%, 0 40%);
+    clip-path: polygon(0 0, 72% 0, 94% 25%, 100% 100%, 0 100%);
 }
 .daily-race__car-roof::before, .daily-race__car-roof::after {
     content: "";
@@ -187,8 +164,8 @@
 }
 .daily-race__car-roof::before {
     left: 4px;
-    width: 63%;
-    clip-path: polygon(9% 0, 93% 0, 100% 100%, 0 100%);
+    width: 59%;
+    clip-path: polygon(0 0, 96% 0, 100% 100%, 0 100%);
 }
 .daily-race__car-roof::after {
     left: 71%;
@@ -206,7 +183,7 @@
     position: absolute;
     top: 14px;
     right: 0;
-    width: 13px;
+    width: 11px;
     height: 15px;
     z-index: 3;
     clip-path: polygon(0 20%, 76% 0, 100% 20%, 100% 83%, 18% 100%, 0 82%);
@@ -232,9 +209,9 @@
     border-radius: 50%;
     background: #d0dbd2;
 }
-.daily-race__wheel--back { left: 9px; }
-.daily-race__wheel--front { right: 13px; }
-.daily-race__labels { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; font-weight: 650; }
+.daily-race__wheel--back { left: 3px; }
+.daily-race__wheel--front { right: 10px; }
+.daily-race__labels { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-weight: 650; }
 @keyframes daily-race-drive { from { left: 0; translate: 0 0; } }
 
 .daily-appointments header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

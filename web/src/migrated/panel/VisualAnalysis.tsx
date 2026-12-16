@@ -126,8 +126,10 @@ function DailyRace({ date, today, previous }: { date: string; today: number; pre
         </div>
         <div className="daily-race__course" aria-hidden="true">
             <div className="daily-race__track">
-                <span className="daily-race__start" />
-                <span className="daily-race__finish" />
+                <div className="daily-race__road">
+                    <span className="daily-race__start" />
+                    <span className="daily-race__finish" />
+                </div>
                 <div className="daily-race__lane">
                     <span className="daily-race__car" style={{ "--position": `${Math.min(100, today / goal * 100)}%` } as CSSProperties}>
                         <i className="daily-race__car-roof" />
@@ -137,7 +139,6 @@ function DailyRace({ date, today, previous }: { date: string; today: number; pre
                         <i className="daily-race__wheel daily-race__wheel--front" />
                     </span>
                 </div>
-                <span className="daily-race__flag" />
             </div>
             <div className="daily-race__labels"><span>Largada</span><span>Meta · {goal} {goal === 1 ? "turno" : "turnos"}</span></div>
         </div>
