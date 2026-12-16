@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react"
 import { useLocation, useNavigationType } from "react-router"
 import LandingLab from "./LandingLab"
 import PlansLab from "./PlansLab"
+import { useMarketingWheelScroll } from "./useMarketingWheelScroll"
 import "./turnits-marketing.css"
 
 export default function MarketingLab({ landing = false }: { landing?: boolean }) {
@@ -10,6 +11,7 @@ export default function MarketingLab({ landing = false }: { landing?: boolean })
   const previousPath = useRef<string>()
   const page = useRef<HTMLDivElement>(null)
   const showOpening = key === "default" && previousPath.current === undefined && !hash
+  useMarketingWheelScroll(pathname)
 
   useLayoutEffect(() => {
     const previous = previousPath.current

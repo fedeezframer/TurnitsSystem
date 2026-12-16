@@ -80,7 +80,7 @@
 .tl-agenda-day[data-highlight="true"], .tl-agenda-day[data-highlight="true"] strong { background: var(--brand-soft); color: var(--brand); }
 .tl-agenda-grid time { font-variant-numeric: tabular-nums; }
 .tl-agenda-cell { min-height: clamp(43px, 8vh, 67px); }
-.tl-agenda-slot { display: grid; gap: 3px; align-content: center; min-height: 100%; border-left: 2px solid var(--brand); background: var(--brand-soft); border-radius: 3px; padding: 4px 6px; font-size: clamp(8px, 1.3vw, 13px); line-height: 1.13; overflow-wrap: anywhere; opacity: 0; transform: translateY(8px); transition: opacity .24s ease, transform .26s ease; }
+.tl-agenda-slot { display: grid; gap: 3px; align-content: center; min-height: 100%; background: var(--brand-soft); border-radius: 3px; padding: 4px 6px; font-size: clamp(8px, 1.3vw, 13px); line-height: 1.13; overflow-wrap: anywhere; opacity: 0; transform: translateY(8px); transition: opacity .24s ease, transform .26s ease; }
 .tl-agenda-slot small { color: var(--muted); font-size: .86em; }
 .tl-agenda-slot[data-filled="true"] { opacity: 1; transform: none; }
 .tl-agenda-latest { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; padding: 8px 13px; background: var(--surface); font-size: clamp(9px, 1.3vw, 13px); color: var(--muted); }
