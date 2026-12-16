@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
+import { appConfig } from "../config"
 import "./LandingLab.css"
 
 const times = ["10:30", "11:15", "14:00"]
@@ -11,7 +12,7 @@ const chapters = [
 ]
 
 function Brand() {
-  return <Link to="/landing-lab" className="tl-brand"><img src="/assets/turnits-logo.svg" alt="Turnits" /></Link>
+  return <Link to="/landing-lab" className="tl-brand"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
 }
 
 export default function LandingLab() {
@@ -71,7 +72,7 @@ export default function LandingLab() {
           <div className="tl-scene">
             <div className="tl-orbit" aria-hidden="true" />
             <div className="tl-desk" aria-hidden="true">
-              <span className="tl-desk-kicker"><img src="/assets/turnits-icon.svg" alt="" /> Barbería Norte</span>
+              <span className="tl-desk-kicker"><img src={appConfig.loginLogoUrl} alt="" /> Barbería Norte</span>
               <strong>Agenda de hoy</strong>
               <div className="tl-desk-days"><span>Lun</span><span>Mar</span><b>Mié</b><span>Jue</span><span>Vie</span></div>
               <div className="tl-desk-row"><time>09:00</time><span>Corte clásico</span></div>

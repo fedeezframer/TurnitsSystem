@@ -1,3 +1,4 @@
+import { appConfig } from "../../config"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { InlineLoading } from "../../components/LoadingRunner"
 import * as React from "react"
@@ -532,7 +533,7 @@ function MenuCuentaCheckoutLock() {
 
 function MenuCuentaCheckoutBrand({ logo }: { logo?: string }) {
     return <div className="tn-checkout-brand" aria-label="Turnits">
-        {logo ? <img src={logo} alt="turnits" /> : <><svg width="39" height="39" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="24" cy="21" r="13" /><path d="m18 19 5 4 8-9M12 25C-1 39 19 40 35 29S48 11 35 16M11 32c9 3 22-3 29-12" /></svg><span>turnits</span></>}
+        <img src={logo || appConfig.logoUrl} alt="Turnits" />
     </div>
 }
 
