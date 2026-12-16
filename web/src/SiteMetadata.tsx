@@ -15,7 +15,8 @@ export default function SiteMetadata() {
   const { pathname } = useLocation()
   useEffect(() => {
     const path = pathname === "/" ? "/" : pathname.replace(/\/$/, "")
-    if (/^\/panel(?:\/|$|-test$)/.test(path)) document.title = "Turnits | Panel"
+    if (path === "/panel-lab/turnits") document.title = "Turnits | Simulación del panel"
+    else if (/^\/panel(?:\/|$|-test$)/.test(path)) document.title = "Turnits | Panel"
     else if (/^\/agenda(?:\/|$|-test$)/.test(path)) document.title = "Turnits | Agendar turno"
     else if (path === "/registro" || path === "/register") document.title = "Turnits | Registro"
     else if (path === "/browse") document.title = "Turnits | Browse"
