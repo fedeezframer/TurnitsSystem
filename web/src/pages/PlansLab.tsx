@@ -4,7 +4,6 @@ import { appConfig } from "../config"
 import { MarketingFooter } from "./MarketingFooter"
 import { selectStoredSession } from "../shared/session-startup"
 import productionCatalog from "./production-plans.json"
-import "./turnits-marketing.css"
 import "./PlansLab.css"
 
 type PlanId = "gratis" | "basico" | "premium"
@@ -155,7 +154,7 @@ export default function PlansLab() {
       <Link className="pl-brand" to="/landing-lab"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
       <Link to="/login">Iniciar sesión</Link>
     </header>
-    <main className="pl-wrap">
+    <main className="pl-wrap" tabIndex={-1}>
       <section className="pl-intro" aria-labelledby="plans-title">
         <h1 id="plans-title">Planes y precios.</h1>
         <p>Compará cuánto cuesta, cuántas personas pueden atender y cómo podés cobrar en cada plan.</p>

@@ -3,7 +3,6 @@ import { Link } from "react-router"
 import { appConfig } from "../config"
 import { MarketingFooter } from "./MarketingFooter"
 import { ChatIcon } from "../components/ChatChrome"
-import "./turnits-marketing.css"
 import "./LandingLab.css"
 
 const times = ["10:30", "11:15", "14:00"]
@@ -128,8 +127,8 @@ function FillingAgenda() {
   </section>
 }
 
-export default function LandingLab() {
-  const [opening, setOpening] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+export default function LandingLab({ showOpening }: { showOpening: boolean }) {
+  const [opening, setOpening] = useState(() => showOpening && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
   return <div className="tl turnits-marketing" onFocusCapture={opening ? () => setOpening(false) : undefined}>
     {opening && <BookingOpening onDone={() => setOpening(false)} />}
     <header className="tl-nav tl-wrap">
@@ -141,7 +140,7 @@ export default function LandingLab() {
       <Link className="tl-login" to="/login">Ingresar</Link>
     </header>
 
-    <main>
+    <main tabIndex={-1}>
       <section className="tl-hero" aria-labelledby="tl-title">
         <div className="tl-hero-grid tl-wrap">
           <div className="tl-intro">

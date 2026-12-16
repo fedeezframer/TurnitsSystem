@@ -47,7 +47,7 @@
 .tl-actions a.tl-secondary { border-color: var(--line); background: var(--paper); color: var(--ink); }
 .tl-actions a.tl-secondary:hover { border-color: var(--brand-border); background: var(--brand-soft); }
 .tl-nav a:hover,.tl-agenda-bottom a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.tl-story { background: var(--surface); padding-block: 75px; }
+.tl-story { background: var(--surface); padding-block: 75px; scroll-margin-top: 20px; }
 .tl-story h2,.tl-close h2,.tl-questions h2,.tl-agenda-heading h2 { font-size: clamp(40px, 6vw, 88px); margin: 15px 0 28px; }
 .tl-section-intro { max-width: 55ch; margin: 10px 0 20px; color: var(--muted); font-size: clamp(15px, 1.45vw, 18px); line-height: 1.55; }
 .tl-story h2 { margin-bottom: 9px; }

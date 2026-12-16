@@ -13,10 +13,9 @@ const Browse = lazy(loadBrowse)
 const Booking = lazy(() => import("./migrated/Booking"))
 const Panel = lazy(loadPanel)
 const Home = lazy(() => import("./pages/Home"))
-const LandingLab = lazy(() => import("./pages/LandingLab"))
+const MarketingLab = lazy(() => import("./pages/MarketingLab"))
 const Legal = lazy(() => import("./pages/Legal"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
-const PlansLab = lazy(() => import("./pages/PlansLab"))
 const Store = lazy(() => import("./pages/Store"))
 const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
@@ -69,7 +68,7 @@ export default function App() {
   const location = useLocation()
   return <Suspense fallback={<BrandPreloader />}>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
     <Route path="/" element={<Home />} />
-    {appConfig.staging && <Route path="/landing-lab" element={<LandingLab />} />}
+    {appConfig.staging && <Route path="/landing-lab" element={<MarketingLab landing />} />}
     <Route path="/login" element={<Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
     <Route path="/registro" element={<Register {...appConfig.register} baseUrl={appConfig.apiUrl} logoUrl={appConfig.registerLogoUrl} termsUrl="/terminos" privacyUrl="/privacidad" />} />
     <Route path="/register" element={<Navigate to={`/registro${window.location.search}`} replace />} />
@@ -80,7 +79,7 @@ export default function App() {
     <Route path="/renovar" element={<RenewRoute />} />
     <Route path="/agenda" element={<BookingRoute />} />
     <Route path="/agenda/:slug" element={<BookingRoute />} />
-    <Route path="/planes" element={appConfig.staging ? <PlansLab /> : <PublicPlans />} />
+    <Route path="/planes" element={appConfig.staging ? <MarketingLab /> : <PublicPlans />} />
     <Route path="/perfil/:slug" element={<BusinessProfile />} />
     <Route path="/perfil/:slug/publicaciones" element={<BusinessProfile publications />} />
     <Route path="/store-login" element={<Store />} />
