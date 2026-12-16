@@ -8,6 +8,8 @@ const times = ["10:30", "11:15", "14:00"]
 const agendaUrl = "https://turnits.com/agenda/turnits"
 const services = ["Corte de Pelo", "Corte de Pelo + Barba", "Global", "Mechitas"]
 const bookingSteps = ["Servicio", "Fecha", "Horario", "Confirmar"]
+const panelModules = ["Mis Servicios", "Mi Equipo", "Finanzas", "Agenda pública"]
+const serviceDurations = ["40 min", "1 h", "1 h", "1 h"]
 const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie"]
 const schedule = [
   { day: 0, row: 0, service: 0 },
@@ -18,9 +20,10 @@ const schedule = [
   { day: 4, row: 2, service: 1 },
 ]
 const chapters = [
-  { name: "Enlace", title: "Compartí tu agenda.", text: "Poné tu enlace en Instagram, WhatsApp o donde ya te encuentran tus clientes." },
-  { name: "Reserva", title: "Recibí turnos online.", text: "Tus clientes ven tus servicios y eligen entre los horarios que publicaste." },
-  { name: "Panel", title: "Organizá tu día.", text: "Revisá las reservas, coordiná a tu equipo y configurá cómo querés cobrar desde el panel." },
+  { name: "Servicios y productos", text: "Armá tu catálogo y definí precios y duración de los servicios." },
+  { name: "Equipo y clientes", text: "Organizá quién atiende y consultá tu listado de clientes desde el panel." },
+  { name: "Finanzas", text: "Revisá los ingresos de tus turnos y registrá los gastos del período." },
+  { name: "Agenda", text: "Coordiná la disponibilidad y recibí reservas desde tu enlace público." },
 ]
 
 function BookingOpening({ onDone }: { onDone: () => void }) {
@@ -45,7 +48,7 @@ function Brand() {
   return <Link to="/landing-lab" className="tl-brand"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
 }
 
-function BookingLoop() {
+function ProductLoop() {
   const [step, setStep] = useState(0)
   const [paused, setPaused] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -60,23 +63,47 @@ function BookingLoop() {
 
   useEffect(() => {
     if (!visible || paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    const timer = window.setTimeout(() => setStep((step + 1) % bookingSteps.length), step === 3 ? 2050 : 1500)
+    const scenes = panelModules.length - 1 + bookingSteps.length
+    const delay = step < panelModules.length - 1 ? 2600 : step === scenes - 1 ? 2050 : 1500
+    const timer = window.setTimeout(() => setStep((step + 1) % scenes), delay)
     return () => window.clearTimeout(timer)
   }, [paused, step, visible])
 
+  const module = Math.min(step, panelModules.length - 1)
+  const bookingStep = step - (panelModules.length - 1)
+
   return <div className="tl-stage" id="demo" ref={scene}>
-    <div className="tl-loop-top"><img src={appConfig.loginLogoUrl} alt="" /><strong>Turnits</strong><small>La Nueva | Santa I</small></div>
+    <div className="tl-loop-top"><img src={appConfig.loginLogoUrl} alt="" /><strong>Turnits</strong><small>{bookingStep >= 0 ? "La Nueva | Santa I" : "Panel de gestión"}</small></div>
     <div className="tl-loop-display" aria-hidden="true">
-      <ol className="tl-loop-progress">{bookingSteps.map((name, index) => <li key={name} data-current={index === step} data-complete={index < step}>{name}</li>)}</ol>
+      <ol className="tl-loop-progress">{panelModules.map((name, index) => <li key={name} data-current={index === module}>{name}</li>)}</ol>
       <div className="tl-loop-frame" key={step}>
-        {step === 0 && <><strong>Elegí un servicio</strong><ul>{services.slice(0, 3).map((name, index) => <li key={name} data-selected={index === 0}>{name}{index === 0 && <span>✓</span>}</li>)}</ul></>}
-        {step === 1 && <><strong>Elegí una fecha</strong><div className="tl-loop-options">{weekdays.map((item, index) => <span key={item} data-selected={index === 2}>{item}</span>)}</div></>}
-        {step === 2 && <><strong>Elegí un horario</strong><div className="tl-loop-options">{times.map((item, index) => <span key={item} data-selected={index === 1}>{item}</span>)}</div></>}
-        {step === 3 && <div className="tl-loop-confirm"><span>✓</span><div><strong>Turno confirmado</strong><p>{services[0]} · {times[1]}</p></div></div>}
+        {module === 0 && <>
+          <strong>Mis Servicios</strong>
+          <ul>{services.slice(0, 3).map((name, index) => <li key={name}>{name}<span>{serviceDurations[index]}</span></li>)}</ul>
+        </>}
+        {module === 1 && <>
+          <strong>Mi Equipo</strong>
+          <ul><li>Titular <span>Administra el negocio</span></li><li>Profesional <span>Acceso a su agenda</span></li></ul>
+        </>}
+        {module === 2 && <>
+          <strong>Resumen financiero</strong>
+          <dl className="tl-finance-preview">
+            <div><dt>Ingresos brutos</dt><dd>$ 180.000</dd></div>
+            <div><dt>Gastos totales</dt><dd>$ 42.000</dd></div>
+            <div><dt>Balance estimado</dt><dd>$ 138.000</dd></div>
+          </dl>
+        </>}
+        {bookingStep >= 0 && <>
+          <small className="tl-booking-step">Paso {bookingStep + 1} de {bookingSteps.length} · {bookingSteps[bookingStep]}</small>
+          {bookingStep === 0 && <><strong>Elegí un servicio</strong><ul><li data-selected="true">{services[0]}<span>{serviceDurations[0]}</span></li><li>{services[1]}<span>{serviceDurations[1]}</span></li></ul></>}
+          {bookingStep === 1 && <><strong>Elegí una fecha</strong><div className="tl-loop-options">{weekdays.map((item, index) => <span key={item} data-selected={index === 2}>{item}</span>)}</div></>}
+          {bookingStep === 2 && <><strong>Elegí un horario</strong><div className="tl-loop-options">{times.map((item, index) => <span key={item} data-selected={index === 1}>{item}</span>)}</div></>}
+          {bookingStep === 3 && <div className="tl-loop-confirm"><span>✓</span><div><strong>Turno confirmado</strong><p>{services[0]} · {times[1]}</p></div></div>}
+        </>}
       </div>
     </div>
     <div className="tl-stage-footer">
-      <span>Vista animada · horarios de ejemplo</span>
+      <span>Vista animada · datos de ejemplo</span>
       <button className="tl-loop-pause" type="button" onClick={() => setPaused(!paused)}>{paused ? "Reproducir animación" : "Pausar animación"}</button>
     </div>
   </div>
@@ -115,33 +142,44 @@ function FillingAgenda() {
     }
   }, [])
 
+  const latest = filled ? schedule[filled - 1] : null
+
   return <section className="tl-agenda-track" ref={track} aria-labelledby="tl-agenda-title">
     <div className="tl-agenda-pin">
       <div className="tl-agenda-heading">
-        <h2 id="tl-agenda-title">Así se llena <span className="brand-accent">tu agenda.</span></h2>
-        <p>Cada reserva entra en el horario que eligió tu cliente.</p>
+        <h2 id="tl-agenda-title">Los turnos, <span className="brand-accent">en su lugar.</span></h2>
+        <p>Cada reserva entra en el calendario de tu negocio.</p>
       </div>
       <div className="tl-agenda-perspective" aria-hidden="true">
         <div className="tl-agenda-board">
-          <div className="tl-agenda-bar"><span>Agenda semanal</span><span>{filled} {filled === 1 ? "turno" : "turnos"}</span></div>
+          <div className="tl-agenda-bar">
+            <div className="tl-agenda-brand"><img src={appConfig.loginLogoUrl} alt="" /><span>Mi Agenda</span></div>
+            <span className="tl-agenda-counter">{filled} de {schedule.length} turnos</span>
+          </div>
+          <div className="tl-agenda-meta"><strong>Calendario de turnos</strong><span>Semana del 14 al 18</span></div>
+          <div className="tl-agenda-meter" />
           <div className="tl-agenda-grid">
             <span />
-            {weekdays.map(day => <strong key={day} className="tl-agenda-day">{day}</strong>)}
+            {weekdays.map((day, index) => <div key={day} className="tl-agenda-day" data-highlight={index === 2}><span>{day}</span><strong>{14 + index}</strong></div>)}
             {times.map((time, row) => <div className="tl-agenda-grid-row" key={time}>
               <time>{time}</time>
               {weekdays.map((day, column) => {
                 const index = schedule.findIndex(slot => slot.row === row && slot.day === column)
                 return <div className="tl-agenda-cell" key={day}>
-                  {index !== -1 && <span data-filled={index < filled}>{services[schedule[index].service]}</span>}
+                  {index !== -1 && <span className="tl-agenda-slot" data-filled={index < filled}><strong>{services[schedule[index].service]}</strong><small>{serviceDurations[schedule[index].service]}</small></span>}
                 </div>
               })}
             </div>)}
+          </div>
+          <div className="tl-agenda-latest">
+            <span>Último turno recibido</span>
+            {latest ? <strong key={filled}>{services[latest.service]} · {weekdays[latest.day]} {14 + latest.day}, {times[latest.row]}</strong> : <strong>Esperando reservas</strong>}
           </div>
         </div>
       </div>
       <div className="tl-agenda-bottom">
         <small>Ejemplo ilustrativo. Los turnos no corresponden a reservas reales.</small>
-        <a className="tl-secondary" href={agendaUrl}>Abrir agenda real <span aria-hidden="true">↗</span></a>
+        <a className="tl-secondary" href={agendaUrl}>Ver la agenda real <span aria-hidden="true">↗</span></a>
       </div>
     </div>
   </section>
@@ -163,23 +201,23 @@ export default function LandingLab() {
     <main>
       <section className="tl-hero tl-wrap" aria-labelledby="tl-title">
         <div className="tl-intro">
-          <h1 id="tl-title">Tu agenda, <span className="brand-accent">a un link.</span></h1>
-          <p className="tl-lead">Mandá tu enlace por WhatsApp o Instagram. Tus clientes eligen el turno, y vos lo ves en tu agenda.</p>
+          <h1 id="tl-title">Tu negocio, <span className="brand-accent">en orden.</span></h1>
+          <p className="tl-lead">Gestioná tus servicios, productos, equipo y clientes. Organizá turnos, cobros y gastos desde el mismo panel.</p>
           <div className="tl-actions">
-            <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
-            <a className="tl-secondary" href={agendaUrl}>Abrir agenda real <span aria-hidden="true">↗</span></a>
+            <Link className="tl-button" to="/registro">Crear mi cuenta <span aria-hidden="true">↗</span></Link>
+            <a className="tl-secondary" href="#como-funciona">Explorar la gestión <span aria-hidden="true">↓</span></a>
           </div>
         </div>
 
-        <BookingLoop />
+        <ProductLoop />
       </section>
 
       <section className="tl-story" id="como-funciona" aria-labelledby="tl-story-title">
         <div className="tl-wrap">
-          <h2 id="tl-story-title">Del primer clic <span className="brand-accent">al turno.</span></h2>
+          <h2 id="tl-story-title">Todo lo que gestionás <span className="brand-accent">cada día.</span></h2>
           <div className="tl-story-grid">
             {chapters.map(item => <article key={item.name}>
-              <h3>{item.title}</h3><p>{item.text}</p>
+              <h3>{item.name}</h3><p>{item.text}</p>
             </article>)}
           </div>
         </div>
@@ -192,8 +230,8 @@ export default function LandingLab() {
             <p>Pueden abrir tu página de reservas desde el navegador del celular. Compartí el enlace por WhatsApp, Instagram o donde te contacten.</p>
           </details>
           <details>
-            <summary>¿Qué necesito para publicar mi agenda?</summary>
-            <p>Creá tu negocio, cargá tus servicios y configurá la disponibilidad que querés ofrecer.</p>
+            <summary>¿Qué puedo configurar al empezar?</summary>
+            <p>Creá tu negocio y cargá tus servicios y productos. Si ofrecés turnos, configurá la disponibilidad que querés publicar.</p>
           </details>
           <details>
             <summary>¿Puedo atender con un equipo?</summary>
@@ -204,9 +242,9 @@ export default function LandingLab() {
       <FillingAgenda />
       <section className="tl-close" aria-labelledby="tl-close-title">
         <div className="tl-wrap tl-close-layout">
-          <h2 id="tl-close-title">Tu próximo turno <span className="brand-accent">empieza acá.</span></h2>
+          <h2 id="tl-close-title">Empezá a gestionar <span className="brand-accent">con Turnits.</span></h2>
           <div className="tl-actions">
-            <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
+            <Link className="tl-button" to="/registro">Crear mi cuenta <span aria-hidden="true">↗</span></Link>
             <Link className="tl-secondary" to="/planes">Ver planes <span aria-hidden="true">↗</span></Link>
           </div>
         </div>

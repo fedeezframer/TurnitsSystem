@@ -5,3 +5,5 @@
 - Conservá la proporción del arte oficial. Podés usar el isotipo oficial como recurso compositivo y aplicar movimiento a su contenedor, manteniendo el logotipo de navegación intacto y legible.
 - En una landing, estudiá referencias de Awwwards para fundamentar composición, jerarquía tipográfica, ritmo, transiciones y dirección de arte. Aplicá esos principios al recorrido propio de Turnits. Cada rótulo debe ayudar a entender o usar el producto. Eliminá las cejas genéricas de categoría o de campaña que repiten el mensaje.
 - Vinculá cada efecto de scroll con un cambio de estado o una parte del recorrido. Comprobá la lectura, la navegación y la experiencia con movimiento reducido en escritorio y móvil.
+
+- Presentá Turnits como una herramienta de gestión de negocios. La agenda pública es uno de sus recorridos. En la comunicación de producto, incluí también catálogo, equipo, clientes y finanzas según las capacidades verificadas.

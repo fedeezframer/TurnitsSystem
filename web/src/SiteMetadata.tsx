@@ -19,6 +19,7 @@ export default function SiteMetadata() {
     else if (/^\/agenda(?:\/|$|-test$)/.test(path)) document.title = "Turnits | Agendar turno"
     else if (path === "/registro" || path === "/register") document.title = "Turnits | Registro"
     else if (path === "/browse") document.title = "Turnits | Browse"
+    else if (path === "/landing-lab") document.title = "Turnits | Gestión de negocios"
     else document.title = "Turnits | Agenda online"
     const canonicalPath = publicPages[path] || (/^\/agenda\/[^/]+$/.test(path) ? path : null)
     let robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
