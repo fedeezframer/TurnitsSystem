@@ -13,3 +13,5 @@
 - Antes de ilustrar una función, verificá la versión desplegada en producción y sus controles, etiquetas y reglas. Identificá las vistas simplificadas y los datos de ejemplo. En el hero, usá transiciones breves de entrada y omití controles para repetir o pausar animaciones.
 
 - Mantené la mayoría de los títulos en el color de texto principal. Usá el verde tipográfico solo en palabras clave puntuales y evitá dividir todos los títulos en dos colores.
+
+- En el pie, reutilizá los recursos sociales que usa Turnits. Para Instagram y TikTok conservá las variantes referenciadas en la página de Planes publicada y para WhatsApp, el SVG del panel de Agenda.

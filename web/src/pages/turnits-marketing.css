@@ -23,7 +23,7 @@
 .tm-footer-group p { margin: 0 0 4px; font-size: 14px; font-weight: 700; }
 .tm-footer-group a { min-height: 34px; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; text-underline-offset: 4px; }
 .tm-footer-group a:hover,.tm-footer-bottom a:hover { color: var(--brand); text-decoration: underline; }
-.tm-footer-social svg { width: 17px; height: 17px; flex: 0 0 17px; color: var(--brand); }
+.tm-footer-social img { width: 17px; height: 17px; flex: 0 0 17px; filter: brightness(0); }
 .tm-footer-bottom { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px 24px; padding-block: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .tm-footer-bottom small { font-size: inherit; }
 .tm-footer-bottom nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }

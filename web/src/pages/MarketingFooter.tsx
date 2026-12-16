@@ -1,5 +1,4 @@
 import { Link } from "react-router"
-import { SocialIcon } from "../components/SocialIcon"
 import { appConfig } from "../config"
 
 export function MarketingFooter() {
@@ -18,9 +17,9 @@ export function MarketingFooter() {
         </nav>
         <nav className="tm-footer-group tm-footer-social" aria-label="Soporte y redes">
           <p>Soporte y redes</p>
-          <a href="https://api.whatsapp.com/send/?phone=5493512112007"><SocialIcon name="whatsapp" />Soporte por WhatsApp</a>
-          <a href="https://www.instagram.com/fedenmartinez/?hl=en"><SocialIcon name="instagram" />Instagram</a>
-          <a href="https://www.tiktok.com/@fedemartiinezzz"><SocialIcon name="tiktok" />TikTok</a>
+          <a href="https://api.whatsapp.com/send/?phone=5493512112007"><img src="/assets/site/turnits-social-whatsapp.svg" alt="" width={17} height={17} />Soporte por WhatsApp</a>
+          <a href="https://www.instagram.com/fedenmartinez/?hl=en"><img src="/assets/site/turnits-social-instagram.svg" alt="" width={17} height={17} />Instagram</a>
+          <a href="https://www.tiktok.com/@fedemartiinezzz"><img src="/assets/site/turnits-social-tiktok.svg" alt="" width={17} height={17} />TikTok</a>
         </nav>
       </div>
       <div className="tm-footer-bottom">
