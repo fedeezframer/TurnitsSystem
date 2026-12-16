@@ -11,7 +11,14 @@ const serviceDurations = ["40 min", "1 h", "1 h", "1 h"]
 const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie"]
 const calendarWeek = [...weekdays, "Sáb", "Dom"]
 const calendarDays = Array.from({ length: 31 }, (_, index) => index + 1)
-const markedDays = [2, 15, 6, 21, 30, 27]
+const markedDays = [
+  { day: 2, variant: "stacked" },
+  { day: 15, variant: "held" },
+  { day: 6, variant: "confirmed", time: times[1] },
+  { day: 21, variant: "held" },
+  { day: 30, variant: "confirmed", time: times[2] },
+  { day: 27, variant: "stacked" },
+]
 const schedule = [
   { day: 0, row: 0, service: 0 },
   { day: 2, row: 1, service: 1 },
@@ -60,14 +67,15 @@ function HeroCalendar({ opening }: { opening: boolean }) {
     </div>
     <div className="tl-hero-days">
       {calendarDays.map(day => {
-        const order = markedDays.indexOf(day)
+        const order = markedDays.findIndex(booking => booking.day === day)
+        const booking = markedDays[order]
         return <div key={day} className="tl-hero-day">
           <span>{day}</span>
-          {order >= 0 && <span
+          {booking && <span
             className="tl-hero-booking"
-            data-accent={day === 6 || day === 30}
+            data-variant={booking.variant}
             style={{ animationDelay: `${150 + order * 560}ms` }}
-          />}
+          >{booking.time}</span>}
         </div>
       })}
     </div>
