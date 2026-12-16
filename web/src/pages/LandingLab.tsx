@@ -95,6 +95,44 @@ function BookingMarkScene() {
   </div>
 }
 
+const heroActivity = [
+  { area: "Agenda", title: "Reserva confirmada", detail: "Corte de Pelo", time: "10:30" },
+  { area: "Equipo", title: "Turno asignado", detail: "Profesional a cargo", time: "10:35" },
+  { area: "Finanzas", title: "Cobro registrado", detail: "$ 18.000", time: "11:15" },
+]
+
+function HeroActivity({ ready }: { ready: boolean }) {
+  const [take, setTake] = useState(0)
+
+  return <figure className="tl-hero-figure" data-ready={ready}>
+    <div className="tl-hero-visual">
+      <div className="tl-hero-panel">
+        <div className="tl-hero-panel-top">
+          <img src={appConfig.logoUrl} alt="Turnits" />
+          <span>Jornada de ejemplo</span>
+        </div>
+        <div className="tl-hero-panel-content">
+          <h2>Hoy en tu negocio</h2>
+          <ol className="tl-hero-activity" key={take}>
+            {heroActivity.map(item => <li key={item.area}>
+              <span className="tl-activity-dot" aria-hidden="true" />
+              <div className="tl-activity-label">
+                <span>{item.area}</span>
+                <strong>{item.title}</strong>
+              </div>
+              <div className="tl-activity-detail">
+                <time>{item.time}</time>
+                <span>{item.detail}</span>
+              </div>
+            </li>)}
+          </ol>
+        </div>
+      </div>
+    </div>
+    <figcaption><button type="button" onClick={() => setTake(take + 1)}>Repetir animación</button></figcaption>
+  </figure>
+}
+
 function FillingAgenda() {
   const track = useRef<HTMLElement>(null)
   const [filled, setFilled] = useState(0)
@@ -185,17 +223,19 @@ export default function LandingLab() {
     </header>
 
     <main>
-      <section className="tl-hero tl-wrap" aria-labelledby="tl-title">
-        <div className="tl-intro">
-          <h1 id="tl-title">Tu negocio, <span className="brand-accent">en orden.</span></h1>
-          <p className="tl-lead">Gestioná tus servicios, productos, equipo y clientes. Organizá turnos, cobros y gastos desde el mismo panel.</p>
-          <div className="tl-actions">
-            <CreateAccountLink />
-            <a className="tl-secondary" href="#como-funciona">Explorar la gestión</a>
+      <section className="tl-hero" aria-labelledby="tl-title" data-ready={!opening}>
+        <img className="tl-hero-photo" src="/assets/turnits-jornada-editorial.webp" alt="" fetchPriority="high" width={1600} height={900} />
+        <div className="tl-hero-grid tl-wrap">
+          <div className="tl-intro">
+            <h1 id="tl-title">Tu negocio, <span className="brand-accent">en orden.</span></h1>
+            <p className="tl-lead">Organizá tu equipo, tu catálogo y tus clientes. Gestioná reservas, cobros y gastos desde el mismo panel.</p>
+            <div className="tl-actions">
+              <CreateAccountLink />
+              <a className="tl-secondary" href="#como-funciona">Explorar la gestión</a>
+            </div>
           </div>
+          <HeroActivity ready={!opening} />
         </div>
-
-        <BookingMarkScene />
       </section>
 
       <section className="tl-story" id="como-funciona" aria-labelledby="tl-story-title">
@@ -224,6 +264,14 @@ export default function LandingLab() {
             <p>Sí. Cada plan tiene un límite de profesionales y opciones de cobro diferentes. <Link to="/planes">Compará los planes.</Link></p>
           </details>
         </div>
+      </section>
+      <section className="tl-booking-feature tl-wrap" aria-labelledby="tl-booking-feature-title">
+        <div>
+          <h2 id="tl-booking-feature-title">Tu negocio, <span className="brand-accent">abierto a reservas.</span></h2>
+          <p>Compartí tu enlace y dejá que tus clientes elijan el servicio y el horario disponible.</p>
+          <a className="tl-secondary" href={agendaUrl}>Ver la agenda real</a>
+        </div>
+        <BookingMarkScene />
       </section>
       <FillingAgenda />
       <section className="tl-close" aria-labelledby="tl-close-title">
