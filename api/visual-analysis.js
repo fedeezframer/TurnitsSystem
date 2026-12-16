@@ -169,11 +169,13 @@ export function registerVisualAnalysis({ app, supabase, requireAuth, cleanSlug, 
     const minutosHoy = horaMin(horaLocal);
 
     try {
-      const [cuenta, servicios, turnos, historicas, sucursales, equipo, cobros] = await Promise.all([
+      const fechaReferencia = sumarDiasISO(hoy, -7);
+      const [cuenta, servicios, turnos, historicas, sucursales, equipo, cobros, referencia] = await Promise.all([
         supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
         leerPaginas(() => supabase.from("servicios").select("id,duracion").eq("slug", slug)),
         leerPaginas(() => supabase.from("turnos")
-          .select("id,fecha,hora,estado,consumidor_id,telefono,email,servicio_id,servicio_nombre,duracion_reservada,sucursal_id,equipo_id")
+          .select("id,fecha,hora,estado,consumidor_id,telefono,email,servicio_id,servicio_nombre,duracion_reservada,sucursal_id,equipo_id" +
+            (soloHoy ? ",nombre,apellido" : ""))
           .eq("slug", slug).gte("fecha", desde).lt("fecha", limite)),
         soloHoy ? [] : leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
           .in("estado", visitasValidas).lt("fecha", desde)),
@@ -183,6 +185,8 @@ export function registerVisualAnalysis({ app, supabase, requireAuth, cleanSlug, 
         soloHoy ? [] : leerPaginas(() => supabase.from("turnos").select("id,monto_pagado")
           .eq("slug", slug).eq("pago_estado", "aprobado")
           .gte("fecha_pago", desde + "T00:00:00-03:00").lt("fecha_pago", limite + "T00:00:00-03:00")),
+        soloHoy ? supabase.from("turnos").select("id", { count: "exact", head: true })
+          .eq("slug", slug).eq("fecha", fechaReferencia).in("estado", visitasValidas) : null,
       ]);
       if (cuenta.error) throw cuenta.error;
       const negocio = cuenta.data;
@@ -192,7 +196,24 @@ export function registerVisualAnalysis({ app, supabase, requireAuth, cleanSlug, 
         hoy, minutosHoy: soloHoy ? 1440 : minutosHoy, sumarDiasISO, obtenerIntervalosDia, configNegocioParaEquipo,
         minutosTranscurridos: soloHoy ? minutosHoy : undefined, incluirPendientes: soloHoy,
       });
-      if (soloHoy) return res.json({ ocupacionHoy: diaria[0] });
+      if (soloHoy) {
+        const siguientes = turnos
+          .filter(turno => ["confirmado", "pendiente"].includes(turno.estado) && horaMin(turno.hora) >= minutosHoy)
+          .sort(compararTurnos)
+          .map(turno => ({
+            id: turno.id, hora: turno.hora.slice(0, 5), estado: turno.estado,
+            cliente: [turno.nombre, turno.apellido].filter(Boolean).join(" "),
+            servicio: turno.servicio_nombre,
+          }));
+        return res.json({
+          ocupacionHoy: diaria[0],
+          siguientes,
+          carrera: referencia?.count == null ? null : {
+            hoy: turnos.filter(turno => visitasValidas.includes(turno.estado)).length,
+            anterior: referencia.count,
+          },
+        });
+      }
 
       const registrados = turnos.filter(turno => turno.fecha < hoy || horaMin(turno.hora) <= minutosHoy);
       const visitas = registrados.filter(turno => turno.estado === "completado" || (

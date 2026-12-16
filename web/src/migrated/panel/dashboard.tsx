@@ -489,25 +489,12 @@ function TurnitsDashboard_Upcoming({
     stats,
     accentColor,
     onNavigate,
-    soloPendientesDeHoy = false,
 }: any) {
-    const [reloj, setReloj] = React.useState(() => new Date())
-    React.useEffect(() => {
-        if (!soloPendientesDeHoy) return
-        const timer = window.setInterval(() => setReloj(new Date()), 60_000)
-        return () => window.clearInterval(timer)
-    }, [soloPendientesDeHoy])
-    const ahora = soloPendientesDeHoy ? reloj : new Date()
     const hoy = new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/Argentina/Buenos_Aires",
-    }).format(ahora)
-    const horaActual = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-    }).format(ahora)
+    }).format(new Date())
     const items = (stats?.turnosLista || [])
-        .filter((t: any) => t.fecha === hoy && (soloPendientesDeHoy
-            ? ["confirmado", "pendiente"].includes(t.estado) && String(t.hora || "") >= horaActual
-            : t.estado !== "cancelado"))
+        .filter((t: any) => t.fecha === hoy && t.estado !== "cancelado")
         .sort((a: any, b: any) =>
             String(a.hora || "").localeCompare(String(b.hora || ""))
         )
@@ -653,8 +640,6 @@ function TurnitsDashboard_Upcoming({
                             </div>
                         </div>
                     ))
-                ) : soloPendientesDeHoy ? (
-                    <p style={{ margin: "12px 0", color: "var(--turnits-ink)" }}>No quedan turnos programados para hoy.</p>
                 ) : (
                     <div
                         style={{
@@ -2726,8 +2711,8 @@ function TurnitsDashboard_Content({
                 {pendientes}
                 <React.Suspense fallback={<TurnitsDashboard_Loading accentColor={accentColor} />}>
                     <HomeVisualAnalysis baseUrl={baseUrl} minimumGap={Math.max(30, Number(stats?.config?.duracion) || 30)}
-                        upcoming={<TurnitsDashboard_Upcoming stats={stats} accentColor={accentColor}
-                            onNavigate={onNavigate} soloPendientesDeHoy />}
+                        onAgenda={() => onNavigate?.("agenda", "turnos")}
+                        onAppointment={id => onNavigate?.("agenda", "turnos", id)}
                     />
                 </React.Suspense>
                 {achievements}

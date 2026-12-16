@@ -45,13 +45,18 @@
 .visual-analysis__panel p { max-width: 34ch; margin: 0 auto; color: #515c51; line-height: 1.4; }
 .visual-analysis__hours {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    justify-content: center;
     width: min(100%, 226px);
     gap: clamp(6px, 1.2vw, 12px);
     margin: 22px auto 12px;
 }
+.visual-analysis__hours-row {
+    display: flex;
+    justify-content: center;
+    gap: clamp(6px, 1.2vw, 12px);
+}
 .visual-analysis__hours span {
+    flex: 0 1 14%;
+    min-width: 0;
     aspect-ratio: 1;
     background: linear-gradient(to right, #172317 var(--occupied), #d9ded9 var(--occupied));
     animation: visual-appear 280ms ease-out var(--appear, 0ms) both;
@@ -89,11 +94,117 @@
     transform-origin: bottom;
     animation: visual-bar 460ms cubic-bezier(.2,.8,.2,1) var(--appear, 0ms) both;
 }
+.daily-race, .daily-appointments {
+    padding: clamp(14px, 2.5vw, 24px);
+    border-radius: 18px;
+    background: var(--turnits-surface, #fff);
+    color: var(--turnits-ink, #172317);
+}
+.daily-race { background: #eef6ec; color: #21452d; }
+.daily-race h2, .daily-appointments h2 { margin: 0; font-size: clamp(17px, 2vw, 23px); letter-spacing: -.025em; }
+.daily-race p, .daily-appointments p { margin: 5px 0 0; font-size: 14px; }
+.daily-race__track {
+    position: relative;
+    height: 9px;
+    margin: 21px 8px 9px;
+    border-radius: 9px;
+    background: #cfded0;
+}
+.daily-race__progress {
+    display: block;
+    width: var(--position);
+    height: 100%;
+    transform-origin: left;
+    border-radius: inherit;
+    background: #347744;
+    animation: daily-race-in 540ms cubic-bezier(.2,.8,.2,1) both;
+}
+.daily-race__last-week {
+    position: absolute;
+    top: 50%;
+    left: var(--position);
+    width: 9px;
+    height: 9px;
+    border: 2px solid #315a3a;
+    border-radius: 50%;
+    background: #eef6ec;
+    translate: -50% -50%;
+}
+.daily-race__finish {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    translate: 50% -50%;
+    border: 1px solid #30573a;
+    border-radius: 2px;
+    background: repeating-conic-gradient(#30573a 0% 25%, #fff 0% 50%) 0 0 / 6px 6px;
+}
+.daily-appointments header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.daily-appointments header button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.daily-appointments ol { margin: 12px 0 0; padding: 0; list-style: none; }
+.daily-appointments li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 12px;
+    padding-bottom: 5px;
+}
+.daily-appointments li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 22px;
+    height: 100%;
+    border-left: 2px dashed #adbfad;
+}
+.daily-appointments__stop {
+    z-index: 1;
+    width: 12px;
+    height: 12px;
+    margin: 16px 0 0 2px;
+    border-radius: 50%;
+    border: 2px solid #7a997d;
+    background: var(--turnits-surface, #fff);
+}
+.daily-appointments li:first-child .daily-appointments__stop { background: #347744; border-color: #347744; }
+.daily-appointments li button {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 9px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.daily-appointments li:first-child button, .daily-appointments li button:hover { background: #f0f6ef; color: #21452d; }
+.daily-appointments button:focus-visible { outline: 2px solid #39734a; outline-offset: 2px; }
+.daily-appointments time { font-variant-numeric: tabular-nums; font-weight: 700; }
+.daily-appointments__description { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.daily-appointments__description span, .daily-appointments__state { font-size: 12px; }
+@keyframes daily-race-in { from { scale: 0 1; } to { scale: 1 1; } }
 @keyframes visual-appear { from { opacity: 0; scale: .72; } to { opacity: 1; scale: 1; } }
 @keyframes visual-bar { from { opacity: .25; scale: 1 0; } to { opacity: 1; scale: 1 1; } }
 @media (max-width: 690px) {
     .visual-analysis { grid-template-columns: minmax(0, 1fr); row-gap: 35px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .visual-analysis__hours span, .visual-analysis__bubbles span, .visual-analysis__column i { animation: none; }
+    .visual-analysis__hours span, .visual-analysis__bubbles span, .visual-analysis__column i, .daily-race__progress { animation: none; }
 }

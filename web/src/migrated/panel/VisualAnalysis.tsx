@@ -1,10 +1,16 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import "./visual-analysis.css"
 
 type Day = { fecha: string; disponible: number; ocupado: number; libreRestante: number; mayorHuecoRestante: number }
 type Breakdown = { dia: number; nombre: string; cantidad: number }
+type Appointment = { id: string; hora: string; estado: string; cliente: string; servicio: string | null }
+type DailyOverview = {
+    ocupacionHoy: Day
+    siguientes: Appointment[]
+    carrera: { hoy: number; anterior: number } | null
+}
 export type VisualSummary = {
     ocupacionDiaria: Day[]
     distribucionDias: Breakdown[]
@@ -13,6 +19,7 @@ export type VisualSummary = {
 
 const dayName = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" })
 const argentinaDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" })
+const weekday = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZone: "UTC" })
 const daysOfWeek = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const displayDate = (iso: string) => dayName.format(new Date(iso + "T12:00:00Z"))
 
@@ -25,15 +32,24 @@ function duration(total: number) {
 function Occupancy({ day }: { day: Day }) {
     const unit = Math.max(60, Math.ceil(day.disponible / 2160) * 60)
     const count = Math.ceil(day.disponible / unit)
+    const rows = Math.ceil(count / 6)
+    const rowSize = rows ? Math.floor(count / rows) : 0
+    const extra = rows ? count % rows : 0
 
     return <section className="visual-analysis__panel" aria-label="Tu ocupación">
         <h2>Tu ocupación</h2>
         <p>Hoy · {displayDate(day.fecha)}</p>
         {count > 0 ? <>
             <div className="visual-analysis__hours" aria-hidden="true">
-                {Array.from({ length: count }, (_, index) => {
-                    const fill = Math.min(1, Math.max(0, (day.ocupado - index * unit) / unit))
-                    return <span key={index} style={{ "--occupied": fill * 100 + "%", "--appear": Math.min(index, 18) * 23 + "ms" } as CSSProperties} />
+                {Array.from({ length: rows }, (_, row) => {
+                    const start = row * rowSize + Math.min(row, extra)
+                    return <div className="visual-analysis__hours-row" key={row}>
+                        {Array.from({ length: rowSize + Number(row < extra) }, (_, column) => {
+                            const index = start + column
+                            const fill = Math.min(1, Math.max(0, (day.ocupado - index * unit) / unit))
+                            return <span key={index} style={{ "--occupied": fill * 100 + "%", "--appear": Math.min(index, 18) * 23 + "ms" } as CSSProperties} />
+                        })}
+                    </div>
                 })}
             </div>
             <strong className="visual-analysis__reading">{duration(day.ocupado)} de {duration(day.disponible)}</strong>
@@ -97,12 +113,55 @@ export function VisualPanels({ summary }: { summary: VisualSummary }) {
     </div>
 }
 
-export default function HomeVisualAnalysis({ baseUrl, upcoming, minimumGap = 30 }: {
+function DailyRace({ date, today, previous }: { date: string; today: number; previous: number }) {
+    const day = weekday.format(new Date(date + "T12:00:00Z"))
+    const goal = previous + 1
+    const remaining = Math.max(0, goal - today)
+    return <section className="daily-race" aria-label="Carrera de reservas">
+        <div className="daily-race__intro">
+            <h2>{remaining > 0
+                ? `Estás a ${remaining} ${remaining === 1 ? "turno" : "turnos"} de superar el ${day} pasado`
+                : `Superaste al ${day} pasado`}</h2>
+            <p>{today} para hoy · {previous} el {day} pasado</p>
+        </div>
+        <div className="daily-race__track" aria-hidden="true">
+            <span className="daily-race__progress" style={{ "--position": `${Math.min(100, today / goal * 100)}%` } as CSSProperties} />
+            <span className="daily-race__last-week" style={{ "--position": `${previous / goal * 100}%` } as CSSProperties} />
+            <span className="daily-race__finish" />
+        </div>
+    </section>
+}
+
+function AppointmentRoute({ appointments, onAgenda, onAppointment }: {
+    appointments: Appointment[]
+    onAgenda: () => void
+    onAppointment: (id: string) => void
+}) {
+    return <section className="daily-appointments" aria-label="Próximos turnos">
+        <header><h2>Próximos turnos</h2><button type="button" onClick={onAgenda}>Ver agenda</button></header>
+        {appointments.length ? <ol>
+            {appointments.map((appointment, index) => <li key={appointment.id}>
+                <span className="daily-appointments__stop" aria-hidden="true" />
+                <button type="button" onClick={() => onAppointment(appointment.id)}>
+                    <time dateTime={appointment.hora}>{appointment.hora}</time>
+                    <span className="daily-appointments__description">
+                        <strong>{appointment.servicio || "Turno"}</strong>
+                        {appointment.cliente && <span>{appointment.cliente}</span>}
+                    </span>
+                    <span className="daily-appointments__state">{appointment.estado === "pendiente" ? "Pendiente" : index === 0 ? "Siguiente" : "Confirmado"}</span>
+                </button>
+            </li>)}
+        </ol> : <p>No quedan turnos programados para hoy.</p>}
+    </section>
+}
+
+export default function HomeVisualAnalysis({ baseUrl, onAgenda, onAppointment, minimumGap = 30 }: {
     baseUrl: string
-    upcoming?: ReactNode
+    onAgenda: () => void
+    onAppointment: (id: string) => void
     minimumGap?: number
 }) {
-    const [day, setDay] = useState<Day>()
+    const [daily, setDaily] = useState<DailyOverview>()
     const [today, setToday] = useState(() => argentinaDay.format(new Date()))
     const [error, setError] = useState(false)
     const [attempt, setAttempt] = useState(0)
@@ -127,7 +186,7 @@ export default function HomeVisualAnalysis({ baseUrl, upcoming, minimumGap = 30 
         }).then(async response => {
             if (!response.ok) throw new Error()
             const data = await response.json()
-            if (!controller.signal.aborted) setDay(data.ocupacionHoy)
+            if (!controller.signal.aborted) setDaily(data)
         }).catch(() => { if (!controller.signal.aborted) setError(true) })
         const refresh = () => setAttempt(value => value + 1)
         const refreshWhenVisible = () => { if (!document.hidden) refresh() }
@@ -143,7 +202,8 @@ export default function HomeVisualAnalysis({ baseUrl, upcoming, minimumGap = 30 
             window.clearInterval(timer)
         }
     }, [attempt, baseUrl, today])
-    const currentDay = day?.fecha === today ? day : undefined
+    const current = daily?.ocupacionHoy?.fecha === today ? daily : undefined
+    const currentDay = current?.ocupacionHoy
     async function copyBookingLink() {
         const slug = AgendaPanel_getSlug()
         if (!slug) return
@@ -164,7 +224,10 @@ export default function HomeVisualAnalysis({ baseUrl, upcoming, minimumGap = 30 
                 {copyStatus && <span role="status">{copyStatus}</span>}
             </section>
         )}
-        {upcoming}
+        {!error && current?.carrera && (current.carrera.hoy > 0 || current.carrera.anterior > 0) && (
+            <DailyRace date={today} today={current.carrera.hoy} previous={current.carrera.anterior} />
+        )}
+        {!error && current && <AppointmentRoute appointments={current.siguientes} onAgenda={onAgenda} onAppointment={onAppointment} />}
         {error ? <p role="alert">No pudimos cargar la ocupación. <button type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>
             : currentDay ? <div className="visual-analysis visual-analysis--today"><Occupancy day={currentDay} /></div>
             : <LoadingRunner label="Cargando la ocupación de hoy…" />}
