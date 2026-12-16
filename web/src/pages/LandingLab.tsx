@@ -11,7 +11,7 @@ const chapters = [
 ]
 
 function Brand() {
-  return <Link to="/landing-lab" className="tl-brand"><img src="/assets/turnits-icon.svg" alt="" />turnits</Link>
+  return <Link to="/landing-lab" className="tl-brand"><img src="/assets/turnits-logo.svg" alt="Turnits" /></Link>
 }
 
 export default function LandingLab() {
@@ -59,9 +59,8 @@ export default function LandingLab() {
     <main>
       <section className="tl-hero tl-wrap" aria-labelledby="tl-title">
         <div className="tl-intro">
-          <p className="tl-label"><span /> Agenda online para tu negocio</p>
           <h1 id="tl-title">Tu agenda, <em>a un link.</em></h1>
-          <p className="tl-lead">Compartí tu página de reservas, recibí turnos y gestioná tu equipo y tus cobros desde Turnits.</p>
+          <p className="tl-lead">Mandá tu enlace por WhatsApp o Instagram. Tus clientes eligen el turno, y vos lo ves en tu agenda.</p>
           <div className="tl-actions">
             <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
             <a className="tl-secondary" href="#demo">Probar una reserva <span aria-hidden="true">↓</span></a>
@@ -69,18 +68,18 @@ export default function LandingLab() {
         </div>
 
         <div className="tl-stage" id="demo">
-          <div className="tl-stage-header"><span><b /> TURNITS / RESERVAS</span><span>Demo interactiva</span></div>
           <div className="tl-scene">
+            <div className="tl-orbit" aria-hidden="true" />
             <div className="tl-desk" aria-hidden="true">
-              <span className="tl-desk-kicker">BARBERÍA NORTE / PANEL</span>
+              <span className="tl-desk-kicker"><img src="/assets/turnits-icon.svg" alt="" /> Barbería Norte</span>
               <strong>Agenda de hoy</strong>
               <div className="tl-desk-days"><span>Lun</span><span>Mar</span><b>Mié</b><span>Jue</span><span>Vie</span></div>
               <div className="tl-desk-row"><time>09:00</time><span>Corte clásico</span></div>
-              <div className="tl-desk-row"><time>{time || "10:30"}</time><span>{confirmed ? service : "Disponible"}</span></div>
+              <div className="tl-desk-row" data-confirmed={confirmed}><time>{time || "10:30"}</time><span>{confirmed ? service : "Disponible"}</span></div>
               <div className="tl-desk-row"><time>16:00</time><span>Corte y barba</span></div>
             </div>
             <div className="tl-booking">
-              <div className="tl-shop"><span aria-hidden="true">N</span><div><strong>Barbería Norte</strong><small>Agenda de ejemplo</small></div></div>
+              <div className="tl-shop"><div><strong>Barbería Norte</strong><small>Elegí tu turno</small></div></div>
               {confirmed ? <div className="tl-confirm">
                 <span aria-hidden="true">✓</span>
                 <h2 ref={confirmation} tabIndex={-1}>Turno confirmado</h2>
@@ -97,13 +96,12 @@ export default function LandingLab() {
               </>}
             </div>
           </div>
-          <div className="tl-stage-footer">Reservas de ejemplo, sin cobros.</div>
+          <div className="tl-stage-footer">Así reserva tu cliente. Los turnos de esta demo son ficticios.</div>
         </div>
       </section>
 
       <section className="tl-story" id="como-funciona" aria-labelledby="tl-story-title">
         <div className="tl-wrap">
-          <p className="tl-label"><span /> Cómo funciona</p>
           <h2 id="tl-story-title">Del primer clic <em>al turno.</em></h2>
           <div className="tl-story-grid" ref={story}>
             <div className="tl-chapters">
@@ -111,7 +109,8 @@ export default function LandingLab() {
                 <h3>{item.title}</h3><p>{item.text}</p>
               </article>)}
             </div>
-            <div className="tl-story-visual" aria-hidden="true">
+            <div className="tl-story-visual" data-scene={chapter} aria-hidden="true">
+              <div className="tl-orbit" />
               <div className="tl-story-card" key={chapter}>
                 {chapter === 0 && <><span className="tl-chip">Tu página de reservas</span><strong>Barbería Norte</strong><div className="tl-story-line">turnits.com/agenda/barberia-norte <span>↗</span></div></>}
                 {chapter === 1 && <><span className="tl-chip">Horarios disponibles</span><strong>Reservá tu corte</strong><div className="tl-story-times">{times.map(item => <span key={item}>{item}</span>)}</div></>}
