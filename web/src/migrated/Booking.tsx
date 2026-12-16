@@ -820,6 +820,7 @@ export default function BookingFlow(props: any) {
     const primaryPersonal=personal?.items.find(i=>i.tipo==="servicio")
     const repetirReserva = bookingQuery.get("repetir") === "1"
     const bookingServiceId = personalKey ? primaryPersonal?.id || "" : bookingQuery.get("servicio_id") || ""
+    const priorizarProximo = appConfig.staging && bookingQuery.get("prioridad") === "proximo" && !browseOfferId && !personalKey
     const requestedPromoId = bookingQuery.get("promo_id") || ""
     const linkHorario = bookingQuery.get("horario_liberado") === "1" && !browseOfferId && !personalKey
     const horarioLinkAplicado = React.useRef(false)
@@ -1764,11 +1765,19 @@ export default function BookingFlow(props: any) {
     },[steps,stepId,loadingProf,browseOfferId,offerLoading])
     const stepIndex = Math.max(0, steps.indexOf(stepId))
     const enCheckoutStep = stepId === "checkout"
-    const proximoDia = buscarProximoTurno
-        ? [...diasCandidatos].sort().find(dia => !diasCargando.some(pendiente => pendiente <= dia) &&
-            firstSlotAfterBasket(dia, horariosLibresPorDia[dia] || [], basket, activeBasketId.current,
-                dia === getHoyBAISO() ? getMinutosAhoraBA() : -1))
-        : undefined
+    let proximoTurno: { dia: string; hora: string } | undefined
+    if (buscarProximoTurno) {
+        for (const dia of [...diasCandidatos].sort()) {
+            if (diasCargando.some(pendiente => pendiente <= dia)) break
+            const slot = firstSlotAfterBasket(dia, horariosLibresPorDia[dia] || [], basket, activeBasketId.current,
+                dia === getHoyBAISO() ? getMinutosAhoraBA() : -1)
+            if (slot) {
+                proximoTurno = { dia, hora: slot.hora }
+                break
+            }
+        }
+    }
+    const proximoDia = proximoTurno?.dia
 
     React.useEffect(() => {
         if (stepId !== "checkout" || !servicioElegido || !fecha || !hora || browseOfferId || personalKey) return
@@ -2573,7 +2582,13 @@ export default function BookingFlow(props: any) {
                             />
                         )}
 
-                        {stepId === "fecha" && (proximoDia || eligiendoPrimerTurno) && (
+                        {priorizarProximo && stepId === "fecha" && (proximoTurno || eligiendoPrimerTurno) && (
+                            <button className="bf-next-opening" type="button" onClick={elegirPrimerTurno} disabled={eligiendoPrimerTurno}>
+                                <span>Ocupar el próximo lugar</span>
+                                <strong>{eligiendoPrimerTurno ? "Confirmando disponibilidad…" : proximoTurno && `${formatearFecha(proximoTurno.dia)} · ${proximoTurno.hora}`}</strong>
+                            </button>
+                        )}
+                        {!priorizarProximo && stepId === "fecha" && (proximoDia || eligiendoPrimerTurno) && (
                             <button type="button" onClick={elegirPrimerTurno} disabled={eligiendoPrimerTurno}
                                 style={{ position: "fixed", right: "max(16px, env(safe-area-inset-right))",
                                     bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", zIndex: 3100, padding: "9px 12px", fontSize: 12,

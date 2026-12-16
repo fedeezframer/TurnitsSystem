@@ -470,6 +470,13 @@ export default function BusinessLanding() {
           {shareStatus && <span className="bl-share-status" role="status">{shareStatus}</span>}
         </section>
 
+        {appConfig.staging && slug === "turnits" && hasServices && negocio?.modo_agenda !== "presupuesto" && (
+          <Link className="bl-next-opening" to={`/agenda/${enc}?prioridad=proximo`}>
+            <span><strong>Ocupar el próximo lugar</strong><small>Elegí qué querés hacer y encontrá el primer horario para ese servicio.</small></span>
+            <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" />
+          </Link>
+        )}
+
         {bookingToken && repeatLink && <Link className="bl-repeat-booking" to={repeatLink}>
           <i className="bl-mask-icon" style={maskedIcon(repeatBookingIcon)} aria-hidden="true" />
           Reservar lo mismo

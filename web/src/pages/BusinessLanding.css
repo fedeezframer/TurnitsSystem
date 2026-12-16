@@ -244,3 +244,22 @@
 .bl-page:has(.bl-repeat-booking) .bl-footer {
   padding-bottom: 72px;
 }
+
+.bl-next-opening {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(calc(100% - 32px), 700px);
+  margin: 0 auto 20px;
+  padding: 14px 17px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bl-color) 12%, white);
+  color: var(--bl-ink);
+  text-decoration: none;
+}
+.bl-next-opening span { display: grid; gap: 3px; }
+.bl-next-opening strong { font-size: clamp(16px, 3vw, 20px); }
+.bl-next-opening small { font-size: 13px; line-height: 1.4; }
+.bl-next-opening > i { flex: 0 0 20px; height: 20px; background-color: currentColor; }
+.bl-next-opening:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
