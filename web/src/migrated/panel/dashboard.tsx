@@ -18,7 +18,6 @@ import { Turnits_useElementWidth, TurnitsDashboard_shortMoney, TurnitsDashboard_
 import { PlanEstado, RendimientoEquipo } from "./inicio"
 import { MercadoPagoConexion_LinkIcon } from "./link-icon"
 
-const BusinessReview = React.lazy(() => import("./BusinessReview"))
 const HomeVisualAnalysis = React.lazy(() => import("./VisualAnalysis"))
 
 function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle, valueSize = 40 }: any) {
@@ -490,12 +489,25 @@ function TurnitsDashboard_Upcoming({
     stats,
     accentColor,
     onNavigate,
+    soloPendientesDeHoy = false,
 }: any) {
+    const [reloj, setReloj] = React.useState(() => new Date())
+    React.useEffect(() => {
+        if (!soloPendientesDeHoy) return
+        const timer = window.setInterval(() => setReloj(new Date()), 60_000)
+        return () => window.clearInterval(timer)
+    }, [soloPendientesDeHoy])
+    const ahora = soloPendientesDeHoy ? reloj : new Date()
     const hoy = new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/Argentina/Buenos_Aires",
-    }).format(new Date())
+    }).format(ahora)
+    const horaActual = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(ahora)
     const items = (stats?.turnosLista || [])
-        .filter((t: any) => t.fecha === hoy && t.estado !== "cancelado")
+        .filter((t: any) => t.fecha === hoy && (soloPendientesDeHoy
+            ? ["confirmado", "pendiente"].includes(t.estado) && String(t.hora || "") >= horaActual
+            : t.estado !== "cancelado"))
         .sort((a: any, b: any) =>
             String(a.hora || "").localeCompare(String(b.hora || ""))
         )
@@ -641,6 +653,8 @@ function TurnitsDashboard_Upcoming({
                             </div>
                         </div>
                     ))
+                ) : soloPendientesDeHoy ? (
+                    <p style={{ margin: "12px 0", color: "var(--turnits-ink)" }}>No quedan turnos programados para hoy.</p>
                 ) : (
                     <div
                         style={{
@@ -2600,6 +2614,25 @@ function TurnitsDashboard_Content({
               padding: "20px 20px 18px",
           }
         : undefined
+    if (visualHome) return (
+        <div className="turnits-home-dashboard" style={{ width: "100%", minWidth: 0, maxWidth: 1480, margin: "0 auto" }}>
+            <h1 style={{ fontSize: "clamp(28px, 4vw, 44px)", letterSpacing: "-.04em", margin: "0 0 16px" }}>Hoy en tu negocio</h1>
+            <div style={{
+                display: "grid",
+                gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "repeat(2,minmax(0,1fr))",
+                alignItems: "start",
+                gap: 16,
+            }}>
+                <div className="inicio-proximos-columna">
+                    {pendientes}
+                    <TurnitsDashboard_Upcoming stats={stats} accentColor={accentColor} onNavigate={onNavigate} soloPendientesDeHoy />
+                </div>
+                <React.Suspense fallback={<TurnitsDashboard_Loading accentColor={accentColor} />}>
+                    <HomeVisualAnalysis baseUrl={baseUrl} />
+                </React.Suspense>
+            </div>
+        </div>
+    )
     return (
         <div className="turnits-home-dashboard"
             style={{
@@ -2623,14 +2656,7 @@ function TurnitsDashboard_Content({
                     revenueLabel={employee ? "Ingresos por comisión" : "Cobros registrados"}
                 />
             </div>
-            {appConfig.staging && !employee && stats.resumenAsistente && (
-                <React.Suspense fallback={null}>
-                    <BusinessReview summary={stats.resumenAsistente} />
-                </React.Suspense>
-            )}
-            {visualHome ? <React.Suspense fallback={null}>
-                <HomeVisualAnalysis baseUrl={baseUrl} />
-            </React.Suspense> : <div
+            <div
                 className="tn-hscroll turnits-dashboard-metrics"
                 data-lenis-prevent="true"
                 style={
@@ -2698,12 +2724,12 @@ function TurnitsDashboard_Content({
                         texto: `${Math.round(Number(servicioTop.porcentaje || 0))}% de tus reservas`,
                     } : null}
                 />
-            </div>}
+            </div>
 
             <div className="turnits-dashboard-main-grid"
                 style={{
                     display: "grid",
-                    gridTemplateColumns: isMobile || visualHome
+                    gridTemplateColumns: isMobile
                         ? "1fr"
                         : "minmax(320px,1fr) minmax(280px,.78fr)",
                     gap: 12,
@@ -2718,14 +2744,14 @@ function TurnitsDashboard_Content({
                         ilustracionVacia={ilustracionProximosTurnosVacio}
                     />
                 </div>
-                {!visualHome && <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />}
+                <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
             </div>
 
             {!employee && <>
             <div className="turnits-dashboard-data-grid"
                 style={{
                     display: "grid",
-                    gridTemplateColumns: isMobile || visualHome
+                    gridTemplateColumns: isMobile
                         ? "1fr"
                         : branch
                           ? "1fr"
@@ -2733,10 +2759,10 @@ function TurnitsDashboard_Content({
                     gap: 12,
                 }}
             >
-                {!visualHome && <TurnitsDashboard_BusinessMetrics
+                <TurnitsDashboard_BusinessMetrics
                     stats={stats}
                     accentColor={accentColor}
-                />}
+                />
                 <OwnerOnly><TurnitsDashboard_ReferralPromo
                     accentColor={accentColor}
                     isMobile={isMobile}
@@ -2777,10 +2803,10 @@ function TurnitsDashboard_Content({
                 /></OwnerOnly>
             </div>
 
-            {!visualHome && <TurnitsDashboard_WeeklySummary
+            <TurnitsDashboard_WeeklySummary
                 stats={stats}
                 accentColor={accentColor}
-            />}
+            />
 
             </>}
         </div>

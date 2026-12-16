@@ -3,7 +3,7 @@ import "./business-review.css"
 
 type Topic = "turnos" | "clientes_nuevos" | "ingresos"
 type Period = Record<Topic, number> & { desde: string; hasta: string }
-type AssistantSummary = { actual: Period; anterior: Period | null; tipo: "avance" | "mes" }
+export type AssistantSummary = { actual: Period; anterior: Period | null; tipo: "avance" | "mes" }
 
 const topics: Topic[] = ["turnos", "clientes_nuevos", "ingresos"]
 const titles = { turnos: "Turnos", clientes_nuevos: "Clientes nuevos", ingresos: "Valor de los turnos" }

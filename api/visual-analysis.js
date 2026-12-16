@@ -78,7 +78,8 @@ function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
   };
 }
 
-export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, desde, hasta, hoy, minutosHoy = 1440, sumarDiasISO, obtenerIntervalosDia, configNegocioParaEquipo }) {
+export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, desde, hasta, hoy, minutosHoy = 1440,
+  minutosTranscurridos, incluirPendientes = false, sumarDiasISO, obtenerIntervalosDia, configNegocioParaEquipo }) {
   const franjas = Array.from({ length: 24 }, (_, hora) => ({
     hora, dias: Array.from({ length: 7 }, () => ({ disponible: 0, ocupado: 0 })),
   }));
@@ -90,7 +91,7 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
   }
   const porFecha = new Map();
   for (const turno of turnos) {
-    if (!visitasValidas.includes(turno.estado) || turno.ausente) continue;
+    if ((!visitasValidas.includes(turno.estado) && !(incluirPendientes && turno.estado === "pendiente")) || turno.ausente) continue;
     if (!porFecha.has(turno.fecha)) porFecha.set(turno.fecha, []);
     porFecha.get(turno.fecha).push(turno);
   }
@@ -99,6 +100,7 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
     const dia = (new Date(fecha + "T12:00:00Z").getUTCDay() + 6) % 7;
     const ordenados = [...(porFecha.get(fecha) || [])].sort((a, b) => Number(Boolean(b.equipo_id)) - Number(Boolean(a.equipo_id)));
     const diaTotal = { fecha, disponible: 0, ocupado: 0 };
+    if (minutosTranscurridos !== undefined) diaTotal.libreRestante = 0;
     for (const sede of sedes) {
       const agendas = equipo.filter(miembro => (miembro.sucursal_id === principal ? "principal" : miembro.sucursal_id || "principal") === sede).map(miembro => ({
         id: miembro.id, ...configNegocioParaEquipo(negocio, miembro),
@@ -128,6 +130,9 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
           celda.ocupado += disponible[minuto] * ocupado[minuto];
           diaTotal.disponible += disponible[minuto];
           diaTotal.ocupado += disponible[minuto] * ocupado[minuto];
+          if (minutosTranscurridos !== undefined && minuto >= minutosTranscurridos && disponible[minuto] && !ocupado[minuto]) {
+            diaTotal.libreRestante++;
+          }
         }
       }
     }
@@ -142,13 +147,14 @@ export function registerVisualAnalysis({ app, supabase, requireAuth, cleanSlug, 
     const slug = cleanSlug(req.params.slug);
     if (req.auth.rol === "empleado" || req.sucursalAdmin || req.auth.slug !== slug) return res.sendStatus(403);
     const hoy = fechaArgentinaISO();
+    const soloHoy = req.query.periodo === "hoy";
     const mesActual = hoy.slice(0, 7);
     const mes = req.query.mes ?? mesActual;
-    const desde = typeof mes === "string" ? mes + "-01" : "";
+    const desde = soloHoy ? hoy : typeof mes === "string" ? mes + "-01" : "";
     if (!fechaISOValida(desde) || mes > mesActual) {
       return res.status(400).json({ error: "Elegí un mes válido." });
     }
-    const siguiente = sumarDiasISO(desde, 32).slice(0, 7) + "-01";
+    const siguiente = soloHoy ? sumarDiasISO(hoy, 1) : sumarDiasISO(desde, 32).slice(0, 7) + "-01";
     const limite = siguiente <= hoy ? siguiente : sumarDiasISO(hoy, 1);
     const dias = [];
     for (let fecha = desde; fecha < limite; fecha = sumarDiasISO(fecha, 1)) dias.push(fecha);
@@ -158,32 +164,39 @@ export function registerVisualAnalysis({ app, supabase, requireAuth, cleanSlug, 
     const minutosHoy = horaMin(horaLocal);
 
     try {
-      const [cuenta, servicios, turnos, historicas, sucursales, equipo] = await Promise.all([
+      const [cuenta, servicios, turnos, historicas, sucursales, equipo, cobros] = await Promise.all([
         supabase.from("usuarios").select("horarios,excepciones,duracion_turno").eq("slug", slug).single(),
         leerPaginas(() => supabase.from("servicios").select("id,duracion").eq("slug", slug)),
         leerPaginas(() => supabase.from("turnos")
           .select("id,fecha,hora,estado,consumidor_id,telefono,email,servicio_id,servicio_nombre,duracion_reservada,sucursal_id,equipo_id")
           .eq("slug", slug).gte("fecha", desde).lt("fecha", limite)),
-        leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
+        soloHoy ? [] : leerPaginas(() => supabase.from("turnos").select("id,fecha,hora,consumidor_id,telefono,email").eq("slug", slug)
           .in("estado", visitasValidas).lt("fecha", desde)),
         leerPaginas(() => supabase.from("sucursales").select("id,activo,es_principal").eq("slug", slug)),
         leerPaginas(() => supabase.from("equipo").select("id,sucursal_id,puede_configurar_horarios,horarios,excepciones")
           .eq("slug", slug).eq("activo", true)),
+        soloHoy ? [] : leerPaginas(() => supabase.from("turnos").select("id,monto_pagado")
+          .eq("slug", slug).eq("pago_estado", "aprobado")
+          .gte("fecha_pago", desde + "T00:00:00-03:00").lt("fecha_pago", limite + "T00:00:00-03:00")),
       ]);
       if (cuenta.error) throw cuenta.error;
       const negocio = cuenta.data;
       const duraciones = new Map(servicios.map(servicio => [servicio.id, servicio.duracion]));
+      const { franjas, diaria } = ocupacion({
+        turnos, negocio, sucursales, equipo, duraciones, desde, hasta: limite,
+        hoy, minutosHoy: soloHoy ? 1440 : minutosHoy, sumarDiasISO, obtenerIntervalosDia, configNegocioParaEquipo,
+        minutosTranscurridos: soloHoy ? minutosHoy : undefined, incluirPendientes: soloHoy,
+      });
+      if (soloHoy) return res.json({ ocupacionHoy: diaria[0] });
+
       const registrados = turnos.filter(turno => turno.fecha < hoy || horaMin(turno.hora) <= minutosHoy);
       const visitas = registrados.filter(turno => turno.estado === "completado" || (
         turno.estado === "confirmado" && (turno.fecha < hoy ||
           horaMin(turno.hora) + (turno.duracion_reservada || duraciones.get(turno.servicio_id) || negocio.duracion_turno || 30) <= minutosHoy)
       ));
-      const { franjas, diaria } = ocupacion({
-        turnos, negocio, sucursales, equipo, duraciones, desde, hasta: limite, hoy, minutosHoy,
-        sumarDiasISO, obtenerIntervalosDia, configNegocioParaEquipo,
-      });
       res.json({
         mes, mesActual, desde, hasta: sumarDiasISO(limite, -1),
+        cobrosRegistrados: cobros.reduce((total, turno) => total + Number(turno.monto_pagado || 0), 0),
         ocupacion: franjas,
         ocupacionDiaria: diaria,
         distribucionDias: calcularDiasConMasTurnos(registrados),

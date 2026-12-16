@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
 import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import { VisualPanels, type VisualSummary } from "./VisualAnalysis"
+import type { AssistantSummary } from "./BusinessReview"
 import "./analisis.css"
+
+const BusinessReview = lazy(() => import("./BusinessReview"))
 
 type Franja = { disponible: number; ocupado: number }
 type Punto = { fecha: string; nuevos: number; recurrentes: number }
@@ -12,6 +15,7 @@ type Analisis = VisualSummary & {
     mesActual: string
     desde: string
     hasta: string
+    cobrosRegistrados?: number
     ocupacion: { hora: number; dias: Franja[] }[]
     clientes: { nuevos: number; recurrentes: number; sinIdentificar: number; evolucion: Punto[]; evolucionDiaria?: Punto[] }
     servicios: { ranking: { nombre: string; cantidad: number }[]; mejor: { nombre: string; margen: number } | null; porHora?: { nombre: string; margen: number } | null; conCostos?: number; turnos?: number }
@@ -183,6 +187,7 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
     const [error, setError] = useState("")
     const [revision, setRevision] = useState(0)
     const [mes, setMes] = useState("")
+    const [resumen, setResumen] = useState<AssistantSummary | null>(null)
     const [cargandoMes, setCargandoMes] = useState(false)
     const actualizar = useCallback(() => setRevision(numero => numero + 1), [])
     useEffect(() => {
@@ -212,6 +217,21 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
         }).finally(() => { if (!controller.signal.aborted) setCargandoMes(false) })
         return () => controller.abort()
     }, [request, revision, mes])
+    useEffect(() => {
+        if (!appConfig.staging) return
+        const controller = new AbortController()
+        const slug = AgendaPanel_getSlug()
+        const token = AgendaPanel_getToken()
+        if (!slug || !token) return
+        fetch(baseUrl.replace(/\/+$/, "") + "/admin-stats/" + encodeURIComponent(slug), {
+            headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store",
+        }).then(async response => {
+            if (!response.ok) throw new Error()
+            const data = await response.json()
+            if (!controller.signal.aborted) setResumen(data.resumenAsistente ?? null)
+        }).catch(() => { if (!controller.signal.aborted) setResumen(null) })
+        return () => controller.abort()
+    }, [baseUrl, revision])
     return <div className="turnits-analisis">
         {error && <p role="alert">{error} <button type="button" onClick={actualizar}>Reintentar</button></p>}
         {analisis ? <>
@@ -221,6 +241,15 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
                 <button type="button" aria-label="Mes siguiente" disabled={cargandoMes || analisis.mes >= analisis.mesActual} onClick={() => setMes(moverMes(analisis.mes, 1))}>›</button>
             </div>
             {appConfig.staging && analisis.ocupacionDiaria ? <>
+                {analisis.cobrosRegistrados !== undefined && (
+                    <section className="visual-analysis__income" aria-label="Cobros registrados">
+                        <h2>Cobros registrados</h2>
+                        <strong>{pesos.format(analisis.cobrosRegistrados)}</strong>
+                    </section>
+                )}
+                {analisis.mes === analisis.mesActual && resumen && (
+                    <Suspense fallback={null}><BusinessReview summary={resumen} /></Suspense>
+                )}
                 <VisualPanels key={analisis.mes} summary={analisis} />
                 <details className="visual-analysis__details">
                     <summary>Resultados de las reservas</summary>
