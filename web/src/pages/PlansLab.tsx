@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
+import { MarketingFooter } from "./MarketingFooter"
 import { selectStoredSession } from "../shared/session-startup"
 import productionCatalog from "./production-plans.json"
 import "./turnits-marketing.css"
@@ -196,6 +197,7 @@ export default function PlansLab() {
       <p className="pl-note">Catálogo de producción verificado el {catalogDate}. El panel de pruebas puede aplicar límites diferentes.</p>
       <section className="pl-compare" aria-labelledby="compare-title">
         <h2 id="compare-title">Qué incluye cada plan.</h2>
+        <p className="pl-compare-intro">Compará los límites del catálogo, las formas de cobro y las herramientas que podés usar con tu equipo.</p>
         <div className="pl-table-frame">
           <table aria-labelledby="compare-title" role="table">
             <thead role="rowgroup">
@@ -218,13 +220,6 @@ export default function PlansLab() {
         </div>
       </section>
     </main>
-    <footer className="pl-footer pl-wrap">
-      <Link className="pl-brand" to="/landing-lab"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
-      <Link to="/terminos-y-condiciones">Términos</Link>
-      <Link to="/politica-de-privacidad">Privacidad</Link>
-      <a href="https://api.whatsapp.com/send/?phone=5493512112007">Soporte</a>
-      <a href="https://www.instagram.com/fedenmartinez/?hl=en">Instagram</a>
-      <a href="https://www.tiktok.com/@fedemartiinezzz">TikTok</a>
-    </footer>
+    <MarketingFooter />
   </div>
 }

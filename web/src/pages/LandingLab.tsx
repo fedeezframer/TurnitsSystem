@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
+import { MarketingFooter } from "./MarketingFooter"
 import { ChatIcon } from "../components/ChatChrome"
 import "./turnits-marketing.css"
 import "./LandingLab.css"
@@ -157,6 +158,7 @@ export default function LandingLab() {
       <section className="tl-story" id="como-funciona" aria-labelledby="tl-story-title">
         <div className="tl-wrap">
           <h2 id="tl-story-title">Todo lo que gestionás cada día.</h2>
+          <p className="tl-section-intro">Desde que cargás un servicio hasta que revisás los ingresos del día, tené la información del negocio a mano.</p>
           <div className="tl-story-grid">
             {chapters.map(item => <article key={item.name}>
               <h3>{item.name}</h3><p>{item.text}</p>
@@ -165,7 +167,10 @@ export default function LandingLab() {
         </div>
       </section>
       <section className="tl-questions tl-wrap" aria-labelledby="tl-questions-title">
-        <h2 id="tl-questions-title">Antes de empezar.</h2>
+        <div>
+          <h2 id="tl-questions-title">Antes de empezar.</h2>
+          <p className="tl-section-intro">Resolvé dudas sobre la configuración de tu cuenta, el equipo y cómo reservan tus clientes.</p>
+        </div>
         <div>
           <details>
             <summary>¿Mis clientes tienen que instalar una app?</summary>
@@ -185,6 +190,7 @@ export default function LandingLab() {
       <section className="tl-close" aria-labelledby="tl-close-title">
         <div className="tl-wrap tl-close-layout">
           <h2 id="tl-close-title">Empezá a gestionar con Turnits.</h2>
+          <p className="tl-section-intro">Creá tu cuenta para cargar tu catálogo, organizar al equipo y configurar cómo cobrás.</p>
           <div className="tl-actions">
             <CreateAccountLink />
             <Link className="tl-secondary" to="/planes">Ver planes</Link>
@@ -192,9 +198,6 @@ export default function LandingLab() {
         </div>
       </section>
     </main>
-    <footer className="tl-footer tl-wrap">
-      <Brand />
-      <Link to="/planes">Planes</Link><Link to="/privacidad">Privacidad</Link>
-    </footer>
+    <MarketingFooter />
   </div>
 }

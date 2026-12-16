@@ -46,9 +46,12 @@
 .tl a.tl-button:hover { background: var(--brand-hover); }
 .tl-actions a.tl-secondary { border-color: var(--line); background: var(--paper); color: var(--ink); }
 .tl-actions a.tl-secondary:hover { border-color: var(--brand-border); background: var(--brand-soft); }
-.tl-nav a:hover,.tl-footer a:hover,.tl-agenda-bottom a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.tl-nav a:hover,.tl-agenda-bottom a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .tl-story { background: var(--surface); padding-block: 75px; }
 .tl-story h2,.tl-close h2,.tl-questions h2,.tl-agenda-heading h2 { font-size: clamp(40px, 6vw, 88px); margin: 15px 0 28px; }
+.tl-section-intro { max-width: 55ch; margin: 10px 0 20px; color: var(--muted); font-size: clamp(15px, 1.45vw, 18px); line-height: 1.55; }
+.tl-story h2 { margin-bottom: 9px; }
+.tl-close h2 { margin-bottom: 10px; }
 .tl-story-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(14px, 3vw, 42px); }
 .tl-story-grid article { border-top: 1px solid var(--brand-border); padding-top: 16px; }
 .tl-story-grid h3 { font-family: var(--display); font-weight: 600; font-size: clamp(21px, 2.2vw, 30px); letter-spacing: -.04em; }
@@ -97,8 +100,6 @@
 .tl-close { position: relative; overflow: clip; color: var(--ink); background: var(--brand-soft); border-block: 1px solid var(--line); }
 .tl-close-layout { isolation: isolate; position: relative; padding-block: 74px; }
 .tl-close h2 { margin-top: 0; }
-.tl-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; border-top: 1px solid var(--line); padding-block: 22px; font-size: 14px; }
-.tl-footer .tl-brand { margin-right: auto; }
 @keyframes tl-scene-in { from { opacity: .3; transform: translateY(10px); } }
 @media (max-width: 820px) {
   .tl-hero-grid { padding-block: 44px; }

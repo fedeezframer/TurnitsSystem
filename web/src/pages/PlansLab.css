@@ -10,7 +10,7 @@
 .pl-header { min-height: 76px; display: flex; justify-content: space-between; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 700; }
 .pl-brand { display: inline-flex; align-items: center; }
 .pl-brand img { display: block; width: 120px; height: auto; }
-.pl-header a:hover,.pl-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.pl-header a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .pl-intro { padding: 55px 0 26px; display: flex; align-items: end; justify-content: space-between; gap: 24px; }
 .pl h1,.pl-compare h2 { font-family: var(--display); font-weight: 600; letter-spacing: -.062em; line-height: 1.04; }
 .pl h1 { font-size: clamp(48px, 7vw, 96px); }
@@ -52,7 +52,8 @@
 
 .pl-note { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 15px; max-width: 92ch; }
 .pl-compare { padding-block: 75px 60px; }
-.pl-compare h2 { font-size: clamp(38px, 5.7vw, 76px); margin-bottom: 23px; }
+.pl-compare h2 { font-size: clamp(38px, 5.7vw, 76px); margin-bottom: 12px; }
+.pl-compare-intro { margin-bottom: 20px; color: var(--muted); font-size: clamp(15px, 1.45vw, 18px); line-height: 1.5; }
 .pl-table-frame { border: 1px solid var(--line); border-radius: 10px; overflow: clip; }
 .pl table { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; text-align: left; font-size: 14px; line-height: 1.4; }
 .pl :where(th,td) { width: 22%; padding: 13px clamp(9px, 1.7vw, 21px); vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -65,8 +66,6 @@
 .pl-cell-status { color: var(--muted); }
 .pl-cell-status[data-included="true"] { color: var(--brand); font-weight: 700; }
 .pl-cell-status[data-included="true"]::before { content: ""; display: inline-block; width: .65em; height: .38em; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); vertical-align: .18em; margin-right: .42em; }
-.pl-footer { min-height: 74px; display: flex; align-items: center; flex-wrap: wrap; gap: 13px 22px; padding-block: 17px; border-top: 1px solid var(--line); font-size: 13px; }
-.pl-footer .pl-brand { margin-right: auto; }
 @media (max-width: 740px) {
   .pl-header { min-height: 65px; }
   .pl-intro { display: grid; gap: 14px; padding: 35px 0 18px; }
