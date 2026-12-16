@@ -66,7 +66,6 @@ function FillingAgenda() {
       const rect = node.getBoundingClientRect()
       const span = Math.max(1, rect.height - window.innerHeight)
       const progress = Math.max(0, Math.min(1, -rect.top / span))
-      node.style.setProperty("--agenda-progress", String(progress))
       setFilled(motion.matches ? schedule.length : Math.min(schedule.length, Math.floor(progress * 7)))
     }
     function requestUpdate() {
@@ -94,12 +93,7 @@ function FillingAgenda() {
       </div>
       <div className="tl-agenda-preview" aria-hidden="true">
         <div className="tl-agenda-board">
-          <div className="tl-agenda-bar">
-            <div className="tl-agenda-brand"><img src={appConfig.loginLogoUrl} alt="" /><span>Mi Agenda</span></div>
-            <span className="tl-agenda-counter">{filled} de {schedule.length} turnos</span>
-          </div>
-          <div className="tl-agenda-meta"><strong>Calendario de turnos</strong><span>Semana del 14 al 18</span></div>
-          <div className="tl-agenda-meter" />
+          <strong className="tl-agenda-caption">Calendario de turnos</strong>
           <div className="tl-agenda-grid">
             <span />
             {weekdays.map((day, index) => <div key={day} className="tl-agenda-day" data-highlight={index === 2}><span>{day}</span><strong>{14 + index}</strong></div>)}
@@ -119,10 +113,7 @@ function FillingAgenda() {
           </div>
         </div>
       </div>
-      <div className="tl-agenda-bottom">
-        <small>Ejemplo ilustrativo. Los turnos no corresponden a reservas reales.</small>
-        <a className="tl-secondary" href={agendaUrl}>Ver la agenda real</a>
-      </div>
+      <a className="tl-agenda-link" href={agendaUrl}>Ver la agenda real</a>
     </div>
   </section>
 }

@@ -46,7 +46,7 @@
 .tl a.tl-button:hover { background: var(--brand-hover); }
 .tl-actions a.tl-secondary { border-color: var(--line); background: var(--paper); color: var(--ink); }
 .tl-actions a.tl-secondary:hover { border-color: var(--brand-border); background: var(--brand-soft); }
-.tl-nav a:hover,.tl-agenda-bottom a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.tl-nav a:hover,.tl-agenda-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .tl-story { background: var(--surface); padding-block: 75px; scroll-margin-top: 20px; }
 .tl-story h2,.tl-close h2,.tl-questions h2,.tl-agenda-heading h2 { font-size: clamp(40px, 6vw, 88px); margin: 15px 0 28px; }
 .tl-section-intro { max-width: 55ch; margin: 10px 0 20px; color: var(--muted); font-size: clamp(15px, 1.45vw, 18px); line-height: 1.55; }
@@ -62,15 +62,7 @@
 .tl-agenda-heading p { color: var(--muted); font-size: clamp(13px, 1.5vw, 17px); }
 .tl-agenda-preview { width: min(100%, 785px); }
 .tl-agenda-board { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: white; text-align: left; }
-.tl-agenda-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 13px; border-bottom: 1px solid var(--line); background: var(--surface); }
-.tl-agenda-brand { display: flex; align-items: center; gap: 7px; font: 600 clamp(12px, 1.6vw, 18px)/1.1 var(--display); }
-.tl-agenda-brand img { width: 27px; height: 22px; object-fit: contain; }
-.tl-agenda-counter { flex-shrink: 0; color: var(--brand-hover); font-size: clamp(9px, 1.25vw, 13px); font-variant-numeric: tabular-nums; }
-.tl-agenda-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 13px; }
-.tl-agenda-meta strong { font: 600 clamp(11px, 2vw, 20px)/1.2 var(--display); }
-.tl-agenda-meta span { color: var(--muted); font-size: clamp(9px, 1.25vw, 13px); white-space: nowrap; }
-.tl-agenda-meter { height: 2px; background: var(--line); }
-.tl-agenda-meter::before { content: ""; display: block; width: 100%; height: 100%; background: var(--brand); transform: scaleX(var(--agenda-progress, 0)); transform-origin: left; }
+.tl-agenda-caption { display: block; padding: 13px; border-bottom: 1px solid var(--line); font: 600 clamp(11px, 2vw, 20px)/1.2 var(--display); }
 .tl-agenda-grid { display: grid; grid-template-columns: minmax(32px,.57fr) repeat(5,minmax(0,1fr)); }
 .tl-agenda-grid-row { display: contents; }
 .tl-agenda-grid > span,.tl-agenda-day,.tl-agenda-grid time,.tl-agenda-cell { padding: clamp(4px, 1vw, 10px); border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
@@ -85,9 +77,7 @@
 .tl-agenda-slot[data-filled="true"] { opacity: 1; transform: none; }
 .tl-agenda-latest { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; padding: 8px 13px; background: var(--surface); font-size: clamp(9px, 1.3vw, 13px); color: var(--muted); }
 .tl-agenda-latest strong { color: var(--brand-hover); animation: tl-scene-in .24s ease-out both; }
-.tl-agenda-bottom { display: grid; justify-items: center; color: var(--muted); }
-.tl-agenda-bottom small { font-size: 11px; }
-.tl-agenda-bottom .tl-secondary { display: inline-flex; align-items: center; color: var(--brand); min-height: 44px; font-size: 14px; font-weight: 700; }
+.tl a.tl-agenda-link { display: inline-flex; align-items: center; color: var(--brand); min-height: 44px; font-size: 14px; font-weight: 700; }
 .tl-questions { display: grid; grid-template-columns: .95fr 1.05fr; align-items: start; gap: clamp(20px, 6vw, 85px); padding-block: 72px; }
 .tl-questions h2 { margin: 0; }
 .tl-questions details { border-top: 1px solid var(--line); }
@@ -109,7 +99,7 @@
   .tl-agenda-cell { padding: 3px 2px; }
   .tl-agenda-slot { padding: 3px 2px; }
   .tl-agenda-slot small { display: none; }
-  .tl-agenda-meta { padding: 9px 8px; }
+  .tl-agenda-caption { padding: 9px 8px; }
   .tl-questions { grid-template-columns: 1fr; padding-block: 44px; }
   .tl-close-layout { padding-block: 48px; }
 }
@@ -174,7 +164,6 @@
   .tl-opening { display: none; }
   .tl-agenda-track { min-height: 0; }
   .tl-agenda-pin { position: static; min-height: 0; padding-block: 42px; }
-  .tl-agenda-meter::before { transform: none; }
   .tl-questions details::details-content { transition: none !important; }
   .tl :is(a,button):hover,.tl :is(a,button):active,.tl .tl-button:hover > svg { transform: none !important; }
   .tl *, .tl *::before, .tl *::after { animation: none !important; transition: none !important; }
