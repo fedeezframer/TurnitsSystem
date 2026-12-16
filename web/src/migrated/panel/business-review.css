@@ -28,9 +28,10 @@
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     overscroll-behavior-inline: contain;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     border-radius: 20px;
 }
+.business-review__slider::-webkit-scrollbar { display: none; }
 .business-review__slide {
     box-sizing: border-box;
     flex: 0 0 100%;

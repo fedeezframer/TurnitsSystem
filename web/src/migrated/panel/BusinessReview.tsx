@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import "./business-review.css"
 
 type Topic = "turnos" | "clientes_nuevos" | "ingresos"
@@ -24,7 +24,10 @@ const periodLabel = (period: Period) =>
 export default function BusinessReview({ summary }: { summary: AssistantSummary }) {
     const { actual, anterior, tipo } = summary
     const [active, setActive] = useState(0)
+    const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    const [interacting, setInteracting] = useState(false)
     const slider = useRef<HTMLDivElement>(null)
+    const idleTimer = useRef<number | undefined>(undefined)
     const differences = topics.map(key => ({
         key,
         previous: anterior ? weekly(anterior, key) : null,
@@ -33,13 +36,35 @@ export default function BusinessReview({ summary }: { summary: AssistantSummary 
     const declines = differences.filter(metric => metric.previous !== null && metric.current < metric.previous)
     const maintained = differences.filter(metric => metric.current > 0 && (metric.previous === null || metric.current >= metric.previous))
 
-    function open(index: number) {
+    const open = useCallback((index: number) => {
         const track = slider.current
         if (!track) return
         track.scrollTo({
             left: index * track.clientWidth,
             behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
         })
+    }, [])
+
+    useEffect(() => {
+        if (!playing || interacting) return
+        const nextSlide = window.setTimeout(() => {
+            if (document.visibilityState === "visible") open((active + 1) % 3)
+        }, 5000)
+        return () => window.clearTimeout(nextSlide)
+    }, [active, interacting, open, playing])
+
+    useEffect(() => {
+        const onVisibilityChange = () => setInteracting(document.hidden)
+        document.addEventListener("visibilitychange", onVisibilityChange)
+        return () => {
+            document.removeEventListener("visibilitychange", onVisibilityChange)
+            window.clearTimeout(idleTimer.current)
+        }
+    }, [])
+
+    function finishInteraction() {
+        window.clearTimeout(idleTimer.current)
+        idleTimer.current = window.setTimeout(() => setInteracting(false), 250)
     }
 
     return (
@@ -52,12 +77,19 @@ export default function BusinessReview({ summary }: { summary: AssistantSummary 
                 <nav className="business-review__steps" aria-label="Vistas del resumen">
                     {["Resumen", "A mejorar", "Ritmo"].map((label, index) => <button type="button" key={label}
                         aria-current={index === active ? "true" : undefined} onClick={() => open(index)}>{label}</button>)}
+                    <button type="button" onClick={() => setPlaying(value => !value)}>
+                        {playing ? "Pausar" : "Reproducir"}
+                    </button>
                 </nav>
             </header>
             <div className="business-review__slider" ref={slider} onScroll={event => {
                 const track = event.currentTarget
-                setActive(Math.round(track.scrollLeft / track.clientWidth))
-            }} tabIndex={0} aria-label="Resumen deslizable del negocio">
+                if (track.clientWidth) setActive(Math.max(0, Math.min(2, Math.round(track.scrollLeft / track.clientWidth))))
+            }} onPointerDown={() => {
+                window.clearTimeout(idleTimer.current)
+                setInteracting(true)
+            }} onPointerUp={finishInteraction} onPointerCancel={finishInteraction}
+                tabIndex={0} aria-label="Resumen deslizable del negocio">
                 <article className="business-review__slide business-review__slide--summary" aria-label="Resumen">
                     <div>
                         <h3>{tipo === "inicio" ? "Ya tenés un punto de partida" : "Así cerró el mes"}</h3>
