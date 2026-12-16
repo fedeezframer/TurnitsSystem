@@ -2257,7 +2257,6 @@ function TurnitsDashboardSidePanel({
 }
 
 function TurnitsDashboard_Fetch({
-    onExitReview,
     baseUrl,
     accentColor,
     onData,
@@ -2403,11 +2402,6 @@ function TurnitsDashboard_Fetch({
     }} />
     if (loading || !stats)
         return <TurnitsDashboard_Loading accentColor={accentColor} />
-    if (onExitReview) return (
-        <React.Suspense fallback={<TurnitsDashboard_Loading accentColor={accentColor} />}>
-            <BusinessReview stats={stats} onExit={onExitReview} onNavigate={onNavigate} />
-        </React.Suspense>
-    )
     return (
         <TurnitsDashboard_Content
             stats={stats}
@@ -2627,6 +2621,11 @@ function TurnitsDashboard_Content({
                     revenueLabel={employee ? "Ingresos por comisión" : "Cobros registrados"}
                 />
             </div>
+            {appConfig.staging && !employee && stats.resumenAsistente && (
+                <React.Suspense fallback={null}>
+                    <BusinessReview summary={stats.resumenAsistente} />
+                </React.Suspense>
+            )}
             <div
                 className="tn-hscroll turnits-dashboard-metrics"
                 data-lenis-prevent="true"
@@ -2785,7 +2784,6 @@ function TurnitsDashboard_Content({
 }
 
 function SeccionInicio({
-    onExitReview,
     baseUrl,
     accentColor,
     isMobile,
@@ -2810,7 +2808,6 @@ function SeccionInicio({
 }: any) {
     return (
         <TurnitsDashboard_Fetch
-            onExitReview={onExitReview}
             baseUrl={baseUrl}
             accentColor={accentColor}
             isMobile={isMobile}

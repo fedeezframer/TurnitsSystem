@@ -6692,6 +6692,42 @@ const turnosHoyDetalle = turnosData
       semana: { actual: armarTramo(rangosCmp.semana.actual, semActualResumen), anterior: armarTramo(rangosCmp.semana.anterior, semAnteriorResumen) },
     };
 
+    let resumenAsistente = null;
+    if (process.env.APP_ENV === "staging" && slug === "turnits" && !req.sucursalAdmin) {
+      const { data: primeraReserva, error: errorPrimeraReserva } = await branchPanel.from(req, "turnos")
+        .select("created_at").eq("slug", slug)
+        .not("created_at", "is", null)
+        .order("created_at", { ascending: true }).limit(1).maybeSingle();
+      if (errorPrimeraReserva) throw errorPrimeraReserva;
+      if (primeraReserva) {
+        const desdePrimerTramo = fechaArgDe(new Date(primeraReserva.created_at));
+        const cierrePrimerTramo = sumarDiasISO(desdePrimerTramo, 30);
+        if (hoyISO >= cierrePrimerTramo) {
+          const primerTramo = { desde: desdePrimerTramo, hasta: sumarDiasISO(cierrePrimerTramo, -1) };
+          const mesPrevio = {
+            desde: inicioMesAnterior,
+            hasta: sumarDiasISO(inicioMes, -1),
+          };
+          const usaMesCompleto = mesPrevio.desde >= cierrePrimerTramo;
+          const actual = usaMesCompleto ? mesPrevio : primerTramo;
+          const mesAnteriorAlPrevio = sumarDiasISO(mesPrevio.desde, -1);
+          const desdeAnterior = mesAnteriorAlPrevio.slice(0, 8) + "01";
+          const anterior = !usaMesCompleto ? null : desdeAnterior >= cierrePrimerTramo
+            ? { desde: desdeAnterior, hasta: mesAnteriorAlPrevio }
+            : primerTramo;
+          const [actualResumen, anteriorResumen] = await Promise.all([
+            resumenTurnosRango(actual.desde, actual.hasta),
+            anterior ? resumenTurnosRango(anterior.desde, anterior.hasta) : null,
+          ]);
+          resumenAsistente = {
+            actual: armarTramo(actual, actualResumen),
+            anterior: anterior && anteriorResumen ? armarTramo(anterior, anteriorResumen) : null,
+            tipo: usaMesCompleto ? "mes" : "inicio",
+          };
+        }
+      }
+    }
+
     const serviciosMasPedidos = calcularServiciosMasPedidos(turnosParaMetricas);
     const diasRecurrentes     = calcularDiasRecurrentes(todosLosTurnos);
     const diasConMasTurnos = mesCompletoResumen.diasConMasTurnos;
@@ -6720,6 +6756,7 @@ const turnosHoyDetalle = turnosData
       diasRecurrentes,
       diasConMasTurnos,
       comparativas,
+      resumenAsistente,
       ventas: {
         volumenTotal:   metricas.volumenTotal,
         volumenHoy:     pagosHoy.volumen,

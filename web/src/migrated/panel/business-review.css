@@ -1,140 +1,65 @@
-.business-review {
-    --review-ink: #153a2b;
-    --review-muted: #53695c;
-    --review-line: #ccdbd1;
-    width: 100%;
-    max-width: 1380px;
-    margin: 0 auto;
-    color: var(--review-ink);
-}
+.business-review { width: 100%; min-width: 0; color: #1a3b2b; }
 .business-review__header {
     display: flex;
+    align-items: end;
     justify-content: space-between;
-    align-items: flex-start;
     flex-wrap: wrap;
-    gap: 12px 20px;
+    gap: 8px 18px;
+    margin-bottom: 10px;
 }
-.business-review h1 {
-    font-size: clamp(27px, 3.2vw, 46px);
-    line-height: 1.04;
-    letter-spacing: -.05em;
-    margin: 0 0 8px;
-}
-.business-review h2 {
-    max-width: 17ch;
-    margin: 7px 0 14px;
-    font-size: clamp(30px, 4vw, 66px);
-    letter-spacing: -.057em;
-    line-height: 1.02;
-    text-wrap: balance;
-}
-.business-review p { margin: 0; line-height: 1.5; }
-.business-review__header p { color: var(--review-muted); }
-.business-review button {
+.business-review h2 { font-size: clamp(20px, 2.2vw, 30px); letter-spacing: -.035em; margin: 0 0 4px; }
+.business-review p { margin: 0; line-height: 1.45; }
+.business-review__header p { color: #576b5e; font-size: 14px; }
+.business-review__steps { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.business-review__steps button {
     min-height: 44px;
+    padding: 0 3px;
     border: 0;
+    border-bottom: 2px solid transparent;
     background: transparent;
     color: inherit;
     font: inherit;
     cursor: pointer;
 }
-.business-review button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.business-review__exit { text-decoration: underline; text-underline-offset: 4px; }
-.business-review__controls {
+.business-review__steps button[aria-current="true"] { border-bottom-color: currentColor; font-weight: 700; }
+.business-review__steps button:focus-visible, .business-review__slider:focus-visible { outline: 2px solid #367b52; outline-offset: 2px; }
+.business-review__slider {
     display: flex;
-    justify-content: space-between;
-    align-items: end;
-    gap: 8px 20px;
-    margin: 18px 0 10px;
-    flex-wrap: wrap;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    border-radius: 20px;
 }
-.business-review__chapters, .business-review__range, .business-review__topics {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px 14px;
-}
-.business-review__chapters button, .business-review__range button, .business-review__topics button {
-    padding: 0 3px;
-    border-bottom: 2px solid transparent;
-}
-.business-review__chapters button span {
-    margin-right: 6px;
-    font-size: .75em;
-    font-variant-numeric: tabular-nums;
-}
-.business-review button[aria-pressed="true"], .business-review button[aria-current="step"] {
-    font-weight: 700;
-    border-bottom-color: currentColor;
-}
-.business-review__story {
+.business-review__slide {
+    box-sizing: border-box;
+    flex: 0 0 100%;
+    min-width: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: clamp(22px, 5vw, 72px);
-    align-items: start;
-    padding: clamp(20px, 4vw, 55px);
-    border-radius: 24px;
-    color: #f2fff4;
-    background: radial-gradient(ellipse at 90% 0%, #32694f, transparent 68%), #173f30;
-    animation: business-review-in 220ms ease-out;
-}
-.business-review__story--1 {
-    color: #512711;
-    background: radial-gradient(ellipse at 92% 0%, #ffe4ad, transparent 67%), #fbefdf;
-}
-.business-review__story--2 {
-    color: #183b2d;
-    background: radial-gradient(ellipse at 85% 0%, #e0f3b0, transparent 68%), #e6f1df;
-}
-.business-review__narrative > p:not(.business-review__chapter-label) { max-width: 44ch; }
-.business-review__chapter-label { font-size: 14px; font-weight: 650; }
-.business-review .business-review__next, .business-review .business-review__link {
-    display: inline-flex;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
-    gap: 14px;
-    padding: 0;
-    margin-top: 12px;
-    font-weight: 680;
-    text-decoration: underline;
-    text-underline-offset: 4px;
+    gap: clamp(12px, 3vw, 35px);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding: clamp(16px, 3vw, 34px);
 }
-.business-review__evidence { min-width: 0; }
-.business-review__topics { margin-bottom: 14px; }
-.business-review__comparison { animation: business-review-in 160ms ease-out; }
-.business-review__comparison-label { font-size: 14px; font-weight: 650; }
-.business-review__big-number {
-    display: block;
-    margin: 4px 0 8px;
-    font-size: clamp(34px, 5vw, 76px);
-    letter-spacing: -.045em;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
+.business-review__slide h3 {
+    max-width: 20ch;
+    font-size: clamp(22px, 3vw, 40px);
+    letter-spacing: -.047em;
+    line-height: 1.04;
+    margin: 0 0 8px;
+    text-wrap: balance;
 }
-.business-review__bars { margin: 16px 0; }
-.business-review__bar-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 10px;
-    margin-bottom: 10px;
-    font-size: 14px;
-}
-.business-review__track {
-    grid-column: 1 / -1;
-    height: 6px;
-    background: color-mix(in srgb, currentColor 20%, transparent);
-    border-radius: 6px;
-    overflow: hidden;
-}
-.business-review__track div { height: 100%; background: currentColor; border-radius: inherit; }
-.business-review__bar-row + .business-review__bar-row .business-review__track div { opacity: .55; }
-.business-review__action strong { display: block; }
-@keyframes business-review-in {
-    from { opacity: .55; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
-}
-@media (max-width: 880px) {
-    .business-review__story { grid-template-columns: 1fr; gap: 18px; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .business-review__story, .business-review__comparison { animation: none; }
+.business-review__slide--summary { color: #f4fff5; background: linear-gradient(130deg, #173f30, #2f614b); }
+.business-review__slide--attention { color: #522a16; background: #fbecd9; }
+.business-review__slide--pace { color: #173927; background: #e3f0dc; }
+.business-review__slide dl, .business-review__slide ul { margin: 0; padding: 0; }
+.business-review__slide dl > div, .business-review__slide li { padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 26%, transparent); }
+.business-review__slide dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+.business-review__slide dd { margin: 0; font-size: clamp(17px, 2vw, 25px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.business-review__slide li { list-style: none; }
+.business-review__slide li p { margin-top: 3px; }
+@media (max-width: 760px) {
+    .business-review__slide { grid-template-columns: 1fr; align-content: start; }
 }
