@@ -38,6 +38,7 @@ app.use(stagingMiddleware());
 if (process.env.APP_ENV === "staging") {
   const webRoot = path.resolve("web/dist");
   app.get("/robots.txt", (_req,res)=>res.type("text/plain").send("User-agent: *\nDisallow: /\n"));
+  app.get("/turnits", (_req, res) => res.sendFile(path.join(webRoot, "index.html")));
   app.use((req,res,next)=>{
     if(req.method === "GET" && req.headers.accept?.includes("text/html") && /^\/(?:$|landing-lab\/?$|panel-lab\/turnits\/?$|login(?:\/|$)|registro(?:\/|$)|register(?:\/|$)|browse(?:\/|$)|consultas(?:\/|$)|panel(?:-test)?(?:\/|$)|agenda(?:-test)?(?:\/|$)|perfil(?:\/|$)|planes(?:\/|$)|success(?:\/|$)|sucess(?:\/|$)|pendiente(?:\/|$)|error(?:\/|$)|alert(?:\/|$)|reprogramar(?:\/|$)|terminos(?:\/|$)|privacidad(?:\/|$)|cambiar-)/.test(req.path))return res.sendFile(path.join(webRoot,"index.html"));
     next();
