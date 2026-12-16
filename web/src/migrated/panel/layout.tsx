@@ -33,6 +33,7 @@ import "./design-refresh.css"
 import "./panel-controls.css"
 
 const HorarioLiberado = React.lazy(() => import("./horario-liberado"))
+const ServiceShopLab = React.lazy(() => import("./ServiceShopLab"))
 const PendientesInicio = React.lazy(() => import("./pendientes-inicio").then(module => ({ default: module.PendientesInicio })))
 const Consultations = React.lazy(() => import("../../pages/Consultations"))
 const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
@@ -647,6 +648,20 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 {seccionActiva === "consultas" && quoteMode && agendaConsultaPermitida && !branchAdmin && <SectionLoadingBoundary><Consultations embedded="panel" onInboxChange={actualizarBandejaMensajes} onExit={() => irA("inicio")} /></SectionLoadingBoundary>}
                 {seccionActiva === "inicio" && (
                     <>
+                    {appConfig.staging && !branchAdmin && !quoteMode && searchParams.get("tienda") === "1" && (
+                        <React.Suspense fallback={null}>
+                            <ServiceShopLab
+                                baseUrl={baseUrl}
+                                onCatalog={() => abrirCatalogo("servicios")}
+                                onAgenda={() => irA("agenda", "calendario")}
+                                onExit={() => setSearchParams(previous => {
+                                    const next = new URLSearchParams(previous)
+                                    next.delete("tienda")
+                                    return next
+                                }, { replace: true })}
+                            />
+                        </React.Suspense>
+                    )}
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}

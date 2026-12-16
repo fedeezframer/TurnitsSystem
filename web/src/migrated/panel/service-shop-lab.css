@@ -1,0 +1,52 @@
+.service-shop-lab {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(20px, 4vw, 56px);
+    align-items: start;
+    max-width: 1480px;
+    margin: 0 auto 16px;
+    padding: clamp(18px, 3vw, 32px);
+    border: 1px solid #d7e3da;
+    border-radius: 20px;
+    color: #162c20;
+    background: #f1f7f1;
+}
+.service-shop-lab h2 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -.035em; }
+.service-shop-lab p { margin: 8px 0 20px; color: #3f5949; line-height: 1.5; }
+.service-shop-lab__catalog { display: grid; gap: 8px; min-width: 0; }
+.service-shop-lab label { font-size: 14px; font-weight: 650; }
+.service-shop-lab select, .service-shop-lab button, .service-shop-lab a {
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #b8cabd;
+    border-radius: 10px;
+    background: #fff;
+    color: #173524;
+    font: inherit;
+}
+.service-shop-lab select { width: 100%; }
+.service-shop-lab button, .service-shop-lab a { cursor: pointer; }
+.service-shop-lab button:hover, .service-shop-lab a:hover { border-color: #2e7449; }
+.service-shop-lab :focus-visible { outline: 2px solid #20643c; outline-offset: 2px; }
+.service-shop-lab__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.service-shop-lab a { display: inline-flex; align-items: center; text-decoration: none; }
+.service-shop-lab .service-shop-lab__primary { background: #216440; border-color: #216440; color: white; }
+.service-shop-lab__detail {
+    display: grid;
+    gap: 4px;
+    padding: 10px 0;
+    overflow-wrap: anywhere;
+    animation: service-shop-detail-in 170ms ease-out;
+}
+.service-shop-lab__detail span, .service-shop-lab__feedback { color: #3f5949; font-size: 14px; }
+.service-shop-lab__feedback { min-height: 1.25em; }
+@keyframes service-shop-detail-in {
+    from { opacity: .5; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 680px) {
+    .service-shop-lab { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .service-shop-lab__detail { animation: none; }
+}
