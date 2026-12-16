@@ -163,9 +163,7 @@ export default function App() {
   }, [location.pathname])
   return <Suspense fallback={<BrandPreloader />}>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
     {appConfig.staging && <Route path="/landing-lab" element={<MarketingLab landing />} />}
-    {appConfig.staging && <Route path="/panel-lab/turnits" element={<Navigate to={
-      selectStoredSession() ? "/panel/turnits?inicio=asistente" : "/login?volver=%2Fpanel-lab%2Fturnits"
-    } replace />} />}
+    {appConfig.staging && <Route path="/panel-lab/turnits" element={<Navigate to="/panel/turnits" replace />} />}
     <Route path="/" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Home />} />
     <Route path="/login" element={!appConfig.consumerAccountsEnabled && loginType === "usuario" ? <Navigate to="/" replace /> : <Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
     <Route path="/registro" element={<BusinessRegisterRedirect />} />

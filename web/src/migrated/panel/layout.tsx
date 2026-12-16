@@ -82,6 +82,8 @@ function TurnitsPanel_Inner(props: any) {
     } = props
     const quoteMode = useQuoteMode(baseUrl)
     const [searchParams, setSearchParams] = useSearchParams()
+    const [classicHome, setClassicHome] = useState(false)
+    const reviewEnabled = appConfig.staging && MenuFooter_getSlug() === "turnits"
 
     // El tutorial habitual se resuelve primero. Si se omite o queda
     // incompleto, Inicio ofrece el siguiente paso sin volver a bloquear.
@@ -647,16 +649,15 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 {seccionActiva === "consultas" && quoteMode && agendaConsultaPermitida && !branchAdmin && <SectionLoadingBoundary><Consultations embedded="panel" onInboxChange={actualizarBandejaMensajes} onExit={() => irA("inicio")} /></SectionLoadingBoundary>}
                 {seccionActiva === "inicio" && (
                     <>
+                    {reviewEnabled && !branchAdmin && classicHome && (
+                        <button type="button" onClick={() => setClassicHome(false)}>Volver al asistente</button>
+                    )}
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
                     <SeccionInicio
-                        onExitReview={appConfig.staging && !branchAdmin && searchParams.get("inicio") === "asistente"
-                            ? () => setSearchParams(previous => {
-                                const next = new URLSearchParams(previous)
-                                next.delete("inicio")
-                                return next
-                            }, { replace: true })
+                        onExitReview={reviewEnabled && !branchAdmin && !classicHome
+                            ? () => setClassicHome(true)
                             : undefined}
                         baseUrl={baseUrl}
                         accentColor={accentColor}
