@@ -89,7 +89,7 @@ function FillingAgenda() {
   return <section className="tl-agenda-track" ref={track} aria-labelledby="tl-agenda-title">
     <div className="tl-agenda-pin">
       <div className="tl-agenda-heading">
-        <h2 id="tl-agenda-title">Los turnos, <span className="brand-accent">en su lugar.</span></h2>
+        <h2 id="tl-agenda-title">Los <span className="brand-accent">turnos</span>, en su lugar.</h2>
         <p>Cada reserva entra en el calendario de tu negocio.</p>
       </div>
       <div className="tl-agenda-preview" aria-hidden="true">
@@ -144,7 +144,7 @@ export default function LandingLab() {
       <section className="tl-hero" aria-labelledby="tl-title">
         <div className="tl-hero-grid tl-wrap">
           <div className="tl-intro">
-            <h1 id="tl-title">Tu negocio, <span className="brand-accent">en orden.</span></h1>
+            <h1 id="tl-title">Tu <span className="brand-accent">negocio</span>, en orden.</h1>
             <p className="tl-lead">Organizá tu equipo, tu catálogo y tus clientes. Gestioná reservas, cobros y gastos desde el mismo panel.</p>
             <div className="tl-actions">
               <CreateAccountLink />
@@ -156,7 +156,7 @@ export default function LandingLab() {
 
       <section className="tl-story" id="como-funciona" aria-labelledby="tl-story-title">
         <div className="tl-wrap">
-          <h2 id="tl-story-title">Todo lo que gestionás <span className="brand-accent">cada día.</span></h2>
+          <h2 id="tl-story-title">Todo lo que gestionás cada día.</h2>
           <div className="tl-story-grid">
             {chapters.map(item => <article key={item.name}>
               <h3>{item.name}</h3><p>{item.text}</p>
@@ -165,7 +165,7 @@ export default function LandingLab() {
         </div>
       </section>
       <section className="tl-questions tl-wrap" aria-labelledby="tl-questions-title">
-        <h2 id="tl-questions-title">Antes de <span className="brand-accent">empezar.</span></h2>
+        <h2 id="tl-questions-title">Antes de empezar.</h2>
         <div>
           <details>
             <summary>¿Mis clientes tienen que instalar una app?</summary>
@@ -184,7 +184,7 @@ export default function LandingLab() {
       <FillingAgenda />
       <section className="tl-close" aria-labelledby="tl-close-title">
         <div className="tl-wrap tl-close-layout">
-          <h2 id="tl-close-title">Empezá a gestionar <span className="brand-accent">con Turnits.</span></h2>
+          <h2 id="tl-close-title">Empezá a gestionar con Turnits.</h2>
           <div className="tl-actions">
             <CreateAccountLink />
             <Link className="tl-secondary" to="/planes">Ver planes</Link>

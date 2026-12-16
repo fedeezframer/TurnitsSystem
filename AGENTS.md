@@ -11,3 +11,5 @@
 - Para indicar avance en un llamado a la acción, reutilizá el SVG existente de Turnits. En la landing y Planes, reservá la flecha para los dos llamados principales de la landing. Evitá flechas de texto en botones y enlaces.
 
 - Antes de ilustrar una función, verificá la versión desplegada en producción y sus controles, etiquetas y reglas. Identificá las vistas simplificadas y los datos de ejemplo. En el hero, usá transiciones breves de entrada y omití controles para repetir o pausar animaciones.
+
+- Mantené la mayoría de los títulos en el color de texto principal. Usá el verde tipográfico solo en palabras clave puntuales y evitá dividir todos los títulos en dos colores.

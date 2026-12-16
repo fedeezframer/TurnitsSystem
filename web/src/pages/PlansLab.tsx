@@ -156,7 +156,7 @@ export default function PlansLab() {
     </header>
     <main className="pl-wrap">
       <section className="pl-intro" aria-labelledby="plans-title">
-        <h1 id="plans-title">Planes y <span className="brand-accent">precios.</span></h1>
+        <h1 id="plans-title">Planes y precios.</h1>
         <p>Compará cuánto cuesta, cuántas personas pueden atender y cómo podés cobrar en cada plan.</p>
       </section>
       {hasAnnual && <div className="pl-period" role="group" aria-label="Período del plan">
@@ -195,7 +195,7 @@ export default function PlansLab() {
       <p className="pl-note">Mercado Pago cobra sus costos de procesamiento por separado. Durante la prueba: {commission(catalog.comision_trial.minima, catalog.comision_trial.tasa)}.</p>
       <p className="pl-note">Catálogo de producción verificado el {catalogDate}. El panel de pruebas puede aplicar límites diferentes.</p>
       <section className="pl-compare" aria-labelledby="compare-title">
-        <h2 id="compare-title">Qué incluye <span className="brand-accent">cada plan.</span></h2>
+        <h2 id="compare-title">Qué incluye cada plan.</h2>
         <div className="pl-table-frame">
           <table aria-labelledby="compare-title" role="table">
             <thead role="rowgroup">
