@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import LoadingRunner from "../../components/LoadingRunner"
+import { appConfig } from "../../config"
 import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
+import { VisualPanels, type VisualSummary } from "./VisualAnalysis"
 import "./analisis.css"
 
 type Franja = { disponible: number; ocupado: number }
 type Punto = { fecha: string; nuevos: number; recurrentes: number }
-type Analisis = {
+type Analisis = VisualSummary & {
     mes: string
     mesActual: string
     desde: string
@@ -218,10 +220,18 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
                 <strong aria-live="polite">{mesLabel(analisis.mes)}</strong>
                 <button type="button" aria-label="Mes siguiente" disabled={cargandoMes || analisis.mes >= analisis.mesActual} onClick={() => setMes(moverMes(analisis.mes, 1))}>›</button>
             </div>
-            <Ocupacion franjas={analisis.ocupacion} periodo={mesLabel(analisis.mes)} />
-            <Fidelizacion key={analisis.mes} clientes={analisis.clientes} periodo={mesLabel(analisis.mes)} />
-            <Servicios analisis={analisis} />
-            <EstadoReservas analisis={analisis} />
+            {appConfig.staging && analisis.ocupacionDiaria ? <>
+                <VisualPanels key={analisis.mes} summary={analisis} />
+                <details className="visual-analysis__details">
+                    <summary>Resultados de las reservas</summary>
+                    <EstadoReservas analisis={analisis} />
+                </details>
+            </> : <>
+                <Ocupacion franjas={analisis.ocupacion} periodo={mesLabel(analisis.mes)} />
+                <Fidelizacion key={analisis.mes} clientes={analisis.clientes} periodo={mesLabel(analisis.mes)} />
+                <Servicios analisis={analisis} />
+                <EstadoReservas analisis={analisis} />
+            </>}
         </> : !error && <LoadingRunner card />}
     </div>
 }

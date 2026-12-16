@@ -25,6 +25,7 @@ import path from "node:path";
 import { createReceiptAccess } from "./receipt-access.js";
 import { securityHeaders, allowedOrigins, originGuard } from "./http-security.js";
 import { validNewPassword, PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
+import { registerVisualAnalysis } from "./visual-analysis.js";
 
 // ══════════════════════════════════════════════════════════════
 // CONFIGURACIÓN GLOBAL
@@ -6379,6 +6380,11 @@ app.delete("/finanzas/:slug/gastos/:id", requireAuth, async (req, res) => {
 // ADMIN STATS
 // GET /admin-stats/:slug
 // ══════════════════════════════════════════════════════════════
+if (process.env.APP_ENV === "staging") {
+  registerVisualAnalysis({ app, supabase, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+    obtenerIntervalosDia, configNegocioParaEquipo, calcularDiasConMasTurnos, calcularServiciosMasPedidos, fechaISOValida });
+}
+
 app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);

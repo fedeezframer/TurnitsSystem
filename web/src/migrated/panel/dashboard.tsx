@@ -19,6 +19,7 @@ import { PlanEstado, RendimientoEquipo } from "./inicio"
 import { MercadoPagoConexion_LinkIcon } from "./link-icon"
 
 const BusinessReview = React.lazy(() => import("./BusinessReview"))
+const HomeVisualAnalysis = React.lazy(() => import("./VisualAnalysis"))
 
 function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle, valueSize = 40 }: any) {
     const trendColor =
@@ -2567,6 +2568,7 @@ function TurnitsDashboard_Content({
     employee = false,
 }: any) {
     const branch = useBranchAdmin()
+    const visualHome = appConfig.staging && !employee && !branch
     const [range, setRange] = React.useState<"week" | "month" | "year">("month")
     const turnos = Number(stats?.turnosMes || 0)
     const prevTurnos = Number(stats?.turnosMesAnterior || 0)
@@ -2626,7 +2628,9 @@ function TurnitsDashboard_Content({
                     <BusinessReview summary={stats.resumenAsistente} />
                 </React.Suspense>
             )}
-            <div
+            {visualHome ? <React.Suspense fallback={null}>
+                <HomeVisualAnalysis baseUrl={baseUrl} />
+            </React.Suspense> : <div
                 className="tn-hscroll turnits-dashboard-metrics"
                 data-lenis-prevent="true"
                 style={
@@ -2694,12 +2698,12 @@ function TurnitsDashboard_Content({
                         texto: `${Math.round(Number(servicioTop.porcentaje || 0))}% de tus reservas`,
                     } : null}
                 />
-            </div>
+            </div>}
 
             <div className="turnits-dashboard-main-grid"
                 style={{
                     display: "grid",
-                    gridTemplateColumns: isMobile
+                    gridTemplateColumns: isMobile || visualHome
                         ? "1fr"
                         : "minmax(320px,1fr) minmax(280px,.78fr)",
                     gap: 12,
@@ -2714,14 +2718,14 @@ function TurnitsDashboard_Content({
                         ilustracionVacia={ilustracionProximosTurnosVacio}
                     />
                 </div>
-                <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
+                {!visualHome && <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />}
             </div>
 
             {!employee && <>
             <div className="turnits-dashboard-data-grid"
                 style={{
                     display: "grid",
-                    gridTemplateColumns: isMobile
+                    gridTemplateColumns: isMobile || visualHome
                         ? "1fr"
                         : branch
                           ? "1fr"
@@ -2729,10 +2733,10 @@ function TurnitsDashboard_Content({
                     gap: 12,
                 }}
             >
-                <TurnitsDashboard_BusinessMetrics
+                {!visualHome && <TurnitsDashboard_BusinessMetrics
                     stats={stats}
                     accentColor={accentColor}
-                />
+                />}
                 <OwnerOnly><TurnitsDashboard_ReferralPromo
                     accentColor={accentColor}
                     isMobile={isMobile}
@@ -2773,10 +2777,10 @@ function TurnitsDashboard_Content({
                 /></OwnerOnly>
             </div>
 
-            <TurnitsDashboard_WeeklySummary
+            {!visualHome && <TurnitsDashboard_WeeklySummary
                 stats={stats}
                 accentColor={accentColor}
-            />
+            />}
 
             </>}
         </div>
