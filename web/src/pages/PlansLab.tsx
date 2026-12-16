@@ -62,30 +62,46 @@ function trial(plan: Plan, catalog: Catalog) {
 
 type ComparisonRow = [string, (plan: Plan) => string | boolean]
 
-function comparisonRows(catalog: Catalog): ComparisonRow[] {
+function comparisonGroups(catalog: Catalog): { title: string; rows: ComparisonRow[] }[] {
   return [
-    ["Precio mensual", plan => currency.format(plan.precio_mensual)],
-    ["Precio anual", plan => plan.precio_anual == null ? "—" : currency.format(plan.precio_anual)],
-    ["Prueba gratis", plan => trial(plan, catalog) ? `${trial(plan, catalog)} días` : "—"],
-    ["Profesionales", team],
-    ["Agenda y recordatorios", () => true],
-    ["Servicios y productos", () => "Ilimitados"],
-    ["Mercado Pago: tarjetas aceptadas y saldo", () => true],
-    ["Transferencia y efectivo", plan => plan.pagos_directos],
-    ["Cobro por reserva", plan => plan.sin_cobro ? "Total, seña y sin cobro" : "Total y seña"],
-    ["Comisión Turnits por cobro online", plan => commission(plan.comision_minima, plan.comision_tasa)],
-    ["Clientes visibles en el listado", plan => plan.clientes_visibles === null ? "Ilimitados" : `Hasta ${plan.clientes_visibles}`],
-    ["Estadísticas", plan => plan.id === "gratis" ? "Resumen básico" : "Completas"],
-    ["Logo del negocio", () => true],
-    ["Personalización de temas", plan => plan.temas],
-    ["Finanzas y gastos", plan => plan.finanzas],
-    ["Combos y promociones", plan => plan.promociones],
-    ["Acceso individual del equipo", plan => plan.id !== "gratis"],
-    ["Rendimiento por integrante", plan => plan.id !== "gratis"],
-    ["Sucursales", plan => plan.sucursales ? "Próximamente" : false],
-    ["Soporte", plan => plan.soporte === "prioritario" ? "Prioritario" : "Lista de espera"],
+    {
+      title: "Precio y cobros",
+      rows: [
+        ["Precio mensual", plan => currency.format(plan.precio_mensual)],
+        ["Precio anual", plan => plan.precio_anual == null ? "—" : currency.format(plan.precio_anual)],
+        ["Prueba gratis", plan => trial(plan, catalog) ? `${trial(plan, catalog)} días` : "—"],
+        ["Mercado Pago: tarjetas aceptadas y saldo", () => true],
+        ["Transferencia y efectivo", plan => plan.pagos_directos],
+        ["Cobro por reserva", plan => plan.sin_cobro ? "Total, seña y sin cobro" : "Total y seña"],
+        ["Comisión Turnits por cobro online", plan => commission(plan.comision_minima, plan.comision_tasa)],
+      ],
+    },
+    {
+      title: "Agenda, clientes y equipo",
+      rows: [
+        ["Profesionales", team],
+        ["Agenda y recordatorios", () => true],
+        ["Servicios y productos", () => "Ilimitados"],
+        ["Clientes visibles en el listado", plan => plan.clientes_visibles === null ? "Ilimitados" : `Hasta ${plan.clientes_visibles}`],
+        ["Acceso individual del equipo", plan => plan.id !== "gratis"],
+        ["Rendimiento por integrante", plan => plan.id !== "gratis"],
+        ["Sucursales", plan => plan.sucursales ? "Próximamente" : false],
+      ],
+    },
+    {
+      title: "Gestión y personalización",
+      rows: [
+        ["Estadísticas", plan => plan.id === "gratis" ? "Resumen básico" : "Completas"],
+        ["Logo del negocio", () => true],
+        ["Personalización de temas", plan => plan.temas],
+        ["Finanzas y gastos", plan => plan.finanzas],
+        ["Combos y promociones", plan => plan.promociones],
+        ["Soporte", plan => plan.soporte === "prioritario" ? "Prioritario" : "Lista de espera"],
+      ],
+    },
   ]
 }
+
 
 export default function PlansLab() {
   const [catalog, setCatalog] = useState<Catalog | null>(null)
@@ -181,17 +197,24 @@ export default function PlansLab() {
         <p className="pl-note">Mercado Pago cobra sus costos de procesamiento por separado. Durante la prueba, la comisión Turnits es de {commission(catalog.comision_trial.minima, catalog.comision_trial.tasa)}.</p>
         <section className="pl-compare" aria-labelledby="compare-title">
           <h2 id="compare-title">Qué incluye <em>cada plan.</em></h2>
-          <p className="pl-swipe">Deslizá la tabla para ver todos los planes.</p>
-          <div className="pl-table-scroll" role="region" aria-labelledby="compare-title" tabIndex={0}>
-            <table>
-              <thead><tr><th scope="col">Características</th>{plans.map(plan => <th key={plan.id} scope="col">{plan.nombre}</th>)}</tr></thead>
-              <tbody>{comparisonRows(catalog).map(([label, value]) => <tr key={label}>
-                <th scope="row">{label}</th>
-                {plans.map(plan => {
-                  const cell = value(plan)
-                  return <td key={plan.id}>{typeof cell === "boolean" ? cell ? "Incluido" : "—" : cell}</td>
-                })}
-              </tr>)}</tbody>
+          <div className="pl-table-frame">
+            <table aria-labelledby="compare-title" role="table">
+              <thead role="rowgroup">
+                <tr role="row"><th scope="col" role="columnheader">Características</th>{plans.map(plan => <th key={plan.id} scope="col" role="columnheader">{plan.nombre}</th>)}</tr>
+              </thead>
+              {comparisonGroups(catalog).map(group => <tbody key={group.title} role="rowgroup">
+                <tr className="pl-group" role="row"><th colSpan={4} scope="rowgroup" role="rowheader">{group.title}</th></tr>
+                {group.rows.map(([label, value]) => <tr key={label} role="row">
+                  <th scope="row" role="rowheader">{label}</th>
+                  {plans.map(plan => {
+                    const cell = value(plan)
+                    return <td key={plan.id} role="cell" data-plan={plan.id}>
+                      <span className="pl-cell-plan" aria-hidden="true">{plan.nombre}</span>
+                      {typeof cell === "boolean" ? <span className="pl-cell-status" data-included={cell}>{cell ? "Incluido" : "No incluido"}</span> : cell}
+                    </td>
+                  })}
+                </tr>)}
+              </tbody>)}
             </table>
           </div>
         </section>

@@ -6,13 +6,33 @@ import "./LandingLab.css"
 const times = ["10:30", "11:15", "14:00"]
 const services = ["Corte clásico", "Corte y barba"]
 const chapters = [
-  { title: "Compartí tu agenda.", text: "Poné tu enlace en Instagram, WhatsApp o donde ya te encuentran tus clientes." },
-  { title: "Recibí turnos online.", text: "Tus clientes ven tus servicios y eligen entre los horarios que publicaste." },
-  { title: "Organizá tu día.", text: "Revisá las reservas, coordiná a tu equipo y configurá cómo querés cobrar desde el panel." },
+  { name: "Enlace", title: "Compartí tu agenda.", text: "Poné tu enlace en Instagram, WhatsApp o donde ya te encuentran tus clientes." },
+  { name: "Reserva", title: "Recibí turnos online.", text: "Tus clientes ven tus servicios y eligen entre los horarios que publicaste." },
+  { name: "Panel", title: "Organizá tu día.", text: "Revisá las reservas, coordiná a tu equipo y configurá cómo querés cobrar desde el panel." },
 ]
 
 function Brand() {
   return <Link to="/landing-lab" className="tl-brand"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
+}
+
+function WorkflowPreview({ step, bookingTime, bookingService }: { step: number; bookingTime: string; bookingService: string }) {
+  return <div className="tl-story-card" aria-hidden="true">
+    {step === 0 && <>
+      <div className="tl-preview-shop"><img src={appConfig.loginLogoUrl} alt="" /><span>Barbería Norte</span></div>
+      <strong>Tu agenda pública</strong>
+      <div className="tl-story-line">turnits.com/agenda/barberia-norte <span>↗</span></div>
+    </>}
+    {step === 1 && <>
+      <div className="tl-preview-shop"><span>Barbería Norte</span></div>
+      <strong>Elegí un horario</strong>
+      <div className="tl-story-times">{times.map(item => <span key={item} data-selected={item === (bookingTime || times[0])}>{item}</span>)}</div>
+    </>}
+    {step === 2 && <>
+      <div className="tl-preview-shop"><img src={appConfig.logoUrl} alt="" /><span>Agenda</span></div>
+      <strong>Próximo turno</strong>
+      <div className="tl-story-line">{bookingTime || times[0]} · {bookingService} <span>✓</span></div>
+    </>}
+  </div>
 }
 
 export default function LandingLab() {
@@ -108,22 +128,47 @@ export default function LandingLab() {
             <div className="tl-chapters">
               {chapters.map((item, index) => <article key={item.title} data-chapter={index} className={chapter === index ? "tl-current" : ""}>
                 <h3>{item.title}</h3><p>{item.text}</p>
+                <div className="tl-mobile-preview" data-scene={index}>
+                  <WorkflowPreview step={index} bookingTime={confirmed ? time : ""} bookingService={confirmed ? service : services[0]} />
+                </div>
               </article>)}
             </div>
-            <div className="tl-story-visual" data-scene={chapter} aria-hidden="true">
-              <div className="tl-orbit" />
-              <div className="tl-story-card" key={chapter}>
-                {chapter === 0 && <><span className="tl-chip">Tu página de reservas</span><strong>Barbería Norte</strong><div className="tl-story-line">turnits.com/agenda/barberia-norte <span>↗</span></div></>}
-                {chapter === 1 && <><span className="tl-chip">Horarios disponibles</span><strong>Reservá tu corte</strong><div className="tl-story-times">{times.map(item => <span key={item}>{item}</span>)}</div></>}
-                {chapter === 2 && <><span className="tl-chip">Agenda del negocio</span><strong>Próximo turno</strong><div className="tl-story-line">10:30 · Corte clásico <span>✓</span></div></>}
+            <div className="tl-story-visual" data-scene={chapter}>
+              <div className="tl-orbit" aria-hidden="true" />
+              <div className="tl-story-controls" role="group" aria-label="Recorrido de ejemplo">
+                {chapters.map((item, index) => <button key={item.name} type="button" aria-pressed={chapter === index} onClick={() => setChapter(index)}>{item.name}</button>)}
               </div>
+              <WorkflowPreview key={chapter} step={chapter} bookingTime={confirmed ? time : ""} bookingService={confirmed ? service : services[0]} />
             </div>
           </div>
         </div>
       </section>
-      <section className="tl-close tl-wrap">
-        <h2>Empezá a recibir <em>turnos online.</em></h2>
-        <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
+      <section className="tl-questions tl-wrap" aria-labelledby="tl-questions-title">
+        <h2 id="tl-questions-title">Antes de <em>empezar.</em></h2>
+        <div>
+          <details>
+            <summary>¿Mis clientes tienen que instalar una app?</summary>
+            <p>Pueden abrir tu página de reservas desde el navegador del celular. Compartí el enlace por WhatsApp, Instagram o donde te contacten.</p>
+          </details>
+          <details>
+            <summary>¿Qué necesito para publicar mi agenda?</summary>
+            <p>Creá tu negocio, cargá tus servicios y configurá la disponibilidad que querés ofrecer.</p>
+          </details>
+          <details>
+            <summary>¿Puedo atender con un equipo?</summary>
+            <p>Sí. Cada plan tiene un límite de profesionales y opciones de cobro diferentes. <Link to="/planes">Compará los planes.</Link></p>
+          </details>
+        </div>
+      </section>
+      <section className="tl-close" aria-labelledby="tl-close-title">
+        <div className="tl-wrap tl-close-layout">
+          <div className="tl-orbit" aria-hidden="true" />
+          <h2 id="tl-close-title">Tu próximo turno <em>empieza acá.</em></h2>
+          <div className="tl-actions">
+            <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
+            <Link className="tl-secondary" to="/planes">Ver planes <span aria-hidden="true">↗</span></Link>
+          </div>
+        </div>
       </section>
     </main>
     <footer className="tl-footer tl-wrap">
