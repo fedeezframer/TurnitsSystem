@@ -1,0 +1,106 @@
+.pl {
+  --ink: #142922;
+  --muted: #465c53;
+  --paper: #f8f8f0;
+  --line: #d6dfd3;
+  --lime: #d2fb82;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "DM Sans", Inter, system-ui, sans-serif;
+}
+.pl *, .pl *::before, .pl *::after { box-sizing: border-box; }
+.pl :where(h1,h2,p,ul) { margin: 0; }
+.pl a { color: inherit; text-decoration: none; }
+.pl :focus-visible { outline: 3px solid #347459; outline-offset: 3px; }
+.pl-wrap { width: min(1200px, 100% - clamp(32px, 8vw, 130px)); margin-inline: auto; }
+.pl-header { min-height: 76px; display: flex; justify-content: space-between; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 750; }
+.pl-brand { display: inline-flex; align-items: center; }
+.pl-brand img { display: block; width: 120px; height: auto; }
+.pl-header a:hover,.pl-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.pl-header span { margin-left: 5px; }
+.pl-intro { padding: 55px 0 26px; display: flex; align-items: end; justify-content: space-between; gap: 24px; }
+.pl h1,.pl-compare h2 { font-weight: 780; letter-spacing: -.078em; line-height: .98; }
+.pl h1 { font-size: clamp(55px, 7.5vw, 106px); }
+.pl h1 em,.pl-compare em { font-family: Georgia, serif; font-weight: 400; color: #347459; }
+.pl-intro p { max-width: 31ch; color: var(--muted); line-height: 1.5; font-size: clamp(15px, 1.6vw, 19px); padding-bottom: 4px; }
+.pl-period { display: inline-flex; align-items: center; gap: 4px; padding: 4px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: 10px; background: #eaf0e5; }
+.pl button { font: inherit; cursor: pointer; }
+.pl-period button,.pl-state button { min-height: 42px; border: 0; border-radius: 6px; padding: 0 15px; color: var(--ink); background: transparent; font-size: 14px; font-weight: 750; }
+.pl-period button[aria-pressed="true"],.pl-state button { background: var(--ink); color: #fff; }
+.pl-period span { font-size: .8em; margin-left: 4px; }
+.pl-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; gap: clamp(9px, 1.7vw, 24px); }
+.pl-card {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: clamp(16px, 2.5vw, 33px);
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: #fff;
+}
+.pl-card[data-plan="basico"] { background: radial-gradient(ellipse at 100% 0%, #386c52, #19392d 54%, #142922); border-color: #315e48; color: #fff; }
+.pl-card[data-plan="basico"]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: 78%;
+  aspect-ratio: 1.5;
+  top: -9%;
+  right: -21%;
+  mask: url("/assets/framer/teKProXlLlylZXrvjFD8nGGCCA.png") center / contain no-repeat;
+  background: #d1f7ad;
+  opacity: .22;
+}
+.pl-card[data-plan="premium"] { background: #eaf1e3; }
+.pl-card h2 { font-size: clamp(25px, 3vw, 43px); letter-spacing: -.06em; }
+.pl-description,.pl-billing { color: var(--muted); line-height: 1.4; }
+.pl-card[data-plan="basico"] :where(.pl-description,.pl-billing) { color: #ebf6e7; }
+.pl-description { margin-top: 6px; min-height: 2.8em; font-size: 15px; }
+.pl-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 7px; margin-top: 20px; }
+.pl-price strong { font-size: clamp(28px, 4.2vw, 62px); line-height: 1.06; letter-spacing: -.075em; font-variant-numeric: tabular-nums; }
+.pl-price span,.pl-billing { font-size: 12px; }
+.pl-billing { margin-top: 5px; }
+.pl-card ul { flex: 1; display: grid; align-content: start; gap: 10px; padding: 17px 0 21px; margin-top: 14px; list-style: none; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
+.pl-card[data-plan="basico"] ul { border-top-color: #d9eed94d; }
+.pl-card li { display: flex; gap: 9px; }
+.pl-card li::before { content: ""; width: 6px; height: 6px; margin-top: .55em; flex: 0 0 6px; border-radius: 50%; background: #398462; }
+.pl-card[data-plan="basico"] li::before { background: var(--lime); }
+.pl-action { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; border: 1px solid var(--ink); border-radius: 7px; padding: 8px 12px; font-size: 14px; font-weight: 750; transition: background .2s ease; }
+.pl-action:hover { background: #dce9d7; }
+.pl-card[data-plan="basico"] .pl-action { color: var(--ink); background: var(--lime); border-color: var(--lime); }
+.pl-card[data-plan="basico"] .pl-action:hover { background: #e2fbb4; }
+.pl-card[data-plan="basico"] .pl-action:focus-visible { outline-color: #fff; }
+.pl-note,.pl-swipe { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.pl-note { margin-top: 15px; max-width: 92ch; }
+.pl-state { min-height: 200px; display: grid; justify-items: start; align-content: center; gap: 10px; }
+.pl-compare { padding-block: 75px 60px; }
+.pl-compare h2 { font-size: clamp(38px, 5.7vw, 76px); margin-bottom: 18px; }
+.pl-swipe { display: none; margin-bottom: 10px; }
+.pl-table-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 11px; }
+.pl table { width: 100%; min-width: 675px; border-collapse: separate; border-spacing: 0; background: #fff; text-align: left; font-size: 14px; }
+.pl :where(th,td) { width: 22%; padding: 13px 15px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.pl tr > :first-child { position: sticky; inset-inline-start: 0; width: 34%; background: var(--paper); }
+.pl thead th { background: #eaf1e3; }
+.pl thead th:first-child { background: #eaf1e3; }
+.pl tbody tr:last-child > * { border-bottom: 0; }
+.pl-footer { min-height: 74px; display: flex; align-items: center; flex-wrap: wrap; gap: 13px 22px; padding-block: 17px; border-top: 1px solid var(--line); font-size: 13px; }
+.pl-footer .pl-brand { margin-right: auto; }
+@media (max-width: 740px) {
+  .pl-header { min-height: 65px; }
+  .pl-intro { display: grid; gap: 14px; padding: 35px 0 18px; }
+  .pl-cards { grid-template-columns: 1fr; gap: 14px; }
+  .pl-card { padding: 20px; }
+  .pl-price { margin-top: 11px; }
+  .pl-price strong { font-size: clamp(39px, 9vw, 52px); }
+  .pl-description { min-height: 0; }
+  .pl-compare { padding-block: 46px; }
+  .pl-swipe { display: block; }
+  .pl tr > :first-child { width: 155px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-action { transition: none; }
+}

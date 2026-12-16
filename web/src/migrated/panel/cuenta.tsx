@@ -646,10 +646,10 @@ function MenuCuentaGraciasPlanes({ logo, nombre, fecha }: { logo?: string; nombr
     </div>
 }
 
-function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose }: { api: string; checkoutLogo?: string; planInicial?: string; onClose: () => void }) {
+function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, periodoInicial = "mensual", onClose }: { api: string; checkoutLogo?: string; planInicial?: string; periodoInicial?: "mensual" | "anual"; onClose: () => void }) {
     const [catalogo, setCatalogo] = React.useState<any[]>([])
     const [cuenta, setCuenta] = React.useState<any>(null)
-    const [periodo, setPeriodo] = React.useState("mensual")
+    const [periodo, setPeriodo] = React.useState<string>(periodoInicial)
     const [seleccion, setSeleccion] = React.useState<any>(null)
     const [avisoPlan, setAvisoPlan] = React.useState<any>(null)
     const [compra, setCompra] = React.useState<any>(null)
@@ -1031,12 +1031,19 @@ function MenuCuentaPagoRetorno({ api, logo }: { api: string; logo?: string }) {
     const [visible, setVisible] = React.useState(false)
     const [planInicial, setPlanInicial] = React.useState<string | undefined>(undefined)
     const [graciasDemo, setGraciasDemo] = React.useState(false)
+    const [periodoInicial, setPeriodoInicial] = React.useState<"mensual" | "anual">("mensual")
     React.useEffect(() => {
         if (new URLSearchParams(window.location.search).get("status")?.startsWith("renovacion_")) setVisible(true)
         if (new URLSearchParams(window.location.search).get("gracias") === "pagarplan") { setGraciasDemo(true); setVisible(true) }
         if (new URLSearchParams(window.location.search).get("planes") === "gratis") { setPlanInicial("gratis"); setVisible(true) }
         if (new URLSearchParams(window.location.search).get("planes") === "actual") { setPlanInicial("actual"); setVisible(true) }
+        const query = new URLSearchParams(window.location.search)
+        if (appConfig.staging && query.get("planes") === "comparar") {
+            if (query.get("periodo") === "anual") setPeriodoInicial("anual")
+            setVisible(true)
+        }
         const abrir = (event: Event) => {
+            setPeriodoInicial("mensual")
             setPlanInicial((event as CustomEvent).detail?.plan || "actual")
             setVisible(true)
         }
@@ -1045,7 +1052,7 @@ function MenuCuentaPagoRetorno({ api, logo }: { api: string; logo?: string }) {
     }, [])
     if (!visible || typeof document === "undefined") return null
     if (graciasDemo) return createPortal(<MenuCuentaGraciasDemo api={api} logo={logo} onClose={() => { const url = new URL(window.location.href); url.searchParams.delete("gracias"); url.searchParams.delete("status"); window.history.replaceState(window.history.state, "", url.toString()); setVisible(false); setGraciasDemo(false) }} />, document.body)
-    return createPortal(<MenuCuentaPlanesModal api={String(api).replace(/\/+$/, "")} checkoutLogo={logo} planInicial={planInicial} onClose={() => { const url = new URL(window.location.href); url.searchParams.delete("status"); url.searchParams.delete("planes"); window.history.replaceState(window.history.state, "", url.toString()); setVisible(false); setPlanInicial(undefined) }} />, document.body)
+    return createPortal(<MenuCuentaPlanesModal api={String(api).replace(/\/+$/, "")} checkoutLogo={logo} planInicial={planInicial} periodoInicial={periodoInicial} onClose={() => { const url = new URL(window.location.href); url.searchParams.delete("status"); url.searchParams.delete("planes"); if (appConfig.staging) url.searchParams.delete("periodo"); window.history.replaceState(window.history.state, "", url.toString()); setVisible(false); setPlanInicial(undefined) }} />, document.body)
 }
 
 function MenuCuenta({

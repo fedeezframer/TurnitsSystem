@@ -396,10 +396,14 @@ export default function LoginApp(props: Props) {
             )
         }
         setPassword("")
-        const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
+        const params = new URLSearchParams(window.location.search)
+        const requestedReturn = params.get("volver") || ""
         const consumerReturn = /^\/consultas(?:\?|$)/.test(requestedReturn) ? requestedReturn : "/browse"
+        const panelPath = `/panel/${encodeURIComponent(slug)}`
+        const period = params.get("periodo") === "anual" ? "anual" : "mensual"
+        const businessReturn = appConfig.staging && requestedReturn === "planes" ? `${panelPath}?planes=comparar&periodo=${period}` : panelPath
         window.location.replace(
-            `${window.location.origin}${result.es_admin ? "/internal" : consumer ? consumerReturn : `/panel/${encodeURIComponent(slug)}`}`
+            `${window.location.origin}${result.es_admin ? "/internal" : consumer ? consumerReturn : businessReturn}`
         )
     }
     async function authenticateGoogle(credential: string, nonce: string) {

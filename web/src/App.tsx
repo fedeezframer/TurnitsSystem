@@ -16,6 +16,7 @@ const Home = lazy(() => import("./pages/Home"))
 const LandingLab = lazy(() => import("./pages/LandingLab"))
 const Legal = lazy(() => import("./pages/Legal"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
+const PlansLab = lazy(() => import("./pages/PlansLab"))
 const Store = lazy(() => import("./pages/Store"))
 const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
@@ -79,7 +80,7 @@ export default function App() {
     <Route path="/renovar" element={<RenewRoute />} />
     <Route path="/agenda" element={<BookingRoute />} />
     <Route path="/agenda/:slug" element={<BookingRoute />} />
-    <Route path="/planes" element={<PublicPlans />} />
+    <Route path="/planes" element={appConfig.staging ? <PlansLab /> : <PublicPlans />} />
     <Route path="/perfil/:slug" element={<BusinessProfile />} />
     <Route path="/perfil/:slug/publicaciones" element={<BusinessProfile publications />} />
     <Route path="/store-login" element={<Store />} />
