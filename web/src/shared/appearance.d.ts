@@ -15,6 +15,10 @@ export const ICON_SHAPES: {
   radius: string | null;
 }[];
 export const DEFAULT_APPEARANCE: Required<BusinessAppearance>;
+export const TURNITS_GREEN: string;
+type BookingColors = Record<"primario" | "secundario" | "fondo" | "texto" | "acento", string>;
+export const DEFAULT_BOOKING_THEME: BookingColors;
+export function bookingTheme(raw?: (Partial<BookingColors> & BusinessAppearance) | null, allowCustom?: boolean): BookingColors & Required<BusinessAppearance>;
 export function cardRadius(shape?: string, fallback?: string): string;
 export function iconRadius(shape?: string, fallback?: string): string;
 export function appearanceChanges(

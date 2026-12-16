@@ -54,6 +54,8 @@ const strokes = [
 
 export const BRAND_WRITING_DURATION = 1600;
 export const BRAND_IMAGE = "/assets/loading/turnits-script-original.webp";
+export const PLANET_IMAGE = "/assets/loading/turnits-planet-transparent.gif";
+export const PLANET_STILL_IMAGE = "/assets/loading/turnits-planet-original.png";
 
 // The installed app uses this route only to validate the session and redirect.
 export function isAppGateway(pathname: string) {
@@ -68,6 +70,7 @@ export function prepareBrandArtwork(container: HTMLElement) {
   container.dataset.artworkPrepared = "true";
   const artwork = new Image();
   const ready = () => {
+    clearTimeout(timeout);
     if (container.classList.contains("is-art-ready")) return;
     container.classList.add("is-art-ready");
     container.dispatchEvent(new Event("turnits-brand-ready"));
@@ -77,8 +80,10 @@ export function prepareBrandArtwork(container: HTMLElement) {
     container.classList.add("is-art-error");
     ready();
   };
+  const timeout = setTimeout(artwork.onerror, 2000);
   artwork.src = "/assets/loading/turnits-script-original.webp";
   return () => {
+    clearTimeout(timeout);
     artwork.onload = artwork.onerror = null;
   };
 }
@@ -93,8 +98,8 @@ export function brandWritingSvg(id: string) {
   </svg>`;
 }
 
-export function startupPreloaderHtml() {
+export function startupPreloaderHtml(native = false) {
   const markup = `<div id="turnits-startup-preloader" class="turnits-brand-preloader" role="status" aria-label="Cargando Turnits">${brandWritingSvg("turnits-startup-writing")}</div>`;
   // Check the URL before inserting any artwork, including while JS downloads.
-  return `<script>if((${isBrandPreloaderPath.toString()})(location.pathname)){document.currentScript.insertAdjacentHTML('beforebegin',${JSON.stringify(markup)});(${prepareBrandArtwork.toString()})(document.getElementById('turnits-startup-preloader'))}</script>`;
+  return `<script>if(${native}||(${isBrandPreloaderPath.toString()})(location.pathname)){document.currentScript.insertAdjacentHTML('beforebegin',${JSON.stringify(markup)});(${prepareBrandArtwork.toString()})(document.getElementById('turnits-startup-preloader'))}</script>`;
 }

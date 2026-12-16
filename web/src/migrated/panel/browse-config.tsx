@@ -1,5 +1,11 @@
-import { InlineLoading } from "../../components/LoadingRunner"
+import LoadingRunner from "../../components/LoadingRunner"
 import * as React from "react";
+import { OfferSchedule } from "./OfferSchedule";
+import { BackButton } from "../../components/BackButton";
+import { confirmDeletion } from "../../components/confirmDeletion";
+import { OfferCards } from "./OfferCards";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   TurnitsGlobalSaveManager_get,
   ServiciosManager_getSlug,
@@ -89,12 +95,33 @@ export function useBrowseBusiness(api: string) {
 export default function BrowseBusiness({
   api,
   view,
+  editIcon,
+  ofertaInicialId,
 }: {
   api: string;
   view: "offers" | "coins";
+  editIcon?: string;
+  ofertaInicialId?: string | null;
 }) {
   const { data, draft, error, busy, update, patch, retry } =
     useBrowseBusiness(api);
+  const [editingOfferId, setEditingOfferId] = React.useState<string | null>(null);
+  const [offerFilter, setOfferFilter] = React.useState<"all" | "active" | "paused">("all");
+  const [offerSearch, setOfferSearch] = React.useState("");
+  const abiertaDesdeInicio = React.useRef<string>();
+  React.useEffect(() => {
+    if (!ofertaInicialId || view !== "offers" || !data?.offersAllowed || abiertaDesdeInicio.current === ofertaInicialId) return;
+    abiertaDesdeInicio.current = ofertaInicialId;
+    if (draft.offers.some((oferta: { id: string }) => oferta.id === ofertaInicialId)) setEditingOfferId(ofertaInicialId);
+  }, [data, ofertaInicialId, view, draft.offers]);
+  React.useEffect(() => {
+    if (!editingOfferId) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setEditingOfferId(null); };
+    document.addEventListener("keydown", escape);
+    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", escape); };
+  }, [editingOfferId]);
   if (error)
     return (
       <div className="browse-business">
@@ -102,7 +129,7 @@ export default function BrowseBusiness({
         <button onClick={retry}>Reintentar</button>
       </div>
     );
-  if (!data) return <InlineLoading label="Cargando configuración…" />;
+  if (!data) return <LoadingRunner card label={view === "offers" ? "Cargando ofertas de último momento…" : "Cargando configuración…"} />;
   const services = data.servicios.filter(
       (s: any) => s.activo === true || s.activo === "true",
     ),
@@ -112,22 +139,19 @@ export default function BrowseBusiness({
     );
   return (
     <section className="browse-business">
-      <h3>{view === "offers" ? "Turnits Offers" : "Turnits T-Coins"}</h3>
+      {view === "coins" && <h3>Turnits T-Coins</h3>}
       {view === "offers" ? (
         <>
-          <p>
-            Ofrecé horarios sin ocupar en la última hora antes del cierre de
-            reservas. Se respeta la antelación de cada profesional y sólo se
-            publica si Mercado Pago está conectado.
-          </p>
-          <p>
-            El descuento usa el 20% de la diferencia con tu tarifa mínima;
-            cuando quedan 30 minutos usa el 60%, y en los últimos 15 llega al
-            mínimo. Nunca se combinan otras promociones.
-          </p>
-          {draft.offers.map((o: any, i: number) => (
+          {!data.offersAllowed && <p>Las ofertas de último momento están disponibles desde el plan Básico.</p>}
+          {data.offersAllowed && <>
+          <OfferCards offers={draft.offers} services={services} members={members} busy={busy} editIcon={editIcon}
+            onCreate={() => { const offerId = id(); update(d => ({ ...d, offers: [...d.offers, { id: offerId, servicio_id: "", equipo_id: "", precio_minimo: 0, activo: false, franjas: [] }] })); setEditingOfferId(offerId); }}
+            onEdit={setEditingOfferId}
+            onToggle={offerId => update(d => ({ ...d, offers: d.offers.map((offer: any) => offer.id === offerId ? { ...offer, activo: !offer.activo } : offer) }))}
+            onDelete={async offerId => { if (!await confirmDeletion("Se quitará esta oferta cuando guardes los cambios.")) return; update(d => ({ ...d, offers: d.offers.filter((offer: any) => offer.id !== offerId) })); if (editingOfferId === offerId) setEditingOfferId(null); }} />
+          {createPortal(<AnimatePresence>{editingOfferId && <motion.div className="browse-offer-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onMouseDown={event => { if (event.target === event.currentTarget) setEditingOfferId(null); }}><motion.section className="browse-offer-dialog" role="dialog" aria-modal="true" aria-label="Editar oferta" initial={{ opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 18, scale: 0.98 }} transition={{ duration: 0.2, ease: "easeOut" }}><BackButton floating onClick={() => setEditingOfferId(null)} /><h3>Configurar oferta</h3><p>El servicio y la franja deben quedar libres para que la oferta aparezca en el link público.</p>
+          {draft.offers.map((o: any, i: number) => o.id === editingOfferId && (
             <fieldset key={o.id} disabled={busy}>
-              <legend>Offer {i + 1}</legend>
               <div className="browse-business-fields">
                 <label>
                   Servicio
@@ -176,51 +200,15 @@ export default function BrowseBusiness({
                   />
                 </label>
               </div>
-              <label className="browse-business-toggle">
-                <input
-                  type="checkbox"
-                  checked={o.activo}
-                  onChange={(e) =>
-                    patch("offers", i, { activo: e.target.checked })
-                  }
-                />
-                Habilitar esta Offer
-              </label>
-              <button
-                className="browse-business-remove"
-                onClick={() =>
-                  update((d) => ({
-                    ...d,
-                    offers: d.offers.filter(
-                      (_: any, index: number) => index !== i,
-                    ),
-                  }))
-                }
-              >
-                Quitar configuración
-              </button>
+              {o.franjas?.some((franja: { fecha?: string }) => franja.fecha) && <label>
+                <input type="checkbox" checked={o.activo === true} onChange={event => patch("offers", i, { activo: event.target.checked })} />
+                Activar descuento
+              </label>}
+              <OfferSchedule windows={o.franjas} onChange={franjas => patch("offers", i, { franjas })} />
             </fieldset>
           ))}
-          <button
-            disabled={busy || !services.length || !members.length}
-            onClick={() =>
-              update((d) => ({
-                ...d,
-                offers: [
-                  ...d.offers,
-                  {
-                    id: id(),
-                    servicio_id: "",
-                    equipo_id: "",
-                    precio_minimo: 0,
-                    activo: false,
-                  },
-                ],
-              }))
-            }
-          >
-            Agregar Offer
-          </button>
+          <button type="button" className="browse-offer-done" onClick={() => setEditingOfferId(null)}>Listo</button></motion.section></motion.div>}</AnimatePresence>, document.body)}
+          </>}
         </>
       ) : (
         <>
@@ -415,9 +403,6 @@ export default function BrowseBusiness({
       {!services.length && (
         <p>Primero creá un servicio y asignalo a un profesional.</p>
       )}
-      <p className="browse-business-save-note">
-        Los cambios se aplican con el botón global Guardar cambios.
-      </p>
     </section>
   );
 }

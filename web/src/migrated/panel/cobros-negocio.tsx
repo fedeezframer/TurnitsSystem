@@ -1,10 +1,20 @@
 import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  SeccionHeader,
   MercadoPagoConexion_getSlug as getSlug,
   MercadoPagoConexion_getToken as getToken,
+  MercadoPagoConexion_CBU_REGEX,
+  MercadoPagoConexion_solicitarUrlOAuth,
+  MercadoPagoConexion_ALIAS_REGEX,
+  Pagos_baselineDesdeSettings,
+  TurnitsGlobalSaveManager_get,
 } from "./common";
 import { costos, type Regla } from "./costos";
 import "./cobros-negocio.css";
+import { seccionesPagos } from "./secciones-pagos";
+import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner";
+import BackButton from "../../components/BackButton";
 
 const acreditacion = [
   ["al instante", 6.6],
@@ -18,7 +28,7 @@ const pesos = new Intl.NumberFormat("es-AR", {
   maximumFractionDigits: 2,
 });
 const planes = { gratis: "Gratis", basico: "Básico", premium: "Premium" };
-const secciones = ["Calcular costos", "Tipo de cobro", "Métodos de pago"];
+
 const metodos = ["Mercado Pago", "Transferencia", "Efectivo"];
 type Config = {
   plan: string;
@@ -31,6 +41,9 @@ type Config = {
   cbu_final: string;
   mp_conectado: boolean;
 };
+
+const emptyBank = { titular: "", banco: "", cbu: "", alias: "" };
+type BankFields = typeof emptyBank;
 
 async function json(url: string, init: RequestInit = {}) {
   const token = getToken();
@@ -57,6 +70,11 @@ async function json(url: string, init: RequestInit = {}) {
   if (data.success === false) throw Error("No se pudo completar la operación.");
   return data;
 }
+function MetodoIcono({indice, logo}: {indice: number, logo?: string}) {
+  const fallback = ["/assets/panel-nav/ix_money-alt.svg", "/assets/panel-nav/ant-design_home-outlined.svg", "/assets/panel-nav/ix_money-alt.svg"];
+  return <span className={"cb-icon cb-icon-" + indice}><img src={logo || fallback[indice]} alt=""/></span>;
+}
+
 function Calculadora({
   config,
   api,
@@ -73,10 +91,11 @@ function Calculadora({
   const [valor, cambiar] = useState("");
   const [tasa, setTasa] = useState<number | null>(null);
   const [referencia, setReferencia] = useState("");
-  const [info, setInfo] = useState("Cargando comisiones de las reservas…");
+  const [info, setInfo] = useState<string | null>(null);
   const [revision, reintentar] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setInfo(null);
     json(api + "/comisiones-turnits/" + slug, { signal: controller.signal })
       .then((data) => {
         const m = data.metricas_mes;
@@ -127,7 +146,6 @@ function Calculadora({
           onChange={(e) => setPlan(e.target.value)}
         >
           {Object.keys(config.planes)
-            .filter((p) => p !== "basico" || config.plan === p)
             .map((p) => (
               <option key={p} value={p}>
                 Plan {planes[p]}
@@ -135,7 +153,7 @@ function Calculadora({
             ))}
         </select>
       </div>
-      <label>
+      <label className="cb-amount">
         Valor a {inverso ? "recibir" : "cobrar"}
         <input
           inputMode="numeric"
@@ -150,13 +168,14 @@ function Calculadora({
       {!Number(valor) && (
         <small>Ingresá un importe mayor que cero para calcular.</small>
       )}
-      <small>
-        {info}{" "}
-        {info.startsWith("No se pudieron") && (
-          <button onClick={() => reintentar(revision + 1)}>Reintentar</button>
-        )}
-      </small>
-      {tasa === null && info.startsWith("Sin datos") && (
+      {info === null ? <InlineLoading label="Cargando comisiones de las reservas…" size="small" /> : (
+        <small>{info}{" "}
+          {info.startsWith("No se pudieron") && (
+            <button onClick={() => reintentar(revision + 1)}>Reintentar</button>
+          )}
+        </small>
+      )}
+      {tasa === null && info?.startsWith("Sin datos") && (
         <label>
           Simular plazo de acreditación
           <select
@@ -186,7 +205,7 @@ function Calculadora({
           return (
             <article key={m}>
               <h3>
-                {m} {logos[i] && <img src={logos[i]} alt="" />}
+                <MetodoIcono indice={i} logo={logos[i]} /> {m}
               </h3>
               <output>
                 {resultado ? pesos.format(resultado.resultado) : "—"}
@@ -205,52 +224,86 @@ function Calculadora({
   );
 }
 
-export default function CobrosNegocio({ baseUrl, iconos }: any) {
+export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile, employeeMode = false }: any) {
   const api = baseUrl.replace(/\/+$/, ""),
     slug = encodeURIComponent(getSlug()),
-    url = api + "/settings/" + slug + "?vista=cobros";
-  const [tab, setTab] = useState(0),
-    [config, setConfig] = useState<Config | null>(null),
+    configUrl = employeeMode ? api + "/empleado/" + slug + "/config" : api + "/settings/" + slug,
+    url = employeeMode ? configUrl : configUrl + "?vista=cobros";
+  const seccion = seccionesPagos.find(s => s.id === vista) || seccionesPagos[0];
+  const [config, setConfig] = useState<Config | null>(null),
     [revision, retry] = useState(0);
   const [draft, setDraft] = useState({
     metodo_pago: "total",
     porcentaje_sena: 20,
     agenda_sin_pagos: false,
   });
-  const [cbu, setCbu] = useState(""),
+  const [bank, setBank] = useState(emptyBank),
+    [bankLoading, setBankLoading] = useState(false),
     [editBank, editar] = useState(false),
     [busy, setBusy] = useState(false),
+    [saving, setSaving] = useState(() => Boolean(TurnitsGlobalSaveManager_get()?.isSaving())),
     [notice, setNotice] = useState("");
+  const bankDraftStart = React.useRef<{ datos_bancarios: BankFields; acepta_transferencia: boolean } | null>(null);
+  const previousCbu = React.useRef("");
+  const bankMaskedStart = React.useRef("");
+  const bankRequest = React.useRef<AbortController | null>(null);
+  const bankTrigger = React.useRef<HTMLButtonElement>(null);
+  const bankBack = React.useRef<HTMLButtonElement>(null);
+  const restoreBankFocus = React.useRef(false);
+  const reduceMotion = useReducedMotion();
+  useEffect(() => {
+    if (editBank) {
+      bankBack.current?.focus({ preventScroll: true });
+    } else if (restoreBankFocus.current) {
+      restoreBankFocus.current = false;
+      bankTrigger.current?.focus({ preventScroll: true });
+    }
+  }, [editBank]);
   const logos = [
     iconos?.logoMercadoPago,
     iconos?.logoTransferencia,
     iconos?.logoEfectivo,
   ];
+  useEffect(() => { setNotice(""); }, [vista]);
   useEffect(() => {
     const controller = new AbortController();
     setConfig(null);
     setNotice("");
     json(url, { signal: controller.signal })
-      .then(({ settings: s }) => {
+      .then(({ settings }) => {
+        const plan = settings?.plan;
+        const s = employeeMode && ["basico", "premium"].includes(plan) ? {
+          ...settings, planes: { [plan]: { mediosOffline: true } }, mp_conectado: settings.mp_personal_conectado,
+        } : settings;
         if (!s?.planes?.[s.plan])
           throw Error("Configuración de pagos incompleta.");
-        setConfig(s);
+        const manager = TurnitsGlobalSaveManager_get();
+        const baseline = Pagos_baselineDesdeSettings(s);
+        manager?.setBaseline("pagos", baseline);
+        const pending = manager?.getPending("pagos") || {};
+        const pagosActuales = {
+          ...baseline,
+          ...pending,
+          datos_bancarios: { ...baseline.datos_bancarios, ...pending.datos_bancarios },
+        };
+        (window as any).getPagosConfig = () => pagosActuales;
+        setConfig({
+          ...s,
+          ...pagosActuales,
+          cbu_final: pagosActuales.datos_bancarios.cbu?.slice(-4) || s.cbu_final,
+        });
         const retorno = new URL(window.location.href);
         const estado = retorno.searchParams.get("status");
         if (estado === "mp_success" || estado === "mp_error") {
-          setTab(2);
           setNotice(estado === "mp_success" && s.mp_conectado ? "Cuenta de Mercado Pago vinculada." : "No se pudo completar la vinculación con Mercado Pago.");
-          retorno.searchParams.delete("status");
-          retorno.searchParams.delete("reason");
-          window.history.replaceState(window.history.state, "", retorno);
         }
         setDraft({
-          metodo_pago: s.metodo_pago === "sena" ? "sena" : "total",
+          metodo_pago: pagosActuales.metodo_pago === "sena" ? "sena" : "total",
           porcentaje_sena: Math.min(
             100,
-            Math.max(20, Number(s.porcentaje_sena) || 20),
+            Math.max(20, Number(pagosActuales.porcentaje_sena) || 20),
           ),
-          agenda_sin_pagos: s.agenda_sin_pagos === true,
+          agenda_sin_pagos: pagosActuales.agenda_sin_pagos === true,
         });
       })
       .catch((e) => {
@@ -258,35 +311,146 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
       });
     return () => controller.abort();
   }, [url, revision]);
-  if (!config)
-    return (
-      <p role="status">
-        {notice || "Cargando configuración de cobros…"}{" "}
-        {notice && (
-          <button onClick={() => retry(revision + 1)}>Reintentar</button>
-        )}
-      </p>
-    );
-  const offline = config.planes[config.plan].mediosOffline;
-  async function guardar(body: object, cambios: Partial<Config>) {
-    setBusy(true);
-    setNotice("Guardando…");
-    try {
-      await json(url, { method: "PUT", body: JSON.stringify(body) });
-      setConfig((c) => ({ ...c, ...cambios }));
-      setNotice("Guardado");
-      setCbu("");
+  useEffect(() => {
+    const onSaved = (event: any) => {
+      if (event.detail?.section !== "pagos") return;
+      const saved = event.detail.data || {};
+      setConfig((current) => current ? {
+        ...current,
+        ...saved,
+        cbu_final: saved.datos_bancarios?.cbu?.slice(-4) || current.cbu_final,
+      } : current);
+      setDraft((current) => ({
+        ...current,
+        metodo_pago: saved.metodo_pago === "sena" ? "sena" : "total",
+        porcentaje_sena: Math.min(100, Math.max(20, Number(saved.porcentaje_sena) || 20)),
+        agenda_sin_pagos: saved.agenda_sin_pagos === true,
+      }));
+      if (event.detail.submitted?.datos_bancarios) {
+        setBank(emptyBank);
+        editar(false);
+        previousCbu.current = "";
+        bankDraftStart.current = null;
+      } else if (bankDraftStart.current) {
+        bankDraftStart.current.acepta_transferencia = saved.acepta_transferencia === true;
+      }
+      setNotice("");
+    };
+    const onDiscarded = () => {
+      bankRequest.current?.abort();
+      bankDraftStart.current = null;
+      previousCbu.current = "";
+      setBank(emptyBank);
+      setBankLoading(false);
       editar(false);
-    } catch (e) {
-      setNotice(e.message);
-    } finally {
-      setBusy(false);
+      retry(value => value + 1);
+    };
+    const onSaveState = (event: Event) => setSaving((event as CustomEvent).detail?.saving === true);
+    window.addEventListener("turnits_global_save_state", onSaveState);
+    window.addEventListener("turnits_global_saved", onSaved);
+    window.addEventListener("turnits_global_discarded", onDiscarded);
+    return () => {
+      bankRequest.current?.abort();
+      window.removeEventListener("turnits_global_save_state", onSaveState);
+      window.removeEventListener("turnits_global_saved", onSaved);
+      window.removeEventListener("turnits_global_discarded", onDiscarded);
+    };
+  }, []);
+  useEffect(() => () => TurnitsGlobalSaveManager_get()?.setBlocker("pagos", ""), []);
+  if (!config)
+    return notice ? (
+      <p role="status">
+        {notice}{" "}<button onClick={() => retry(revision + 1)}>Reintentar</button>
+      </p>
+    ) : <LoadingRunner card size="compact" label="Cargando configuración de cobros…" />;
+  const offline = config.planes[config.plan].mediosOffline;
+  function publicarPagos(cambios: Record<string, any>) {
+    const actual = (window as any).getPagosConfig?.() || Pagos_baselineDesdeSettings(config);
+    const siguiente = { ...actual, ...cambios };
+    if (cambios.datos_bancarios) {
+      siguiente.datos_bancarios = { ...actual.datos_bancarios, ...cambios.datos_bancarios };
     }
+    (window as any).getPagosConfig = () => siguiente;
+    window.dispatchEvent(new CustomEvent("pagos_changed", { detail: siguiente }));
+    setConfig((current) => current ? {
+      ...current,
+      ...cambios,
+      ...(cambios.datos_bancarios ? {
+        cbu_final: cambios.datos_bancarios.cbu?.slice(-4) || bankMaskedStart.current,
+      } : {}),
+    } : current);
   }
+  function actualizarBorradorPagos(next: typeof draft) {
+    setDraft(next);
+    publicarPagos(next);
+  }
+  async function openBank() {
+    const current = (window as any).getPagosConfig?.() || Pagos_baselineDesdeSettings(config);
+    bankDraftStart.current = {
+      datos_bancarios: current.datos_bancarios,
+      acepta_transferencia: current.acepta_transferencia,
+    };
+    bankMaskedStart.current = config?.cbu_final || "";
+    let stored = current.datos_bancarios;
+    setNotice("");
+    if (bankMaskedStart.current && !stored.cbu) {
+      const request = new AbortController();
+      bankRequest.current = request;
+      setBankLoading(true);
+      try {
+        const { settings } = await json(configUrl, { signal: request.signal });
+        stored = Pagos_baselineDesdeSettings(settings).datos_bancarios;
+        if (!stored.cbu) throw Error("No pudimos cargar los datos bancarios.");
+      } catch (error) {
+        if (!request.signal.aborted) setNotice(error instanceof Error ? error.message : "No pudimos cargar los datos bancarios.");
+        return;
+      } finally {
+        if (!request.signal.aborted) setBankLoading(false);
+      }
+      if (request.signal.aborted) return;
+    }
+    previousCbu.current = stored.cbu;
+    setBank({ ...stored, cbu: "" });
+    editar(true);
+  }
+
+  function updateBank(next: BankFields) {
+    setBank(next);
+    const start = bankDraftStart.current;
+    const cbu = next.cbu || previousCbu.current;
+    const alias = next.alias.trim();
+    const error = !MercadoPagoConexion_CBU_REGEX.test(cbu) ? "Ingresá los 22 dígitos del CBU para guardar los cambios."
+      : alias && !MercadoPagoConexion_ALIAS_REGEX.test(alias) ? "Revisá el alias antes de guardar."
+      : "";
+    TurnitsGlobalSaveManager_get()?.setBlocker("pagos", error);
+    if (error) {
+      if (start) publicarPagos(start);
+      return;
+    }
+    publicarPagos({
+      acepta_transferencia: next.cbu ? true : start?.acepta_transferencia,
+      datos_bancarios: { ...next, titular: next.titular.trim(), banco: next.banco.trim(), alias, cbu },
+    });
+  }
+
+  function cancelBank() {
+    if (bankDraftStart.current) publicarPagos(bankDraftStart.current);
+    TurnitsGlobalSaveManager_get()?.setBlocker("pagos", "");
+    bankDraftStart.current = null;
+    previousCbu.current = "";
+    restoreBankFocus.current = true;
+    editar(false);
+    setBank(emptyBank);
+  }
+
   async function conectar() {
     setBusy(true);
     setNotice("Abriendo Mercado Pago…");
     try {
+      if (employeeMode) {
+        window.location.assign(await MercadoPagoConexion_solicitarUrlOAuth(api, getSlug(), getToken(), true));
+        return;
+      }
       const data = await json(api + "/mp/connect/" + slug, { method: "POST" });
       if (!data.authorization_url)
         throw Error("No se pudo iniciar la vinculación.");
@@ -298,36 +462,12 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
   }
   return (
     <div className="cb-panel">
-      <nav aria-label="Secciones de cobro">
-        {secciones.map((s, i) => (
-          <button
-            key={s}
-            disabled={busy}
-            aria-pressed={tab === i}
-            onClick={() => {
-              setTab(i);
-              setNotice("");
-            }}
-          >
-            {s}
-          </button>
-        ))}
-      </nav>
-      <h1>{secciones[tab]}</h1>
-      <p>
-        {
-          [
-            "Consultá cuánto recibís por cada método de pago.",
-            "Configurá el pago para validar una reserva.",
-            "Configurá dónde recibís los ingresos.",
-          ][tab]
-        }
-      </p>
-      <fieldset disabled={busy} className="cb-card">
-        {tab === 0 && (
+      <SeccionHeader title={seccion.titulo} subtitle={seccion.descripcion} isMobile={isMobile} />
+      <fieldset disabled={busy || saving} aria-label={seccion.titulo} className={"cb-card cb-" + vista}>
+        {!employeeMode && vista === "costos" && (
           <Calculadora config={config} api={api} slug={slug} logos={logos} />
         )}
-        {tab === 1 && (
+        {vista === "tipo" && (
           <>
             <h2>Configuración de cobro</h2>
             <div className="cb-line">
@@ -337,7 +477,7 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
                   aria-pressed={draft.metodo_pago === m}
                   onClick={() => {
                     setNotice("");
-                    setDraft({ ...draft, metodo_pago: m });
+                    actualizarBorradorPagos({ ...draft, metodo_pago: m });
                   }}
                 >
                   {i ? "Totalidad" : "Seña"}
@@ -349,6 +489,7 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
               <b>
                 {draft.metodo_pago === "sena" ? draft.porcentaje_sena : 100}%
               </b>
+              <small>El mínimo de la seña es 20%.</small>
               <input
                 type="range"
                 min="20"
@@ -359,7 +500,7 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
                 }
                 onChange={(e) => {
                   setNotice("");
-                  setDraft({
+                  actualizarBorradorPagos({
                     ...draft,
                     porcentaje_sena: Number(e.target.value),
                   });
@@ -367,6 +508,7 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
               />
             </label>
             <h2>Agenda sin cobro</h2>
+            <p className="cb-help">Permití reservar sin realizar un pago previo.</p>
             {offline ? (
               <div className="cb-line">
                 {[true, false].map((v) => (
@@ -375,7 +517,7 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
                     aria-pressed={draft.agenda_sin_pagos === v}
                     onClick={() => {
                       setNotice("");
-                      setDraft({ ...draft, agenda_sin_pagos: v });
+                      actualizarBorradorPagos({ ...draft, agenda_sin_pagos: v });
                     }}
                   >
                     {v ? "Sí" : "No"}
@@ -385,18 +527,16 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
             ) : (
               <small>Necesitas mejorar tu plan</small>
             )}
-            <button className="cb-save" onClick={() => guardar(draft, draft)}>
-              Guardar configuración
-            </button>
           </>
         )}
-        {tab === 2 &&
+        {vista === "metodos" &&
           metodos.map((m, i) => (
             <div className="cb-method" key={m}>
               <div>
                 <h2>
-                  {m} {logos[i] && <img src={logos[i]} alt="" />}
+                  <MetodoIcono indice={i} logo={logos[i]} /> {m}
                 </h2>
+                {i > 0 && <p className="cb-help">{i === 1 ? "Revisá el comprobante para aceptar la reserva." : "Aceptá la reserva desde tu agenda."}</p>}
                 {i === 0 ? (
                   <>
                     <p>
@@ -404,11 +544,8 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
                         ? "Cuenta vinculada"
                         : "Cuenta sin vincular"}
                     </p>
-                    <button className="cb-mp" onClick={conectar}>
-                      {config.mp_conectado
-                        ? "Volver a vincular"
-                        : "Vincular tu cuenta"}{" "}
-                      ↗
+                    <button type="button" className="cb-payment-action" onClick={conectar}>
+                      {config.mp_conectado ? "Volver a vincular" : "Vincular tu cuenta"}
                     </button>
                   </>
                 ) : !offline ? (
@@ -420,83 +557,26 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
                         ? "CBU •••• " + config.cbu_final
                         : "Sin CBU vinculado"}
                     </p>
-                    {editBank ? (
-                      <>
-                        <input
-                          aria-label="Nuevo CBU de 22 dígitos"
-                          autoComplete="off"
-                          type="password"
-                          inputMode="numeric"
-                          maxLength={22}
-                          value={cbu}
-                          onChange={(e) => {
-                            if (/^\d*$/.test(e.target.value))
-                              setCbu(e.target.value);
-                          }}
-                        />
-                        <button
-                          disabled={cbu.length !== 22}
-                          onClick={() =>
-                            guardar(
-                              {
-                                acepta_transferencia: true,
-                                datos_bancarios: { cbu },
-                              },
-                              {
-                                acepta_transferencia: true,
-                                cbu_final: cbu.slice(-4),
-                              },
-                            )
-                          }
-                        >
-                          Guardar CBU
+                    {!editBank && (
+                      <div className="cb-payment-actions">
+                        <button ref={bankTrigger} type="button" className="cb-payment-action" disabled={bankLoading} onClick={openBank}>
+                          {config.cbu_final ? "Editar datos bancarios" : "Vincular un CBU"}
+                          {bankLoading && <InlineLoading label="Cargando datos bancarios…" size="small" />}
                         </button>
-                        <button
-                          onClick={() => {
-                            editar(false);
-                            setCbu("");
-                          }}
-                        >
-                          Cancelar
-                        </button>
-                      </>
-                    ) : (
-                      <button className="cb-bank" onClick={() => editar(true)}>
-                        {config.cbu_final ? "Cambiar CBU" : "Vincular un CBU"}{" "}
-                        ↗
-                      </button>
-                    )}
-                    {config.cbu_final && !editBank && (
-                      <button
-                        onClick={() =>
-                          guardar(
-                            {
-                              acepta_transferencia:
-                                !config.acepta_transferencia,
-                            },
-                            {
-                              acepta_transferencia:
-                                !config.acepta_transferencia,
-                            },
-                          )
-                        }
-                      >
-                        {config.acepta_transferencia
-                          ? "Deshabilitar"
-                          : "Habilitar"}{" "}
-                        transferencia
-                      </button>
+                        {config.cbu_final && (
+                          <button type="button" className="cb-payment-action"
+                            onClick={() => publicarPagos({ acepta_transferencia: !config.acepta_transferencia })}>
+                            {config.acepta_transferencia ? "Deshabilitar transferencia" : "Habilitar transferencia"}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </>
                 ) : (
                   <button
-                    className="cb-green"
-                    onClick={() =>
-                      guardar(
-                        { acepta_efectivo: !config.acepta_efectivo },
-                        { acepta_efectivo: !config.acepta_efectivo },
-                      )
-                    }
+                    type="button"
+                    className="cb-payment-action"
+                    onClick={() => publicarPagos({ acepta_efectivo: !config.acepta_efectivo })}
                   >
                     {config.acepta_efectivo ? "Deshabilitar" : "Habilitar"}{" "}
                     efectivo
@@ -523,10 +603,55 @@ export default function CobrosNegocio({ baseUrl, iconos }: any) {
               ) : (
                 <div className="cb-detail">Sin comisión de Mercado Pago</div>
               )}
+              {i === 1 && offline && (
+                <AnimatePresence initial={false}>
+                  {editBank && (
+                    <motion.div className="cb-bank-panel"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0, pointerEvents: "none" }}
+                      transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeInOut" }}>
+                      <div className="cb-bank-form" role="group" aria-labelledby="cb-bank-heading">
+                        <header>
+                          <div>
+                            <h3 id="cb-bank-heading">Datos de la cuenta bancaria</h3>
+                            <p>Estos datos se muestran al cliente cuando elige pagar por transferencia.</p>
+                          </div>
+                          <BackButton ref={bankBack} onClick={cancelBank} aria-label="Volver a medios de pago" />
+                        </header>
+                        <div className="cb-bank-fields">
+                          <label>Nombre del titular
+                            <input value={bank.titular} placeholder="Nombre y apellido" maxLength={80}
+                              onChange={event => updateBank({ ...bank, titular: event.target.value })} />
+                          </label>
+                          <label>Banco
+                            <input value={bank.banco} placeholder="Nombre del banco" maxLength={60}
+                              onChange={event => updateBank({ ...bank, banco: event.target.value })} />
+                          </label>
+                          <label>{previousCbu.current ? "Nuevo CBU (opcional)" : "CBU"}
+                            <input value={bank.cbu} placeholder={previousCbu.current ? "Conservar CBU actual" : "22 dígitos"}
+                              type="password" inputMode="numeric" autoComplete="off" maxLength={22}
+                              onChange={event => updateBank({ ...bank, cbu: event.target.value.replace(/\D/g, "") })} />
+                            {bank.cbu.length > 0 && bank.cbu.length < 22 && <small>{bank.cbu.length} de 22 dígitos</small>}
+                          </label>
+                          <label>Alias (opcional)
+                            <input value={bank.alias} placeholder="Ej. mi.alias.banco" maxLength={30}
+                              autoCapitalize="none" spellCheck={false}
+                              onChange={event => updateBank({ ...bank, alias: event.target.value })} />
+                            {bank.alias.trim() && !MercadoPagoConexion_ALIAS_REGEX.test(bank.alias.trim()) &&
+                              <small>Usá entre 6 y 30 letras, números, puntos o guiones.</small>}
+                          </label>
+                        </div>
+                        <p className="cb-bank-save-hint">Aplicá los cambios con Guardar en el encabezado.</p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              )}
             </div>
           ))}
       </fieldset>
-      <p role="status">{notice}</p>
+      {notice && <p className="cb-notice" role="status">{notice}</p>}
     </div>
   );
 }

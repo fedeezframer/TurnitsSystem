@@ -39,6 +39,7 @@ export const MercadoPagoConexion = deferred(() =>
 export const ConfigPagos = deferred(() =>
   import("./pagos").then((m) => ({ default: m.ConfigPagos })),
 );
+export const AnalisisPanel = deferred(() => import("./analisis"));
 export const FinanzasPanel = deferred(() =>
   import("./finanzas").then((m) => ({ default: m.FinanzasPanel })),
 );
@@ -53,4 +54,14 @@ export const SucursalEmpleado = deferred(() =>
 );
 export const PerfilEditor = deferred(() =>
   import("./perfil").then((m) => ({ default: m.PerfilNegocio })),
+);
+
+export const MisServiciosPanel = deferred(() =>
+  import("./servicios").then((m) => ({ default: m.MisServiciosPanel })),
+);
+export const ProductosPanel = deferred(() =>
+  import("./servicios").then((m) => ({ default: m.ProductosPanel })),
+);
+export const PromocionesPanel = deferred(() =>
+  import("./servicios").then((m) => ({ default: m.PromocionesPanel })),
 );

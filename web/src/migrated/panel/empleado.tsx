@@ -1,7 +1,11 @@
-import { ServiciosManager, HorariosConfig, ExcepcionesConfig, MercadoPagoConexion, ConfigPagos, SucursalEmpleado } from "./section-components"
-import LoadingRunner, { SectionLoadingBoundary, InlineLoading } from "../../components/LoadingRunner"
+import CobrosNegocio from "./cobros-negocio"
+import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
+import { AgendaPanel } from "./agenda"
+import PanelEmptyState from "../../components/PanelEmptyState"
+import { confirmDeletion } from "../../components/confirmDeletion"
+import { ServiciosManager, HorariosConfig, ExcepcionesConfig, SucursalEmpleado } from "./section-components"
+import LoadingRunner, { SectionLoadingBoundary } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
-import BookingReceipt from "../../components/BookingReceipt"
 import { useGlobalDiscardRevision } from "./common"
 import * as React from "react"
 import {
@@ -11,13 +15,13 @@ import {
     useCallback,
     useLayoutEffect,
 } from "react"
-import { motion, AnimatePresence } from "framer-motion"
-import { createPortal } from "react-dom"
-import { AgendaPanel_hoyISO, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_shortMoney, AgendaPanel_labelStyle, AgendaPanel_inputStyle, TurnitsDashboard_money } from "./common"
+import { motion } from "framer-motion"
+import { SeccionHeader, MenuFooter_cerrarSesion, NAV_ITEMS, TurnitsDashboard_money } from "./common"
 import { MenuFooterMiembro, NotificacionesFlotantes } from "./cuenta"
 import { TurnitsBetaInstallPrompt, TurnitsGlobalSaveBar, QrFlotante } from "./interfaz"
-import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
-import { TurnitsDashboard_MetricCard, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming } from "./dashboard"
+import { AmbientOrbs, BrandMark, NavButton, NavSubmenu, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
+import { TurnitsDashboard_Content } from "./dashboard"
+import "./design-refresh.css"
 
 function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const discardRevision = useGlobalDiscardRevision()
@@ -92,10 +96,29 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const iconosNotificaciones = normalizarGrupoIconos(
         props.iconosNotificaciones
     )
-    const [tab, setTab] = React.useState<
+    const [tabElegida, setTab] = React.useState<
         "inicio" | "servicios" | "agenda" | "horarios" | "pagos" | "equipo"
-    >("inicio")
+    >(() => {
+        const params = new URLSearchParams(window.location.search)
+        return params.get("seccion") === "pagos" || ["mp_success", "mp_error"].includes(params.get("status") || "") ? "pagos" : "inicio"
+    })
     const [data, setData] = React.useState<any>(null)
+    const puedeHorarios = !!data?.perfil?.puede_configurar_horarios
+    const puedePagos = !!data?.perfil?.puede_recibir_pagos_personales
+    const puedeRegistrarTurnos = data?.perfil?.puede_registrar_turnos_manuales === true
+    const puedeServicios = !!data?.perfil?.puede_crear_servicios
+    const secciones = {
+        inicio: true,
+        agenda: true,
+        servicios: puedeServicios,
+        horarios: puedeHorarios,
+        pagos: puedePagos,
+        equipo: !!data?.sucursal_admin,
+    }
+    const tab = secciones[tabElegida] ? tabElegida : "inicio"
+    React.useEffect(() => {
+        if (data && tabElegida !== tab) setTab(tab)
+    }, [data, tab, tabElegida])
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
     const [guardando, setGuardando] = React.useState(false)
@@ -115,20 +138,11 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [menuMobileAbierto, setMenuMobileAbierto] = React.useState(false)
     const [mostrarNotificaciones, setMostrarNotificaciones] =
         React.useState(false)
-    const [turnoDetalle, setTurnoDetalle] = React.useState<any>(null)
-    const [aprobandoTurno, setAprobandoTurno] = React.useState(false)
-    const [comprobanteEmpleado, setComprobanteEmpleado] = React.useState<{
-        url: string
-        loading: boolean
-        error: string
-    }>({ url: "", loading: false, error: "" })
-    const [manualAbierto, setManualAbierto] = React.useState(false)
-    const [manualNombre, setManualNombre] = React.useState("")
-    const [manualFecha, setManualFecha] = React.useState(AgendaPanel_hoyISO())
-    const [manualHora, setManualHora] = React.useState("")
-    const [manualServicio, setManualServicio] = React.useState("")
-    const [manualGuardando, setManualGuardando] = React.useState(false)
-    const [manualError, setManualError] = React.useState("")
+    const [menuExpandido, setMenuExpandido] = React.useState<string | null>(null)
+    const [vistaCatalogo, setVistaCatalogo] = React.useState<"servicios" | "extras" | "promociones">("servicios")
+    const [vistaHorarios, setVistaHorarios] = React.useState<"weekly" | "exceptions">("weekly")
+    const [vistaPagos, setVistaPagos] = React.useState<VistaPagos>("metodos")
+    const [vistaAgenda, setVistaAgenda] = React.useState<"calendario" | "turnos">("turnos")
     const rootRef = React.useRef<HTMLDivElement>(null)
     const isMobile = ancho < 860
     const token =
@@ -172,6 +186,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const navegarA = (
         seccion: "inicio" | "servicios" | "agenda" | "horarios" | "pagos" | "equipo"
     ) => {
+        if (!secciones[seccion]) return
         setTab(seccion)
         cargar().catch((e: any) =>
             setError(e.message || "No se pudo actualizar tu panel.")
@@ -193,71 +208,19 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         }
         refrescar()
         const intervalo = window.setInterval(refrescar, 30_000)
-        window.addEventListener("focus", refrescar)
+
         window.addEventListener("pageshow", refrescar)
         window.addEventListener("turno_actualizado", refrescar)
         document.addEventListener("visibilitychange", refrescar)
         return () => {
             alive = false
             window.clearInterval(intervalo)
-            window.removeEventListener("focus", refrescar)
+
             window.removeEventListener("pageshow", refrescar)
             window.removeEventListener("turno_actualizado", refrescar)
             document.removeEventListener("visibilitychange", refrescar)
         }
     }, [cargar])
-
-    React.useEffect(() => {
-        let vigente = true
-        if (
-            !turnoDetalle?.tiene_comprobante ||
-            turnoDetalle?.metodo_pago !== "transferencia"
-        ) {
-            setComprobanteEmpleado({ url: "", loading: false, error: "" })
-            return () => {
-                vigente = false
-            }
-        }
-        setComprobanteEmpleado({ url: "", loading: true, error: "" })
-        fetch(
-            `${api}/empleado/${encodeURIComponent(slug)}/turnos/${encodeURIComponent(turnoDetalle.id)}/comprobante`,
-            {
-                headers: { Authorization: `Bearer ${token}` },
-                cache: "no-store",
-            }
-        )
-            .then(async (res) => {
-                const body = await res.json().catch(() => ({}))
-                if (!res.ok || !body.success || !body.url)
-                    throw new Error(
-                        body.error || "No se pudo cargar el comprobante."
-                    )
-                if (vigente)
-                    setComprobanteEmpleado({
-                        url: body.url,
-                        loading: false,
-                        error: "",
-                    })
-            })
-            .catch((e: any) => {
-                if (vigente)
-                    setComprobanteEmpleado({
-                        url: "",
-                        loading: false,
-                        error: e.message || "No se pudo cargar el comprobante.",
-                    })
-            })
-        return () => {
-            vigente = false
-        }
-    }, [
-        api,
-        slug,
-        token,
-        turnoDetalle?.id,
-        turnoDetalle?.tiene_comprobante,
-        turnoDetalle?.metodo_pago,
-    ])
 
     const abrirNuevoServicio = () => {
         setServicioEditando(null)
@@ -351,7 +314,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         }
     }
     const quitarServicio = async (s: any) => {
-        if (!window.confirm(`¿Quitar “${s.nombre}” de tus servicios?`)) return
+        if (!await confirmDeletion(`Se quitará “${s.nombre}” de tus servicios.`, "Quitar servicio")) return
         setError("")
         try {
             const res = await fetch(
@@ -372,138 +335,6 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
 
     const salir = () =>
         MenuFooter_cerrarSesion(props.logoutUrl || "/login")
-    const aprobarTurnoEmpleado = async (turno: any) => {
-        if (!turno?.id || aprobandoTurno) return
-        setAprobandoTurno(true)
-        setError("")
-        try {
-            const res = await fetch(
-                `${api}/turnos/${encodeURIComponent(turno.id)}`,
-                {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify({ slug, estado: "confirmado" }),
-                }
-            )
-            const body = await res.json().catch(() => ({}))
-            if (!res.ok || !body.success)
-                throw new Error(
-                    body.message || body.error || "No se pudo aprobar el turno."
-                )
-            setTurnoDetalle(null)
-            await cargar()
-            window.dispatchEvent(new Event("turno_actualizado"))
-        } catch (e: any) {
-            setError(e.message || "No se pudo aprobar el turno.")
-        } finally {
-            setAprobandoTurno(false)
-        }
-    }
-    const rechazarTurnoEmpleado = async (turno: any) => {
-        if (!turno?.id || aprobandoTurno) return
-        if (
-            !window.confirm(
-                "¿Querés rechazar este turno? Se cancelará y se notificará al cliente."
-            )
-        )
-            return
-        setAprobandoTurno(true)
-        setError("")
-        try {
-            const res = await fetch(
-                `${api}/turnos/${encodeURIComponent(turno.id)}`,
-                {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify({ slug, estado: "cancelado" }),
-                }
-            )
-            const body = await res.json().catch(() => ({}))
-            if (!res.ok || !body.success)
-                throw new Error(body.error || "No se pudo rechazar el turno.")
-            setTurnoDetalle(null)
-            await cargar()
-            window.dispatchEvent(
-                new CustomEvent("turno_actualizado", {
-                    detail: { id: turno.id },
-                })
-            )
-        } catch (e: any) {
-            setError(e.message || "No se pudo rechazar el turno.")
-        } finally {
-            setAprobandoTurno(false)
-        }
-    }
-    const crearTurnoManualEmpleado = async (forzar = false) => {
-        if (manualGuardando) return
-        if (
-            manualNombre.trim().length < 2 ||
-            !manualFecha ||
-            !manualHora ||
-            ((data?.servicios || []).length && !manualServicio)
-        ) {
-            setManualError(
-                "Completá el nombre, la fecha, la hora y el servicio."
-            )
-            return
-        }
-        setManualGuardando(true)
-        setManualError("")
-        try {
-            const res = await fetch(`${api}/admin/turnos/manual`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    slug,
-                    nombre: manualNombre.trim(),
-                    fecha: manualFecha,
-                    hora: manualHora,
-                    servicio_id: manualServicio || null,
-                    equipo_id: data?.perfil?.id,
-                    forzar,
-                }),
-            })
-            const body = await res.json().catch(() => ({}))
-            if (res.status === 409 && body.conflicto && !forzar) {
-                if (
-                    window.confirm(
-                        body.error ||
-                            "Ya hay un turno en ese horario. ¿Querés agendarlo igual?"
-                    )
-                ) {
-                    setManualGuardando(false)
-                    return crearTurnoManualEmpleado(true)
-                }
-                setManualError(body.error || "Ya hay un turno en ese horario.")
-                return
-            }
-            if (!res.ok || !body.success)
-                throw new Error(body.error || "No se pudo agendar el turno.")
-            setManualAbierto(false)
-            setManualNombre("")
-            setManualHora("")
-            setManualServicio("")
-            await cargar()
-            window.dispatchEvent(
-                new CustomEvent("turno_actualizado", {
-                    detail: { id: body.turno_id },
-                })
-            )
-        } catch (e: any) {
-            setManualError(e.message || "No se pudo agendar el turno.")
-        } finally {
-            setManualGuardando(false)
-        }
-    }
     const soporteUrl =
         props.soporteUrl ||
         "https://api.whatsapp.com/send/?phone=5493513087324&text&type=phone_number&app_absent=0"
@@ -525,37 +356,59 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         })
     }
     const card: React.CSSProperties = {
-        background: "#fff",
-        border: "1px solid #e6ebf0",
-        borderRadius: 16,
+        background: "var(--turnits-surface)",
+        border: "1px solid var(--turnits-line)",
+        borderRadius: 18,
         padding: 16,
         boxShadow: "0 2px 8px rgba(15,23,42,.04)",
     }
-    const items = NAV_ITEMS.filter((item) =>
-        ["inicio", "servicios", "agenda", "horarios", "pagos"].includes(item.id) || (item.id === "equipo" && !!data?.sucursal_admin)
-    ).map(item=>item.id==='equipo'?{...item,label:'Mi sucursal'}:item)
-    const puedeHorarios = !!data?.perfil?.puede_configurar_horarios
-    const puedePagos = !!data?.perfil?.puede_recibir_pagos_personales
-    const puedeServicios = !!data?.perfil?.puede_crear_servicios
-    const avisoSoloLectura: React.CSSProperties = {
-        ...card,
-        padding: "10px 14px",
-        color: "#64748b",
-        fontSize: 12,
-        background: "#f1f3f5",
-        borderColor: "#e2e5e9",
-        boxShadow: "none",
+    const items = NAV_ITEMS.filter(item => secciones[item.id as keyof typeof secciones])
+        .map(item => item.id === "equipo" ? { ...item, label: "Mi sucursal" } : item)
+    const submenu = {
+        agenda: [
+            { id: "calendario", label: "Calendario", icon: "/assets/panel-nav/agenda-calendar.svg", open: () => setVistaAgenda("calendario") },
+            { id: "turnos", label: "Turnos", icon: "/assets/panel-nav/agenda-appointments.svg", open: () => setVistaAgenda("turnos") },
+        ],
+        servicios: [
+            { id: "servicios", label: "Mis Servicios", icon: "/assets/panel-nav/ant-design_product-outlined.svg", open: () => setVistaCatalogo("servicios") },
+            { id: "extras", label: "Productos", icon: "/assets/panel-nav/ix_product-management.svg", open: () => setVistaCatalogo("extras") },
+            { id: "promociones", label: "Promociones", icon: "/assets/panel-nav/hugeicons_sale-tag-01.svg", open: () => setVistaCatalogo("promociones") },
+        ],
+        horarios: [
+            { id: "weekly", label: "Horario semanal", icon: "/assets/panel-nav/hugeicons_time-quarter-02.svg", open: () => setVistaHorarios("weekly") },
+            { id: "exceptions", label: "Excepciones laborales", icon: "/assets/panel-nav/fa7-regular_calendar-alt.svg", open: () => setVistaHorarios("exceptions") },
+        ],
+        pagos: seccionesPagos.filter(item => item.id !== "costos").map(item =>
+            ({ id: item.id, label: item.titulo, icon: item.icono, open: () => setVistaPagos(item.id) })),
     }
-    const titulo = (
-        {
-            inicio: "Inicio",
-            agenda: "Mi Agenda",
-            servicios: "Mis Servicios",
-            horarios: "Mis Horarios",
-            pagos: "Mis Pagos",
-            equipo: "Mi sucursal",
-        } as any
-    )[tab]
+    const vistas = { agenda: vistaAgenda, servicios: vistaCatalogo, horarios: vistaHorarios, pagos: vistaPagos }
+    const renderNavItems = () => items.map(item => {
+        const opciones = submenu[item.id as keyof typeof submenu]
+        const abierto = menuExpandido === item.id
+        const abrir = () => {
+            navegarA(item.id as typeof tab)
+            setMenuMobileAbierto(false)
+        }
+        return <div key={item.id}>
+            <NavButton item={item} active={tab === item.id} accentColor={accentColor} navIconos={navIconos}
+                showChevron={!!opciones} chevronDown={abierto}
+                onClick={opciones ? () => setMenuExpandido(abierto ? null : item.id) : abrir} />
+            {opciones && <NavSubmenu open={abierto}>
+                {opciones.map(({ id, label, icon, open }) =>
+                    <NavSubsection key={id} label={label} icon={icon} selected={tab === item.id && vistas[item.id as keyof typeof vistas] === id}
+                        onClick={() => { open(); abrir() }} />)}
+            </NavSubmenu>}
+        </div>
+    })
+    const inicio = data?.inicio
+    const inicioStats = React.useMemo(() => ({
+        ...inicio?.stats,
+        turnosMes: inicio?.turnos,
+        ventas: { volumenMes: inicio?.ingresos },
+        clientesNuevos: inicio?.clientes,
+    }), [inicio])
+    const titulo = tab === "equipo" ? "Mi sucursal" : tab === "servicios" && vistaCatalogo === "servicios" ? "Servicios"
+        : submenu[tab as keyof typeof submenu]?.find(item => item.id === vistas[tab as keyof typeof vistas])?.label
 
     return (
         <div
@@ -583,31 +436,30 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             />
             {!isMobile && (
                 <aside
+                    className="turnits-sidebar"
                     style={
                         {
                             position: "relative",
-                            width: 252,
-                            flex: "0 0 252px",
+                            width: "min(400px, 32vw)",
+                            flexShrink: 0,
                             height: "100vh",
                             overflow: "hidden",
-                            background:
-                                "linear-gradient(180deg,#fbfcff 0%,#f6f7fb 100%)",
-                            borderRight: "1px solid #eef1f6",
+                            background: "#fcfffc",
+                            borderRight: "1px solid var(--turnits-line)",
                             display: "flex",
                             flexDirection: "column",
-                            padding: "26px 18px",
+                            padding: "26px 24px 22px",
                             boxSizing: "border-box",
                             "--accent": accentColor,
                         } as React.CSSProperties
                     }
                 >
-                    <AmbientOrbs accentColor={accentColor} />
                     <div
                         style={{
                             position: "relative",
                             marginBottom: 30,
                             display: "flex",
-                            justifyContent: "center",
+                            justifyContent: "flex-start",
                         }}
                     >
                         <BrandMark
@@ -625,22 +477,14 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             flex: 1,
                         }}
                     >
-                        {items.map((item) => (
-                            <NavButton
-                                key={item.id}
-                                item={item}
-                                active={tab === item.id}
-                                accentColor={accentColor}
-                                onClick={() => navegarA(item.id as any)}
-                                navIconos={navIconos}
-                            />
-                        ))}
+                        {renderNavItems()}
                     </nav>
                     <FooterEmpleado />
                 </aside>
             )}
             <main
                 key={discardRevision}
+                className="turnits-panel-content"
                 style={{
                     flex: 1,
                     minWidth: 0,
@@ -652,6 +496,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             >
                 {isMobile && (
                     <div
+                        className="turnits-mobile-topbar"
                         style={{
                             position: "sticky",
                             top: 0,
@@ -660,7 +505,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             display: "flex",
                             alignItems: "center",
                             padding: "6px 16px",
-                            background: "rgba(248,250,252,.94)",
+                            background: "var(--turnits-surface)",
                             backdropFilter: "blur(14px)",
                             WebkitBackdropFilter: "blur(14px)",
                             borderBottom: "1px solid #eef1f6",
@@ -682,40 +527,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         padding: isMobile ? "16px 16px 112px" : 0,
                     }}
                 >
-                    <div style={{ margin: "6px 0 20px" }}>
-                        <div
-                            style={{
-                                color: "#64748b",
-                                fontSize: 12,
-                                marginBottom: 4,
-                            }}
-                        >
-                            Mi espacio de trabajo
-                        </div>
-                        <h1
-                            style={{
-                                fontSize: 28,
-                                letterSpacing: "-.03em",
-                                margin: 0,
-                                fontWeight: 750,
-                            }}
-                        >
-                            {titulo}
-                        </h1>
-                        <div
-                            style={{
-                                color: "#8491a3",
-                                fontSize: 13,
-                                marginTop: 5,
-                            }}
-                        >
-                            Hola
-                            {data?.perfil?.nombre
-                                ? `, ${data.perfil.nombre}`
-                                : ""}
-                            . Administrá tu agenda y tus servicios.
-                        </div>
-                    </div>
+                    {titulo && tab !== "pagos" && <SeccionHeader title={titulo} isMobile={isMobile} />}
                     {((tab === "horarios" && puedeHorarios) ||
                         (tab === "pagos" && puedePagos)) && (
                         <div
@@ -758,214 +570,28 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     ) : tab === "equipo" ? (
                         <SucursalEmpleado api={api} slug={slug} token={token}/>
                     ) : tab === "inicio" ? (
-                        <div style={{ display: "grid", gap: 14 }}>
-                            <section
-                                style={{
-                                    display: "grid",
-                                    gridTemplateColumns:
-                                        "repeat(auto-fit,minmax(185px,1fr))",
-                                    gap: 12,
-                                }}
-                            >
-                                <TurnitsDashboard_MetricCard
-                                    label="Turnos este mes"
-                                    value={Number(
-                                        data?.inicio?.turnos || 0
-                                    ).toLocaleString("es-AR")}
-                                />
-                                <TurnitsDashboard_MetricCard
-                                    label="Ingresos este mes"
-                                    value={TurnitsDashboard_shortMoney(
-                                        Number(data?.inicio?.ingresos || 0)
-                                    )}
-                                />
-                                <TurnitsDashboard_MetricCard
-                                    label="Clientes"
-                                    value={Number(
-                                        data?.inicio?.clientes || 0
-                                    ).toLocaleString("es-AR")}
-                                />
-                                <TurnitsDashboard_MetricCard
-                                    label="Ticket promedio"
-                                    value={TurnitsDashboard_shortMoney(
-                                        Number(
-                                            data?.inicio?.ticket_promedio || 0
-                                        )
-                                    )}
-                                />
-                            </section>
-                            <section
-                                style={{
-                                    display: "grid",
-                                    gridTemplateColumns: isMobile
-                                        ? "1fr"
-                                        : "minmax(0,1.7fr) minmax(280px,1fr)",
-                                    gap: 12,
-                                    alignItems: "start",
-                                }}
-                            >
-                                <div>
-                                    <TurnitsDashboard_Chart
-                                        stats={data?.inicio?.stats}
-                                        accentColor={accentColor}
-                                        monthMode
-                                    />
-                                </div>
-                                <TurnitsDashboard_Upcoming
-                                    stats={data?.inicio?.stats}
-                                    accentColor={accentColor}
-                                    onNavigate={(next: any) => navegarA(next)}
-                                    ilustracionVacia={
-                                        props.ilustracionProximosTurnosVacio
-                                    }
-                                />
-                            </section>
-                        </div>
+                        <TurnitsDashboard_Content
+                            employee
+                            stats={inicioStats}
+                            accentColor={accentColor}
+                            isMobile={isMobile}
+                            onNavigate={() => navegarA("agenda")}
+                            ilustracionProximosTurnosVacio={props.ilustracionProximosTurnosVacio}
+                        />
                     ) : tab === "agenda" ? (
-                        <section style={{ display: "grid", gap: 10 }}>
-                            <div
-                                style={{
-                                    ...card,
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    gap: 12,
-                                    flexWrap: "wrap",
-                                }}
-                            >
-                                <div>
-                                    <div style={{ fontWeight: 750 }}>
-                                        Mi agenda
-                                    </div>
-                                    <div
-                                        style={{
-                                            fontSize: 12,
-                                            color: "#8491a3",
-                                            marginTop: 3,
-                                        }}
-                                    >
-                                        También podés cargar un turno acordado
-                                        por fuera de la app.
-                                    </div>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setManualFecha(AgendaPanel_hoyISO())
-                                        setManualNombre("")
-                                        setManualHora("")
-                                        setManualServicio(
-                                            data?.servicios?.[0]?.id || ""
-                                        )
-                                        setManualError("")
-                                        setManualAbierto(true)
-                                    }}
-                                    style={{
-                                        border: 0,
-                                        borderRadius: 999,
-                                        padding: "10px 15px",
-                                        background: accentColor,
-                                        color: "#fff",
-                                        fontWeight: 700,
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    + Agregar turno
-                                </button>
-                            </div>
-                            {(data?.turnos || []).length ? (
-                                data.turnos.map((t: any) => (
-                                    <button
-                                        type="button"
-                                        key={t.id}
-                                        onClick={() => setTurnoDetalle(t)}
-                                        style={{
-                                            ...card,
-                                            display: "flex",
-                                            justifyContent: "space-between",
-                                            alignItems: "center",
-                                            gap: 12,
-                                            width: "100%",
-                                            color: "inherit",
-                                            textAlign: "left",
-                                            font: "inherit",
-                                            cursor: "pointer",
-                                        }}
-                                    >
-                                        <div style={{ minWidth: 0 }}>
-                                            <div style={{ fontWeight: 700 }}>
-                                                {formatoFecha(t.fecha)} ·{" "}
-                                                {t.hora}
-                                            </div>
-                                            <div
-                                                style={{
-                                                    color: "#475569",
-                                                    fontSize: 13,
-                                                    marginTop: 4,
-                                                }}
-                                            >
-                                                {t.cliente} · {t.servicio}
-                                            </div>
-                                            {t.notas && (
-                                                <div
-                                                    style={{
-                                                        color: "#8491a3",
-                                                        fontSize: 12,
-                                                        marginTop: 4,
-                                                    }}
-                                                >
-                                                    {t.notas}
-                                                </div>
-                                            )}
-                                        </div>
-                                        <span
-                                            style={{
-                                                color:
-                                                    t.estado === "pendiente"
-                                                        ? "#b45309"
-                                                        : "#64748b",
-                                                background:
-                                                    t.estado === "pendiente"
-                                                        ? "#fef3c7"
-                                                        : "#f1f5f9",
-                                                borderRadius: 20,
-                                                padding: "5px 9px",
-                                                fontSize: 11,
-                                                textTransform: "capitalize",
-                                                flexShrink: 0,
-                                            }}
-                                        >
-                                            {t.estado} · Ver detalle
-                                        </span>
-                                    </button>
-                                ))
-                            ) : (
-                                <div
-                                    style={{
-                                        ...card,
-                                        color: "#8491a3",
-                                        textAlign: "center",
-                                        padding: 32,
-                                    }}
-                                >
-                                    Todavía no tenés turnos asignados.
-                                </div>
-                            )}
+                        <section aria-label="Mi agenda">
+                            {data?.perfil?.id && <AgendaPanel key={vistaAgenda} baseUrl={api} accentColor={accentColor} vista={vistaAgenda}
+                                empleado={{ id: data.perfil.id, slug, token, puedeCrear: puedeRegistrarTurnos }} />}
                         </section>
                     ) : tab === "servicios" ? (
                         <div style={{ display: "grid", gap: 10 }}>
-                            {!puedeServicios && (
-                                <div style={avisoSoloLectura}>
-                                    Vista de solo lectura. El titular administra
-                                    los servicios; podés quitar un servicio de
-                                    tu agenda con la X.
-                                </div>
-                            )}
+                            <div id="catalog-save-slot" style={{position:"sticky",top:66,zIndex:30}} />
                             <ServiciosManager
                                 baseUrl={api}
                                 accentColor={accentColor}
                                 employeeMode
                                 employeeCanCreate={puedeServicios}
+                                initialView={vistaCatalogo}
                                 iconoPlaceholderUrl={iconos.servicioPlaceholder}
                                 iconoFormUrl={iconos.servicioForm}
                                 iconoVacioUrl={iconos.servicioVacio}
@@ -979,79 +605,12 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             />
                         </div>
                     ) : tab === "horarios" ? (
-                        <div style={{ display: "grid", gap: 10 }}>
-                            {!puedeHorarios && (
-                                <div style={avisoSoloLectura}>
-                                    Horarios y excepciones del negocio · solo
-                                    lectura.
-                                </div>
-                            )}
-                            <div
-                                aria-disabled={!puedeHorarios}
-                                style={{
-                                    display: "grid",
-                                    gap: 14,
-                                    opacity: puedeHorarios ? 1 : 0.55,
-                                    pointerEvents: puedeHorarios
-                                        ? "auto"
-                                        : "none",
-                                    filter: puedeHorarios
-                                        ? "none"
-                                        : "grayscale(.18)",
-                                }}
-                            >
-                                <HorariosConfig
-                                    baseUrl={api}
-                                    accentColor={accentColor}
-                                    employeeMode
-                                    mostrarBotonGuardar={false}
-                                />
-                                <ExcepcionesConfig
-                                    baseUrl={api}
-                                    accentColor={accentColor}
-                                    employeeMode
-                                />
-                            </div>
+                        <div data-schedule-view={vistaHorarios}>
+                            <HorariosConfig baseUrl={api} accentColor={accentColor} employeeMode mostrarBotonGuardar={false} />
+                            <ExcepcionesConfig baseUrl={api} accentColor={accentColor} employeeMode />
                         </div>
                     ) : tab === "pagos" ? (
-                        <div style={{ display: "grid", gap: 10 }}>
-                            {!puedePagos && (
-                                <div style={avisoSoloLectura}>
-                                    Se muestran los medios de pago del negocio ·
-                                    solo lectura.
-                                </div>
-                            )}
-                            <div
-                                aria-disabled={!puedePagos}
-                                style={{
-                                    display: "grid",
-                                    gap: 14,
-                                    opacity: puedePagos ? 1 : 0.55,
-                                    pointerEvents: puedePagos ? "auto" : "none",
-                                    filter: puedePagos
-                                        ? "none"
-                                        : "grayscale(.18)",
-                                }}
-                            >
-                                <MercadoPagoConexion
-                                    key={`mp-${puedePagos ? "editable" : "readonly"}`}
-                                    baseUrl={api}
-                                    employeeMode
-                                    allowPersonalAccount={puedePagos}
-                                    logoMP={iconos.logoMercadoPago}
-                                    logoTransferencia={iconos.logoTransferencia}
-                                    logoEfectivo={iconos.logoEfectivo}
-                                    mpClientId={props.mpClientId}
-                                />
-                                <ConfigPagos
-                                    key={`pagos-${puedePagos ? "editable" : "readonly"}`}
-                                    baseUrl={api}
-                                    accentColor={accentColor}
-                                    employeeMode
-                                    mpClientId={props.mpClientId}
-                                />
-                            </div>
-                        </div>
+                        <CobrosNegocio vista={vistaPagos} baseUrl={api} iconos={iconos} isMobile={isMobile} employeeMode />
                     ) : (
                         <section style={{ display: "grid", gap: 10 }}>
                             {(data?.clientes || []).length ? (
@@ -1100,681 +659,13 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                     </article>
                                 ))
                             ) : (
-                                <div
-                                    style={{
-                                        ...card,
-                                        color: "#8491a3",
-                                        textAlign: "center",
-                                        padding: 32,
-                                    }}
-                                >
-                                    Todavía no tenés clientes registrados.
-                                </div>
+                                <div style={card}><PanelEmptyState>Todavía no tenés clientes registrados.</PanelEmptyState></div>
                             )}
                         </section>
                     )}
                     </SectionLoadingBoundary>
                 </div>
             </main>
-            <AnimatePresence>
-                {manualAbierto && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() =>
-                            !manualGuardando && setManualAbierto(false)
-                        }
-                        style={{
-                            position: "fixed",
-                            inset: 0,
-                            zIndex: 115,
-                            background: "rgba(15,23,42,.48)",
-                            display: "flex",
-                            alignItems: isMobile ? "flex-end" : "center",
-                            justifyContent: "center",
-                            padding: isMobile ? 0 : 24,
-                            boxSizing: "border-box",
-                        }}
-                    >
-                        <motion.section
-                            initial={
-                                isMobile
-                                    ? { y: "100%" }
-                                    : { opacity: 0, scale: 0.96, y: 12 }
-                            }
-                            animate={
-                                isMobile
-                                    ? { y: 0 }
-                                    : { opacity: 1, scale: 1, y: 0 }
-                            }
-                            exit={
-                                isMobile
-                                    ? { y: "100%" }
-                                    : { opacity: 0, scale: 0.96, y: 12 }
-                            }
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                                width: isMobile ? "100%" : "min(460px, 100%)",
-                                maxHeight: isMobile ? "86svh" : "85vh",
-                                overflowY: "auto",
-                                background: "#fff",
-                                borderRadius: isMobile ? "24px 24px 0 0" : 22,
-                                padding: 22,
-                                boxSizing: "border-box",
-                                boxShadow: "0 24px 64px rgba(15,23,42,.24)",
-                            }}
-                        >
-                            <div
-                                style={{
-                                    fontSize: 21,
-                                    fontWeight: 750,
-                                    color: "#172033",
-                                }}
-                            >
-                                Agregar turno
-                            </div>
-                            <div
-                                style={{
-                                    color: "#8491a3",
-                                    fontSize: 13,
-                                    margin: "5px 0 18px",
-                                }}
-                            >
-                                Para turnos acordados por fuera de la app. Se
-                                asignará a tu agenda.
-                            </div>
-                            <div style={{ display: "grid", gap: 12 }}>
-                                <label style={AgendaPanel_labelStyle}>
-                                    Nombre del cliente
-                                    <input
-                                        autoFocus
-                                        maxLength={80}
-                                        value={manualNombre}
-                                        onChange={(e) =>
-                                            setManualNombre(e.target.value)
-                                        }
-                                        placeholder="Nombre"
-                                        style={AgendaPanel_inputStyle}
-                                    />
-                                </label>
-                                {(data?.servicios || []).length > 0 && (
-                                    <label style={AgendaPanel_labelStyle}>
-                                        Servicio
-                                        <select
-                                            value={manualServicio}
-                                            onChange={(e) =>
-                                                setManualServicio(
-                                                    e.target.value
-                                                )
-                                            }
-                                            style={AgendaPanel_inputStyle}
-                                        >
-                                            {(data.servicios || []).map(
-                                                (s: any) => (
-                                                    <option
-                                                        key={s.id}
-                                                        value={s.id}
-                                                    >
-                                                        {s.nombre}
-                                                    </option>
-                                                )
-                                            )}
-                                        </select>
-                                    </label>
-                                )}
-                                <div
-                                    style={{
-                                        display: "grid",
-                                        gridTemplateColumns: "1fr 1fr",
-                                        gap: 10,
-                                    }}
-                                >
-                                    <label style={AgendaPanel_labelStyle}>
-                                        Día
-                                        <input
-                                            type="date"
-                                            min={AgendaPanel_hoyISO()}
-                                            value={manualFecha}
-                                            onChange={(e) =>
-                                                setManualFecha(e.target.value)
-                                            }
-                                            style={AgendaPanel_inputStyle}
-                                        />
-                                    </label>
-                                    <label style={AgendaPanel_labelStyle}>
-                                        Hora
-                                        <input
-                                            type="time"
-                                            value={manualHora}
-                                            onChange={(e) =>
-                                                setManualHora(e.target.value)
-                                            }
-                                            style={AgendaPanel_inputStyle}
-                                        />
-                                    </label>
-                                </div>
-                            </div>
-                            {manualError && (
-                                <div
-                                    style={{
-                                        color: "#b91c1c",
-                                        background: "#fef2f2",
-                                        borderRadius: 10,
-                                        padding: 10,
-                                        fontSize: 12,
-                                        marginTop: 12,
-                                    }}
-                                >
-                                    {manualError}
-                                </div>
-                            )}
-                            <div
-                                style={{
-                                    display: "flex",
-                                    justifyContent: "flex-end",
-                                    gap: 8,
-                                    marginTop: 18,
-                                }}
-                            >
-                                <button
-                                    type="button"
-                                    disabled={manualGuardando}
-                                    onClick={() => setManualAbierto(false)}
-                                    style={{
-                                        border: "1px solid #e2e8f0",
-                                        borderRadius: 10,
-                                        padding: "10px 14px",
-                                        background: "#fff",
-                                        color: "#475569",
-                                        fontWeight: 650,
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={manualGuardando}
-                                    onClick={() => crearTurnoManualEmpleado()}
-                                    style={{
-                                        border: 0,
-                                        borderRadius: 10,
-                                        padding: "10px 16px",
-                                        background: accentColor,
-                                        color: "#fff",
-                                        fontWeight: 700,
-                                        cursor: manualGuardando
-                                            ? "wait"
-                                            : "pointer",
-                                        opacity: manualGuardando ? 0.7 : 1,
-                                    }}
-                                >
-                                    {manualGuardando
-                                        ? "Guardando…"
-                                        : "Guardar turno"}
-                                </button>
-                            </div>
-                        </motion.section>
-                    </motion.div>
-                )}
-                {turnoDetalle && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => setTurnoDetalle(null)}
-                        style={{
-                            position: "fixed",
-                            inset: 0,
-                            zIndex: 120,
-                            background: "rgba(15,23,42,.48)",
-                            display: "flex",
-                            alignItems: isMobile ? "flex-end" : "center",
-                            justifyContent: "center",
-                            padding: isMobile ? 0 : 24,
-                            boxSizing: "border-box",
-                        }}
-                    >
-                        <motion.section
-                            initial={
-                                isMobile
-                                    ? { y: "100%" }
-                                    : { opacity: 0, scale: 0.96, y: 12 }
-                            }
-                            animate={
-                                isMobile
-                                    ? { y: 0 }
-                                    : { opacity: 1, scale: 1, y: 0 }
-                            }
-                            exit={
-                                isMobile
-                                    ? { y: "100%" }
-                                    : { opacity: 0, scale: 0.96, y: 12 }
-                            }
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                                width: isMobile ? "100%" : "min(520px, 100%)",
-                                maxHeight: isMobile ? "84svh" : "85vh",
-                                overflowY: "auto",
-                                background: "#fff",
-                                borderRadius: isMobile ? "24px 24px 0 0" : 22,
-                                padding: 22,
-                                boxSizing: "border-box",
-                                boxShadow: "0 24px 64px rgba(15,23,42,.24)",
-                            }}
-                        >
-                            <div
-                                style={{
-                                    display: "flex",
-                                    alignItems: "flex-start",
-                                    justifyContent: "space-between",
-                                    gap: 12,
-                                    marginBottom: 18,
-                                }}
-                            >
-                                <div>
-                                    <div
-                                        style={{
-                                            color: "#64748b",
-                                            fontSize: 12,
-                                        }}
-                                    >
-                                        Detalle del turno
-                                    </div>
-                                    <h2
-                                        style={{
-                                            margin: "4px 0 0",
-                                            fontSize: 22,
-                                            color: "#172033",
-                                        }}
-                                    >
-                                        {turnoDetalle.cliente}
-                                    </h2>
-                                </div>
-                                <button
-                                    type="button"
-                                    aria-label="Cerrar detalle"
-                                    onClick={() => setTurnoDetalle(null)}
-                                    style={{
-                                        width: 34,
-                                        height: 34,
-                                        border: 0,
-                                        borderRadius: "50%",
-                                        background: "#f1f5f9",
-                                        color: "#475569",
-                                        cursor: "pointer",
-                                        fontSize: 20,
-                                    }}
-                                >
-                                    ×
-                                </button>
-                            </div>
-                            <div
-                                style={{
-                                    display: "grid",
-                                    gap: 0,
-                                    border: "1px solid #e8edf2",
-                                    borderRadius: 14,
-                                    overflow: "hidden",
-                                }}
-                            >
-                                {(!turnoDetalle.telefono && !turnoDetalle.email
-                                    ? [
-                                          [
-                                              "Fecha",
-                                              formatoFecha(turnoDetalle.fecha),
-                                          ],
-                                          [
-                                              "Servicio",
-                                              turnoDetalle.servicio ||
-                                                  "Sin servicio",
-                                          ],
-                                      ]
-                                    : [
-                                          [
-                                              "Fecha y hora",
-                                              `${formatoFecha(turnoDetalle.fecha)} · ${turnoDetalle.hora || "—"}`,
-                                          ],
-                                          [
-                                              "Servicio",
-                                              turnoDetalle.servicio || "—",
-                                          ],
-                                          [
-                                              "Estado",
-                                              turnoDetalle.estado || "—",
-                                          ],
-                                          [
-                                              "Teléfono",
-                                              turnoDetalle.telefono ||
-                                                  "No informado",
-                                          ],
-                                          [
-                                              "Email",
-                                              turnoDetalle.email ||
-                                                  "No informado",
-                                          ],
-                                          [
-                                              "Método de pago",
-                                              turnoDetalle.metodo_pago ||
-                                                  "No especificado",
-                                          ],
-                                          [
-                                              "Estado del pago",
-                                              turnoDetalle.pago_estado ||
-                                                  "Sin pago",
-                                          ],
-                                          [
-                                              "Importe",
-                                              new Intl.NumberFormat("es-AR", {
-                                                  style: "currency",
-                                                  currency: "ARS",
-                                                  maximumFractionDigits: 0,
-                                              }).format(
-                                                  Number(
-                                                      turnoDetalle.precio_cobrado ||
-                                                          0
-                                                  )
-                                              ),
-                                          ],
-                                          [
-                                              "Notas",
-                                              turnoDetalle.notas || "Sin notas",
-                                          ],
-                                      ]
-                                ).map(([label, value], i) => (
-                                    <div
-                                        key={label}
-                                        style={{
-                                            display: "grid",
-                                            gridTemplateColumns:
-                                                "minmax(110px,.7fr) 1.3fr",
-                                            gap: 12,
-                                            padding: "11px 13px",
-                                            borderTop: i
-                                                ? "1px solid #eef1f5"
-                                                : "none",
-                                            fontSize: 13,
-                                        }}
-                                    >
-                                        <span style={{ color: "#8491a3" }}>
-                                            {label}
-                                        </span>
-                                        <span
-                                            style={{
-                                                color: "#334155",
-                                                fontWeight: 600,
-                                                overflowWrap: "anywhere",
-                                            }}
-                                        >
-                                            {value}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                            <BookingReceipt turno={{ ...turnoDetalle, slug }} />
-                            {turnoDetalle.telefono &&
-                                turnoDetalle.tipo_cobro === "sena" && (
-                                    <div
-                                        style={{
-                                            ...card,
-                                            marginTop: 12,
-                                            padding: 13,
-                                        }}
-                                    >
-                                        <div
-                                            style={{
-                                                fontWeight: 700,
-                                                fontSize: 13,
-                                                marginBottom: 8,
-                                            }}
-                                        >
-                                            Seña y saldo
-                                        </div>
-                                        <div
-                                            style={{ display: "grid", gap: 6 }}
-                                        >
-                                            <div
-                                                style={{
-                                                    display: "flex",
-                                                    justifyContent:
-                                                        "space-between",
-                                                    gap: 10,
-                                                    fontSize: 12,
-                                                }}
-                                            >
-                                                <span
-                                                    style={{ color: "#64748b" }}
-                                                >
-                                                    Seña{" "}
-                                                    {Number(
-                                                        turnoDetalle.porcentaje_sena ||
-                                                            30
-                                                    )}
-                                                    %
-                                                </span>
-                                                <strong>
-                                                    {TurnitsDashboard_money(
-                                                        Number(
-                                                            turnoDetalle.monto_pagado ||
-                                                                Math.round(
-                                                                    (Number(
-                                                                        turnoDetalle.precio_cobrado ||
-                                                                            0
-                                                                    ) *
-                                                                        Number(
-                                                                            turnoDetalle.porcentaje_sena ||
-                                                                                30
-                                                                        )) /
-                                                                        100
-                                                                )
-                                                        )
-                                                    )}
-                                                </strong>
-                                            </div>
-                                            <div
-                                                style={{
-                                                    display: "flex",
-                                                    justifyContent:
-                                                        "space-between",
-                                                    gap: 10,
-                                                    fontSize: 12,
-                                                }}
-                                            >
-                                                <span
-                                                    style={{ color: "#64748b" }}
-                                                >
-                                                    Falta abonar
-                                                </span>
-                                                <strong>
-                                                    {TurnitsDashboard_money(
-                                                        Math.max(
-                                                            Number(
-                                                                turnoDetalle.precio_cobrado ||
-                                                                    0
-                                                            ) -
-                                                                Number(
-                                                                    turnoDetalle.monto_pagado ||
-                                                                        Math.round(
-                                                                            (Number(
-                                                                                turnoDetalle.precio_cobrado ||
-                                                                                    0
-                                                                            ) *
-                                                                                Number(
-                                                                                    turnoDetalle.porcentaje_sena ||
-                                                                                        30
-                                                                                )) /
-                                                                                100
-                                                                        )
-                                                                ),
-                                                            0
-                                                        )
-                                                    )}
-                                                </strong>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-                            {turnoDetalle.telefono &&
-                                turnoDetalle.metodo_pago ===
-                                    "transferencia" && (
-                                    <div
-                                        style={{
-                                            ...card,
-                                            marginTop: 12,
-                                            padding: 13,
-                                        }}
-                                    >
-                                        <div
-                                            style={{
-                                                fontWeight: 700,
-                                                fontSize: 13,
-                                                marginBottom: 8,
-                                            }}
-                                        >
-                                            Comprobante de transferencia
-                                        </div>
-                                        {comprobanteEmpleado.loading ? (
-                                            <InlineLoading label="Cargando comprobante…" />
-                                        ) : comprobanteEmpleado.error ? (
-                                            <div
-                                                style={{
-                                                    color: "#b91c1c",
-                                                    fontSize: 12,
-                                                }}
-                                            >
-                                                {comprobanteEmpleado.error}
-                                            </div>
-                                        ) : comprobanteEmpleado.url ? (
-                                            <a
-                                                href={comprobanteEmpleado.url}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                style={{
-                                                    color: accentColor,
-                                                    fontSize: 13,
-                                                    fontWeight: 700,
-                                                }}
-                                            >
-                                                Abrir comprobante
-                                            </a>
-                                        ) : (
-                                            <div
-                                                style={{
-                                                    color: "#8491a3",
-                                                    fontSize: 12,
-                                                }}
-                                            >
-                                                {turnoDetalle.tiene_comprobante
-                                                    ? "No se pudo mostrar el comprobante."
-                                                    : "No hay comprobante adjunto."}
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            {(turnoDetalle.telefono || turnoDetalle.email) &&
-                                Array.isArray(turnoDetalle.extras) &&
-                                turnoDetalle.extras.length > 0 && (
-                                    <div style={{ marginTop: 14, ...card }}>
-                                        <div
-                                            style={{
-                                                color: "#64748b",
-                                                fontSize: 12,
-                                                marginBottom: 8,
-                                            }}
-                                        >
-                                            Extras
-                                        </div>
-                                        {turnoDetalle.extras.map(
-                                            (extra: any, i: number) => (
-                                                <div
-                                                    key={i}
-                                                    style={{
-                                                        fontSize: 13,
-                                                        color: "#334155",
-                                                        padding: "3px 0",
-                                                    }}
-                                                >
-                                                    {typeof extra === "string"
-                                                        ? extra
-                                                        : extra.nombre ||
-                                                          extra.name ||
-                                                          "Extra"}
-                                                </div>
-                                            )
-                                        )}
-                                    </div>
-                                )}
-                            {turnoDetalle.telefono &&
-                                turnoDetalle.estado === "pendiente" &&
-                                ["transferencia", "efectivo"].includes(
-                                    turnoDetalle.metodo_pago
-                                ) && (
-                                    <div
-                                        style={{
-                                            display: "grid",
-                                            gridTemplateColumns: "1fr 1fr",
-                                            gap: 9,
-                                            marginTop: 16,
-                                        }}
-                                    >
-                                        <button
-                                            type="button"
-                                            disabled={aprobandoTurno}
-                                            onClick={() =>
-                                                rechazarTurnoEmpleado(
-                                                    turnoDetalle
-                                                )
-                                            }
-                                            style={{
-                                                border: "1px solid #fecaca",
-                                                borderRadius: 12,
-                                                padding: "12px 10px",
-                                                background: "#fff7f7",
-                                                color: "#b91c1c",
-                                                fontWeight: 700,
-                                                fontSize: 13,
-                                                cursor: aprobandoTurno
-                                                    ? "wait"
-                                                    : "pointer",
-                                            }}
-                                        >
-                                            Rechazar
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={aprobandoTurno}
-                                            onClick={() =>
-                                                aprobarTurnoEmpleado(
-                                                    turnoDetalle
-                                                )
-                                            }
-                                            style={{
-                                                border: 0,
-                                                borderRadius: 12,
-                                                padding: "12px 10px",
-                                                background: accentColor,
-                                                color: "#fff",
-                                                fontWeight: 750,
-                                                fontSize: 13,
-                                                cursor: aprobandoTurno
-                                                    ? "wait"
-                                                    : "pointer",
-                                                opacity: aprobandoTurno
-                                                    ? 0.65
-                                                    : 1,
-                                            }}
-                                        >
-                                            {aprobandoTurno
-                                                ? "Procesando…"
-                                                : "Aprobar turno"}
-                                        </button>
-                                    </div>
-                                )}
-                        </motion.section>
-                    </motion.div>
-                )}
-            </AnimatePresence>
             {isMobile && (
                 <>
                     <div
@@ -1810,122 +701,30 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                                 onClick={() => navegarA("inicio")}
                                 navIconos={navIconos}
                             />
-                            <BottomNavIcon
+                            {puedeServicios && <BottomNavIcon
                                 id="servicios"
                                 active={tab === "servicios"}
                                 accentColor={accentColor}
-                                onClick={() => navegarA("servicios")}
+                                onClick={() => { setMenuExpandido("servicios"); setMenuMobileAbierto(true) }}
                                 navIconos={navIconos}
-                            />
+                            />}
                             <BottomNavIcon
                                 id="agenda"
                                 active={tab === "agenda"}
                                 accentColor={accentColor}
-                                onClick={() => navegarA("agenda")}
+                                onClick={() => { setMenuExpandido("agenda"); setMenuMobileAbierto(true) }}
                                 navIconos={navIconos}
                             />
                             <BottomNavMore
+                                label="Más opciones"
                                 onClick={() => setMenuMobileAbierto(true)}
                             />
                         </div>
                     </div>
-                    <AnimatePresence>
-                        {menuMobileAbierto && (
-                            <motion.div
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                onClick={() => setMenuMobileAbierto(false)}
-                                style={{
-                                    position: "fixed",
-                                    inset: 0,
-                                    zIndex: 100,
-                                    background: "rgba(15,23,42,.45)",
-                                    display: "flex",
-                                    alignItems: "flex-end",
-                                }}
-                            >
-                                <motion.div
-                                    initial={{ y: "100%" }}
-                                    animate={{ y: 0 }}
-                                    exit={{ y: "100%" }}
-                                    transition={{
-                                        type: "spring",
-                                        stiffness: 340,
-                                        damping: 34,
-                                    }}
-                                    onClick={(e) => e.stopPropagation()}
-                                    style={
-                                        {
-                                            width: "100%",
-                                            maxHeight: "78svh",
-                                            overflowY: "auto",
-                                            position: "relative",
-                                            background:
-                                                "linear-gradient(180deg,#fbfcff 0%,#f6f7fb 100%)",
-                                            borderTopLeftRadius: 24,
-                                            borderTopRightRadius: 24,
-                                            padding:
-                                                "10px 18px calc(28px + env(safe-area-inset-bottom,0px))",
-                                            boxSizing: "border-box",
-                                            "--accent": accentColor,
-                                        } as React.CSSProperties
-                                    }
-                                >
-                                    <AmbientOrbs accentColor={accentColor} />
-                                    <div
-                                        style={{
-                                            position: "relative",
-                                            width: 40,
-                                            height: 4,
-                                            borderRadius: 2,
-                                            background: "#e2e8f0",
-                                            margin: "6px auto 18px",
-                                        }}
-                                    />
-                                    <div
-                                        style={{
-                                            position: "relative",
-                                            marginBottom: 16,
-                                            paddingLeft: 4,
-                                        }}
-                                    >
-                                        <BrandMark
-                                            logoImage={props.logoImage}
-                                            logoText={
-                                                props.logoText || "turnits"
-                                            }
-                                            width={104}
-                                            height={52}
-                                        />
-                                    </div>
-                                    <div
-                                        style={{
-                                            position: "relative",
-                                            display: "grid",
-                                            gridTemplateColumns: "1fr 1fr",
-                                            gap: 4,
-                                        }}
-                                    >
-                                        {items.map((item) => (
-                                            <NavButton
-                                                key={item.id}
-                                                item={item}
-                                                active={tab === item.id}
-                                                accentColor={accentColor}
-                                                onClick={() => {
-                                                    navegarA(item.id as any)
-                                                    setMenuMobileAbierto(false)
-                                                }}
-                                                navIconos={navIconos}
-                                            />
-                                        ))}
-                                    </div>
-                                    <FooterEmpleado mobile />
-                                </motion.div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
+                    <MobilePanelMenu open={menuMobileAbierto} onClose={() => setMenuMobileAbierto(false)}
+                        logoImage={props.logoImage} logoText={props.logoText || "turnits"} accentColor={accentColor} footer={<FooterEmpleado mobile />}>
+                        {renderNavItems()}
+                    </MobilePanelMenu>
                 </>
             )}
             <NotificacionesFlotantes

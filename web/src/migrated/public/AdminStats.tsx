@@ -1,3 +1,4 @@
+import InternalMetrics from "./InternalMetrics"
 import { appConfig } from "../../config"
 import * as React from "react"
 
@@ -277,7 +278,7 @@ export default function AdminDashboard(props) {
                     acento="#6366F1"
                 />
                 <TarjetaKpi
-                    label="Negocios activos"
+                    label="Negocios habilitados"
                     valor={resumen?.negocios_activos ?? "—"}
                     acento="#22C55E"
                 />
@@ -302,6 +303,8 @@ export default function AdminDashboard(props) {
                     acento="#38BDF8"
                 />
             </div>
+
+            <InternalMetrics api={API_URL} token={getToken()} businesses={negocios} updated={ultimaActualizacion?.getTime() || 0} />
 
             {/* ── Dos columnas: turnos de hoy / últimos negocios ── */}
             <div style={styles.grillaDosColumnas}>

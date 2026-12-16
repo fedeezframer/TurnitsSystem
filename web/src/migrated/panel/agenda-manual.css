@@ -1,0 +1,96 @@
+.agenda-manual-dialog {
+    position: fixed;
+    --agenda-modal-top: max(16px, env(safe-area-inset-top));
+    --agenda-modal-bottom: max(16px, env(safe-area-inset-bottom));
+    inset: var(--agenda-modal-top) auto auto 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    width: min(460px, calc(100% - 32px));
+    max-width: none;
+    max-height: calc(100dvh - var(--agenda-modal-top) - var(--agenda-modal-bottom));
+    padding: 0;
+    border: 1px solid #e8e8e4;
+    border-radius: 22px;
+    background: #fff;
+    color: #181818;
+    box-shadow: 0 18px 50px rgba(18, 19, 26, 0.14);
+}
+.agenda-manual-dialog::backdrop {
+    background: rgba(18, 19, 26, 0.4);
+    backdrop-filter: blur(3px);
+}
+.agenda-manual-content {
+    padding: clamp(16px, 5vw, 26px);
+}
+.agenda-manual-content header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.agenda-manual-content h2 {
+    margin: 0;
+    font-size: 21px;
+}
+.agenda-manual-fields {
+    display: grid;
+    gap: 12px;
+}
+.agenda-manual-date { gap: 12px; }
+.agenda-manual-error {
+    color: #9b231b;
+}
+.agenda-manual-submit {
+    width: 100%;
+    margin-top: 16px;
+    padding: 12px;
+    border: 0;
+    border-radius: 12px;
+    color: white;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.agenda-manual-submit:disabled {
+    opacity: 0.65;
+    cursor: default;
+}
+.agenda-historial {
+    justify-content: flex-start;
+    margin-bottom: 12px;
+}
+
+.agenda-manual-payment {
+    min-width: 0;
+    margin: 10px 0 0;
+    padding: 10px 12px 12px;
+    display: grid;
+    gap: 10px;
+    border: 1px solid #dfe8dd;
+    border-radius: 12px;
+}
+.agenda-manual-payment small {
+    color: #536458;
+    line-height: 1.4;
+}
+
+.agenda-manual-custom {
+    overflow: hidden;
+}
+.agenda-manual-currency {
+    position: relative;
+    display: block;
+}
+.agenda-manual-currency > span {
+    position: absolute;
+    left: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    color: #666;
+    pointer-events: none;
+}

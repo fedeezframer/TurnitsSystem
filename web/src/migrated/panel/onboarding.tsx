@@ -1,5 +1,8 @@
+import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { appConfig } from "../../config"
+import { useSearchParams } from "react-router"
+import { loadQuoteMode } from "../../shared/agenda-mode"
 import * as React from "react"
 import {
     useState,
@@ -11,7 +14,16 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_INK, OnboardingNube_FONT_BODY, OnboardingNube_getSlug, safeLocalStorage, OnboardingNube_getToken, OnboardingNube_marcarVisto, safeLocalStorageSet, OnboardingNube_esperarToken, OnboardingNube_MSG_SIN_SESION, OnboardingNube_DIAS, MercadoPagoConexion_solicitarUrlOAuth, OnboardingNube_MUTED, OnboardingNube_FONT_DISPLAY, OnboardingNube_DURACIONES } from "./common"
-import { OnboardingNube_Fondo, OnboardingNube_Glass, OnboardingNube_Folio, OnboardingNube_Input } from "./cuenta"
+import { OnboardingNube_Input } from "./cuenta"
+import SetupArtwork, { type SetupStep } from "../../components/SetupArtwork"
+import "./onboarding.css"
+
+function OnboardingSetupCard({ step, children }: { step: SetupStep; children: React.ReactNode }) {
+    return <section className="tn-onb-card" data-step={step} aria-label="Configuración inicial">
+        <div className="tn-onb-art"><SetupArtwork step={step} /></div>
+        <div className="tn-onb-content">{children}</div>
+    </section>
+}
 
 function OnboardingNube_Chip({
     active,
@@ -53,11 +65,13 @@ function OnboardingNube_BotonPrincipal({
     onClick,
     disabled,
     loading,
+    mercadoPago = false,
 }: {
     children: React.ReactNode
     onClick: () => void
     disabled?: boolean
     loading?: boolean
+    mercadoPago?: boolean
 }) {
     return (
         <motion.button
@@ -68,21 +82,18 @@ function OnboardingNube_BotonPrincipal({
             style={{
                 width: "100%",
                 padding: "13px 16px",
-                borderRadius: 12,
-                border: "none",
+                borderRadius: 999,
+                border: mercadoPago ? "1px solid #b9dce9" : "none",
                 background:
                     disabled || loading
                         ? "rgba(18,19,26,0.25)"
-                        : OnboardingNube_ACCENT,
-                color: "#fff",
+                        : mercadoPago ? "#fff" : OnboardingNube_ACCENT,
+                color: mercadoPago ? "#063b74" : "#fff",
                 fontSize: 14.5,
-                fontWeight: 700,
+                fontWeight: 500,
                 cursor: disabled || loading ? "default" : "pointer",
                 fontFamily: OnboardingNube_FONT_BODY,
-                boxShadow:
-                    disabled || loading
-                        ? "none"
-                        : "0 8px 20px rgba(27,107,26,0.24)",
+                boxShadow: "none",
             }}
         >
             {loading ? "Guardando..." : children}
@@ -91,6 +102,8 @@ function OnboardingNube_BotonPrincipal({
 }
 
 function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
+    const [returnParams, setReturnParams] = useSearchParams()
+    const [mpReturn] = React.useState(() => returnParams.get("onboarding") === "mp" && ["mp_success", "mp_error"].includes(returnParams.get("status") || "") ? returnParams.get("status") : null)
     const api = (baseUrl || appConfig.apiUrl).replace(
         /\/+$/,
         ""
@@ -100,10 +113,6 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
         "cargando" | "paso" | "listo" | "oculto"
     >("cargando")
 
-    // Si la verificación tarda (server despertando, red lenta) el overlay
-    // "Preparando tu agenda..." deja de tapar el panel y se sigue
-    // verificando en segundo plano.
-    const [verificacionLenta, setVerificacionLenta] = React.useState(false)
 
     const [paso, setPaso] = React.useState(0)
     const [guardando, setGuardando] = React.useState(false)
@@ -112,10 +121,11 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
     const [tieneServicios, setTieneServicios] = React.useState(false)
     const [tieneHorarios, setTieneHorarios] = React.useState(false)
     const [metodoListo, setMetodoListo] = React.useState(false)
+    const [quoteMode, setQuoteMode] = React.useState(false)
 
-    const [plan, setPlan] = React.useState<"gratis" | "basico">("gratis")
+    const [plan, setPlan] = React.useState<"gratis" | "basico" | "premium">("gratis")
 
-    const esPremium = plan === "basico"
+    const esPremium = plan === "premium"
 
     const [svcNombre, setSvcNombre] = React.useState("")
     const [svcPrecio, setSvcPrecio] = React.useState("")
@@ -147,7 +157,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
             ? `onboarding_omitido_${slugParaFlag}`
             : "onboarding_omitido"
 
-        if (slugParaFlag && safeLocalStorage(claveOmitido) === "1") {
+        if (!mpReturn && slugParaFlag && safeLocalStorage(claveOmitido) === "1") {
             console.warn(
                 `[OnboardingNube] ⛔ localStorage['${claveOmitido}'] === '1' → ` +
                     "el tutorial se oculta sin más chequeos para esta cuenta. " +
@@ -180,10 +190,6 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
         let intento = 0
         let cancelado = false
         let timer: any = null
-
-        const lentoTimer = setTimeout(() => {
-            if (!cancelado) setVerificacionLenta(true)
-        }, 3500)
 
         const abandonar = (motivo: string) => {
             if (cancelado) return
@@ -237,7 +243,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
             }
 
             try {
-                const [settingsRes, serviciosRes] = await Promise.all([
+                const [settingsRes, serviciosRes, isQuoteMode] = await Promise.all([
                     fetchPanelRead(`${api}/settings/${slug}`, {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -250,6 +256,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                         },
                         cache: "no-cache",
                     }),
+                    loadQuoteMode(api, slug),
                 ])
                 if (cancelado) return
 
@@ -299,8 +306,9 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                 setTieneServicios(yaServicios)
                 setTieneHorarios(yaHorarios)
                 setMetodoListo(yaMetodo)
+                setQuoteMode(isQuoteMode)
                 setPlan(
-                    ["basico", "premium"].includes(s.plan) ? "basico" : "gratis"
+                    ["basico", "premium"].includes(s.plan) ? s.plan : "gratis"
                 )
 
                 // El tutorial es SOLO para cuentas nuevas. La señal de "cuenta ya
@@ -312,6 +320,25 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                 // exigía también el método de pago, y una cuenta vieja que cobra
                 // por transferencia o sin seña (mp_status desconectado y
                 // acepta_efectivo vacío) veía el tutorial en cada carga.
+                if (mpReturn) {
+                    setReturnParams(previous => {
+                        const next = new URLSearchParams(previous)
+                        next.delete("onboarding"); next.delete("status"); next.delete("reason")
+                        return next
+                    }, { replace: true })
+                    if (mpReturn === "mp_success" && s.mp_status === "Conectado" && yaServicios && (isQuoteMode || yaHorarios)) {
+                        OnboardingNube_marcarVisto(slug)
+                        setFase("listo")
+                        timer = setTimeout(() => { if (!cancelado) setFase("oculto") }, 1700)
+                        return
+                    }
+                    setErrorMsg(mpReturn === "mp_error"
+                        ? "La conexión no se completó. Tus servicios y horarios siguen guardados; podés volver a intentarlo."
+                        : "No pudimos confirmar la conexión con Mercado Pago. Volvé a intentarlo.")
+                    setPaso(!yaServicios ? 0 : isQuoteMode || yaHorarios ? (isQuoteMode ? 1 : 2) : 1)
+                    setFase("paso")
+                    return
+                }
                 if (yaServicios) {
                     console.log(
                         "[OnboardingNube] cuenta ya configurada → se oculta y no vuelve a mostrarse"
@@ -321,7 +348,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                     return
                 }
 
-                setPaso(!yaServicios ? 0 : !yaHorarios ? 1 : 2)
+                setPaso(isQuoteMode ? 0 : !yaServicios ? 0 : !yaHorarios ? 1 : 2)
 
                 setFase("paso")
             } catch (err) {
@@ -335,7 +362,6 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
         return () => {
             cancelado = true
             if (timer) clearTimeout(timer)
-            clearTimeout(lentoTimer)
         }
     }, [api])
 
@@ -343,10 +369,13 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
         if (fase === "oculto") onFinish?.()
     }, [fase])
 
+    const totalPasos = quoteMode ? 2 : 3
+    const pasoPago = quoteMode ? 1 : 2
+
     const avanzar = () => {
         setErrorMsg("")
 
-        if (paso < 2) {
+        if (paso < totalPasos - 1) {
             setPaso((p) => p + 1)
         } else {
             OnboardingNube_marcarVisto()
@@ -401,8 +430,8 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                     slug,
                     nombre: svcNombre.trim(),
                     descripcion: "",
-                    duracion: svcDuracion,
-                    precio: Number(svcPrecio) || 0,
+                    duracion: quoteMode ? 30 : svcDuracion,
+                    precio: quoteMode ? 0 : Number(svcPrecio) || 0,
                     capacidad: 1,
                     orden: 0,
                 }),
@@ -426,6 +455,15 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
     const guardarHorarios = async () => {
         if (diasSel.size === 0) {
             setErrorMsg("Elegí al menos un día")
+            return
+        }
+        if (!horaInicio || !horaFin || horaInicio >= horaFin) {
+            setErrorMsg("La hora de cierre tiene que ser posterior a la de apertura.")
+            return
+        }
+        if (Boolean(descansoInicio) !== Boolean(descansoFin) ||
+            (descansoInicio && descansoFin && (descansoInicio >= descansoFin || descansoInicio < horaInicio || descansoFin > horaFin))) {
+            setErrorMsg("Completá el inicio y el fin del descanso dentro de tu horario de atención, o dejá ambos vacíos.")
             return
         }
 
@@ -514,7 +552,9 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
             const authUrl = await MercadoPagoConexion_solicitarUrlOAuth(
                 api,
                 slug,
-                token
+                token,
+                false,
+                "onboarding"
             )
             window.location.href = authUrl
         } catch (e: any) {
@@ -562,10 +602,8 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
         setGuardando(false)
     }
 
-    if (fase === "oculto") return null
-
-    // Verificando en segundo plano: el panel queda usable (sin overlay).
-    if (fase === "cargando" && verificacionLenta) return null
+    // La verificación inicial corre detrás del panel, sin pantalla intermedia.
+    if (fase === "oculto" || fase === "cargando") return null
 
     return (
         <div
@@ -587,69 +625,8 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
             {/* Si la tarjeta es más alta que la pantalla (teclado abierto,
                 celulares chicos) se puede scrollear en vez de quedar
                 cortada arriba. "safe center" evita el corte del tope. */}
-            <style>{`
-.tn-onb-root{overflow-y:auto}
-@supports (align-items:safe center){.tn-onb-root{align-items:safe center !important}}
-.tn-onb-time-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;row-gap:10px;width:100%;min-width:0}
-.tn-onb-time-row>label{width:100%;max-width:100%;min-width:0}
-.tn-onb-time-row input[type=time]{display:block;width:calc(100% - 6px) !important;max-width:calc(100% - 6px) !important;min-width:0 !important;box-sizing:border-box;font-size:16px !important;padding:7px 4px !important;justify-self:start}
-@media (max-width:640px){
-.tn-onb-root{padding:60px 14px 24px !important}
-.tn-onb-glass{padding:26px 20px !important}
-}
-`}</style>
-            <OnboardingNube_Fondo />
-
-            {fase !== "listo" && fase !== "cargando" && (
-                <button
-                    onClick={omitirTodo}
-                    style={{
-                        position: "absolute",
-                        top: 20,
-                        right: 20,
-                        zIndex: 2,
-                        background: "transparent",
-                        border: "none",
-                        padding: "7px 4px",
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        color: OnboardingNube_MUTED,
-                        textDecoration: "underline",
-                        textUnderlineOffset: "3px",
-                        cursor: "pointer",
-                        fontFamily: OnboardingNube_FONT_BODY,
-                    }}
-                >
-                    Saltear por ahora
-                </button>
-            )}
 
             <AnimatePresence mode="wait">
-                {fase === "cargando" && (
-                    <motion.div
-                        key="cargando"
-                        initial={{
-                            opacity: 0,
-                        }}
-                        animate={{
-                            opacity: 1,
-                        }}
-                        exit={{
-                            opacity: 0,
-                        }}
-                        style={{
-                            position: "relative",
-                            zIndex: 1,
-                            fontSize: 13.5,
-                            fontWeight: 700,
-                            color: OnboardingNube_ACCENT,
-                            fontFamily: OnboardingNube_FONT_BODY,
-                        }}
-                    >
-                        Preparando tu agenda...
-                    </motion.div>
-                )}
-
                 {fase === "paso" && (
                     <motion.div
                         key={`paso-${paso}`}
@@ -672,54 +649,52 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                             duration: 0.28,
                             ease: "easeOut",
                         }}
+                        style={{
+                            width: "min(100%, 880px)",
+                            boxSizing: "border-box",
+                            margin: "0 auto",
+                        }}
                     >
-                        <OnboardingNube_Glass>
-                            <div
-                                style={{
-                                    textAlign: "left" as const,
-                                    marginBottom: 22,
-                                }}
+                        <OnboardingSetupCard step={paso === 0 ? "servicios" : paso === pasoPago ? "pagos" : "horarios"}>
+                            {paso > 0 && <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+                                <BackButton aria-label="Volver al paso anterior" onClick={() => { setErrorMsg(""); setPaso((p) => Math.max(0, p - 1)) }} />
+                            </div>}
+                            <button
+                                className="tn-onb-skip"
+                                onClick={omitirTodo}
                             >
-                                <OnboardingNube_Folio
-                                    total={3}
-                                    current={paso}
-                                />
-
-                                <div
-                                    style={{
-                                        fontFamily: OnboardingNube_FONT_DISPLAY,
-                                        fontSize: 22,
-                                        fontWeight: 700,
-                                        color: OnboardingNube_INK,
-                                        letterSpacing: "-0.01em",
-                                        marginTop: 10,
-                                        marginBottom: 6,
-                                    }}
-                                >
-                                    {paso === 0 && "Creá tu primer servicio"}
-
-                                    {paso === 1 && "Elegí tu disponibilidad"}
-
-                                    {paso === 2 && "¿Cómo te van a pagar?"}
+                                Seguir después desde Inicio
+                            </button>
+                            <div className="tn-onb-heading">
+                                <span className="tn-onb-eyebrow">TU AGENDA EMPIEZA ACÁ</span>
+                                <div className="tn-onb-progress" role="img" aria-label={`Paso ${paso + 1} de ${totalPasos}`}>
+                                    {Array.from({ length: totalPasos }, (_, index) => <span key={index} data-active={index <= paso} />)}
                                 </div>
 
-                                <div
-                                    style={{
-                                        fontSize: 13,
-                                        color: OnboardingNube_MUTED,
-                                        lineHeight: 1.45,
-                                    }}
-                                >
+                                <span className="tn-onb-step-label">Paso {paso + 1} de {totalPasos}</span>
+
+                                <h2 className="tn-onb-title">
+                                    {paso === 0 && (quoteMode ? "Mostrá qué trabajos realizás" : "Creá tu primer servicio")}
+
+                                    {paso === 1 && !quoteMode && "Elegí tu disponibilidad"}
+
+                                    {paso === pasoPago && (quoteMode ? "¿Cómo querés cobrar después?" : "Cómo confirman la reserva")}
+                                </h2>
+
+                                <div className="tn-onb-description">
                                     {paso === 0 &&
-                                        "Lo básico para que tus clientes puedan reservar. Después podés sumar más y editarlo."}
+                                        (quoteMode
+                                            ? "Creá una opción para que te encuentren en Browse. Cuando publiques tu perfil, van a poder consultarte por chat. El precio, el tiempo y el alcance se acuerdan en cada consulta."
+                                            : "Es lo que tus clientes van a elegir al reservar. Empezá con uno; después podés agregar más.")}
 
-                                    {paso === 1 &&
-                                        "Marcá los días que atendés y un horario — lo podés afinar más adelante."}
+                                    {paso === 1 && !quoteMode && "Marcá los días que atendés y un horario — lo podés afinar más adelante."}
 
-                                    {paso === 2 &&
-                                        (esPremium
-                                            ? "Conectá Mercado Pago o arrancá cobrando en efectivo, lo que prefieras ahora."
-                                            : "Conectá Mercado Pago para poder cobrarle a tus clientes al reservar.")}
+                                    {paso === pasoPago &&
+                                        (quoteMode
+                                            ? "Configurá Mercado Pago para ofrecer una seña o el pago acordado una vez que definan el trabajo."
+                                            : esPremium
+                                                ? "Conectá Mercado Pago o arrancá cobrando en efectivo, lo que prefieras ahora."
+                                                : "Conectá Mercado Pago. Después, en Pagos, elegí si pedís una seña o el pago total al reservar.")}
                                 </div>
                             </div>
 
@@ -732,24 +707,28 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                     }}
                                 >
                                     <OnboardingNube_Input
-                                        label="Nombre del servicio"
-                                        placeholder="Nombre del servicio"
+                                        label={quoteMode ? "Tipo de trabajo o servicio" : "Nombre del servicio"}
+                                        placeholder={quoteMode ? "Ej.: Tatuaje personalizado" : "Ej.: Corte de cabello"}
                                         value={svcNombre}
                                         onChange={(e: any) =>
                                             setSvcNombre(e.target.value)
                                         }
                                     />
 
-                                    <OnboardingNube_Input
-                                        label="Precio"
-                                        type="number"
-                                        prefix="$"
-                                        placeholder="0"
-                                        value={svcPrecio}
-                                        onChange={(e: any) =>
-                                            setSvcPrecio(e.target.value)
-                                        }
-                                    />
+                                    {quoteMode ? (
+                                        <div style={{ fontSize: 12.5, color: OnboardingNube_MUTED, lineHeight: 1.5, padding: "11px 13px", borderRadius: 10, background: "rgba(27,107,26,0.07)" }}>
+                                            No hace falta definir un precio ni una duración fijos. Vas a acordarlos con cada cliente por chat.
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <OnboardingNube_Input
+                                                label="Precio total del servicio"
+                                                type="number"
+                                                prefix="$"
+                                                placeholder="0"
+                                                value={svcPrecio}
+                                                onChange={(e: any) => setSvcPrecio(e.target.value)}
+                                            />
 
                                     <div>
                                         <span
@@ -761,7 +740,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                                 marginBottom: 6,
                                             }}
                                         >
-                                            Duración
+                                            Cuánto tiempo necesitás para atenderlo
                                         </span>
 
                                         <div
@@ -787,7 +766,9 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                                 )
                                             )}
                                         </div>
-                                    </div>
+                                            </div>
+                                        </>
+                                    )}
 
                                     {errorMsg && (
                                         <div
@@ -810,7 +791,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                 </div>
                             )}
 
-                            {paso === 1 && (
+                            {paso === 1 && !quoteMode && (
                                 <div
                                     style={{
                                         display: "flex",
@@ -874,7 +855,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                         </div>
                                     </div>
 
-                                    <div className="tn-onb-time-row">
+                                    <div className="tn-onb-time-row panel-date-time-row">
                                         <OnboardingNube_Input
                                             label="Desde"
                                             type="time"
@@ -921,7 +902,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                                 opcional
                                             </span>
                                         </div>
-                                        <div className="tn-onb-time-row">
+                                        <div className="tn-onb-time-row panel-date-time-row">
                                             <OnboardingNube_Input
                                                 label="Desde"
                                                 type="time"
@@ -969,7 +950,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                 </div>
                             )}
 
-                            {paso === 2 && (
+                            {paso === pasoPago && (
                                 <div
                                     style={{
                                         display: "flex",
@@ -979,8 +960,10 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                 >
                                     <OnboardingNube_BotonPrincipal
                                         onClick={conectarMercadoPago}
+                                        loading={guardando}
+                                        mercadoPago
                                     >
-                                        Conectar Mercado Pago
+                                        <span className="tn-onb-mp-button"><img src="/assets/mercado-pago.svg" alt="" />Conectar Mercado Pago</span>
                                     </OnboardingNube_BotonPrincipal>
 
                                     {esPremium && (
@@ -1033,7 +1016,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                         >
                                             Cobrar en efectivo o por
                                             transferencia está disponible en el
-                                            Plan Básico.
+                                            Plan Premium.
                                         </div>
                                     )}
 
@@ -1051,7 +1034,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                     )}
                                 </div>
                             )}
-                        </OnboardingNube_Glass>
+                        </OnboardingSetupCard>
                     </motion.div>
                 )}
 
@@ -1074,8 +1057,13 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                             duration: 0.3,
                             ease: "easeOut",
                         }}
+                        style={{
+                            width: "min(100%, 880px)",
+                            boxSizing: "border-box",
+                            margin: "0 auto",
+                        }}
                     >
-                        <OnboardingNube_Glass>
+                        <OnboardingSetupCard step="horarios">
                             <div
                                 style={{
                                     textAlign: "center" as const,
@@ -1119,7 +1107,7 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                         marginBottom: 4,
                                     }}
                                 >
-                                    ¡Tu agenda ya está lista!
+                                    {quoteMode ? "Configuración de consultas guardada" : "Configuración guardada"}
                                 </div>
 
                                 <div
@@ -1128,10 +1116,12 @@ function OnboardingNube({ baseUrl, accentColor, mpClientId, onFinish }: any) {
                                         color: OnboardingNube_MUTED,
                                     }}
                                 >
-                                    Ya podés empezar a recibir turnos.
+                                    {quoteMode
+                                        ? "Tus clientes podrán contarte qué necesitan. Acordá el alcance, el precio, el tiempo y la fecha por chat."
+                                        : "En Inicio podés revisar lo que falta, abrir tu agenda y copiar el enlace para tus clientes."}
                                 </div>
                             </div>
-                        </OnboardingNube_Glass>
+                        </OnboardingSetupCard>
                     </motion.div>
                 )}
             </AnimatePresence>

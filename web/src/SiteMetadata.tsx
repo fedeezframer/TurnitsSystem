@@ -15,11 +15,10 @@ export default function SiteMetadata() {
   const { pathname } = useLocation()
   useEffect(() => {
     const path = pathname === "/" ? "/" : pathname.replace(/\/$/, "")
-    if (path === "/panel-lab/turnits" || /^\/panel(?:\/|$|-test$)/.test(path)) document.title = "Turnits | Panel"
+    if (/^\/panel(?:\/|$|-test$)/.test(path)) document.title = "Turnits | Panel"
     else if (/^\/agenda(?:\/|$|-test$)/.test(path)) document.title = "Turnits | Agendar turno"
     else if (path === "/registro" || path === "/register") document.title = "Turnits | Registro"
     else if (path === "/browse") document.title = "Turnits | Browse"
-    else if (path === "/landing-lab") document.title = "Turnits | Gestión de negocios"
     else document.title = "Turnits | Agenda online"
     const canonicalPath = publicPages[path] || (/^\/agenda\/[^/]+$/.test(path) ? path : null)
     let robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')

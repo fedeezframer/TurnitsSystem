@@ -101,7 +101,7 @@ export default function BrowseCalendar({ today, appointments, businesses, onDeta
             <div className="browse-calendar-business"><span className="browse-calendar-avatar">{business?.foto_perfil_url ? <img src={business.foto_perfil_url} alt=""/> : (business?.nombre || t.slug || "T").slice(0, 1).toUpperCase()}</span><span>{business?.nombre || t.slug}</span></div>
             <h3>{t.servicio_nombre}</h3>
             {t.equipo_nombre && <p>Con {t.equipo_nombre}</p>}
-            <button disabled={busy} onClick={() => onDetails(t)} aria-label={"Ver detalles de " + t.servicio_nombre + " a las " + String(t.hora).slice(0, 5)}>Ver detalles<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+            <button disabled={busy} onClick={() => onDetails(t)} aria-label={"Ver detalles de " + t.servicio_nombre + " a las " + String(t.hora).slice(0, 5)}>Ver detalles<span className="browse-calendar-details-arrow" aria-hidden="true" /></button>
           </div>
         </article>;
       })}</div> : <div className="browse-calendar-empty-day">

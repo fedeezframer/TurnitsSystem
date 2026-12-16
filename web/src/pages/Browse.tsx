@@ -1,4 +1,7 @@
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { OverlayFade } from "../components/OverlayFade"
 import * as React from "react";
+import { PASSWORD_MIN_LENGTH } from "../shared/password-policy.js";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { appConfig } from "../config";
 import { useStartupLoading } from "../components/BrandPreloader";
@@ -6,18 +9,23 @@ import { ACCOUNT_CATEGORIES } from "../shared/categories.js";
 import { consumerHeaders } from "../shared/consumer-session";
 import BrowseCalendar from "./BrowseCalendar";
 import BookingReceipt from "../components/BookingReceipt";
+import Consultations from "./Consultations";
 import { BusinessFavoritesProvider, FavoriteButton, useBusinessFavorites } from "../components/BusinessFavorites";
 import { recommendServices } from "../shared/recommendations.js";
+import { messagePreview } from "../shared/consultations.js";
 import BrowseFlame from "./BrowseFlame";
-import LoadingRunner from "../components/LoadingRunner";
+import { ChatIcon } from "../components/ChatChrome";
+import LoadingRunner, { InlineLoading } from "../components/LoadingRunner";
 import "./Browse.css";
+import "../migrated/panel/design-refresh.css";
 
-type View = "inicio" | "ofertas" | "agenda" | "buscar" | "coins" | "perfil";
+type View = "inicio" | "ofertas" | "agenda" | "buscar" | "mensajes" | "coins" | "perfil";
 const NAV_LABELS = {
   inicio: "Inicio",
   ofertas: "Ofertas",
   agenda: "Tu agenda",
   buscar: "Buscar",
+  mensajes: "Mensajes",
 };
 const PROVIDED_ICONS: Record<string, string> = {
   inicio: "bx_home.svg",
@@ -120,6 +128,7 @@ export function BrowseIcon({
         <path d="M10 3H3v18h7m5-5 5-4-5-4m-8 4h13" />
       </>
     ),
+    mensajes: <><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 10h8M8 13.5h5"/></>,
   };
   return (
     <svg
@@ -198,9 +207,9 @@ function Card({ item, location, onReserve, kind = "servicio" }: any) {
         <Avatar name={n?.nombre} src={n?.foto_perfil_url} />
         <Link
           className="browse-card-profile"
-          to={`/perfil/${encodeURIComponent(s.slug)}`}
+          to={`/${encodeURIComponent(s.slug)}`}
         >
-          Ver Perfil
+          Ver negocio
         </Link>
         {kind === "offer" && (
           <span className="browse-card-fire">
@@ -218,7 +227,7 @@ function Card({ item, location, onReserve, kind = "servicio" }: any) {
           {kind === "offer" && <b className="browse-time">{item.hora}hs</b>}
         </div>
         <div className="browse-card-footer">
-          <div className="browse-card-price">
+          <div className={`browse-card-price${appConfig.quoteBookingEnabled && n?.modo_agenda === "presupuesto" ? " browse-card-price-quote" : ""}`}>
             {appConfig.quoteBookingEnabled && n?.modo_agenda === "presupuesto" ? "A presupuestar" : kind === "reward" ? (
               <>
                 {item.tipo === "producto"
@@ -247,9 +256,9 @@ function Card({ item, location, onReserve, kind = "servicio" }: any) {
             {kind === "servicio" ? (
               <Link
                 className="browse-pill"
-                to={appConfig.quoteBookingEnabled && n?.modo_agenda === "presupuesto" ? `/consultas?servicio_id=${encodeURIComponent(s.id)}` : `/agenda/${encodeURIComponent(s.slug)}?${new URLSearchParams({servicio_id:s.id,...(s.sucursal_id?{sucursal_id:s.sucursal_id}:{})})}`}
+                to={`/agenda/${encodeURIComponent(s.slug)}?${new URLSearchParams({servicio_id:s.id,...(s.sucursal_id?{sucursal_id:s.sucursal_id}:{})})}`}
               >
-                {appConfig.quoteBookingEnabled && n?.modo_agenda === "presupuesto" ? "Consultar" : "Reservar"}
+                Reservar
               </Link>
             ) : (
               <button
@@ -279,30 +288,37 @@ function Card({ item, location, onReserve, kind = "servicio" }: any) {
     </article>
   );
 }
-function Modal({ title, children, onClose, busy = false }: any) {
+function Modal({ title, children, onClose, busy = false, sidePanel = false }: any) {
+  const reduceMotion = useReducedMotion();
+  const slide = sidePanel && !reduceMotion;
   const heading = React.useId(),
     ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    ref.current?.focus();
+    const dialog = ref.current;
+    (dialog?.querySelector<HTMLElement>("[data-initial-focus]") || dialog)?.focus();
     return () => {
       document.body.style.overflow = old;
       previous?.focus();
     };
   }, []);
   return (
-    <div
-      className="browse-overlay"
+    <OverlayFade
+      className={sidePanel ? "browse-overlay browse-overlay-side" : "browse-overlay"}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div
+      <motion.div
+        initial={slide ? { x: "100%" } : false}
+        animate={slide ? { x: 0 } : undefined}
+        exit={slide ? { x: "100%" } : undefined}
+        transition={{ duration: .24, ease: "easeInOut" }}
         ref={ref}
         tabIndex={-1}
-        className="browse-dialog"
+        className={sidePanel ? "browse-dialog browse-side-panel" : "browse-dialog"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={heading}
@@ -339,8 +355,8 @@ function Modal({ title, children, onClose, busy = false }: any) {
         </button>
         <h2 id={heading}>{title}</h2>
         {children}
-      </div>
-    </div>
+      </motion.div>
+    </OverlayFade>
   );
 }
 
@@ -354,6 +370,7 @@ function BrowseContent() {
       "ofertas",
       "agenda",
       "buscar",
+      "mensajes",
       "coins",
       "perfil",
     ].includes(rawView)
@@ -383,7 +400,10 @@ function BrowseContent() {
     [slots, setSlots] = React.useState<any[]>([]),
     [slotLoading, setSlotLoading] = React.useState(false),
     [form, setForm] = React.useState<any>({}),
-    [revision, setRevision] = React.useState(0);
+    [revision, setRevision] = React.useState(0),
+    [unreadMessages, setUnreadMessages] = React.useState(0),
+    [messageNotice, setMessageNotice] = React.useState<any>(null);
+  const previousUnread = React.useRef<Record<string, number> | null>(null);
   useStartupLoading(loading);
   React.useEffect(() => {
     try {
@@ -441,6 +461,47 @@ function BrowseContent() {
     },
     [navigate],
   );
+  const handleInboxChange = React.useCallback((items: any[]) => {
+    const next: Record<string, number> = Object.fromEntries(items.map(item => [item.id, Number(item.no_leidos) || 0]));
+    const previous = previousUnread.current;
+    const total = Object.values(next).reduce((sum, count) => sum + count, 0);
+    if (previous && view !== "mensajes") {
+      const incoming = items.find(item => Number(item.no_leidos) > (previous[item.id] || 0));
+      if (incoming) {
+        const name = incoming.interlocutor_nombre || incoming.slug, preview = messagePreview(incoming, false);
+        setMessageNotice({ id: incoming.id, name, preview });
+        if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
+          const notification = new Notification(name, { body: preview || "Te llegó un mensaje nuevo", tag: `turnits-message-${incoming.id}` });
+          notification.onclick = () => { window.focus(); setParams({ vista: "mensajes", id: incoming.id }); notification.close(); };
+        }
+      }
+    }
+    previousUnread.current = next;
+    setUnreadMessages(total);
+  }, [setParams, view]);
+  React.useEffect(() => {
+    if (!appConfig.quoteBookingEnabled || view === "mensajes" || !consumerHeaders().Authorization) return;
+    const controller = new AbortController();
+    let active = true, pending = false;
+    const refresh = () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      api("/browse/consultas", { signal: controller.signal })
+        .then(data => { if (active) handleInboxChange(data.consultas || []); })
+        .catch(() => {})
+        .finally(() => { pending = false; });
+    };
+    const visible = () => { if (!document.hidden) refresh(); };
+    void refresh();
+    const timer = window.setInterval(refresh, 12000);
+    document.addEventListener("visibilitychange", visible);
+    return () => { active = false; controller.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
+  }, [api, handleInboxChange, view]);
+  React.useEffect(() => {
+    if (!messageNotice) return;
+    const timer = window.setTimeout(() => setMessageNotice(null), 5500);
+    return () => window.clearTimeout(timer);
+  }, [messageNotice]);
   React.useEffect(() => {
     document.title = "Turnits | Browse";
     return () => {
@@ -448,11 +509,19 @@ function BrowseContent() {
     };
   }, []);
   React.useEffect(() => {
+    if (view === "mensajes") {
+      setLoading(false);
+      setError("");
+      return;
+    }
     if (!consumerHeaders().Authorization) {
-      navigate("/login?tipo=usuario", { replace: true });
+      const loginParams = new URLSearchParams({ tipo: "usuario" });
+      if (window.location.search) loginParams.set("volver", `${window.location.pathname}${window.location.search}`);
+      navigate(`/login?${loginParams}`, { replace: true });
       return;
     }
     const controller = new AbortController();
+    setLoading(true);
     setError("");
     Promise.all([
       api("/browse/catalogo", { signal: controller.signal }),
@@ -469,7 +538,7 @@ function BrowseContent() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [api, navigate, revision]);
+  }, [api, navigate, revision, view]);
   React.useEffect(() => {
     if (view !== "ofertas") return;
     let active = true;
@@ -552,7 +621,10 @@ function BrowseContent() {
   const logout = () => {
     [
       "access_token",
+      "user_token",
+      "token",
       "auth_token",
+      "turnits_token",
       "user_slug",
       "auth_slug",
       "account_type",
@@ -630,7 +702,7 @@ function BrowseContent() {
     </label>
   );
   const status = loading ? (
-    <LoadingRunner variant="waiting" label="Cargando tu espacio" />
+    <LoadingRunner label="Cargando tu espacio" />
   ) : error ? (
     <div className="browse-empty" role="alert">
       {error}
@@ -650,7 +722,7 @@ function BrowseContent() {
     navigate(`/agenda/${encodeURIComponent(item.slug)}?${params}`);
   };
   return (
-    <div className="browse">
+    <div className={`browse${view === "mensajes" && params.get("id") ? " browse-chat-active" : ""}`}>
       <header className="browse-header">
         <Link
           to="/browse"
@@ -684,6 +756,16 @@ function BrowseContent() {
           ))}
         </nav>
         <div className="browse-header-actions">
+          {appConfig.quoteBookingEnabled && <button
+            aria-label={unreadMessages ? `Mensajes, ${unreadMessages} sin leer` : "Mensajes"}
+            aria-current={view === "mensajes" ? "page" : undefined}
+            className={`browse-messages-action${view === "mensajes" ? " selected" : ""}`}
+            onClick={() => changeView(view === "mensajes" ? "inicio" : "mensajes")}
+          >
+            <ChatIcon name="chat" size={25} />
+            <span className="browse-header-label">Mensajes</span>
+            {unreadMessages > 0 && <b aria-hidden="true">{unreadMessages > 99 ? "99+" : unreadMessages}</b>}
+          </button>}
           <button
             aria-label="T-Coins"
             className={view === "coins" ? "selected" : ""}
@@ -703,6 +785,7 @@ function BrowseContent() {
         </div>
       </header>
       <main key={view} className={`browse-main browse-view-${view}`}>
+        {view === "mensajes" ? <Consultations embedded="browse" onInboxChange={handleInboxChange} /> : <>
         {status}
         {!status && (
           <>
@@ -713,7 +796,6 @@ function BrowseContent() {
                   <h1>¡Hola, {me?.perfil?.nombre_persona || "bienvenido"}!</h1>
                   <p>Explorá los servicios y ofertas de hoy</p>
                 </section>
-                {appConfig.quoteBookingEnabled && <Link to="/consultas">Mis consultas y presupuestos</Link>}
                 <div className="browse-home-layout">
                   {recent && recentService ? (
                     <article className="browse-last-visit">
@@ -738,8 +820,8 @@ function BrowseContent() {
                         {recentService.nombre}
                       </span>
                       <div>
-                        ¿Cómo te fue en {recentService.negocio.nombre}?
-                        <p>Las reseñas estarán disponibles próximamente.</p>
+                        Volvé a visitar {recentService.negocio.nombre}
+                        <p><Link to={`/${encodeURIComponent(recentService.slug)}`}>Ver negocio</Link></p>
                       </div>
                     </article>
                   ) : (
@@ -856,11 +938,11 @@ function BrowseContent() {
                 <section className="browse-favorites" aria-labelledby="browse-favorites-title">
                   <h2 id="browse-favorites-title">Tus negocios favoritos</h2>
                   <p>Solo vos podés ver tu lista.</p>
-                  {favorites.loading ? <p role="status">Cargando favoritos…</p> : favorites.error ? <p role="alert">{favorites.error} <button type="button" onClick={favorites.retry}>Reintentar</button></p> : (
+                  {favorites.loading ? <InlineLoading label="Cargando favoritos…" /> : favorites.error ? <p role="alert">{favorites.error} <button type="button" onClick={favorites.retry}>Reintentar</button></p> : (
                     <div className="browse-favorite-businesses">{favorites.favorites.map((slug: string) => {
                       const business = catalog.negocios.find((item: any) => item.slug === slug);
                       const name = business?.nombre || slug;
-                      return <article key={slug}><Avatar name={name} src={business?.foto_perfil_url} /><Link to={`/perfil/${encodeURIComponent(slug)}`}>{name}</Link><FavoriteButton slug={slug} name={name} /></article>;
+                      return <article key={slug}><Avatar name={name} src={business?.foto_perfil_url} /><Link to={`/${encodeURIComponent(slug)}`}>{name}</Link><FavoriteButton slug={slug} name={name} /></article>;
                     })}</div>
                   )}
                   {!favorites.loading && !favorites.error && !favorites.favorites.length && <p>Guardá los negocios que te gustan tocando el corazón.</p>}
@@ -961,7 +1043,7 @@ function BrowseContent() {
                   ¡Aprovechalos antes de que alguien más los reserve!
                 </p>
                 {offerError && <p role="alert">{offerError}</p>}
-                {offerLoading && !offers.length && <LoadingRunner variant="waiting" label="Cargando ofertas" />}
+                {offerLoading && !offers.length && <LoadingRunner label="Cargando ofertas" />}
                 <div className="browse-card-grid">
                   {nearbyOffers.map((o: any) => {
                     const s = catalog.servicios.find(
@@ -988,7 +1070,7 @@ function BrowseContent() {
                 {!offerLoading && !offerError && !offers.length && (
                   <Empty>
                     No hay ofertas activas ahora. Los descuentos aparecen en la
-                    última hora antes del cierre de reservas de cada horario.
+                    media hora anterior al cierre de reservas de cada horario.
                   </Empty>
                 )}
               </>
@@ -1077,7 +1159,7 @@ function BrowseContent() {
                   onDetails={(t: any) =>
                     act(async () => {
                       const d = await api("/browse/turnos/" + t.id);
-                      open({ type: "appointment", item: d.turno });
+                      open({ type: "appointment", item: d.turno, items: d.turnos });
                     })
                   }
                   onExplore={() => changeView("buscar")}
@@ -1094,7 +1176,7 @@ function BrowseContent() {
                           onClick={() =>
                             act(async () => {
                               const d = await api("/browse/turnos/" + t.id);
-                              open({ type: "appointment", item: d.turno });
+                              open({ type: "appointment", item: d.turno, items: d.turnos });
                             })
                           }
                         >
@@ -1152,43 +1234,28 @@ function BrowseContent() {
                   </div>
                 </section>
                 <div className="browse-profile-settings">
-                  <label>
-                    Correo electrónico
-                    <input value={me?.perfil?.email || ""} readOnly />
-                  </label>
-                  <label>
-                    Teléfono
-                    <input
-                      value={"+" + (me?.perfil?.telefono || "")}
-                      readOnly
-                    />
-                  </label>
-                  <button
-                    className="browse-profile-action"
-                    onClick={() => {
-                      open({ type: "profile" });
-                      setForm({
-                        ...me.perfil,
-                        telefono: "+" + me.perfil.telefono,
-                      });
-                    }}
-                  >
-                    Editar mis datos
-                    <BrowseIcon name="perfil" />
-                  </button>
+                  {[
+                    { field: "name", label: "Nombre y apellido", value: [me?.perfil?.nombre_persona, me?.perfil?.apellido].filter(Boolean).join(" ") },
+                    { field: "phone", label: "Teléfono", value: me?.perfil?.telefono ? "+" + me.perfil.telefono : "" },
+                    { field: "email", label: "Correo electrónico", value: me?.perfil?.email },
+                  ].map(({ field, label, value }) => (
+                    <button key={field} type="button" className="browse-profile-action browse-profile-field"
+                      aria-label={`Editar ${label.toLowerCase()}`}
+                      onClick={() => {
+                        if (field === "email") { open({ type: "email" }); return; }
+                        open({ type: "profile", field });
+                        setForm({ ...me.perfil, telefono: me.perfil.telefono ? "+" + me.perfil.telefono : "" });
+                      }}>
+                      <span><strong>{label}</strong><small>{value || "Sin completar"}</small></span>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m14 5 5 5M4 20l4-.8L20 7l-3-3L5 16l-1 4Z" /></svg>
+                    </button>
+                  ))}
                   <button
                     className="browse-profile-action"
                     onClick={() => open({ type: "password" })}
                   >
                     Cambiar contraseña
                     <BrowseIcon name="candado" />
-                  </button>
-                  <button
-                    className="browse-profile-action"
-                    onClick={() => open({ type: "email" })}
-                  >
-                    Cambiar correo electrónico
-                    <BrowseIcon name="correo" />
                   </button>
                   <button
                     className="browse-profile-action danger"
@@ -1217,16 +1284,28 @@ function BrowseContent() {
             {favorites.error && view !== "inicio" && <p role="alert" className="browse-error">{favorites.error} <button type="button" onClick={favorites.retry}>Reintentar favoritos</button></p>}
           </>
         )}
+        </>}
       </main>
-      {modal && (
+      {appConfig.quoteBookingEnabled && <>
+        {messageNotice && view !== "mensajes" && <div className="browse-message-notice" role="status">
+          <button type="button" className="browse-message-notice-open" onClick={() => { setParams({ vista: "mensajes", id: messageNotice.id }); setMessageNotice(null); }}>
+            <ChatIcon name="chat" size={18} />
+            <span><strong>{messageNotice.name}</strong><small>{messageNotice.preview || "Te llegó un mensaje nuevo"}</small></span>
+          </button>
+          <button type="button" className="browse-message-notice-close" aria-label="Cerrar notificación" onClick={() => setMessageNotice(null)}><ChatIcon name="close" size={16} /></button>
+        </div>}
+      </>}
+      <AnimatePresence mode="wait">{modal && (
         <Modal
+          key={modal.type + (modal.field || "")}
+          sidePanel={["appointment", "profile", "password", "email", "delete"].includes(modal.type)}
           title={
             {
               offer: "Reservá esta oferta",
               pay: "Completá tu reserva",
               reward: "Canjeá tus T-Coins",
               appointment: "Detalle del turno",
-              profile: "Editá tus datos",
+              profile: modal.field === "phone" ? "Número de teléfono" : "Nombre y apellido",
               password: "Cambiar contraseña",
               email: "Cambiar correo electrónico",
               delete: "Eliminar mi cuenta",
@@ -1327,14 +1406,14 @@ function BrowseContent() {
               </label>
               <label>
                 Horario
+                {slotLoading && <InlineLoading label="Cargando horarios…" />}
                 <select
+                  disabled={slotLoading}
                   value={form.hora || ""}
                   onChange={(e) => setForm({ ...form, hora: e.target.value })}
                 >
                   <option value="">
-                    {slotLoading
-                      ? "Cargando…"
-                      : slots.length
+                    {slotLoading || slots.length
                         ? "Elegí un horario"
                         : "No hay horarios disponibles"}
                   </option>
@@ -1379,7 +1458,11 @@ function BrowseContent() {
           )}
           {modal.type === "appointment" && (
             <>
-              <BookingReceipt turno={modal.item} />
+              <section className="browse-current-booking">
+                <span>Turno actual</span>
+                <strong>{modal.item.servicio_nombre || "Reserva"}</strong>
+                <p>{dateLabel(modal.item.fecha)} · {String(modal.item.hora || "").slice(0, 5)} hs</p>
+              </section>
               {modal.item.browse_tipo === "offer" &&
                 modal.item.estado === "pendiente" &&
                 Date.parse(modal.item.browse_cierre) > Date.now() && (
@@ -1391,14 +1474,24 @@ function BrowseContent() {
                   </button>
                 )}
               {modal.item.gestion_token &&
-                modal.item.estado !== "cancelado" && (
-                  <Link
-                    className="browse-pill browse-reschedule"
-                    to={`/reprogramar?turno_id=${modal.item.id}&slug=${encodeURIComponent(modal.item.slug)}&token=${encodeURIComponent(modal.item.gestion_token)}`}
-                  >
-                    Reprogramar turno
-                  </Link>
-                )}
+                ["confirmado", "pendiente"].includes(modal.item.estado) && (() => {
+                  const query = new URLSearchParams({
+                    turno_id: modal.item.id,
+                    slug: modal.item.slug,
+                    token: modal.item.gestion_token,
+                  });
+                  return (
+                    <div className="browse-appointment-actions">
+                      <Link className="browse-pill browse-cancel" to={`/reprogramar?${query}&accion=cancelar`}>
+                        Cancelar turno
+                      </Link>
+                      <Link className="browse-pill browse-reschedule" to={`/reprogramar?${query}&accion=reprogramar`}>
+                        Reprogramar turno
+                      </Link>
+                    </div>
+                  );
+                })()}
+              <BookingReceipt turno={modal.item} turnos={modal.items} />
             </>
           )}
           {["profile", "password", "email", "delete"].includes(modal.type) && (
@@ -1450,14 +1543,18 @@ function BrowseContent() {
             >
               {modal.type === "profile" ? (
                 <>
-                  {["nombre_persona", "apellido", "telefono"].map((key, i) => (
+                  {(modal.field === "phone" ? ["telefono"] : ["nombre_persona", "apellido"]).map((key, i) => (
                     <label key={key}>
-                      {["Nombre", "Apellido", "Teléfono internacional"][i]}
+                      {{ nombre_persona: "Nombre", apellido: "Apellido", telefono: "Teléfono internacional" }[key]}
                       <input
                         required
+                        data-initial-focus={i === 0 ? "" : undefined}
+                        type={key === "telefono" ? "tel" : "text"}
+                        inputMode={key === "telefono" ? "tel" : undefined}
+                        maxLength={key === "telefono" ? 16 : 80}
                         value={form[key] || ""}
                         onChange={(e) =>
-                          setForm({ ...form, [key]: e.target.value })
+                          setForm({ ...form, [key]: key === "telefono" ? e.target.value.replace(/(?!^\+)\D/g, "") : e.target.value })
                         }
                       />
                     </label>
@@ -1532,7 +1629,7 @@ function BrowseContent() {
                       Nueva contraseña
                       <input
                         required
-                        minLength={12}
+                        minLength={PASSWORD_MIN_LENGTH}
                         type="password"
                         autoComplete="new-password"
                         value={form.nueva || ""}
@@ -1566,7 +1663,7 @@ function BrowseContent() {
             </p>
           )}
         </Modal>
-      )}
+      )}</AnimatePresence>
     </div>
   );
 }

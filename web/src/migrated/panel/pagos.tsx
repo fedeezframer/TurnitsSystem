@@ -1,6 +1,7 @@
 import { MercadoPagoConexion_LinkIcon } from "./link-icon"
 import LoadingRunner from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
+import { useSearchParams } from "react-router"
 import * as React from "react"
 import {
     useState,
@@ -14,6 +15,7 @@ import { createPortal } from "react-dom"
 import { MercadoPagoConexion_cardBase, MercadoPagoConexion_globalCSS, Turnits_useElementWidth, MercadoPagoConexion_EstadoConexion, MercadoPagoConexion_MetodoPago, MercadoPagoConexion_DatosBancarios, MercadoPagoConexion_getSlug, MercadoPagoConexion_getToken, TurnitsGlobalSaveManager_get, Pagos_baselineDesdeSettings, MercadoPagoConexion_solicitarUrlOAuth, MercadoPagoConexion_emitPagosChanged, MercadoPagoConexion_CBU_REGEX, MercadoPagoConexion_ALIAS_REGEX, MercadoPagoConexion_inputStyle, ConfigPagos_cardBase, ConfigPagos_shimmerCSS, ConfigPagos_OpcionMetodoProps, ConfigPagos_getSlug, ConfigPagos_getToken, ConfigPagos_useContainerWidth, ConfigPagos_MetodoPago, ConfigPagos_SENA_MINIMA } from "./common"
 import { TurnitsPlanRequirement } from "./shared"
 import { UploadPlaceholderIcon } from "./inicio"
+import "./pagos.css"
 
 function MercadoPagoConexion_Skeleton() { return <LoadingRunner card size="compact" label="Cargando medios de pago…" /> }
 
@@ -115,7 +117,8 @@ const MercadoPagoConexion_MetodoCard = ({
 }) => (
     <div
         onClick={onClickCard}
-        className={onClickCard ? "pg-card-mp" : undefined}
+        className={`pg-method-card${onClickCard ? " pg-card-mp" : ""}`}
+        data-active={activo}
         style={{
             border: `1.5px solid ${
                 destacado
@@ -298,6 +301,8 @@ function MercadoPagoConexion(props: any) {
         kind: "success" | "error"
         text: string
     } | null>(null)
+    const [returnParams, setReturnParams] = useSearchParams()
+    const [oauthResult] = React.useState(() => returnParams.get("status"))
 
     const [plan, setPlan] = React.useState<"gratis" | "basico" | "premium">("gratis")
     const [esVip, setEsVip] = React.useState(false)
@@ -399,7 +404,7 @@ function MercadoPagoConexion(props: any) {
                     : "none"
                 const esPlanPremium = ["basico", "premium"].includes(s.plan)
                 const metodoEfectivo =
-                    esPlanPremium && mp === "none" ? "total" : mp
+                    !esPlanPremium && mp === "none" ? "total" : mp
                 setMetodoPago(metodoEfectivo)
                 if (metodoEfectivo !== "none")
                     setMetodoPreferido(metodoEfectivo)
@@ -425,7 +430,7 @@ function MercadoPagoConexion(props: any) {
                         )
                     )
                         setMetodoPago(
-                            esPlanPremium && pendiente.metodo_pago === "none"
+                            !esPlanPremium && pendiente.metodo_pago === "none"
                                 ? "total"
                                 : pendiente.metodo_pago
                         )
@@ -436,7 +441,7 @@ function MercadoPagoConexion(props: any) {
                     if (pendiente.datos_bancarios)
                         setDatosBancarios(pendiente.datos_bancarios)
                 }
-                if (esPlanPremium && mp === "none")
+                if (!esPlanPremium && mp === "none")
                     TurnitsGlobalSaveManager_get()?.markDirty?.("pagos", {
                         ...Pagos_baselineDesdeSettings(s),
                         ...(pendiente || {}),
@@ -459,27 +464,28 @@ function MercadoPagoConexion(props: any) {
     // ── Leer el resultado de la conexión OAuth ──────────────────
     React.useEffect(() => {
         if (typeof window === "undefined") return
-        const params = new URLSearchParams(window.location.search)
-        const status = params.get("status")
+        const status = oauthResult
         if (status === "mp_success" || status === "mp_error") {
-            if (status === "mp_success") {
-                setEstado("conectado")
-                setOauthNotice({
-                    kind: "success",
-                    text: "Mercado Pago quedó conectado correctamente.",
-                })
-            } else {
+            if (status === "mp_error") {
                 setOauthNotice({
                     kind: "error",
                     text: "Mercado Pago no pudo completar la conexión. Revisá que hayas autorizado el acceso e intentá nuevamente. Si Mercado Pago muestra un aviso de seguridad, el bloqueo debe resolverse desde la configuración de la aplicación o con soporte de Mercado Pago.",
                 })
             }
-            const url = new URL(window.location.href)
-            url.searchParams.delete("status")
-            url.searchParams.delete("reason")
-            window.history.replaceState({}, "", url.toString())
+            setReturnParams(previous => {
+                const next = new URLSearchParams(previous)
+                next.delete("status"); next.delete("reason")
+                return next
+            }, { replace: true })
         }
     }, [])
+
+    React.useEffect(() => {
+        if (oauthResult !== "mp_success" || loading) return
+        setOauthNotice(estado === "conectado"
+            ? { kind: "success", text: "Mercado Pago quedó conectado correctamente." }
+            : { kind: "error", text: "No pudimos confirmar la conexión. Tus cambios siguen guardados; volvé a intentarlo." })
+    }, [oauthResult, loading, estado])
 
     const handleConectar = async () => {
         const slug = MercadoPagoConexion_getSlug()
@@ -533,7 +539,7 @@ function MercadoPagoConexion(props: any) {
 
     // ── Toggle transferencia — solo local ─────────────────────
     const toggleTransferencia = () => {
-        if(plan !== "premium")return
+        if(plan === "gratis")return
         const nuevoValor = !aceptaTransferencia
         setAceptaTransferencia(nuevoValor)
         MercadoPagoConexion_emitPagosChanged({
@@ -543,7 +549,7 @@ function MercadoPagoConexion(props: any) {
 
     // ── Toggle efectivo — solo local ──────────────────────────
     const toggleEfectivo = () => {
-        if(plan !== "premium")return
+        if(plan === "gratis")return
         const nuevoValor = !aceptaEfectivo
         setAceptaEfectivo(nuevoValor)
         MercadoPagoConexion_emitPagosChanged({ acepta_efectivo: nuevoValor })
@@ -587,13 +593,14 @@ function MercadoPagoConexion(props: any) {
 
     return (
         <div
+            className="pagos-metodos-workspace"
             ref={containerRef}
             style={{ ...MercadoPagoConexion_cardBase, ...style }}
         >
             <style>{MercadoPagoConexion_globalCSS}</style>
 
             {/* ── Header ── */}
-            <div style={{ marginBottom: 18 }}>
+            <div className="pg-section-heading" style={{ marginBottom: 18 }}>
                 <div
                     style={{
                         fontSize: 16,
@@ -661,7 +668,7 @@ function MercadoPagoConexion(props: any) {
                             ? handleConectar
                             : undefined
                     }
-                    onToggle={conectado && !esPremium ? toggleMp : undefined}
+                    onToggle={conectado && plan !== "gratis" ? toggleMp : undefined}
                     accion={
                         (!employeeMode || allowPersonalAccount) ? (
                             <button
@@ -706,7 +713,7 @@ function MercadoPagoConexion(props: any) {
                             aceptaTransferencia ? "Activo" : "Desactivada"
                         }
                         color={transferenciaColor}
-                        locked={plan !== "premium"}
+                        locked={plan === "gratis"}
                         onToggle={toggleTransferencia}
                     >
                         {/* Datos bancarios — se cargan acá y se guardan con el
@@ -810,9 +817,6 @@ function MercadoPagoConexion(props: any) {
                                     ".", "_", "-").
                                 </span>
                             )}
-                            <span style={{ fontSize: 10.5, color: "#94a3b8" }}>
-                                Se guarda junto con el resto al tocar Guardar.
-                            </span>
                         </div>
                     </MercadoPagoConexion_MetodoCard>
                 }
@@ -827,7 +831,7 @@ function MercadoPagoConexion(props: any) {
                         activo={aceptaEfectivo}
                         estadoTexto={aceptaEfectivo ? "Activo" : "Desactivado"}
                         color={efectivoColor}
-                        locked={plan !== "premium"}
+                        locked={plan === "gratis"}
                         onToggle={toggleEfectivo}
                     />
                 }
@@ -868,7 +872,7 @@ function MercadoPagoConexion(props: any) {
                 </div>
             )}
 
-            {plan !== "premium" && (
+            {plan === "gratis" && (
                 <div
                     style={{
                         fontSize: 11.5,
@@ -876,8 +880,8 @@ function MercadoPagoConexion(props: any) {
                         lineHeight: 1.5,
                     }}
                 >
-                    En Gratis y Básico, los cobros son por Mercado Pago.
-                    Actualizá a Premium para sumar transferencia y efectivo.
+                    En Gratis, los cobros son por Mercado Pago.
+                    Con Básico o Premium también podés usar transferencia y efectivo.
                 </div>
             )}
         </div>
@@ -996,7 +1000,7 @@ function MercadoPagoConexion_CanvasPreview({
 function ConfigPagos_Skeleton() { return <LoadingRunner card size="compact" label="Cargando configuración de pagos…" /> }
 
 function ConfigPagos_PremiumBadge({label}: {label?: string} = {}) {
-    return <TurnitsPlanRequirement premiumOnly />
+    return <TurnitsPlanRequirement />
 }
 
 function ConfigPagos_OpcionMetodo({
@@ -1013,6 +1017,8 @@ function ConfigPagos_OpcionMetodo({
 }: ConfigPagos_OpcionMetodoProps) {
     return (
         <div
+            className="pg-charge-option"
+            data-active={activo}
             onClick={locked ? undefined : onClick}
             style={{
                 position: "relative",
@@ -1352,7 +1358,7 @@ function ConfigPagos(props: any) {
                 // Nadie queda sin Seña/Total marcado: "none" se muestra como
                 // Total (default). Si ya hay "sena" guardado se respeta.
                 let metodoHidratado =
-                    metodoRecibido === "none" ? "total" : metodoRecibido
+                    planRecibido === "gratis" && metodoRecibido === "none" ? "total" : metodoRecibido
                 setMetodo(metodoHidratado as ConfigPagos_MetodoPago)
 
                 setMpStatus(cfg.mp_status || "Desconectado")
@@ -1392,7 +1398,7 @@ function ConfigPagos(props: any) {
                         )
                     )
                         metodoHidratado =
-                            planRecibido === "basico" &&
+                            planRecibido === "gratis" &&
                             pendiente.metodo_pago === "none"
                                 ? "total"
                                 : pendiente.metodo_pago
@@ -1425,7 +1431,7 @@ function ConfigPagos(props: any) {
                 // Total como pendiente para que lo mostrado coincida con lo
                 // que realmente se cobra. Conserva transferencia/efectivo.
                 if (
-                    planRecibido === "basico" &&
+                    planRecibido === "gratis" &&
                     cfg.metodo_pago !== "sena" &&
                     cfg.metodo_pago !== "total"
                 )
@@ -1462,7 +1468,7 @@ function ConfigPagos(props: any) {
     if (loading) return <ConfigPagos_Skeleton />
 
     const elegirMetodo = (m: ConfigPagos_MetodoPago) => {
-        if (esPremium && m === "none") return
+        if (plan === "gratis" && m === "none") return
         metodoTocadoRef.current = true
         setMetodo(m)
         // Persiste la selección de inmediato y junto con el porcentaje que
@@ -1512,6 +1518,7 @@ function ConfigPagos(props: any) {
 
     return (
         <div
+            className="pagos-cobro-workspace"
             ref={containerRef}
             style={
                 {
@@ -1524,7 +1531,7 @@ function ConfigPagos(props: any) {
             <style>{ConfigPagos_shimmerCSS}</style>
 
             {/* Header */}
-            <div style={{ marginBottom: 16 }}>
+            <div className="pg-section-heading" style={{ marginBottom: 16 }}>
                 <div
                     style={{
                         fontSize: 16,
@@ -1782,18 +1789,6 @@ function ConfigPagos(props: any) {
                     <span style={{ fontSize: 11, color: "#ef4444" }}>
                         {error}
                     </span>
-                ) : savedOk ? (
-                    <motion.span
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        style={{
-                            fontSize: 11,
-                            color: "#22c55e",
-                            fontWeight: 600,
-                        }}
-                    >
-                        Guardado
-                    </motion.span>
                 ) : null}
             </div>
         </div>
@@ -1918,7 +1913,7 @@ function ConfigPagos_CanvasPreview({ accentColor }: { accentColor: string }) {
                                         {label}
                                     </span>
                                     {locked && (
-                                        <TurnitsPlanRequirement premiumOnly />
+                                        <TurnitsPlanRequirement />
                                     )}
                                     {!locked && tag && (
                                         <span

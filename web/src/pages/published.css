@@ -5,3 +5,33 @@
 .published-planes .turnits-coming-soon{font:12px/1.3 Inter,sans-serif;color:#64748b;margin:0;text-align:center}
 @media(max-width:480px){.published-planes .turnits-coming-soon{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.published-home *, .published-planes *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.published-planes #turnits-plan-catalog { flex: none; width: 100%; min-width: 0; }
+.turnits-public-plan-catalog { width: min(100%, 1120px); box-sizing: border-box; margin: 0 auto; padding: 12px clamp(16px, 3vw, 26px) 32px; font-family: Inter, system-ui, sans-serif; }
+.turnits-plan-owner-note { text-align: center; font-size: 14px; }
+.published-planes :is(#planes, #creditos) { scroll-margin-block-start: 86px; }
+.published-planes :is(#planes, #creditos):focus { outline: none; }
+.turnits-credits-access { margin: 28px auto 0; max-width: 520px; padding: 20px; border: 1px solid #cbe0cd; border-radius: 16px; text-align: center; }
+.turnits-credits-access h2 { margin: 0 0 8px; }
+.turnits-credits-access a { display: inline-block; margin-top: 8px; color: #176c20; text-decoration: underline; }
+
+.turnits-planes-heading {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    width: min(100%, 680px);
+    padding: clamp(24px, 5vw, 56px) 20px clamp(14px, 3vw, 30px);
+    color: #161f18;
+    text-align: center;
+}
+.turnits-planes-heading h1 {
+    margin: 0;
+    font: 700 clamp(40px, 6vw, 72px)/1.05 "Inter Display", Inter, system-ui, sans-serif;
+    letter-spacing: -.05em;
+}
+.turnits-planes-heading p {
+    max-width: 52ch;
+    margin: 0;
+    color: #566057;
+    font: clamp(14px, 1.5vw, 17px)/1.5 Inter, system-ui, sans-serif;
+}

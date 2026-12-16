@@ -1,25 +1,28 @@
+import { appConfig } from "../../config";
+import PanelEmptyState from "../../components/PanelEmptyState"
+import { AnimatePresence } from "framer-motion";
+import { OverlayFade } from "../../components/OverlayFade";
+import { BackButton } from "../../components/BackButton"
+import { confirmDeletion } from "../../components/confirmDeletion"
+import { LocationEditor } from "../../components/LocationEditor";
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { useBranchAdmin } from "../../components/BranchAdmin";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import {
   MenuFooter_getSlug,
   MenuFooter_getToken,
   TurnitsGlobalSaveManager_get,
 } from "./common";
 import { TeamManager, TeamManager_ServiciosVinculados } from "./equipo";
-import { TurnitsPlanRequirement } from "./shared";
+import { ServiciosManager_RowMenu } from "./servicios";
 import "./perfil.css";
-const LocationPicker = React.lazy(() =>
-  import("../../components/BranchMap").then((m) => ({
-    default: m.LocationPicker,
-  })),
-);
+const BranchMap = React.lazy(() => import("../../components/BranchMap").then((m) => ({ default: m.BranchMap })));
 import "./perfil-publico.css";
 import { SOCIAL_LINKS } from "../../shared/socials.js";
 import { perfilVacio, perfilDraft } from "../../shared/profile-draft";
 import { SocialProfileField } from "../../components/SocialProfileField";
 import { BusinessAvatar } from "../../components/BusinessAvatar";
-import type { IconShape } from "../../shared/appearance.js";
 
 export function NegocioIcon({
   kind = "sucursal",
@@ -76,10 +79,79 @@ async function request(url: string, options: RequestInit = {}) {
   return d;
 }
 export { perfilVacio } from "../../shared/profile-draft";
+type PublicationPost = (typeof perfilVacio.publicaciones)[string];
+const cropStyle = (post?: PublicationPost): React.CSSProperties => ({
+  objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`,
+  transform: `scale(${post?.zoom ?? 1})`,
+  transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`,
+});
+
+function PublicationEditor({ url, post, services, onApply, onClose }: {
+  url: string;
+  post: PublicationPost;
+  services: { id: string; nombre: string }[];
+  onApply: (post: PublicationPost) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = React.useState(post);
+  const drag = React.useRef<{ x: number; y: number; horizontal: number; vertical: number } | null>(null);
+  const clamp = (value: number) => Math.max(0, Math.min(100, value));
+  return createPortal(
+    <OverlayFade className="publicacion-overlay" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="publicacion-dialog" role="dialog" aria-modal="true" aria-label="Editar publicación">
+        <header><h2>Editar publicación</h2><BackButton aria-label="Volver" onClick={onClose} /></header>
+        <div className="publicacion-dialog-body">
+          <div className="publicacion-crop">
+            <div className="publicacion-crop-image" aria-label="Arrastrá la foto para ajustar el encuadre"
+              onPointerDown={(event) => { drag.current = { x: event.clientX, y: event.clientY, horizontal: draft.encuadre_x ?? 50, vertical: draft.encuadre_y ?? 50 }; event.currentTarget.setPointerCapture(event.pointerId); }}
+              onPointerMove={(event) => { const origin = drag.current; if (!origin) return; const rect = event.currentTarget.getBoundingClientRect(); setDraft((current) => ({ ...current, encuadre_x: clamp(origin.horizontal - (event.clientX - origin.x) * 100 / rect.width), encuadre_y: clamp(origin.vertical - (event.clientY - origin.y) * 100 / rect.height) })); }}
+              onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+              <img src={url} alt="Vista previa de la publicación" draggable={false} style={cropStyle(draft)} />
+            </div>
+            <label className="publicacion-zoom">Acercar foto<input type="range" min="1" max="2" step="0.05" value={draft.zoom ?? 1} onChange={(event) => setDraft((current) => ({ ...current, zoom: Number(event.target.value) }))} /></label>
+          </div>
+          <div className="publicacion-dialog-fields">
+            <label>Servicio<select value={draft.servicio_id} onChange={(event) => { const selected = services.find((service) => service.id === event.target.value); setDraft((current) => ({ ...current, servicio_id: selected?.id || "", servicio_nombre: selected?.nombre || "" })); }}><option value="">Elegí un servicio</option>{services.map((service) => <option key={service.id} value={service.id}>{service.nombre}</option>)}</select></label>
+            <label>Descripción<textarea maxLength={1500} rows={3} placeholder="Contá qué se ve en esta foto…" value={draft.descripcion} onChange={(event) => setDraft((current) => ({ ...current, descripcion: event.target.value }))} /></label>
+            <small>{draft.descripcion.length}/1500</small>
+          </div>
+        </div>
+        <footer><button type="button" onClick={() => onApply(draft)}>Listo</button></footer>
+      </section>
+    </OverlayFade>, document.body,
+  );
+}
+function UbicacionPerfil({api, slug}: {api:string; slug:string}) {
+  const [branches, setBranches] = React.useState<any[]>([]);
+  const [selected, setSelected] = React.useState("principal");
+  const [status, setStatus] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    setStatus(null);
+    fetch(`${api}/sucursales/${encodeURIComponent(slug)}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!result.success || !Array.isArray(result.sucursales)) throw new Error();
+        if (!controller.signal.aborted) { setBranches(result.sucursales.filter((s:any) => Number.isFinite(s.latitud) && Number.isFinite(s.longitud))); setStatus(""); }
+      }).catch(() => { if (!controller.signal.aborted) setStatus("No pudimos cargar el mapa."); });
+    return () => controller.abort();
+  }, [api, slug]);
+  const pins = branches.map((s:any) => ({ id:s.id, nombre: branches.length === 1 && s.id === "principal" ? "Local" : s.nombre, latitud:s.latitud, longitud:s.longitud }));
+  return <section className="perfil-ubicacion"><h3>Ubicación</h3>
+    {pins.length ? <React.Suspense fallback={<InlineLoading label="Cargando mapa…" />}>
+      <BranchMap pins={pins} selected={selected} onSelect={setSelected} label="Ubicaciones del negocio" />
+    </React.Suspense> : status === null ? <InlineLoading label="Cargando ubicaciones…" /> : <p className="negocio-muted" role="status">{status || "Configurá tu local en Sucursales para mostrarlo acá."}</p>}
+    {branches.length > 1 && <div className="perfil-sede-lista">{branches.map((s:any) => <button type="button" key={s.id} aria-pressed={selected === s.id} onClick={() => setSelected(s.id)}>{s.nombre}<small>{s.direccion}</small></button>)}</div>}
+  </section>;
+}
+
 export function PerfilNegocio({
   baseUrl,
   isMobile,
+  publicaciones = false,
 }: {
+  publicaciones?: boolean;
   baseUrl: string;
   isMobile: boolean;
 }) {
@@ -89,11 +161,13 @@ export function PerfilNegocio({
     [habilitado, setHabilitado] = React.useState(false),
     [redesHabilitadas, setRedesHabilitadas] = React.useState(false),
     [imagenesHabilitadas, setImagenesHabilitadas] = React.useState(false),
-    [formaIcono, setFormaIcono] = React.useState<IconShape>("original"),
     [loading, setLoading] = React.useState(true),
     [busy, setBusy] = React.useState(false),
     [uploading, setUploading] = React.useState(false),
     [uploadProgress, setUploadProgress] = React.useState(""),
+    [servicios, setServicios] = React.useState<{ id: string; nombre: string }[]>([]),
+    [editingUrl, setEditingUrl] = React.useState<string | null>(null),
+    [deleteUrl, setDeleteUrl] = React.useState<string | null>(null),
     [error, setError] = React.useState("");
   const draftRef = React.useRef(form);
   const capabilities = React.useRef({ redes: false, imagenes: false });
@@ -144,7 +218,6 @@ export function PerfilNegocio({
           setHabilitado(d.habilitado);
           setRedesHabilitadas(!!d.redes_habilitadas);
           setImagenesHabilitadas(!!d.imagenes_habilitadas);
-          setFormaIcono(d.tema?.forma_icono || "original");
         }
       })
       .catch((e) => alive && setError(e.message))
@@ -153,6 +226,12 @@ export function PerfilNegocio({
       alive = false;
     };
   }, [api, slug]);
+  React.useEffect(() => {
+    if (!publicaciones) return;
+    request(`${api}/admin/servicios/${slug}`)
+      .then((data) => setServicios((data.servicios || []).map((service: any) => ({ id: service.id, nombre: service.nombre }))))
+      .catch(() => setError("No pudimos cargar los servicios para las publicaciones."));
+  }, [api, slug, publicaciones]);
   React.useEffect(() => {
     const manager = TurnitsGlobalSaveManager_get();
     setBusy(!!manager?.isSaving());
@@ -178,6 +257,16 @@ export function PerfilNegocio({
   const change = (key: string, value: any) => {
     updateDraft((f) => ({ ...f, [key]: value }));
   };
+  const updatePost = (url: string, patch: Partial<(typeof form.publicaciones)[string]>) =>
+    updateDraft((f) => ({ ...f, publicaciones: { ...f.publicaciones, [url]: { servicio_id: "", servicio_nombre: "", descripcion: f.titulos_fotos[url] || "", ...f.publicaciones[url], ...patch } } }));
+  React.useEffect(() => {
+    if (!editingUrl) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setEditingUrl(null); };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = previous; };
+  }, [editingUrl]);
   const subir = async (
     e: React.ChangeEvent<HTMLInputElement>,
     destino: "fotos" | "foto_perfil_url" | "banner_url" = "fotos",
@@ -214,14 +303,16 @@ export function PerfilNegocio({
           headers: { Authorization: `Bearer ${MenuFooter_getToken()}` },
           body,
         });
+        if (!r.ok || !r.headers.get("content-type")?.includes("application/json")) throw new Error("No se pudo subir la foto.");
         const d = await r.json();
-        if (!r.ok || !d.success)
+        if (!d.success)
           throw new Error(d.error || "No se pudo subir la foto.");
         updateDraft((f) =>
           destino === "fotos"
-            ? { ...f, fotos: [...new Set([...f.fotos, d.url])] }
+            ? { ...f, fotos: [d.url, ...f.fotos.filter((photo) => photo !== d.url)] }
             : { ...f, [destino]: d.url },
         );
+        if (destino === "fotos") setEditingUrl(d.url);
       }
     } catch (e: any) {
       setError(e.message);
@@ -271,78 +362,42 @@ export function PerfilNegocio({
               e.preventDefault();
               TurnitsGlobalSaveManager_get()?.saveAll();
             }}
-            className="negocio-card negocio-stack"
+            className="negocio-card negocio-stack perfil-workspace"
           >
-            <div className="negocio-between">
-              <div>
-                <h2>Presentá tu negocio</h2>
-                <p className="negocio-muted">
-                  Completá sólo los datos que quieras mostrar a tus clientes.
-                </p>
-              </div>
-            </div>
             <fieldset
               disabled={!habilitado || busy}
               style={{ border: 0, padding: 0, margin: 0 }}
               className="negocio-stack"
             >
-              <section
-                className="negocio-brand-grid"
-                aria-label="Imágenes del perfil"
-              >
+              {!publicaciones && <>
+              <section className="perfil-branding" aria-label="Imágenes del perfil">
                 {(
                   [
                     ["foto_perfil_url", "Foto de perfil"],
                     ["banner_url", "Banner"],
                   ] as const
                 ).map(([key, label]) => (
-                  <div className="negocio-brand-upload negocio-stack" key={key}>
+                  <div className={`negocio-brand-upload negocio-stack perfil-brand-card perfil-brand-${key === "banner_url" ? "banner" : "avatar"}`} key={key}>
                     <h3>{label}</h3>
-                    <div
-                      className={`negocio-brand-preview${key === "banner_url" ? " negocio-banner-preview" : ""}`}
-                    >
+                    <div className="perfil-media-preview">
                       {key === "foto_perfil_url" ? (
                         <BusinessAvatar
                           name={form.nombre || "Negocio"}
                           src={form.foto_perfil_url}
-                          shape={formaIcono}
+                          shape="circular"
                         />
                       ) : (
-                        form.banner_url && (
+                        form.banner_url ? (
                           <img src={form.banner_url} alt="Banner del negocio" />
-                        )
+                        ) : null
                       )}
                     </div>
-                    <p className="negocio-muted">
-                      {key === "foto_perfil_url"
-                        ? "Se usa como ícono de tu negocio en el perfil y en la agenda."
-                        : "Una imagen horizontal, sin texto agregado por Turnits."}
-                    </p>
-                    <div className="negocio-row">
-                      <label
-                        className={`negocio-button secondary${uploading || !imagenesHabilitadas ? " is-disabled" : ""}`}
-                      >
-                        {form[key] ? "Cambiar imagen" : "Subir imagen"}
-                        <input
-                          aria-label={`Subir ${label.toLowerCase()}`}
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          hidden
-                          disabled={uploading || !imagenesHabilitadas}
-                          onChange={(e) => subir(e, key)}
-                        />
+                    <p className="negocio-muted">{key === "foto_perfil_url" ? "Se usa como ícono de tu negocio en el perfil y en la agenda." : "Una imagen horizontal, sin texto agregado por Turnits."}</p>
+                    <div className="negocio-row perfil-media-buttons">
+                      <label className="negocio-button secondary">{form[key] ? "Cambiar imagen" : "Subir imagen"}
+                        <input aria-label={`Subir ${label.toLowerCase()}`} type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading || !imagenesHabilitadas} onChange={e=>subir(e,key)} />
                       </label>
-                      {form[key] && (
-                        <button
-                          className="negocio-button secondary"
-                          type="button"
-                          aria-label={`Quitar ${label.toLowerCase()}`}
-                          disabled={uploading || !imagenesHabilitadas}
-                          onClick={() => change(key, "")}
-                        >
-                          Quitar
-                        </button>
-                      )}
+                      {form[key] && <button className="negocio-button secondary" type="button" disabled={uploading || !imagenesHabilitadas} onClick={()=>change(key,"")}>Quitar</button>}
                     </div>
                   </div>
                 ))}
@@ -353,51 +408,16 @@ export function PerfilNegocio({
                   habilitar el banner, la foto de perfil y la galería ampliada.
                 </p>
               )}
-              <div className="negocio-grid">
-                {(
-                  [
-                    ["nombre", "Nombre del negocio"],
-                    ["categoria", "Rubro"],
-                    ["ciudad", "Ciudad"],
-                    ["provincia", "Provincia"],
-                    ["direccion", "Dirección pública"],
-                    ["telefono_publico", "Teléfono público"],
-                    ["sitio_web", "Sitio web (https://…)"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label className="negocio-field" key={key}>
-                    {label}
-                    <input
-                      value={form[key]}
-                      onChange={(e) => change(key, e.target.value)}
-                      required={key === "nombre"}
-                      maxLength={
-                        key === "nombre"
-                          ? 100
-                          : key === "telefono_publico"
-                            ? 30
-                            : key === "sitio_web"
-                              ? 300
-                              : key === "direccion"
-                                ? 200
-                                : key === "categoria"
-                                  ? 80
-                                  : 100
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-              <label className="negocio-field">
-                Acerca del negocio
-                <textarea
-                  value={form.descripcion}
-                  maxLength={1500}
-                  onChange={(e) => change("descripcion", e.target.value)}
-                  placeholder="Contá qué ofrecés y qué hace especial a tu negocio."
-                />
-              </label>
-              <section className="negocio-redes-editor negocio-stack">
+              <div className="perfil-editor-grid">
+              <section className="perfil-details-card">
+                <h1>{form.nombre || "Tu negocio"}</h1>
+                <UbicacionPerfil api={api} slug={slug}/>
+                <label className="negocio-field perfil-description">
+                  <span><strong>Descripción</strong><small>Contales a tus clientes qué ofrecés y qué hace especial a tu espacio.</small></span>
+                  <textarea value={form.descripcion} maxLength={1500} onChange={e=>change("descripcion",e.target.value)} placeholder="Escribí una descripción clara y cercana…" />
+                </label>
+              </section>
+              <section className="negocio-redes-editor negocio-stack perfil-social-card">
                 <div>
                   <h3>Redes sociales</h3>
                   <p className="negocio-muted">
@@ -435,80 +455,47 @@ export function PerfilNegocio({
                   </p>
                 )}
               </section>
-              <div className="negocio-stack" style={{ gap: 10 }}>
-                <div className="negocio-between">
-                  <h3>Publicaciones</h3>
-                  <label
-                    className="negocio-button secondary"
-                    style={{
-                      opacity: uploading ? 0.45 : 1,
-                    }}
-                  >
-                    {" "}
-                    {uploading ? "Subiendo…" : "+ Agregar fotos"}
-                    <input
-                      aria-label="Agregar fotos a la galería"
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      hidden
-                      multiple
-                      disabled={uploading}
-                      onChange={(e) => subir(e)}
-                    />
+              </div>
+              </>}
+              {publicaciones && <>
+                {uploadProgress && <p role="status">{uploadProgress}</p>}
+                <div className="publicacion-grid">
+                  <label className="publicacion-upload">
+                    <span aria-hidden="true">＋</span>{uploading ? "Subiendo…" : "Crear publicación"}<small>JPG, PNG o WebP · hasta 3 MB</small>
+                    <input aria-label="Subir foto de publicación" type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={e => subir(e)} />
                   </label>
-                </div>
-                <p className="negocio-muted">
-                  Estas fotos se muestran en las publicaciones de tu perfil.
-                  Sin límite de cantidad. Podés seleccionar varias a la vez.
-                  JPG, PNG o WebP, hasta 3 MB por imagen.
-                </p>
-                {uploadProgress && (
-                  <p role="status" className="negocio-muted">
-                    {uploadProgress}
-                  </p>
-                )}
-                <div className="negocio-gallery">
-                  {form.fotos.map((url, i) => (
-                    <div className="negocio-photo" key={url}>
-                      <img src={url} alt={`Foto ${i + 1}`} loading="lazy" />
-                      <button
-                        type="button"
-                        aria-label={`Quitar foto ${i + 1}`}
-                        disabled={uploading}
-                        onClick={() =>
-                          change(
-                            "fotos",
-                            form.fotos.filter((x) => x !== url),
-                          )
-                        }
-                      >
-                        ×
-                      </button>
-                    </div>
+                  {form.fotos.map((url) => (
+                    <article className="publicacion-tile" key={url}>
+                      <div className="publicacion-image"><img src={url} alt={form.publicaciones[url]?.descripcion || "Foto de la publicación"} loading="lazy" style={cropStyle(form.publicaciones[url])} /><button type="button" aria-label="Eliminar publicación" disabled={uploading} onClick={() => setDeleteUrl(url)}><img src="/assets/basil_cross-outline.svg" alt="" aria-hidden="true" /></button></div>
+                      <div className="publicacion-fields"><strong>{form.publicaciones[url]?.servicio_nombre || "Sin servicio"}</strong><p>{form.publicaciones[url]?.descripcion || form.titulos_fotos[url] || "Agregá una descripción"}</p><button type="button" onClick={() => setEditingUrl(url)}>Editar publicación</button></div>
+                    </article>
                   ))}
                 </div>
-              </div>
+                {!form.fotos.length && <PanelEmptyState illustrated>Todavía no hay publicaciones.</PanelEmptyState>}
+              </>}
+              <AnimatePresence>{editingUrl && <PublicationEditor key={editingUrl} url={editingUrl} post={{ servicio_id: "", servicio_nombre: "", descripcion: form.titulos_fotos[editingUrl] || "", ...form.publicaciones[editingUrl] }} services={servicios} onClose={() => setEditingUrl(null)} onApply={(post) => { updatePost(editingUrl, post); setEditingUrl(null); }} />}</AnimatePresence>
+              {createPortal(<AnimatePresence>{deleteUrl && (<OverlayFade className="publicacion-overlay" onPointerDown={(event) => { if (event.target === event.currentTarget) setDeleteUrl(null); }}><section className="publicacion-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="publicacion-delete-title"><BackButton aria-label="Volver" onClick={() => setDeleteUrl(null)} /><img className="publicacion-delete-icon" src="/assets/akar-icons_triangle-alert.svg" alt="" aria-hidden="true" /><h2 id="publicacion-delete-title">¿Estás seguro de que querés eliminarla?</h2><div><button type="button" onClick={() => { updateDraft((f) => { const titles = { ...f.titulos_fotos }; delete titles[deleteUrl]; const posts = { ...f.publicaciones }; delete posts[deleteUrl]; return { ...f, titulos_fotos: titles, publicaciones: posts, fotos: f.fotos.filter((photo) => photo !== deleteUrl) }; }); setDeleteUrl(null); }}>Eliminar</button></div></section></OverlayFade>)}</AnimatePresence>, document.body)}
               <label className="negocio-toggle">
                 <input
                   type="checkbox"
                   checked={form.publicado}
                   onChange={(e) => change("publicado", e.target.checked)}
                 />
-                Publicar mi perfil
+                Publicar mi página
               </label>
               <p className="negocio-muted">
-                Al publicarlo, estos datos y fotos estarán disponibles en tu
-                ficha pública. Podés ocultarla cuando quieras.
+                Al publicarla, estos datos y fotos estarán disponibles en tu
+                link público. Podés ocultarla cuando quieras.
               </p>
               <div className="negocio-row">
                 {form.publicado && (
                   <a
-                    href={`/perfil/${slug}`}
+                    href={`${appConfig.siteUrl}/${encodeURIComponent(slug)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="negocio-button secondary"
                   >
-                    Ver perfil público
+                    Ver link público
                   </a>
                 )}
               </div>
@@ -524,6 +511,9 @@ export function PerfilNegocio({
     </div>
   );
 }
+const sedesAsignadas = (miembro: { sucursales_ids?: string[]; sucursal_id?: string }) =>
+  miembro.sucursales_ids?.length ? miembro.sucursales_ids : [miembro.sucursal_id || "principal"];
+
 const sucursalVacia = {
   id: null as string | null,
   nombre: "",
@@ -535,14 +525,15 @@ const sucursalVacia = {
   latitud: null as number | null,
   longitud: null as number | null,
 };
-export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
+export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcceso }: { baseUrl: string; iconoCheck?: string; iconoEditar?: string; onCrearAcceso?: (sede: string | null) => void }) {
   const api = baseUrl.replace(/\/+$/, ""),
     slug = MenuFooter_getSlug();
   const [data, setData] = React.useState<any>(null),
     [error, setError] = React.useState(""),
     [busy, setBusy] = React.useState(false),
     [form, setForm] = React.useState<typeof sucursalVacia | null>(null),
-    [saved, setSaved] = React.useState("");
+    [menuId, setMenuId] = React.useState<string | null>(null);
+  const menuAnchor = React.useRef<HTMLButtonElement>(null);
   const cargar = React.useCallback(
     () => request(`${api}/admin/sucursales/${slug}`).then(setData),
     [api, slug],
@@ -550,32 +541,62 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
   React.useEffect(() => {
     cargar().catch((e) => setError(e.message));
   }, [cargar]);
-  async function guardar(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form) return;
+  const formKey = form ? form.id || "nueva" : null;
+  React.useEffect(() => {
+    if (!formKey || !form) return;
+    const manager = TurnitsGlobalSaveManager_get();
+    const pending = manager?.getPending("sucursales");
+    manager?.setBaseline("sucursales", form);
+    if (pending?.id === form.id) setForm({ ...form, ...pending });
+    const unregister = manager?.registerSaveHandler("sucursales", async (draft: typeof sucursalVacia) => {
+      if (draft.direccion && (draft.latitud === null || draft.longitud === null))
+        throw new Error("Marcá la dirección en el mapa antes de guardar.");
+      const result = await request(`${api}/admin/sucursales/${slug}`, {
+        method: "PUT",
+        body: JSON.stringify(data.mapa_habilitado
+          ? Object.fromEntries(Object.entries(draft).filter(([key]) => key !== "foto_url" || data.fotos_habilitadas))
+          : Object.fromEntries(Object.entries(draft).filter(([key]) => !["latitud", "longitud", "foto_url"].includes(key)))),
+      });
+      setData((previous:any) => ({ ...previous, ...result }));
+      setForm(null);
+    });
+    const discard = () => setForm(null);
+    window.addEventListener("turnits_global_discarded", discard);
+    return () => { unregister?.(); window.removeEventListener("turnits_global_discarded", discard); };
+  }, [formKey, api, slug, data?.mapa_habilitado, data?.fotos_habilitadas]);
+  React.useEffect(() => {
+    if (form) TurnitsGlobalSaveManager_get()?.markDirty("sucursales", form);
+  }, [form]);
+  const closeEditor = () => { TurnitsGlobalSaveManager_get()?.clear("sucursales"); setForm(null); };
+  React.useEffect(() => {
+    if (!menuId) return;
+    const outside = (e: PointerEvent) => {
+      if (!(e.target as Element).closest(".svc-row-menu,.sucursal-menu-trigger")) {
+        setMenuId(null);
+      }
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        menuAnchor.current?.focus();
+        setMenuId(null);
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menuId]);
+  async function eliminarSucursal(id: string) {
     setBusy(true);
     setError("");
     try {
-      const d = await request(`${api}/admin/sucursales/${slug}`, {
-        method: "PUT",
-        body: JSON.stringify(
-          data.mapa_habilitado
-            ? Object.fromEntries(Object.entries(form).filter(([key]) => key !== "foto_url" || data.fotos_habilitadas))
-            : Object.fromEntries(
-                Object.entries(form).filter(
-                  ([key]) => !["latitud", "longitud", "foto_url"].includes(key),
-                ),
-              ),
-        ),
-      });
-      setData((p: any) => ({ ...p, ...d }));
-      setForm(null);
-      setSaved("Sucursal guardada.");
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+      await request(`${api}/admin/sucursales/${slug}/${encodeURIComponent(id)}`, { method:"DELETE" });
+      await cargar();
+      setMenuId(null);
+    } catch (e: any) { setError(e.message); }
+    finally { setBusy(false); }
   }
   async function subirFoto(file: File | undefined) {
     if (!file || !form) return;
@@ -600,58 +621,51 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
   if (!data)
     return error ? <p className="negocio-error" role="alert">{error}</p> : <LoadingRunner card label="Cargando sucursales…" />;
   const locked = !data.premium,
-    disabled = locked || !data.habilitado;
+    disabled = !data.habilitado;
   return (
     <div className="negocio-editor negocio-stack">
-      <div
-        className="negocio-card negocio-stack"
-        style={locked ? { opacity: 0.55, filter: "grayscale(1)" } : {}}
-      >
-        <div className="negocio-between">
-          <div>
-            <h2>Sucursales</h2>
-            <p className="negocio-muted">
-              Creá los perfiles de tus sucursales y elegí quién administra cada sede.
-            </p>
-          </div>
-          {locked ? (
-            <TurnitsPlanRequirement premiumOnly />
-          ) : (
-            <button
-              type="button"
-              className="negocio-button"
-              disabled={disabled || busy}
-              onClick={() => {
-                setForm({ ...sucursalVacia, miembros: [] });
-                setError("");
-                setSaved("");
-              }}
-            >
-              + Nueva sucursal
-            </button>
-          )}
+      <div className="sucursal-section-top">
+        <div className="turnits-section-heading">
+          <h1 className="turnits-section-heading-title">{locked ? "Local" : "Sucursales"}</h1>
+          <p className="turnits-section-heading-subtitle">{locked ? "Configurá la ubicación de tu local." : "Administrá las sedes y sus profesionales."}</p>
         </div>
-        {!data.habilitado && (
-          <p className="negocio-muted">
-            Falta instalar la actualización de Sucursales en la base de datos.
-          </p>
-        )}
+        {!form && (locked ? null : (
+          <button
+            type="button"
+            className="negocio-button"
+            disabled={disabled || busy}
+            onClick={() => {
+              setForm({ ...sucursalVacia, miembros: [] });
+              setError("");
+            }}
+          >
+            Crear +
+          </button>
+        ))}
       </div>
-      {form && (
-        <form className="negocio-card negocio-stack" onSubmit={guardar}>
-          <h2>
+      {!data.habilitado && (
+        <p className="negocio-muted">
+          Falta instalar la actualización de Sucursales en la base de datos.
+        </p>
+      )}
+      {form && locked ? <section className="negocio-card negocio-stack sucursal-editor">
+        <div className="sucursal-editor-head"><h2>Local</h2><BackButton disabled={busy} onClick={closeEditor} aria-label="Volver" /></div>
+        <LocationEditor key="local" value={form} onChange={(location) => setForm((previous) => previous ? { ...previous, ...location } : previous)} disabled={busy || !data.mapa_habilitado} />
+      </section> : form && (
+        <form className="negocio-card negocio-stack sucursal-editor" onSubmit={(event) => event.preventDefault()}>
+          <div className="sucursal-editor-head"><h2>
             {form.id === "principal"
               ? "Editar sede principal"
               : form.id
                 ? "Editar sucursal"
                 : "Nueva sucursal"}
-          </h2>
+          </h2><BackButton disabled={busy} onClick={closeEditor} aria-label="Volver" /></div>
           <fieldset
             className="negocio-stack"
             disabled={busy}
             style={{ border: 0, padding: 0, margin: 0 }}
           >
-            <div className="negocio-grid">
+            <section className="sucursal-columna"><div className="negocio-grid">
               <label className="negocio-field">
                 Nombre de la sucursal
                 <input
@@ -661,37 +675,8 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
                   onChange={(e) => setForm({ ...form, nombre: e.target.value })}
                 />
               </label>
-              <label className="negocio-field">
-                Dirección
-                <input
-                  maxLength={200}
-                  value={form.direccion}
-                  onChange={(e) =>
-                    setForm({ ...form, direccion: e.target.value })
-                  }
-                />
-              </label>
             </div>
-            {data.fotos_habilitadas && <label className="negocio-field">Imagen de la sucursal
-              {form.foto_url && <img className="sucursal-foto" src={form.foto_url} alt={"Foto de " + form.nombre}/>}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; void subirFoto(file); }}/>
-            </label>}
-            <React.Suspense
-              fallback={<InlineLoading label="Cargando mapa…" />}
-            >
-              <LocationPicker
-                latitud={form.latitud}
-                longitud={form.longitud}
-                disabled={busy || !data.mapa_habilitado}
-                onChange={(point) =>
-                  setForm({
-                    ...form,
-                    latitud: point?.latitud ?? null,
-                    longitud: point?.longitud ?? null,
-                  })
-                }
-              />
-            </React.Suspense>
+            <LocationEditor key={form.id || "new"} value={form} onChange={(location) => setForm((previous) => previous ? { ...previous, ...location } : previous)} disabled={busy || !data.mapa_habilitado} />
             {!data.mapa_habilitado && (
               <p className="negocio-muted">
                 Falta instalar la actualización de mapas para guardar
@@ -701,26 +686,22 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
             <div className="negocio-stack" style={{ gap: 10 }}>
               <h3>Profesionales que trabajan aquí</h3>
               <p className="negocio-muted">
-                Cada profesional trabaja en una sede. Al moverlo, sus reservas
-                anteriores conservan su sucursal.
-                {form.id === "principal"
-                  ? " Para quitar a alguien de la principal, asignalo desde otra sede."
-                  : " Los que quites vuelven a la sede principal."}
+                Podés asignar un profesional a varias sedes. Sus horarios definen en qué sucursal atiende cada día.
               </p>
-              <div className="negocio-grid">
+              <div className="sucursal-profesionales">
                 {data.equipo
                   .filter((m: any) => form.id === "principal" || !m.es_dueño)
                   .map((m: any) => {
-                    const selected = form.miembros.includes(m.id),
-                      sede = data.sucursales.find(
-                        (s: any) => s.id === m.sucursal_id,
-                      );
+                    const selected = form.miembros.includes(m.id);
+                    const sedes = sedesAsignadas(m).map(id => id === "principal"
+                      ? data.principal?.nombre || "Sede principal"
+                      : data.sucursales.find((s: any) => s.id === id)?.nombre).filter(Boolean).join(", ");
                     return (
                       <button
                         className="negocio-chip"
                         type="button"
                         aria-pressed={selected}
-                        disabled={form.id === "principal" && !m.sucursal_id}
+                        disabled={form.id === "principal" && (m.es_dueño || selected && sedesAsignadas(m).length === 1)}
                         key={m.id}
                         onClick={() =>
                           setForm({
@@ -735,36 +716,11 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
                           })
                         }
                       >
-                        {m.foto_url ? (
-                          <img src={m.foto_url} alt="" />
-                        ) : (
-                          <span
-                            style={{
-                              width: 12,
-                              height: 12,
-                              borderRadius: "50%",
-                              background: m.color || "#64748b",
-                            }}
-                          />
-                        )}
-                        <span>
-                          {m.nombre} {m.apellido}
-                          <small
-                            style={{
-                              display: "block",
-                              fontSize: 11,
-                              color: "#64748b",
-                            }}
-                          >
-                            {sede?.nombre ||
-                              data.principal?.nombre ||
-                              "Sede principal"}
-                            {!m.activo ? " · Inactivo" : ""}
-                          </small>
+                        <span className="sucursal-avatar" style={{background:m.color || "#536357"}}>
+                          {m.foto_url ? <img src={m.foto_url} alt=""/> : [m.nombre,m.apellido].filter(Boolean).map(v => v[0]).join("")}
+                          {selected && <b aria-hidden="true">{iconoCheck && <img src={iconoCheck} alt=""/>}</b>}
                         </span>
-                        <span style={{ marginLeft: "auto" }}>
-                          {selected ? "Asignado" : "+"}
-                        </span>
+                        <span>{m.nombre} {m.apellido}<small>{sedes}{!m.activo && " · Inactivo"}</small></span>
                       </button>
                     );
                   })}
@@ -776,6 +732,15 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
                 </p>
               )}
             </div>
+            </section><section className="sucursal-columna">
+            {data.fotos_habilitadas && <label className="negocio-field sucursal-photo-picker">Imagen de la sucursal
+              <span className="sucursal-photo-preview">
+                <span className="sucursal-photo-empty"><NegocioIcon kind="sucursal"/><strong>Sumá una imagen</strong><small>La tarjeta siempre conserva este espacio</small></span>
+                {form.foto_url && <img src={form.foto_url} alt={"Foto de " + form.nombre} onError={e => { e.currentTarget.style.display = "none"; }}/>}
+              </span>
+              <input className="sucursal-photo-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; void subirFoto(file); }}/>
+              <small className="sucursal-photo-hint">JPG, PNG o WebP · hasta 3 MB</small>
+            </label>}
             <label className="negocio-field">
               Encargado de la sucursal
               <select
@@ -802,6 +767,7 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
                   ))}
               </select>
             </label>
+            {onCrearAcceso && <button type="button" className="negocio-button secondary" onClick={() => onCrearAcceso(form.id)}>Crear acceso nuevo</button>}
             <p className="negocio-muted">
               El encargado usa su acceso de empleado para ver los turnos de esta
               sede, aprobar pagos manuales pendientes y gestionar sus miembros.
@@ -815,18 +781,7 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
               />
               Sucursal habilitada para reservas
             </label>
-            <div className="negocio-row">
-              <button className="negocio-button">
-                {busy ? "Guardando…" : "Guardar sucursal"}
-              </button>
-              <button
-                type="button"
-                className="negocio-button secondary"
-                onClick={() => setForm(null)}
-              >
-                Cancelar
-              </button>
-            </div>
+            </section>
           </fieldset>
         </form>
       )}
@@ -835,12 +790,7 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
           {error}
         </p>
       )}
-      {saved && (
-        <p className="negocio-success" role="status">
-          {saved}
-        </p>
-      )}
-      <div className="negocio-grid">
+      {!form && <div className="negocio-grid sucursal-listado">
         {[
           data.principal || {
             ...sucursalVacia,
@@ -850,67 +800,58 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
           ...data.sucursales,
         ].map((s: any) => {
           const miembros = data.equipo.filter(
-              (m: any) => (m.sucursal_id || "principal") === s.id,
+              (m: any) => sedesAsignadas(m).includes(s.id),
             ),
-            admin = miembros.find((m: any) => m.id === s.admin_equipo_id);
+            admin = miembros.find((m: any) => m.id === s.admin_equipo_id),
+            reservas = Number.isInteger(s.reservas) ? s.reservas : 0;
           return (
             <article
-              className="negocio-card negocio-stack"
+              className="negocio-card sucursal-card"
               key={s.id}
-              style={{ opacity: locked || !s.activo ? 0.55 : 1 }}
+              style={{ opacity: !s.activo ? 0.55 : 1 }}
             >
-              {s.foto_url && <img className="sucursal-foto" src={s.foto_url} alt={s.nombre}/>}
-              <div className="negocio-between">
-                <NegocioIcon />
-                <span className="negocio-muted">
-                  {s.activo ? "Activa" : "Pausada"}
+              <div className="sucursal-card-media">
+                <div className="sucursal-photo-empty"><NegocioIcon kind="sucursal"/><strong>Sin imagen</strong></div>
+                {s.foto_url && <img className="sucursal-foto" src={s.foto_url} alt={"Imagen de " + s.nombre} onError={e => { e.currentTarget.style.display = "none"; }}/>}
+              <div className="sucursal-card-badges">
+                  {s.id === "principal" && <span className="sucursal-principal">Principal</span>}
+                </div>
+                <span className="sucursal-reservas">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>
+                  <strong>{reservas.toLocaleString("es-AR")}</strong><small>{reservas === 1 ? "reserva" : "reservas"}</small>
                 </span>
               </div>
-              <div>
-                <h2>{s.nombre}</h2>
-                {s.id === "principal" && (
-                  <p className="negocio-muted">Sede principal</p>
-                )}
-                <p className="negocio-muted">
-                  {s.direccion || "Sin dirección configurada"}
-                </p>
+              <div className="sucursal-card-body">
+              <div className="sucursal-card-content">
+                <h2>{locked && s.id === "principal" ? "Local" : s.nombre}</h2>
+                <p className="negocio-muted">{s.direccion || "Agregá una dirección para que tus clientes ubiquen la sede."}</p>
+                <div className="sucursal-quick-info"><span>{miembros.length} {miembros.length === 1 ? "profesional" : "profesionales"}</span><span>{s.latitud != null && s.longitud != null ? "Ubicación en el mapa" : "Ubicación pendiente"}</span></div>
               </div>
-              <p className="negocio-muted">
-                {admin
-                  ? `Encargado: ${admin.nombre} ${admin.apellido || ""}`
-                  : "Administrada por el dueño general"}
-              </p>
-              <p className="negocio-muted">
-                {s.latitud != null && s.longitud != null
-                  ? "Ubicación marcada en el mapa"
-                  : "Sin ubicación en el mapa"}
-              </p>
-              <div className="negocio-row">
+              <div className="sucursal-card-team">
+              <strong>Equipo y encargado</strong>
+              <p className="negocio-muted">{admin ? `Encargado: ${admin.nombre} ${admin.apellido || ""}` : "Administrada por el dueño general"}</p>
+              <div className="sucursal-card-members">
                 {miembros.map((m: any) => (
-                  <span
-                    className="negocio-chip"
-                    style={{ cursor: "default" }}
-                    key={m.id}
-                  >
-                    {m.nombre}
-                  </span>
+                  <span className="sucursal-member-tag" key={m.id}>{m.foto_url ? <img src={m.foto_url} alt=""/> : <span style={{background:m.color || "#536357"}}>{[m.nombre,m.apellido].filter(Boolean).map((v:string) => v[0]).join("")}</span>}{m.nombre}</span>
                 ))}
-                {!miembros.length && (
-                  <p className="negocio-muted">Sin integrantes asignados</p>
-                )}
+                {!miembros.length && <p className="negocio-muted">Todavía no hay profesionales asignados.</p>}
               </div>
+              </div>
+              </div>
+              <div className="sucursal-card-actions">
               <button
                 type="button"
                 disabled={
                   disabled ||
                   busy ||
+                  (locked && s.id !== "principal") ||
                   (s.id === "principal" && !data.mapa_habilitado)
                 }
                 className="negocio-button secondary"
                 onClick={() => {
                   setForm({
                     id: s.id,
-                    nombre: s.nombre,
+                    nombre: locked && s.id === "principal" ? "Local" : s.nombre,
                     direccion: s.direccion,
                     foto_url: s.foto_url || null,
                     activo: s.activo,
@@ -920,50 +861,25 @@ export function SucursalesNegocio({ baseUrl }: { baseUrl: string }) {
                     longitud: s.longitud ?? null,
                   });
                   setError("");
-                  setSaved("");
                 }}
               >
-                Editar sucursal
+                {iconoEditar && <img src={iconoEditar} alt="" aria-hidden="true"/>}Editar
               </button>
-              {Number.isInteger(s.reservas) && <span className="sucursal-reservas">{s.reservas.toLocaleString("es-AR")} {s.reservas === 1 ? "reserva" : "reservas"}</span>}
+              {!locked && s.id !== "principal" && <button type="button" className="sucursal-menu-trigger" ref={menuId === s.id ? menuAnchor : undefined} aria-label={`Opciones de ${s.nombre}`} aria-haspopup="menu" aria-expanded={menuId === s.id} disabled={disabled || busy} onClick={() => setMenuId(menuId === s.id ? null : s.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>}
+              {menuId === s.id && <ServiciosManager_RowMenu anchor={menuAnchor}>
+                <button type="button" className="is-danger" disabled={busy} onClick={async () => {setMenuId(null); if (await confirmDeletion(`Se eliminará la sucursal “${s.nombre}”.`, "Eliminar", "¿Eliminar esta sucursal?")) await eliminarSucursal(s.id)}}>Eliminar</button>
+              </ServiciosManager_RowMenu>}
+              </div>
             </article>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }
 export function EquipoSecciones(props: any) {
   const branch = useBranchAdmin();
-  const [tab, setTab] = React.useState("miembros");
-  if (branch) return <TeamManager {...props}/>;
-  return (
-    <div className="negocio-editor negocio-stack">
-      <div
-        className="negocio-tabs"
-        role="tablist"
-        aria-label="Organización del equipo"
-      >
-        {(["miembros", "sucursales"] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-          >
-            <NegocioIcon kind={id === "miembros" ? "equipo" : "sucursal"} />
-            {id === "miembros" ? "Miembros" : "Sucursales"}
-          </button>
-        ))}
-      </div>
-      {tab === "miembros" ? (
-        <TeamManager {...props} />
-      ) : (
-        <SucursalesNegocio baseUrl={props.baseUrl} />
-      )}
-    </div>
-  );
+  return props.sucursales && !branch ? <SucursalesNegocio baseUrl={props.baseUrl} iconoCheck={props.iconoCheck} iconoEditar={props.iconoEditar} onCrearAcceso={props.onCrearAcceso}/> : <TeamManager {...props}/>;
 }
 
 export function SucursalEmpleado({
@@ -1089,7 +1005,7 @@ export function SucursalEmpleado({
                   })
                 }
               >
-                + Nuevo miembro
+                Crear +
               </button>
             </div>
             {form && (
@@ -1134,14 +1050,7 @@ export function SucursalEmpleado({
                   <button className="negocio-button" disabled={busy}>
                     Guardar
                   </button>
-                  <button
-                    type="button"
-                    className="negocio-button secondary"
-                    disabled={busy}
-                    onClick={() => setForm(null)}
-                  >
-                    Cancelar
-                  </button>
+                  <BackButton disabled={busy} onClick={() => setForm(null)} aria-label="Volver" />
                 </div>
               </form>
             )}
@@ -1208,7 +1117,7 @@ export function SucursalEmpleado({
               Próximos turnos de esta sede. Hasta 500 reservas.
             </p>
             {!data.turnos.length && (
-              <p className="negocio-muted">Todavía no hay turnos.</p>
+              <PanelEmptyState>Todavía no hay turnos en esta sucursal.</PanelEmptyState>
             )}
             {data.turnos.map((t: any) => (
               <div
