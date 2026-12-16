@@ -11,13 +11,11 @@ const serviceDurations = ["40 min", "1 h", "1 h", "1 h"]
 const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie"]
 const calendarWeek = [...weekdays, "Sáb", "Dom"]
 const calendarDays = Array.from({ length: 31 }, (_, index) => index + 1)
-const markedDays = [
-  { day: 2, variant: "stacked" },
-  { day: 15, variant: "held" },
-  { day: 6, variant: "confirmed", time: times[1] },
-  { day: 21, variant: "held" },
-  { day: 30, variant: "confirmed", time: times[2] },
-  { day: 27, variant: "stacked" },
+const calendarRanges = [
+  { area: "1 / 2 / 2 / 4", shape: "row" },
+  { area: "3 / 1 / 5 / 2", shape: "column" },
+  { area: "4 / 6 / 5 / 8", shape: "row" },
+  { area: "5 / 2 / 6 / 3", shape: "day" },
 ]
 const schedule = [
   { day: 0, row: 0, service: 0 },
@@ -66,18 +64,15 @@ function HeroCalendar({ opening }: { opening: boolean }) {
       {calendarWeek.map(day => <span key={day}>{day}</span>)}
     </div>
     <div className="tl-hero-days">
-      {calendarDays.map(day => {
-        const order = markedDays.findIndex(booking => booking.day === day)
-        const booking = markedDays[order]
-        return <div key={day} className="tl-hero-day">
-          <span>{day}</span>
-          {booking && <span
-            className="tl-hero-booking"
-            data-variant={booking.variant}
-            style={{ animationDelay: `${150 + order * 560}ms` }}
-          >{booking.time}</span>}
-        </div>
-      })}
+      <div className="tl-hero-ranges">
+        {calendarRanges.map(({ area, shape }, index) => <span
+          key={area}
+          className="tl-hero-range"
+          data-shape={shape}
+          style={{ gridArea: area, animationDelay: `${180 + index * 610}ms` }}
+        />)}
+      </div>
+      {calendarDays.map(day => <div className="tl-hero-day" key={day}><span>{day}</span></div>)}
     </div>
   </div>
 }

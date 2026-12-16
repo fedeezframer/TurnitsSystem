@@ -39,12 +39,13 @@
 .tl-hero-week span { padding: 13px clamp(6px, 1.15vw, 16px); }
 .tl-hero-days {
   --calendar-line: color-mix(in srgb, var(--brand-border), var(--surface) 45%);
+  position: relative;
   grid-template-rows: repeat(5, minmax(0, 1fr));
   background-image: linear-gradient(to right, var(--calendar-line) 1px, transparent 1px), linear-gradient(to bottom, var(--calendar-line) 1px, transparent 1px);
   background-size: calc(100% / 7) calc(100% / 5);
   border-inline-end: 1px solid var(--calendar-line);
 }
-.tl-hero-day { position: relative; display: grid; place-items: center; }
+.tl-hero-day { position: relative; }
 .tl-hero-day > :first-child {
   position: absolute;
   inset-block-start: 8px;
@@ -54,80 +55,34 @@
   font-size: clamp(8px, 1vw, 11px);
   font-variant-numeric: tabular-nums;
 }
-.tl-hero-booking {
-  --tile-fill: var(--brand-selected);
-  --tile-edge: var(--brand-border);
-  --tile-lift: 7px;
-  --tile-tilt: 12deg;
-  --tile-turn: -7deg;
-  --tile-duration: .78s;
-  position: relative;
+.tl-hero-ranges {
+  position: absolute;
+  inset: 0;
   display: grid;
-  place-content: center;
-  justify-items: center;
-  border: 1px solid var(--tile-edge);
-  border-radius: clamp(3px, .6vw, 8px);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--tile-fill), white 24%), var(--tile-fill) 68%);
-  color: var(--brand);
+  grid-template: repeat(5, minmax(0, 1fr)) / repeat(7, minmax(0, 1fr));
 }
-.tl-hero-booking[data-variant="confirmed"] {
-  --tile-fill: var(--brand);
-  --tile-edge: var(--brand-hover);
-  --tile-lift: 9px;
-  width: min(72%, 70px, 11vh);
-  aspect-ratio: 1;
-  color: var(--paper);
-  font-size: clamp(8px, 1.2vw, 14px);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
+.tl-hero-range {
+  --range-start: inset(0 100% 0 0);
+  --range-color: color-mix(in srgb, var(--brand) 19%, transparent);
+  margin: 1px 0 0 1px;
+  background: linear-gradient(135deg, var(--range-color), color-mix(in srgb, var(--range-color) 54%, transparent));
 }
-.tl-hero-booking[data-variant="held"] {
-  --tile-edge: color-mix(in srgb, var(--brand), var(--brand-border) 59%);
-  --tile-lift: 3px;
-  --tile-tilt: 5deg;
-  --tile-turn: 5deg;
-  --tile-duration: .65s;
-  width: min(73%, 106px, 16vh);
-  aspect-ratio: 2.2;
-  border-style: dashed;
-  border-radius: 4px;
-  background: var(--paper);
+.tl-hero-range[data-shape="column"] {
+  --range-start: inset(0 0 100% 0);
+  --range-color: color-mix(in srgb, var(--brand) 12%, transparent);
 }
-.tl-hero-booking[data-variant="held"]::before {
-  content: "";
-  position: absolute;
-  inset: 38% 16%;
-  border-radius: 2px;
-  background: repeating-linear-gradient(to right, var(--brand-border) 0 3px, transparent 3px 5px);
-}
-.tl-hero-booking[data-variant="stacked"] {
-  --tile-fill: color-mix(in srgb, var(--brand), var(--brand-selected) 87%);
-  --tile-lift: 6px;
-  --tile-tilt: 16deg;
-  --tile-turn: 12deg;
-  --tile-duration: .9s;
-  width: min(57%, 58px, 9vh);
-  aspect-ratio: .84;
-}
-.tl-hero-booking[data-variant="stacked"]::before,.tl-hero-booking[data-variant="stacked"]::after {
-  content: "";
-  position: absolute;
-  inset: 20% 18% 54%;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--brand), var(--brand-selected) 60%);
-}
-.tl-hero-booking[data-variant="stacked"]::after {
-  inset: 53% 32% 21% 18%;
-  background: var(--brand-border);
+.tl-hero-range[data-shape="day"] {
+  --range-start: inset(40%);
+  --range-color: color-mix(in srgb, var(--brand) 25%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tl-hero-booking { animation: tl-calendar-mark var(--tile-duration) cubic-bezier(.22,.7,.25,1) both; }
-  .tl-hero-calendar[data-opening="true"] .tl-hero-booking { animation-play-state: paused; }
+  .tl-hero-range { animation: tl-calendar-fill .92s cubic-bezier(.22,.72,.25,1) both; }
+  .tl-hero-calendar[data-opening="true"] .tl-hero-range { animation-play-state: paused; }
 }
-@keyframes tl-calendar-mark {
-  from { opacity: 0; transform: perspective(360px) translateY(7px) scale(.8) rotateX(30deg); box-shadow: 0 0 var(--tile-edge); }
-  68% { opacity: 1; transform: perspective(360px) translateY(calc(-1 * var(--tile-lift) - 4px)) rotateX(calc(var(--tile-tilt) + 8deg)) rotateY(calc(var(--tile-turn) * 1.45)); box-shadow: 2px calc(var(--tile-lift) - 1px) var(--tile-edge), 4px 15px 18px -8px #1b6b1a44; }
-  to { opacity: 1; transform: perspective(360px) translateY(calc(-1 * var(--tile-lift))) rotateX(var(--tile-tilt)) rotateY(var(--tile-turn)); box-shadow: 2px calc(var(--tile-lift) - 3px) var(--tile-edge), 4px 12px 16px -8px #1b6b1a3d; }
+@keyframes tl-calendar-fill {
+  from { clip-path: var(--range-start); opacity: 0; transform: perspective(800px) translateZ(-25px); }
+  72% { clip-path: inset(0); opacity: 1; transform: perspective(800px) translateZ(14px); }
+  to { clip-path: inset(0); opacity: 1; transform: none; }
 }
 .tl-hero-grid {
   position: relative;
