@@ -6,10 +6,12 @@ import { ChatIcon } from "../components/ChatChrome"
 import "./LandingLab.css"
 
 const times = ["10:30", "11:15", "14:00"]
-const agendaUrl = "https://turnits.com/agenda/turnits"
 const services = ["Corte de Pelo", "Corte de Pelo + Barba", "Global", "Mechitas"]
 const serviceDurations = ["40 min", "1 h", "1 h", "1 h"]
 const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie"]
+const calendarWeek = [...weekdays, "Sáb", "Dom"]
+const calendarDays = Array.from({ length: 31 }, (_, index) => index + 1)
+const markedDays = [2, 15, 6, 21, 30, 27]
 const schedule = [
   { day: 0, row: 0, service: 0 },
   { day: 2, row: 1, service: 1 },
@@ -49,6 +51,27 @@ function Brand() {
 
 function CreateAccountLink() {
   return <Link className="tl-button" to="/registro">Crear mi cuenta <ChatIcon name="send" size={17} /></Link>
+}
+
+function HeroCalendar({ opening }: { opening: boolean }) {
+  return <div className="tl-hero-calendar" aria-hidden="true" data-opening={opening}>
+    <div className="tl-hero-week">
+      {calendarWeek.map(day => <span key={day}>{day}</span>)}
+    </div>
+    <div className="tl-hero-days">
+      {calendarDays.map(day => {
+        const order = markedDays.indexOf(day)
+        return <div key={day} className="tl-hero-day">
+          <span>{day}</span>
+          {order >= 0 && <span
+            className="tl-hero-booking"
+            data-accent={day === 6 || day === 30}
+            style={{ animationDelay: `${150 + order * 560}ms` }}
+          />}
+        </div>
+      })}
+    </div>
+  </div>
 }
 
 function FillingAgenda() {
@@ -113,7 +136,6 @@ function FillingAgenda() {
           </div>
         </div>
       </div>
-      <a className="tl-agenda-link" href={agendaUrl}>Ver la agenda real</a>
     </div>
   </section>
 }
@@ -133,6 +155,7 @@ export default function LandingLab({ showOpening }: { showOpening: boolean }) {
 
     <main tabIndex={-1}>
       <section className="tl-hero" aria-labelledby="tl-title">
+        <HeroCalendar opening={opening} />
         <div className="tl-hero-grid tl-wrap">
           <div className="tl-intro">
             <h1 id="tl-title">Tu <span className="brand-accent">negocio</span>, en orden.</h1>

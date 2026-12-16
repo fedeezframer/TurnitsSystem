@@ -14,10 +14,76 @@
 .tl-nav nav { display: flex; gap: 30px; font-size: 14px; }
 .tl-login { font-size: 14px; font-weight: 700; }
 .tl-hero {
-  background: var(--paper);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
+.tl-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, var(--surface), color-mix(in srgb, var(--surface) 93%, transparent) 32%, transparent 69%);
+}
+.tl-hero-calendar {
+  position: absolute;
+  inset: 0 max(0px, calc((100% - 1440px) / 2));
+  display: grid;
+  grid-template-rows: auto 1fr;
+  pointer-events: none;
+}
+.tl-hero-week,.tl-hero-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.tl-hero-week { color: var(--muted); font-size: clamp(9px, 1.05vw, 12px); font-weight: 600; }
+.tl-hero-week span { padding: 13px clamp(6px, 1.15vw, 16px); }
+.tl-hero-days {
+  --calendar-line: color-mix(in srgb, var(--brand-border), var(--surface) 45%);
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  background-image: linear-gradient(to right, var(--calendar-line) 1px, transparent 1px), linear-gradient(to bottom, var(--calendar-line) 1px, transparent 1px);
+  background-size: calc(100% / 7) calc(100% / 5);
+  border-inline-end: 1px solid var(--calendar-line);
+}
+.tl-hero-day { position: relative; display: grid; place-items: center; }
+.tl-hero-day > :first-child {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: clamp(6px, 1.15vw, 16px);
+  color: var(--muted);
+  opacity: .55;
+  font-size: clamp(8px, 1vw, 11px);
+  font-variant-numeric: tabular-nums;
+}
+.tl-hero-booking {
+  --tile-fill: var(--brand-selected);
+  --tile-edge: var(--brand-border);
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: 12%;
+  width: min(58%, 70px, 11vh);
+  aspect-ratio: 1;
+  padding: min(14%, 12px);
+  border: 1px solid var(--tile-edge);
+  border-radius: clamp(3px, .6vw, 8px);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tile-fill), white 24%), var(--tile-fill) 68%);
+  color: var(--brand);
+}
+.tl-hero-booking[data-accent="true"] { --tile-fill: var(--brand); --tile-edge: var(--brand-hover); color: var(--paper); }
+.tl-hero-booking::before,.tl-hero-booking::after { content: ""; display: block; height: 1px; border-radius: 2px; background: currentColor; opacity: .64; }
+.tl-hero-booking::after { width: 57%; opacity: .42; }
+@media (prefers-reduced-motion: no-preference) {
+  .tl-hero-booking { animation: tl-calendar-mark .78s cubic-bezier(.22,.7,.25,1) both; }
+  .tl-hero-calendar[data-opening="true"] .tl-hero-booking { animation-play-state: paused; }
+}
+@keyframes tl-calendar-mark {
+  from { opacity: 0; transform: perspective(360px) translateY(7px) scale(.8) rotateX(30deg); box-shadow: 0 0 var(--tile-edge); }
+  68% { opacity: 1; transform: perspective(360px) translateY(-11px) rotateX(20deg) rotateY(-11deg); box-shadow: 2px 7px var(--tile-edge), 4px 15px 18px -8px #1b6b1a44; }
+  to { opacity: 1; transform: perspective(360px) translateY(-7px) rotateX(12deg) rotateY(-7deg); box-shadow: 2px 5px var(--tile-edge), 4px 12px 16px -8px #1b6b1a3d; }
+}
 .tl-hero-grid {
+  position: relative;
+  z-index: 1;
   min-height: clamp(400px, 64vh, 580px);
   padding-block: clamp(46px, 8vh, 80px);
   display: grid;
@@ -46,7 +112,7 @@
 .tl a.tl-button:hover { background: var(--brand-hover); }
 .tl-actions a.tl-secondary { border-color: var(--line); background: var(--paper); color: var(--ink); }
 .tl-actions a.tl-secondary:hover { border-color: var(--brand-border); background: var(--brand-soft); }
-.tl-nav a:hover,.tl-agenda-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.tl-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .tl-story { background: var(--surface); padding-block: 75px; scroll-margin-top: 20px; }
 .tl-story h2,.tl-close h2,.tl-questions h2,.tl-agenda-heading h2 { font-size: clamp(40px, 6vw, 88px); margin: 15px 0 28px; }
 .tl-section-intro { max-width: 55ch; margin: 10px 0 20px; color: var(--muted); font-size: clamp(15px, 1.45vw, 18px); line-height: 1.55; }
@@ -57,7 +123,7 @@
 .tl-story-grid h3 { font-family: var(--display); font-weight: 600; font-size: clamp(21px, 2.2vw, 30px); letter-spacing: -.04em; }
 .tl-story-grid p { color: var(--muted); max-width: 34ch; line-height: 1.5; margin-top: 8px; }
 .tl-agenda-track { min-height: 188vh; min-height: 188svh; border-top: 1px solid var(--line); background: var(--surface); }
-.tl-agenda-pin { position: sticky; top: 0; min-height: 100vh; min-height: 100svh; display: grid; grid-template-rows: auto auto auto; justify-items: center; align-content: center; gap: clamp(12px, 3vh, 28px); padding: 14px max(15px, 4vw); text-align: center; }
+.tl-agenda-pin { position: sticky; top: 0; min-height: 100vh; min-height: 100svh; display: grid; justify-items: center; align-content: center; gap: clamp(12px, 3vh, 28px); padding: 14px max(15px, 4vw); text-align: center; }
 .tl-agenda-heading h2 { font-size: clamp(32px, 5.3vw, 70px); margin: 0 0 8px; }
 .tl-agenda-heading p { color: var(--muted); font-size: clamp(13px, 1.5vw, 17px); }
 .tl-agenda-preview { width: min(100%, 785px); }
@@ -77,7 +143,6 @@
 .tl-agenda-slot[data-filled="true"] { opacity: 1; transform: none; }
 .tl-agenda-latest { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; padding: 8px 13px; background: var(--surface); font-size: clamp(9px, 1.3vw, 13px); color: var(--muted); }
 .tl-agenda-latest strong { color: var(--brand-hover); animation: tl-scene-in .24s ease-out both; }
-.tl a.tl-agenda-link { display: inline-flex; align-items: center; color: var(--brand); min-height: 44px; font-size: 14px; font-weight: 700; }
 .tl-questions { display: grid; grid-template-columns: .95fr 1.05fr; align-items: start; gap: clamp(20px, 6vw, 85px); padding-block: 72px; }
 .tl-questions h2 { margin: 0; }
 .tl-questions details { border-top: 1px solid var(--line); }
@@ -107,6 +172,7 @@
   .tl-nav { height: 60px; }
   .tl-nav nav { display: none; }
   .tl h1 { font-size: clamp(42px, 11vw, 66px); }
+  .tl-hero::after { background: linear-gradient(to bottom, transparent 10%, color-mix(in srgb, var(--surface) 86%, transparent) 28% 72%, transparent 92%); }
 }
 .tl-opening {
   position: fixed;
