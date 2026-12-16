@@ -100,7 +100,10 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
     const dia = (new Date(fecha + "T12:00:00Z").getUTCDay() + 6) % 7;
     const ordenados = [...(porFecha.get(fecha) || [])].sort((a, b) => Number(Boolean(b.equipo_id)) - Number(Boolean(a.equipo_id)));
     const diaTotal = { fecha, disponible: 0, ocupado: 0 };
-    if (minutosTranscurridos !== undefined) diaTotal.libreRestante = 0;
+    if (minutosTranscurridos !== undefined) {
+      diaTotal.libreRestante = 0;
+      diaTotal.mayorHuecoRestante = 0;
+    }
     for (const sede of sedes) {
       const agendas = equipo.filter(miembro => (miembro.sucursal_id === principal ? "principal" : miembro.sucursal_id || "principal") === sede).map(miembro => ({
         id: miembro.id, ...configNegocioParaEquipo(negocio, miembro),
@@ -124,6 +127,7 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
       }
       for (const { disponible, ocupado } of carriles) {
         const limiteMinutos = fecha === hoy ? minutosHoy : 1440;
+        let hueco = 0;
         for (let minuto = 0; minuto < limiteMinutos; minuto++) {
           const celda = franjas[Math.floor(minuto / 60)].dias[dia];
           celda.disponible += disponible[minuto];
@@ -132,7 +136,8 @@ export function ocupacion({ turnos, negocio, sucursales, equipo, duraciones, des
           diaTotal.ocupado += disponible[minuto] * ocupado[minuto];
           if (minutosTranscurridos !== undefined && minuto >= minutosTranscurridos && disponible[minuto] && !ocupado[minuto]) {
             diaTotal.libreRestante++;
-          }
+            diaTotal.mayorHuecoRestante = Math.max(diaTotal.mayorHuecoRestante, ++hueco);
+          } else hueco = 0;
         }
       }
     }

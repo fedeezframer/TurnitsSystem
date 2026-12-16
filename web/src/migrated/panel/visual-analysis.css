@@ -10,6 +10,30 @@
     padding: clamp(14px, 3vw, 36px);
 }
 .visual-analysis--today { grid-template-columns: minmax(0, 1fr); border-radius: 18px; }
+.visual-analysis__daily-tip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: #eaf4e9;
+    color: #1a3b2b;
+}
+.visual-analysis__daily-tip h2 { margin: 0 0 4px; font-size: 17px; }
+.visual-analysis__daily-tip p { margin: 0; }
+.visual-analysis__daily-tip button {
+    min-height: 44px;
+    border: 0;
+    padding: 5px 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 650;
+    text-decoration: underline;
+    cursor: pointer;
+}
 .visual-analysis__income {
     padding: 16px 0;
     text-align: center;

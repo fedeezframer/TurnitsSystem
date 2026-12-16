@@ -647,7 +647,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 {seccionActiva === "consultas" && quoteMode && agendaConsultaPermitida && !branchAdmin && <SectionLoadingBoundary><Consultations embedded="panel" onInboxChange={actualizarBandejaMensajes} onExit={() => irA("inicio")} /></SectionLoadingBoundary>}
                 {seccionActiva === "inicio" && (
                     <>
-                    {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
+                    {!appConfig.staging && onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
                     <SeccionInicio
@@ -657,7 +657,11 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         iconos={iconos}
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
-                        pendientes={<React.Suspense fallback={null}><PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
+                        pendientes={<React.Suspense fallback={null}>
+                            {appConfig.staging && onboardingListo && !quoteMode && <OwnerOnly>
+                                <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
+                            </OwnerOnly>}
+                            <PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
                             onVerTodos={() => irA("agenda", "turnos")} />
                             {!quoteMode && <HorarioLiberado api={baseUrl} onDescuento={branchAdmin ? undefined : ofertaId => abrirCatalogo("offers", ofertaId)} />}
                         </React.Suspense>}

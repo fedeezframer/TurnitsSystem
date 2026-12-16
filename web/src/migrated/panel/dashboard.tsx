@@ -2614,24 +2614,20 @@ function TurnitsDashboard_Content({
               padding: "20px 20px 18px",
           }
         : undefined
-    if (visualHome) return (
-        <div className="turnits-home-dashboard" style={{ width: "100%", minWidth: 0, maxWidth: 1480, margin: "0 auto" }}>
-            <h1 style={{ fontSize: "clamp(28px, 4vw, 44px)", letterSpacing: "-.04em", margin: "0 0 16px" }}>Hoy en tu negocio</h1>
-            <div style={{
-                display: "grid",
-                gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "repeat(2,minmax(0,1fr))",
-                alignItems: "start",
-                gap: 16,
-            }}>
-                <div className="inicio-proximos-columna">
-                    {pendientes}
-                    <TurnitsDashboard_Upcoming stats={stats} accentColor={accentColor} onNavigate={onNavigate} soloPendientesDeHoy />
-                </div>
-                <React.Suspense fallback={<TurnitsDashboard_Loading accentColor={accentColor} />}>
-                    <HomeVisualAnalysis baseUrl={baseUrl} />
-                </React.Suspense>
-            </div>
-        </div>
+    const achievements = (
+        <OwnerOnly><TurnitsDashboard_Achievements
+            stats={stats}
+            accentColor={accentColor}
+            logroPrimerTurno={logroPrimerTurno}
+            logroDiezClientes={logroDiezClientes}
+            logroCincuentaTurnos={logroCincuentaTurnos}
+            logroVeinteTurnos={logroVeinteTurnos}
+            logroClienteFrecuente={logroClienteFrecuente}
+            logroDiaFull={logroDiaFull}
+            logroSemanaCompleta={logroSemanaCompleta}
+            logroAfiliados={logroAfiliados}
+            logroFacturacion={logroFacturacion}
+        /></OwnerOnly>
     )
     return (
         <div className="turnits-home-dashboard"
@@ -2726,6 +2722,16 @@ function TurnitsDashboard_Content({
                 />
             </div>
 
+            {visualHome ? <>
+                {pendientes}
+                <React.Suspense fallback={<TurnitsDashboard_Loading accentColor={accentColor} />}>
+                    <HomeVisualAnalysis baseUrl={baseUrl} minimumGap={Math.max(30, Number(stats?.config?.duracion) || 30)}
+                        upcoming={<TurnitsDashboard_Upcoming stats={stats} accentColor={accentColor}
+                            onNavigate={onNavigate} soloPendientesDeHoy />}
+                    />
+                </React.Suspense>
+                {achievements}
+            </> : <>
             <div className="turnits-dashboard-main-grid"
                 style={{
                     display: "grid",
@@ -2788,19 +2794,7 @@ function TurnitsDashboard_Content({
                     variant="resumen"
                     ilustracionVacia={ilustracionRendimientoVacio}
                 />
-                <OwnerOnly><TurnitsDashboard_Achievements
-                    stats={stats}
-                    accentColor={accentColor}
-                    logroPrimerTurno={logroPrimerTurno}
-                    logroDiezClientes={logroDiezClientes}
-                    logroCincuentaTurnos={logroCincuentaTurnos}
-                    logroVeinteTurnos={logroVeinteTurnos}
-                    logroClienteFrecuente={logroClienteFrecuente}
-                    logroDiaFull={logroDiaFull}
-                    logroSemanaCompleta={logroSemanaCompleta}
-                    logroAfiliados={logroAfiliados}
-                    logroFacturacion={logroFacturacion}
-                /></OwnerOnly>
+                {achievements}
             </div>
 
             <TurnitsDashboard_WeeklySummary
@@ -2808,6 +2802,7 @@ function TurnitsDashboard_Content({
                 accentColor={accentColor}
             />
 
+            </>}
             </>}
         </div>
     )

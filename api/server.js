@@ -25,7 +25,7 @@ import path from "node:path";
 import { createReceiptAccess } from "./receipt-access.js";
 import { securityHeaders, allowedOrigins, originGuard } from "./http-security.js";
 import { validNewPassword, PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
-import { registerVisualAnalysis } from "./visual-analysis.js";
+import { leerPaginas, registerVisualAnalysis } from "./visual-analysis.js";
 
 // ══════════════════════════════════════════════════════════════
 // CONFIGURACIÓN GLOBAL
@@ -6423,11 +6423,23 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
 
     const desde90 = new Date(ahoraArg); desde90.setDate(desde90.getDate() - 90);
     const hasta7  = new Date(ahoraArg); hasta7.setDate(hasta7.getDate() + 7);
+    const inicioVisualStaging = process.env.APP_ENV === "staging" && !req.sucursalAdmin;
+    const desdeIngresos = inicioVisualStaging ? `${anioActual - 1}-01-01` : desde90.toISOString().slice(0, 10);
+    const periodoAnual = {
+      actual: { desde: `${anioActual}-01-01`, hasta: hoyISO },
+      anterior: {
+        desde: `${anioActual - 1}-01-01`,
+        hasta: `${anioActual - 1}-${hoyISO.slice(5, 8)}${String(Math.min(diaHoyNum, numeroMesDias(anioActual - 1, mesActual))).padStart(2, "0")}`,
+      },
+    };
+    const leerTurnosInicio = consulta => inicioVisualStaging
+      ? leerPaginas(consulta).then(data => ({ data }))
+      : consulta();
     const resumenTurnosRango = async (desde, hasta) => {
       const turnosRango = [];
       for (let pagina = 0; pagina < 50; pagina++) {
         const { data, error } = await branchPanel.from(req, "turnos")
-          .select("id, precio_cobrado, fecha, estado")
+          .select("id, precio_cobrado, fecha, estado, servicio_nombre")
           .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
           .not("estado", "in", "(cancelado,pendiente)")
           .order("id", { ascending: true })
@@ -6440,6 +6452,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         turnos: turnosRango.length,
         ingresos: turnosRango.reduce((total, t) => total + Number(t.precio_cobrado || 0), 0),
         diasConMasTurnos: calcularDiasConMasTurnos(turnosRango),
+        serviciosMasPedidos: inicioVisualStaging ? calcularServiciosMasPedidos(turnosRango) : undefined,
       };
     };
     const rangosCmp = rangosComparativos(hoyISO);
@@ -6450,6 +6463,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
       { data: turnosPago }, { data: turnosSinPago, error: turnosSinPagoError },
       { data: todosLosTurnos }, { data: referidosPropios },
       mesActualResumen, mesAnteriorResumen, semActualResumen, semAnteriorResumen, mesCompletoResumen,
+      anioActualResumen, anioAnteriorResumen,
     ] = await Promise.all([
       branchPanel.from(req, "turnos").select("*")
         // Contar también las reservas futuras ya agendadas en el mes actual.
@@ -6460,25 +6474,25 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
       branchPanel.from(req, "turnos").select("id", { count: "exact", head: true })
         .eq("slug", slug).gte("fecha", inicioMesAnterior).lte("fecha", finMesAnteriorComparable)
         .not("estado", "in", "(cancelado,pendiente)"),
-      branchPanel.from(req, "turnos")
+      leerTurnosInicio(() => branchPanel.from(req, "turnos")
         .select("monto_pagado, pago_estado, fecha_pago, fecha, email, telefono, created_at, precio_cobrado, estado")
         .eq("slug", slug)
-        .gte("fecha", desde90.toISOString().split("T")[0])
+        .gte("fecha", desdeIngresos)
         .lte("fecha", hasta7.toISOString().split("T")[0])
-        .neq("pago_estado", "sin_pago"),
-      branchPanel.from(req, "turnos")
+        .neq("pago_estado", "sin_pago")),
+      leerTurnosInicio(() => branchPanel.from(req, "turnos")
         .select("precio_cobrado, fecha, email, telefono, estado")
         .eq("slug", slug).eq("pago_estado", "sin_pago")
-        .gte("fecha", desde90.toISOString().split("T")[0])
+        .gte("fecha", desdeIngresos)
         .lte("fecha", hasta7.toISOString().split("T")[0])
-        .not("estado", "in", "(cancelado,pendiente)"),
-      branchPanel.from(req, "turnos")
-        .select("telefono, email, created_at, fecha, hora, estado, monto_pagado, pago_estado, precio_cobrado")
-        .eq("slug", slug).neq("estado", "cancelado"),
+        .not("estado", "in", "(cancelado,pendiente)")),
+      leerTurnosInicio(() => branchPanel.from(req, "turnos")
+        .select("id, telefono, email, created_at, fecha, hora, estado, monto_pagado, pago_estado, precio_cobrado")
+        .eq("slug", slug).neq("estado", "cancelado")),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
       ...[rangosCmp.mes.actual, rangosCmp.mes.anterior, rangosCmp.semana.actual, rangosCmp.semana.anterior,
-        { desde: inicioMes, hasta: finMesActual }]
+        { desde: inicioMes, hasta: finMesActual }, ...(inicioVisualStaging ? [periodoAnual.actual, periodoAnual.anterior] : [])]
         .map(({ desde, hasta }) => resumenTurnosRango(desde, hasta)),
     ]);
     if (turnosSinPagoError) throw turnosSinPagoError;
@@ -6691,12 +6705,19 @@ const turnosHoyDetalle = turnosData
         turnos: resumen.turnos,
         clientes_nuevos: nuevosRango(desde, hasta),
         ingresos: resumen.ingresos,
+        ...(inicioVisualStaging && {
+          ticket: resumen.turnos ? resumen.ingresos / resumen.turnos : null,
+          serviciosMasPedidos: resumen.serviciosMasPedidos,
+        }),
       };
     };
 
     const comparativas = {
       mes:    { actual: armarTramo(rangosCmp.mes.actual, mesActualResumen), anterior: armarTramo(rangosCmp.mes.anterior, mesAnteriorResumen) },
       semana: { actual: armarTramo(rangosCmp.semana.actual, semActualResumen), anterior: armarTramo(rangosCmp.semana.anterior, semAnteriorResumen) },
+      ...(anioActualResumen && anioAnteriorResumen && {
+        anio: { actual: armarTramo(periodoAnual.actual, anioActualResumen), anterior: armarTramo(periodoAnual.anterior, anioAnteriorResumen) },
+      }),
     };
 
     let resumenAsistente = null;

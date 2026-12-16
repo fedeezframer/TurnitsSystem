@@ -1,9 +1,9 @@
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import "./visual-analysis.css"
 
-type Day = { fecha: string; disponible: number; ocupado: number; libreRestante: number }
+type Day = { fecha: string; disponible: number; ocupado: number; libreRestante: number; mayorHuecoRestante: number }
 type Breakdown = { dia: number; nombre: string; cantidad: number }
 export type VisualSummary = {
     ocupacionDiaria: Day[]
@@ -97,11 +97,16 @@ export function VisualPanels({ summary }: { summary: VisualSummary }) {
     </div>
 }
 
-export default function HomeVisualAnalysis({ baseUrl }: { baseUrl: string }) {
+export default function HomeVisualAnalysis({ baseUrl, upcoming, minimumGap = 30 }: {
+    baseUrl: string
+    upcoming?: ReactNode
+    minimumGap?: number
+}) {
     const [day, setDay] = useState<Day>()
     const [today, setToday] = useState(() => argentinaDay.format(new Date()))
     const [error, setError] = useState(false)
     const [attempt, setAttempt] = useState(0)
+    const [copyStatus, setCopyStatus] = useState("")
     useEffect(() => {
         const updateDate = () => setToday(argentinaDay.format(new Date()))
         const timer = window.setInterval(updateDate, 30_000)
@@ -138,9 +143,30 @@ export default function HomeVisualAnalysis({ baseUrl }: { baseUrl: string }) {
             window.clearInterval(timer)
         }
     }, [attempt, baseUrl, today])
-    if (error) return <p role="alert">No pudimos cargar la actividad. <button type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>
-    if (!day || day.fecha !== today) return <LoadingRunner label="Cargando la ocupación de hoy…" />
-    return <div className="visual-analysis visual-analysis--today">
-        <Occupancy day={day} />
-    </div>
+    const currentDay = day?.fecha === today ? day : undefined
+    async function copyBookingLink() {
+        const slug = AgendaPanel_getSlug()
+        if (!slug) return
+        try {
+            await navigator.clipboard.writeText(new URL("/agenda/" + encodeURIComponent(slug), window.location.origin).href)
+            setCopyStatus("Enlace copiado")
+        } catch {
+            setCopyStatus("No pudimos copiar el enlace.")
+        }
+    }
+    return <>
+        {!error && currentDay && currentDay.mayorHuecoRestante >= minimumGap && (
+            <section className="visual-analysis__daily-tip" aria-label="Consejo para conseguir reservas hoy">
+                <div><h2>Podés sumar una reserva hoy</h2>
+                    <p>Queda un bloque de {duration(currentDay.mayorHuecoRestante)} sin reservar. Compartí tu agenda en una historia o por WhatsApp.</p>
+                </div>
+                <button type="button" onClick={copyBookingLink}>Copiar enlace de reservas</button>
+                {copyStatus && <span role="status">{copyStatus}</span>}
+            </section>
+        )}
+        {upcoming}
+        {error ? <p role="alert">No pudimos cargar la ocupación. <button type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>
+            : currentDay ? <div className="visual-analysis visual-analysis--today"><Occupancy day={currentDay} /></div>
+            : <LoadingRunner label="Cargando la ocupación de hoy…" />}
+    </>
 }
