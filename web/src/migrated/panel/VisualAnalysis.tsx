@@ -1,11 +1,11 @@
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { AgendaPanel_getSlug, AgendaPanel_getToken } from "./common"
 import "./visual-analysis.css"
 
 type Day = { fecha: string; disponible: number; ocupado: number; libreRestante: number; mayorHuecoRestante: number }
 type Breakdown = { dia: number; nombre: string; cantidad: number }
-type Appointment = { id: string; hora: string; estado: string; cliente: string; servicio: string | null }
+type Appointment = { id: string; hora: string; estado: string; cliente: string; servicio: string | null; duracion: number }
 type DailyOverview = {
     ocupacionHoy: Day
     siguientes: Appointment[]
@@ -150,21 +150,55 @@ function AppointmentRoute({ appointments, onAgenda, onAppointment }: {
     onAgenda: () => void
     onAppointment: (id: string) => void
 }) {
+    const [selected, setSelected] = useState<Appointment | null>(null)
+    const dialog = useRef<HTMLDialogElement>(null)
+    const title = useId()
+    useEffect(() => {
+        if (selected && !dialog.current?.open) dialog.current?.showModal()
+    }, [selected])
+    const stops = appointments.length ? [null, ...appointments] : [null, null]
+
     return <section className="daily-appointments" aria-label="Próximos turnos">
         <header><h2>Próximos turnos</h2><button type="button" onClick={onAgenda}>Ver agenda</button></header>
-        {appointments.length ? <ol>
-            {appointments.map((appointment, index) => <li key={appointment.id}>
-                <span className="daily-appointments__stop" aria-hidden="true" />
-                <button type="button" onClick={() => onAppointment(appointment.id)}>
-                    <time dateTime={appointment.hora}>{appointment.hora}</time>
-                    <span className="daily-appointments__description">
-                        <strong>{appointment.servicio || "Turno"}</strong>
-                        {appointment.cliente && <span>{appointment.cliente}</span>}
-                    </span>
-                    <span className="daily-appointments__state">{appointment.estado === "pendiente" ? "Pendiente" : index === 0 ? "Siguiente" : "Confirmado"}</span>
-                </button>
-            </li>)}
-        </ol> : <p>No quedan turnos programados para hoy.</p>}
+        <div className="daily-appointments__map">
+            <ol style={{ "--stops": stops.length } as CSSProperties}>
+                {stops.map((appointment, index) => {
+                    const y = index % 2 === 0 ? 30 : 56
+                    const nextY = y === 30 ? 56 : 30
+                    return <li key={appointment?.id ?? (index === 0 ? "inicio" : "fin")} style={{ "--stop-y": y + "px" } as CSSProperties}>
+                        {index < stops.length - 1 && <svg className="daily-appointments__path" aria-hidden="true"
+                            viewBox="0 0 100 86" preserveAspectRatio="none">
+                            <path d={`M 0 ${y} C 44 ${y}, 56 ${nextY}, 100 ${nextY}`} vectorEffect="non-scaling-stroke" />
+                        </svg>}
+                        {index === 0 ? <span className="daily-appointments__start" aria-label="Inicio del recorrido"><i aria-hidden="true" /></span>
+                            : appointment ? <button className="daily-appointments__stop" type="button" onClick={() => setSelected(appointment)}
+                                aria-label={`Ver turno de las ${appointment.hora}: ${appointment.servicio || "Turno"}`}>
+                                <span className="daily-appointments__node" aria-hidden="true" />
+                                <time dateTime={appointment.hora}>{appointment.hora}</time>
+                            </button> : <span className="daily-appointments__end" aria-label="Fin del recorrido">×</span>}
+                    </li>
+                })}
+            </ol>
+        </div>
+        {appointments.length === 0 && <p>No quedan turnos programados para hoy.</p>}
+        <dialog ref={dialog} className="daily-appointments__dialog" aria-labelledby={title} onClose={() => setSelected(null)}>
+            {selected && <>
+                <header>
+                    <h2 id={title}>{selected.servicio || "Detalle del turno"}</h2>
+                    <button type="button" onClick={() => dialog.current?.close()}>Cerrar</button>
+                </header>
+                <dl>
+                    <dt>Horario</dt><dd>{selected.hora}</dd>
+                    <dt>Cliente</dt><dd>{selected.cliente || "Sin nombre"}</dd>
+                    <dt>Duración</dt><dd>{duration(selected.duracion)}</dd>
+                    <dt>Estado</dt><dd>{selected.estado === "pendiente" ? "Pendiente" : "Confirmado"}</dd>
+                </dl>
+                <button className="daily-appointments__open" type="button" onClick={() => {
+                    dialog.current?.close()
+                    onAppointment(selected.id)
+                }}>Abrir en Agenda</button>
+            </>}
+        </dialog>
     </section>
 }
 

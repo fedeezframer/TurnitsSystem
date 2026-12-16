@@ -153,6 +153,7 @@
     height: 20px;
     z-index: 2;
     background: #a9e9a0;
+    border-top-left-radius: 5px;
     clip-path: polygon(0 0, 72% 0, 94% 25%, 100% 100%, 0 100%);
 }
 .daily-race__car-roof::before, .daily-race__car-roof::after {
@@ -225,56 +226,122 @@
     text-decoration: underline;
     cursor: pointer;
 }
-.daily-appointments ol { margin: 12px 0 0; padding: 0; list-style: none; }
-.daily-appointments li {
-    position: relative;
+.daily-appointments__map { overflow-x: auto; scrollbar-width: thin; }
+.daily-appointments__map ol {
     display: grid;
-    grid-template-columns: 16px minmax(0, 1fr);
-    gap: 12px;
-    padding-bottom: 5px;
+    grid-template-columns: repeat(var(--stops), minmax(92px, 1fr));
+    min-width: 100%;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
 }
-.daily-appointments li:not(:last-child)::before {
-    content: "";
+.daily-appointments__map li { position: relative; min-height: 99px; }
+.daily-appointments__path {
     position: absolute;
-    left: 7px;
-    top: 22px;
-    height: 100%;
-    border-left: 2px dashed #adbfad;
+    left: 50%;
+    top: 0;
+    width: 100%;
+    height: 86px;
+    pointer-events: none;
+    overflow: visible;
+}
+.daily-appointments__path path {
+    fill: none;
+    stroke: #769784;
+    stroke-width: 2.5;
+    stroke-dasharray: 5 8;
+    stroke-linecap: round;
+}
+.daily-appointments__start, .daily-appointments__end, .daily-appointments__stop {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    top: var(--stop-y);
+    translate: -50% -50%;
+}
+.daily-appointments__start {
+    width: 32px;
+    height: 26px;
+    background: linear-gradient(145deg, #f5d67d, #dfa846);
+    clip-path: polygon(1% 20%, 30% 43%, 50% 0, 70% 43%, 99% 20%, 85% 95%, 15% 95%);
+    filter: drop-shadow(0 2px 0 #9a7028);
+}
+.daily-appointments__start i {
+    position: absolute;
+    inset: auto 0 1px;
+    height: 6px;
+    background: linear-gradient(90deg, #a5712d, #d89e42);
+    border-top: 1px solid #f9e5a8;
+}
+.daily-appointments__end {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: #e9f0e9;
+    color: #31533c;
+    font-weight: 700;
+    font-size: 21px;
+    line-height: 1;
 }
 .daily-appointments__stop {
-    z-index: 1;
-    width: 12px;
-    height: 12px;
-    margin: 16px 0 0 2px;
-    border-radius: 50%;
-    border: 2px solid #7a997d;
-    background: var(--turnits-surface, #fff);
-}
-.daily-appointments li:first-child .daily-appointments__stop { background: #347744; border-color: #347744; }
-.daily-appointments li button {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 9px;
-    width: 100%;
+    justify-items: center;
+    gap: 3px;
+    translate: -50% -13px;
+    min-width: 47px;
     min-height: 44px;
-    padding: 10px;
+    padding: 0 5px;
     border: 0;
-    border-radius: 10px;
     background: transparent;
     color: inherit;
     font: inherit;
-    text-align: left;
     cursor: pointer;
 }
-.daily-appointments li:first-child button, .daily-appointments li button:hover { background: #f0f6ef; color: #21452d; }
+.daily-appointments__node {
+    width: 26px;
+    height: 26px;
+    border: 6px solid #39734a;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 0 #1f5836;
+    transition: scale 160ms ease-out;
+}
+.daily-appointments__stop:hover .daily-appointments__node { scale: 1.1; }
+.daily-appointments__stop time { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; }
 .daily-appointments button:focus-visible { outline: 2px solid #39734a; outline-offset: 2px; }
-.daily-appointments time { font-variant-numeric: tabular-nums; font-weight: 700; }
-.daily-appointments__description { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.daily-appointments__description span, .daily-appointments__state { font-size: 12px; }
+.daily-appointments__dialog {
+    width: min(420px, calc(100% - 36px));
+    box-sizing: border-box;
+    padding: 19px;
+    border: 0;
+    border-radius: 17px;
+    color: #172317;
+    background: #fff;
+    box-shadow: 0 19px 65px #17231740;
+}
+.daily-appointments__dialog::backdrop { background: #16261cc0; }
+.daily-appointments__dialog dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 8px 15px;
+    margin: 16px 0;
+}
+.daily-appointments__dialog dt { color: #516557; }
+.daily-appointments__dialog dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.daily-appointments__open {
+    min-height: 44px;
+    padding: 8px 13px;
+    border: 0;
+    border-radius: 9px;
+    background: #27613d;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+}
 
-@keyframes visual-appear { from { opacity: 0; scale: .72; } to { opacity: 1; scale: 1; } }
-@keyframes visual-bar { from { opacity: .25; scale: 1 0; } to { opacity: 1; scale: 1 1; } }
+
 @media (max-width: 690px) {
     .visual-analysis { grid-template-columns: minmax(0, 1fr); row-gap: 35px; }
 }

@@ -204,6 +204,7 @@ export function registerVisualAnalysis({ app, supabase, requireAuth, cleanSlug, 
             id: turno.id, hora: turno.hora.slice(0, 5), estado: turno.estado,
             cliente: [turno.nombre, turno.apellido].filter(Boolean).join(" "),
             servicio: turno.servicio_nombre,
+            duracion: turno.duracion_reservada || duraciones.get(turno.servicio_id) || negocio.duracion_turno || 30,
           }));
         return res.json({
           ocupacionHoy: diaria[0],
