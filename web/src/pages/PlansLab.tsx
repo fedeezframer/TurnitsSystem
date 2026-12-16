@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
 import { selectStoredSession } from "../shared/session-startup"
+import "./turnits-marketing.css"
 import "./PlansLab.css"
 
 type PlanId = "gratis" | "basico" | "premium"
@@ -147,14 +148,14 @@ export default function PlansLab() {
   const annualDiscount = paidPlans[0]?.descuento_anual
   const commonDiscount = paidPlans.every(plan => plan.descuento_anual === annualDiscount) ? annualDiscount : undefined
 
-  return <div className="pl">
+  return <div className="pl turnits-marketing">
     <header className="pl-header pl-wrap">
       <Link className="pl-brand" to="/landing-lab"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
       <Link to="/login">Iniciar sesión <span aria-hidden="true">↗</span></Link>
     </header>
     <main className="pl-wrap">
       <section className="pl-intro" aria-labelledby="plans-title">
-        <h1 id="plans-title">Planes y <em>precios.</em></h1>
+        <h1 id="plans-title">Planes y <span className="brand-accent">precios.</span></h1>
         <p>Compará cuánto cuesta, cuántas personas pueden atender y cómo podés cobrar en cada plan.</p>
       </section>
       {error && <div className="pl-state" role="alert">
@@ -196,7 +197,7 @@ export default function PlansLab() {
         </div>
         <p className="pl-note">Mercado Pago cobra sus costos de procesamiento por separado. Durante la prueba, la comisión Turnits es de {commission(catalog.comision_trial.minima, catalog.comision_trial.tasa)}.</p>
         <section className="pl-compare" aria-labelledby="compare-title">
-          <h2 id="compare-title">Qué incluye <em>cada plan.</em></h2>
+          <h2 id="compare-title">Qué incluye <span className="brand-accent">cada plan.</span></h2>
           <div className="pl-table-frame">
             <table aria-labelledby="compare-title" role="table">
               <thead role="rowgroup">

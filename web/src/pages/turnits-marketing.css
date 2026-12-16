@@ -1,0 +1,15 @@
+.turnits-marketing {
+  --brand: #1b6b1a;
+  --brand-hover: #145514;
+  --brand-soft: #eef6ee;
+  --brand-selected: #e3f1e3;
+  --brand-border: #b8d2b7;
+  --ink: #181b18;
+  --muted: #505a50;
+  --paper: #fff;
+  --surface: #f7f9f7;
+  --line: #dde4dd;
+  --display: "Inter Display", Inter, system-ui, sans-serif;
+  font-family: Inter, system-ui, sans-serif;
+}
+.turnits-marketing .brand-accent { color: var(--brand); }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
+import "./turnits-marketing.css"
 import "./LandingLab.css"
 
 const times = ["10:30", "11:15", "14:00"]
@@ -86,7 +87,7 @@ export default function LandingLab() {
     requestAnimationFrame(() => firstService.current?.focus())
   }
 
-  return <div className="tl">
+  return <div className="tl turnits-marketing">
     {playOpening && <BookingOpening />}
     <header className="tl-nav tl-wrap">
       <Brand />
@@ -100,7 +101,7 @@ export default function LandingLab() {
     <main>
       <section className="tl-hero tl-wrap" aria-labelledby="tl-title">
         <div className="tl-intro">
-          <h1 id="tl-title">Tu agenda, <em>a un link.</em></h1>
+          <h1 id="tl-title">Tu agenda, <span className="brand-accent">a un link.</span></h1>
           <p className="tl-lead">Mandá tu enlace por WhatsApp o Instagram. Tus clientes eligen el turno, y vos lo ves en tu agenda.</p>
           <div className="tl-actions">
             <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
@@ -142,7 +143,7 @@ export default function LandingLab() {
 
       <section className="tl-story" id="como-funciona" aria-labelledby="tl-story-title">
         <div className="tl-wrap">
-          <h2 id="tl-story-title">Del primer clic <em>al turno.</em></h2>
+          <h2 id="tl-story-title">Del primer clic <span className="brand-accent">al turno.</span></h2>
           <div className="tl-story-grid" ref={story}>
             <div className="tl-chapters">
               {chapters.map((item, index) => <article key={item.title} data-chapter={index} className={chapter === index ? "tl-current" : ""}>
@@ -162,7 +163,7 @@ export default function LandingLab() {
         </div>
       </section>
       <section className="tl-questions tl-wrap" aria-labelledby="tl-questions-title">
-        <h2 id="tl-questions-title">Antes de <em>empezar.</em></h2>
+        <h2 id="tl-questions-title">Antes de <span className="brand-accent">empezar.</span></h2>
         <div>
           <details>
             <summary>¿Mis clientes tienen que instalar una app?</summary>
@@ -180,7 +181,7 @@ export default function LandingLab() {
       </section>
       <section className="tl-close" aria-labelledby="tl-close-title">
         <div className="tl-wrap tl-close-layout">
-          <h2 id="tl-close-title">Tu próximo turno <em>empieza acá.</em></h2>
+          <h2 id="tl-close-title">Tu próximo turno <span className="brand-accent">empieza acá.</span></h2>
           <div className="tl-actions">
             <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
             <Link className="tl-secondary" to="/planes">Ver planes <span aria-hidden="true">↗</span></Link>
