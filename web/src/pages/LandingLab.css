@@ -86,8 +86,7 @@
 .tl-questions details:last-child { border-bottom: 1px solid var(--line); }
 .tl-questions summary { list-style: none; padding: 16px 24px 16px 0; position: relative; cursor: pointer; font-size: 16px; font-weight: 750; }
 .tl-questions summary::-webkit-details-marker { display: none; }
-.tl-questions summary::after { position: absolute; right: 2px; content: "+"; font-size: 19px; line-height: 1; }
-.tl-questions details[open] summary::after { content: "−"; }
+
 .tl-questions details p { color: var(--muted); line-height: 1.55; padding-bottom: 16px; }
 .tl-questions details a { text-decoration: underline; text-underline-offset: 3px; }
 .tl-close { position: relative; overflow: clip; color: #f8fbf1; background: #15362a; }
@@ -121,7 +120,70 @@
   .tl-questions { grid-template-columns: 1fr; padding-block: 44px; }
   .tl-close-layout { padding-block: 48px; }
 }
+.tl-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  pointer-events: none;
+  animation: tl-opening-exit 1.06s cubic-bezier(.55,0,.22,1) both;
+}
+.tl:focus-within .tl-opening { visibility: hidden; animation: none; }
+.tl-opening-body { display: grid; justify-items: center; gap: 14px; color: var(--ink); }
+.tl-opening-body > img { display: block; width: 100px; height: 66px; object-fit: contain; animation: tl-opening-mark .45s cubic-bezier(.18,.85,.35,1) both; }
+.tl-opening-times { display: flex; align-items: center; gap: 8px; }
+.tl-opening-times > span { position: relative; display: grid; place-items: center; width: 58px; height: 40px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tl-opening-times > :not(.tl-opening-slot) { animation: tl-opening-other .9s ease both; }
+.tl-opening-times > .tl-opening-slot { animation: tl-opening-choose .86s cubic-bezier(.15,.8,.32,1) both; }
+.tl-opening-slot span { animation: tl-opening-time .86s ease both; }
+.tl-opening-slot svg { position: absolute; inset: 0; margin: auto; stroke-dasharray: 1; animation: tl-opening-check .86s ease both; }
+@keyframes tl-opening-exit { 0%, 70% { opacity: 1; clip-path: inset(0); } 100% { opacity: 0; clip-path: inset(0 0 100%); visibility: hidden; } }
+@keyframes tl-opening-mark { from { opacity: 0; transform: translateY(9px) scale(.86); } }
+@keyframes tl-opening-other { 0% { opacity: 0; transform: translateY(8px); } 25%, 49% { opacity: 1; transform: none; } 75%, 100% { opacity: .32; transform: scale(.93); } }
+@keyframes tl-opening-choose { 0% { opacity: 0; transform: translateY(8px); } 28%, 43% { opacity: 1; transform: none; background: transparent; } 72%, 100% { background: var(--lime); border-color: var(--lime); transform: scale(1.1); } }
+@keyframes tl-opening-time { 0%, 46% { opacity: 1; } 63%, 100% { opacity: 0; } }
+@keyframes tl-opening-check { 0%, 51% { opacity: 0; stroke-dashoffset: 1; } 55% { opacity: 1; stroke-dashoffset: 1; } 85%, 100% { opacity: 1; stroke-dashoffset: 0; } }
+
+.tl a.tl-button,.tl-options button,.tl-next,.tl-story-controls button {
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .24s cubic-bezier(.18,.85,.32,1);
+}
+.tl :where(.tl-button,.tl-secondary,.tl-login,.tl-next) > span { display: inline-block; transition: transform .24s cubic-bezier(.18,.85,.32,1); }
+.tl :where(.tl-button,.tl-options button,.tl-next,.tl-story-controls button):active:not(:disabled) { transform: scale(.97); }
+.tl-confirm > span { animation: tl-confirm-pop .38s cubic-bezier(.18,.85,.3,1.45) both; }
+@keyframes tl-confirm-pop { from { opacity: 0; transform: scale(.64); } }
+
+.tl-questions summary::before,.tl-questions summary::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: calc(50% - 1px);
+  width: 12px;
+  height: 2px;
+  background: currentColor;
+  transition: transform .23s ease, opacity .23s ease;
+}
+.tl-questions summary::after { transform: rotate(90deg); }
+.tl-questions details[open] summary::after { opacity: 0; transform: rotate(0); }
+.tl-questions details[open] p { animation: tl-scene-in .26s ease-out both; }
+@supports (interpolate-size: allow-keywords) {
+  .tl-questions details::details-content { interpolate-size: allow-keywords; block-size: 0; overflow: clip; opacity: 0; transition: block-size .29s ease, opacity .23s ease, content-visibility .29s allow-discrete; }
+  .tl-questions details[open]::details-content { block-size: auto; opacity: 1; }
+  .tl-questions details[open] p { animation: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .tl :where(.tl-button,.tl-next,.tl-options button,.tl-story-controls button):hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 4px 0 #34634b26; }
+  .tl :where(.tl-button,.tl-login,.tl-next):hover:not(:disabled) > span { transform: translate(3px,-2px); }
+  .tl .tl-secondary:hover > span { transform: translate(2px,3px); }
+  .tl-options button:hover:not([aria-pressed="true"]),.tl-story-controls button:hover:not([aria-pressed="true"]) { background: #edf5e8; border-color: #73947a; }
+  .tl-questions summary:hover { color: #347459; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .tl-opening { display: none; }
+  .tl-questions details::details-content { transition: none !important; }
+  .tl :is(a,button):hover,.tl :is(a,button):active,.tl :is(a,button):hover > span { transform: none !important; }
   .tl *, .tl *::before, .tl *::after { animation: none !important; transition: none !important; }
 }
 

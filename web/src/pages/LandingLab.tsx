@@ -11,6 +11,24 @@ const chapters = [
   { name: "Panel", title: "Organizá tu día.", text: "Revisá las reservas, coordiná a tu equipo y configurá cómo querés cobrar desde el panel." },
 ]
 
+function BookingOpening() {
+  return <div className="tl-opening" aria-hidden="true">
+    <div className="tl-opening-body">
+      <img src={appConfig.loginLogoUrl} alt="" />
+      <div className="tl-opening-times">
+        <span>{times[0]}</span>
+        <span className="tl-opening-slot">
+          <span>{times[1]}</span>
+          <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+            <path d="m7 15 5.4 5.4L23 10" pathLength="1" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <span>{times[2]}</span>
+      </div>
+    </div>
+  </div>
+}
+
 function Brand() {
   return <Link to="/landing-lab" className="tl-brand"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
 }
@@ -40,6 +58,7 @@ export default function LandingLab() {
   const [time, setTime] = useState("")
   const [confirmed, setConfirmed] = useState(false)
   const [chapter, setChapter] = useState(0)
+  const [playOpening] = useState(() => !window.location.hash)
   const story = useRef<HTMLDivElement>(null)
   const confirmation = useRef<HTMLHeadingElement>(null)
   const firstService = useRef<HTMLButtonElement>(null)
@@ -68,6 +87,7 @@ export default function LandingLab() {
   }
 
   return <div className="tl">
+    {playOpening && <BookingOpening />}
     <header className="tl-nav tl-wrap">
       <Brand />
       <nav aria-label="Navegación principal">

@@ -98,6 +98,15 @@
   .pl-cell-plan { display: block; color: var(--muted); font-size: .84em; font-weight: 700; margin-bottom: 3px; }
   .pl-cell-status[data-included="true"]::before { display: none; }
 }
+.pl-action,.pl-period button { transition: background .2s, box-shadow .22s, transform .22s cubic-bezier(.18,.85,.32,1); }
+.pl-action > span { transition: transform .22s ease; }
+.pl :is(.pl-action,.pl-period button):active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) {
+  .pl-action:hover { transform: translateY(-2px); box-shadow: 0 4px 0 #34634b26; }
+  .pl-action:hover > span { transform: translate(3px,-2px); }
+  .pl-period button:hover:not([aria-pressed="true"]) { background: #dbe8d8; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .pl :is(.pl-action,.pl-period button,.pl-action > span) { transition: none; transform: none !important; }
   .pl-action { transition: none; }
 }
