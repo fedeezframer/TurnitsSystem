@@ -132,6 +132,7 @@ function DailyRace({ date, today, previous }: { date: string; today: number; pre
                     <span className="daily-race__car" style={{ "--position": `${Math.min(100, today / goal * 100)}%` } as CSSProperties}>
                         <i className="daily-race__car-roof" />
                         <i className="daily-race__car-body" />
+                        <i className="daily-race__car-front" />
                         <i className="daily-race__wheel daily-race__wheel--back" />
                         <i className="daily-race__wheel daily-race__wheel--front" />
                     </span>
