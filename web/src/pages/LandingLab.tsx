@@ -16,9 +16,9 @@ function Brand() {
 }
 
 function WorkflowPreview({ step, bookingTime, bookingService }: { step: number; bookingTime: string; bookingService: string }) {
-  return <div className="tl-story-card" aria-hidden="true">
+  return <div className="tl-workflow-preview" aria-hidden="true">
     {step === 0 && <>
-      <div className="tl-preview-shop"><img src={appConfig.loginLogoUrl} alt="" /><span>Barbería Norte</span></div>
+      <div className="tl-preview-shop"><span>Barbería Norte</span></div>
       <strong>Tu agenda pública</strong>
       <div className="tl-story-line">turnits.com/agenda/barberia-norte <span>↗</span></div>
     </>}
@@ -28,7 +28,7 @@ function WorkflowPreview({ step, bookingTime, bookingService }: { step: number; 
       <div className="tl-story-times">{times.map(item => <span key={item} data-selected={item === (bookingTime || times[0])}>{item}</span>)}</div>
     </>}
     {step === 2 && <>
-      <div className="tl-preview-shop"><img src={appConfig.logoUrl} alt="" /><span>Agenda</span></div>
+      <div className="tl-preview-shop"><span>Agenda</span></div>
       <strong>Próximo turno</strong>
       <div className="tl-story-line">{bookingTime || times[0]} · {bookingService} <span>✓</span></div>
     </>}
@@ -90,9 +90,8 @@ export default function LandingLab() {
 
         <div className="tl-stage" id="demo">
           <div className="tl-scene">
-            <div className="tl-orbit" aria-hidden="true" />
             <div className="tl-desk" aria-hidden="true">
-              <span className="tl-desk-kicker"><img src={appConfig.loginLogoUrl} alt="" /> Barbería Norte</span>
+              <span className="tl-desk-kicker">Barbería Norte</span>
               <strong>Agenda de hoy</strong>
               <div className="tl-desk-days"><span>Lun</span><span>Mar</span><b>Mié</b><span>Jue</span><span>Vie</span></div>
               <div className="tl-desk-row"><time>09:00</time><span>Corte clásico</span></div>
@@ -134,7 +133,6 @@ export default function LandingLab() {
               </article>)}
             </div>
             <div className="tl-story-visual" data-scene={chapter}>
-              <div className="tl-orbit" aria-hidden="true" />
               <div className="tl-story-controls" role="group" aria-label="Recorrido de ejemplo">
                 {chapters.map((item, index) => <button key={item.name} type="button" aria-pressed={chapter === index} onClick={() => setChapter(index)}>{item.name}</button>)}
               </div>
@@ -162,7 +160,6 @@ export default function LandingLab() {
       </section>
       <section className="tl-close" aria-labelledby="tl-close-title">
         <div className="tl-wrap tl-close-layout">
-          <div className="tl-orbit" aria-hidden="true" />
           <h2 id="tl-close-title">Tu próximo turno <em>empieza acá.</em></h2>
           <div className="tl-actions">
             <Link className="tl-button" to="/registro">Crear mi agenda <span aria-hidden="true">↗</span></Link>
