@@ -55,7 +55,6 @@ function CreateAccountLink() {
 const markSlices = [-8, -6, -4, -2, 0, 2, 4, 6, 8]
 
 function BookingMarkScene() {
-  const [paused, setPaused] = useState(false)
   const [visible, setVisible] = useState(false)
   const scene = useRef<HTMLDivElement>(null)
 
@@ -71,7 +70,7 @@ function BookingMarkScene() {
     return () => observer.disconnect()
   }, [])
 
-  return <div className="tl-mark-scene" id="demo" ref={scene} data-playing={visible && !paused}>
+  return <div className="tl-mark-scene" id="demo" ref={scene} data-playing={visible}>
     <div className="tl-mark-object" aria-hidden="true">
       <div className="tl-mark-rotor" style={{ "--mark-image": `url("${appConfig.loginLogoUrl}")` } as CSSProperties}>
         {markSlices.map(depth => (
@@ -91,45 +90,29 @@ function BookingMarkScene() {
         </li>)}
       </ol>
     </div>
-    <button className="tl-loop-pause" type="button" onClick={() => setPaused(!paused)}>{paused ? "Reproducir animación" : "Pausar animación"}</button>
   </div>
 }
 
-const heroActivity = [
-  { area: "Agenda", title: "Reserva confirmada", detail: "Corte de Pelo", time: "10:30" },
-  { area: "Equipo", title: "Turno asignado", detail: "Profesional a cargo", time: "10:35" },
-  { area: "Finanzas", title: "Cobro registrado", detail: "$ 18.000", time: "11:15" },
-]
-
-function HeroActivity({ ready }: { ready: boolean }) {
-  const [take, setTake] = useState(0)
-
-  return <figure className="tl-hero-figure" data-ready={ready}>
-    <div className="tl-hero-visual">
-      <div className="tl-hero-panel">
-        <div className="tl-hero-panel-top">
-          <img src={appConfig.logoUrl} alt="Turnits" />
-          <span>Jornada de ejemplo</span>
-        </div>
-        <div className="tl-hero-panel-content">
-          <h2>Hoy en tu negocio</h2>
-          <ol className="tl-hero-activity" key={take}>
-            {heroActivity.map(item => <li key={item.area}>
-              <span className="tl-activity-dot" aria-hidden="true" />
-              <div className="tl-activity-label">
-                <span>{item.area}</span>
-                <strong>{item.title}</strong>
-              </div>
-              <div className="tl-activity-detail">
-                <time>{item.time}</time>
-                <span>{item.detail}</span>
-              </div>
-            </li>)}
-          </ol>
+function HeroFinance({ ready }: { ready: boolean }) {
+  return <figure className="tl-hero-figure" data-ready={ready} aria-labelledby="tl-finance-preview-title">
+    <div className="tl-hero-panel">
+      <div className="tl-hero-panel-top">
+        <img src={appConfig.logoUrl} alt="Turnits" />
+        <span>Ilustración del panel</span>
+      </div>
+      <div className="tl-hero-panel-content">
+        <h2 id="tl-finance-preview-title">Finanzas</h2>
+        <p className="tl-finance-period">Resumen del mes · datos de ejemplo</p>
+        <div className="tl-finance-body">
+          <dl className="tl-finance-metrics">
+            <div><dt>Cobros netos de los turnos</dt><dd>$120.000</dd></div>
+            <div><dt>Gastos totales</dt><dd>$34.000</dd></div>
+            <div><dt>Balance operativo estimado</dt><dd>$86.000</dd></div>
+          </dl>
+          <div className="tl-finance-chart" aria-hidden="true"><div><span>Balance</span><strong>72%</strong></div></div>
         </div>
       </div>
     </div>
-    <figcaption><button type="button" onClick={() => setTake(take + 1)}>Repetir animación</button></figcaption>
   </figure>
 }
 
@@ -224,7 +207,6 @@ export default function LandingLab() {
 
     <main>
       <section className="tl-hero" aria-labelledby="tl-title" data-ready={!opening}>
-        <img className="tl-hero-photo" src="/assets/turnits-jornada-editorial.webp" alt="" fetchPriority="high" width={1600} height={900} />
         <div className="tl-hero-grid tl-wrap">
           <div className="tl-intro">
             <h1 id="tl-title">Tu negocio, <span className="brand-accent">en orden.</span></h1>
@@ -234,7 +216,7 @@ export default function LandingLab() {
               <a className="tl-secondary" href="#como-funciona">Explorar la gestión</a>
             </div>
           </div>
-          <HeroActivity ready={!opening} />
+          <HeroFinance ready={!opening} />
         </div>
       </section>
 

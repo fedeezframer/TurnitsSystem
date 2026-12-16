@@ -9,3 +9,5 @@
 - Presentá Turnits como una herramienta de gestión de negocios. La agenda pública es uno de sus recorridos. En la comunicación de producto, incluí también catálogo, equipo, clientes y finanzas según las capacidades verificadas.
 
 - Para indicar avance en un llamado a la acción, reutilizá el SVG existente de Turnits. En la landing y Planes, reservá la flecha para los dos llamados principales de la landing. Evitá flechas de texto en botones y enlaces.
+
+- Antes de ilustrar una función, verificá la versión desplegada en producción y sus controles, etiquetas y reglas. Identificá las vistas simplificadas y los datos de ejemplo. En el hero, usá transiciones breves de entrada y omití controles para repetir o pausar animaciones.
