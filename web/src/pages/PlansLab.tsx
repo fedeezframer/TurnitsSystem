@@ -2,10 +2,13 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
 import { selectStoredSession } from "../shared/session-startup"
+import productionCatalog from "./production-plans.json"
 import "./turnits-marketing.css"
 import "./PlansLab.css"
 
 type PlanId = "gratis" | "basico" | "premium"
+
+type CatalogItem = "servicios" | "productos" | "promociones" | "suscripciones"
 
 type Plan = {
   id: PlanId
@@ -21,14 +24,14 @@ type Plan = {
   pagos_directos: boolean
   sin_cobro: boolean
   temas: boolean
-  promociones: boolean
   finanzas: boolean
   sucursales: boolean
   soporte: string
+  creditos_manual_incluidos: number
+  limites?: Record<CatalogItem, number>
 }
 
 type Catalog = {
-  success: boolean
   planes: Plan[]
   dias_prueba_basico: number
   dias_prueba_premium: number
@@ -38,16 +41,37 @@ type Catalog = {
 const currency = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
 const percent = new Intl.NumberFormat("es-AR", { style: "percent", maximumFractionDigits: 2 })
 const planOrder: PlanId[] = ["gratis", "basico", "premium"]
+// Snapshot del catálogo público de producción. Staging mantiene sus propios permisos de checkout.
+const catalog: Catalog = {
+  ...productionCatalog,
+  planes: planOrder.map(id => {
+    const plan = productionCatalog.planes.find(item => item.id === id)
+    if (!plan) throw new Error(`Falta el plan ${id} en el catálogo de producción`)
+    return { ...plan, id }
+  }),
+}
+const catalogDate = "16/12/2026"
+
 const descriptions = {
   gratis: "Para atender por tu cuenta.",
   basico: "Para organizar un equipo chico.",
-  premium: "Para más profesionales y más formas de cobrar.",
+  premium: "Para equipos sin límite y varias sucursales.",
 }
 
 function team(plan: Plan) {
   if (plan.miembros_adicionales === null) return "Profesionales sin límite"
   if (plan.miembros_adicionales === 0) return "Solo titular"
   return `Titular + ${plan.miembros_adicionales} miembros`
+}
+
+function limit(plan: Plan, item: CatalogItem) {
+  const count = plan.limites?.[item]
+  return count === undefined ? "Sin límite" : `Hasta ${count}`
+}
+
+function catalogSummary(plan: Plan) {
+  const limits = plan.limites
+  return limits ? `Hasta ${limits.servicios} servicios y ${limits.productos} productos` : "Servicios y productos sin límite"
 }
 
 function commission(minimum: number, rate: number) {
@@ -73,7 +97,7 @@ function comparisonGroups(catalog: Catalog): { title: string; rows: ComparisonRo
         ["Prueba gratis", plan => trial(plan, catalog) ? `${trial(plan, catalog)} días` : "—"],
         ["Mercado Pago: tarjetas aceptadas y saldo", () => true],
         ["Transferencia y efectivo", plan => plan.pagos_directos],
-        ["Cobro por reserva", plan => plan.sin_cobro ? "Total, seña y sin cobro" : "Total y seña"],
+        ["Cobro por reserva", plan => plan.sin_cobro ? "Total, seña y sin cobro previo" : "Total y seña"],
         ["Comisión Turnits por cobro online", plan => commission(plan.comision_minima, plan.comision_tasa)],
       ],
     },
@@ -82,21 +106,24 @@ function comparisonGroups(catalog: Catalog): { title: string; rows: ComparisonRo
       rows: [
         ["Profesionales", team],
         ["Agenda y recordatorios", () => true],
-        ["Servicios y productos", () => "Ilimitados"],
         ["Clientes visibles en el listado", plan => plan.clientes_visibles === null ? "Ilimitados" : `Hasta ${plan.clientes_visibles}`],
         ["Acceso individual del equipo", plan => plan.id !== "gratis"],
         ["Rendimiento por integrante", plan => plan.id !== "gratis"],
-        ["Sucursales", plan => plan.sucursales ? "Próximamente" : false],
+        ["Sucursales", plan => plan.sucursales ? "Sedes y encargados por sede" : false],
+        ["Créditos incluidos para turnos manuales", plan => plan.creditos_manual_incluidos.toLocaleString("es-AR")],
       ],
     },
     {
-      title: "Gestión y personalización",
+      title: "Catálogo y gestión",
       rows: [
         ["Estadísticas", plan => plan.id === "gratis" ? "Resumen básico" : "Completas"],
         ["Logo del negocio", () => true],
         ["Personalización de temas", plan => plan.temas],
         ["Finanzas y gastos", plan => plan.finanzas],
-        ["Combos y promociones", plan => plan.promociones],
+        ["Servicios", plan => limit(plan, "servicios")],
+        ["Productos", plan => limit(plan, "productos")],
+        ["Promociones", plan => limit(plan, "promociones")],
+        ["Suscripciones de servicios", plan => limit(plan, "suscripciones")],
         ["Soporte", plan => plan.soporte === "prioritario" ? "Prioritario" : "Lista de espera"],
       ],
     },
@@ -105,10 +132,7 @@ function comparisonGroups(catalog: Catalog): { title: string; rows: ComparisonRo
 
 
 export default function PlansLab() {
-  const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [annual, setAnnual] = useState(false)
-  const [error, setError] = useState(false)
-  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const previousTitle = document.title
@@ -116,33 +140,10 @@ export default function PlansLab() {
     return () => { document.title = previousTitle }
   }, [])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    async function load() {
-      try {
-        const response = await fetch(`${appConfig.apiUrl}/planes`, {
-          headers: { Accept: "application/json" },
-          signal: controller.signal,
-        })
-        if (!response.ok) throw new Error("Catálogo no disponible")
-        const data: Catalog = await response.json()
-        const plans = planOrder.map(id => data.planes.find(plan => plan.id === id))
-        if (!data.success || !plans.every(plan => plan && Number.isFinite(plan.precio_mensual))) {
-          throw new Error("Catálogo incompleto")
-        }
-        if (!controller.signal.aborted) setCatalog({ ...data, planes: plans as Plan[] })
-      } catch {
-        if (!controller.signal.aborted) setError(true)
-      }
-    }
-    void load()
-    return () => controller.abort()
-  }, [attempt])
-
   const session = selectStoredSession()
   const billingPeriod = annual ? "anual" : "mensual"
   const panelLink = session?.slug ? `/panel/${encodeURIComponent(session.slug)}?planes=comparar&periodo=${billingPeriod}` : `/login?volver=planes&periodo=${billingPeriod}`
-  const plans = catalog?.planes ?? []
+  const plans = catalog.planes
   const paidPlans = plans.filter(plan => plan.id !== "gratis")
   const hasAnnual = paidPlans.length > 0 && paidPlans.every(plan => Number.isFinite(plan.precio_anual))
   const annualDiscount = paidPlans[0]?.descuento_anual
@@ -158,68 +159,64 @@ export default function PlansLab() {
         <h1 id="plans-title">Planes y <span className="brand-accent">precios.</span></h1>
         <p>Compará cuánto cuesta, cuántas personas pueden atender y cómo podés cobrar en cada plan.</p>
       </section>
-      {error && <div className="pl-state" role="alert">
-        <p>No pudimos cargar los planes.</p>
-        <button type="button" onClick={() => { setError(false); setAttempt(value => value + 1) }}>Reintentar</button>
+      {hasAnnual && <div className="pl-period" role="group" aria-label="Período del plan">
+        <button type="button" aria-pressed={!annual} onClick={() => setAnnual(false)}>Mensual</button>
+        <button type="button" aria-pressed={annual} onClick={() => setAnnual(true)}>
+          Anual {commonDiscount ? <span>−{commonDiscount}%</span> : null}
+        </button>
       </div>}
-      {!catalog && !error && <p className="pl-state" role="status">Cargando planes…</p>}
-      {catalog && <>
-        {hasAnnual && <div className="pl-period" role="group" aria-label="Período del plan">
-          <button type="button" aria-pressed={!annual} onClick={() => setAnnual(false)}>Mensual</button>
-          <button type="button" aria-pressed={annual} onClick={() => setAnnual(true)}>
-            Anual {commonDiscount ? <span>−{commonDiscount}%</span> : null}
-          </button>
-        </div>}
-        <div className="pl-cards">
-          {plans.map(plan => {
-            const amount = annual && plan.precio_anual != null ? plan.precio_anual : plan.precio_mensual
-            const free = plan.id === "gratis"
-            const trialDays = trial(plan, catalog)
-            return <article className="pl-card" key={plan.id} data-plan={plan.id} aria-labelledby={`plan-${plan.id}`}>
-              <h2 id={`plan-${plan.id}`}>{plan.nombre}</h2>
-              <p className="pl-description">{descriptions[plan.id]}</p>
-              <div className="pl-price" aria-live="polite">
-                <strong>{currency.format(amount)}</strong>
-                <span>{free ? "ARS" : annual ? "ARS / año" : "ARS / mes"}</span>
-              </div>
-              <p className="pl-billing">{free ? "Sin suscripción" : annual ? `Un pago por ${plan.dias_anual ?? 365} días` : "Por período de 30 días"}</p>
-              <ul>
-                <li>{team(plan)}</li>
-                <li>{plan.pagos_directos ? "Mercado Pago, transferencia y efectivo" : "Cobros online con Mercado Pago"}</li>
-                <li>{commission(plan.comision_minima, plan.comision_tasa)}</li>
-                <li>{trialDays ? `Prueba de ${trialDays} días según elegibilidad` : "Agenda, recordatorios y catálogo"}</li>
-              </ul>
-              <Link className="pl-action" to={free ? "/registro" : panelLink}>
-                {free ? "Crear cuenta" : "Gestionar en el panel"}
-              </Link>
-            </article>
-          })}
+      <div className="pl-cards">
+        {plans.map(plan => {
+          const amount = annual && plan.precio_anual != null ? plan.precio_anual : plan.precio_mensual
+          const free = plan.id === "gratis"
+          const trialDays = trial(plan, catalog)
+          return <article className="pl-card" key={plan.id} data-plan={plan.id} aria-labelledby={`plan-${plan.id}`}>
+            <h2 id={`plan-${plan.id}`}>{plan.nombre}</h2>
+            <p className="pl-description">{descriptions[plan.id]}</p>
+            <div className="pl-price" aria-live="polite">
+              <strong>{currency.format(amount)}</strong>
+              <span>{free ? "ARS" : annual ? "ARS / año" : "ARS / mes"}</span>
+            </div>
+            <p className="pl-billing">{free ? "Sin suscripción" : annual ? `Un pago por ${plan.dias_anual ?? 365} días` : "Por período de 30 días"}</p>
+            <ul>
+              <li>{team(plan)}</li>
+              <li>{catalogSummary(plan)}</li>
+              <li>{plan.pagos_directos ? "Mercado Pago, transferencia y efectivo" : "Cobros online con Mercado Pago"}</li>
+              <li>{commission(plan.comision_minima, plan.comision_tasa)}</li>
+              {plan.sucursales && <li>Sucursales y encargados por sede</li>}
+              <li>{trialDays ? `Prueba de ${trialDays} días según elegibilidad` : "Agenda, recordatorios y catálogo"}</li>
+            </ul>
+            <Link className="pl-action" to={free ? "/registro" : panelLink}>
+              {free ? "Crear cuenta" : "Gestionar en el panel"}
+            </Link>
+          </article>
+        })}
+      </div>
+      <p className="pl-note">Mercado Pago cobra sus costos de procesamiento por separado. Durante la prueba: {commission(catalog.comision_trial.minima, catalog.comision_trial.tasa)}.</p>
+      <p className="pl-note">Catálogo de producción verificado el {catalogDate}. El panel de pruebas puede aplicar límites diferentes.</p>
+      <section className="pl-compare" aria-labelledby="compare-title">
+        <h2 id="compare-title">Qué incluye <span className="brand-accent">cada plan.</span></h2>
+        <div className="pl-table-frame">
+          <table aria-labelledby="compare-title" role="table">
+            <thead role="rowgroup">
+              <tr role="row"><th scope="col" role="columnheader">Características</th>{plans.map(plan => <th key={plan.id} scope="col" role="columnheader">{plan.nombre}</th>)}</tr>
+            </thead>
+            {comparisonGroups(catalog).map(group => <tbody key={group.title} role="rowgroup">
+              <tr className="pl-group" role="row"><th colSpan={4} scope="rowgroup" role="rowheader">{group.title}</th></tr>
+              {group.rows.map(([label, value]) => <tr key={label} role="row">
+                <th scope="row" role="rowheader">{label}</th>
+                {plans.map(plan => {
+                  const cell = value(plan)
+                  return <td key={plan.id} role="cell" data-plan={plan.id}>
+                    <span className="pl-cell-plan" aria-hidden="true">{plan.nombre}</span>
+                    {typeof cell === "boolean" ? <span className="pl-cell-status" data-included={cell}>{cell ? "Incluido" : "No incluido"}</span> : cell}
+                  </td>
+                })}
+              </tr>)}
+            </tbody>)}
+          </table>
         </div>
-        <p className="pl-note">Mercado Pago cobra sus costos de procesamiento por separado. Durante la prueba, la comisión Turnits es de {commission(catalog.comision_trial.minima, catalog.comision_trial.tasa)}.</p>
-        <section className="pl-compare" aria-labelledby="compare-title">
-          <h2 id="compare-title">Qué incluye <span className="brand-accent">cada plan.</span></h2>
-          <div className="pl-table-frame">
-            <table aria-labelledby="compare-title" role="table">
-              <thead role="rowgroup">
-                <tr role="row"><th scope="col" role="columnheader">Características</th>{plans.map(plan => <th key={plan.id} scope="col" role="columnheader">{plan.nombre}</th>)}</tr>
-              </thead>
-              {comparisonGroups(catalog).map(group => <tbody key={group.title} role="rowgroup">
-                <tr className="pl-group" role="row"><th colSpan={4} scope="rowgroup" role="rowheader">{group.title}</th></tr>
-                {group.rows.map(([label, value]) => <tr key={label} role="row">
-                  <th scope="row" role="rowheader">{label}</th>
-                  {plans.map(plan => {
-                    const cell = value(plan)
-                    return <td key={plan.id} role="cell" data-plan={plan.id}>
-                      <span className="pl-cell-plan" aria-hidden="true">{plan.nombre}</span>
-                      {typeof cell === "boolean" ? <span className="pl-cell-status" data-included={cell}>{cell ? "Incluido" : "No incluido"}</span> : cell}
-                    </td>
-                  })}
-                </tr>)}
-              </tbody>)}
-            </table>
-          </div>
-        </section>
-      </>}
+      </section>
     </main>
     <footer className="pl-footer pl-wrap">
       <Link className="pl-brand" to="/landing-lab"><img src={appConfig.logoUrl} alt="Turnits" /></Link>

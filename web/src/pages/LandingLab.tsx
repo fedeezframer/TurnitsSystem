@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import type { CSSProperties } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
 import { ChatIcon } from "../components/ChatChrome"
@@ -50,70 +49,6 @@ function Brand() {
 
 function CreateAccountLink() {
   return <Link className="tl-button" to="/registro">Crear mi cuenta <ChatIcon name="send" size={17} /></Link>
-}
-
-const markSlices = [-8, -6, -4, -2, 0, 2, 4, 6, 8]
-
-function BookingMarkScene() {
-  const [visible, setVisible] = useState(false)
-  const scene = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!("IntersectionObserver" in window)) {
-      setVisible(true)
-      return
-    }
-    const node = scene.current
-    if (!node) return
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-
-  return <div className="tl-mark-scene" id="demo" ref={scene} data-playing={visible}>
-    <div className="tl-mark-object" aria-hidden="true">
-      <div className="tl-mark-rotor" style={{ "--mark-image": `url("${appConfig.loginLogoUrl}")` } as CSSProperties}>
-        {markSlices.map(depth => (
-          <span key={depth} className="tl-mark-slice" style={{ "--depth": `${depth}px` } as CSSProperties} />
-        ))}
-        <span className="tl-mark-face tl-mark-front" />
-        <span className="tl-mark-face tl-mark-back" />
-      </div>
-    </div>
-    <div className="tl-confirmations">
-      <p>Reservas confirmadas <small>Ejemplo</small></p>
-      <ol className="tl-confirmation-list">
-        {times.map((time, index) => <li key={time}>
-          <span className="tl-confirmation-tick" aria-hidden="true" />
-          <strong>{services[index]}</strong>
-          <time>{time}</time>
-        </li>)}
-      </ol>
-    </div>
-  </div>
-}
-
-function HeroFinance({ ready }: { ready: boolean }) {
-  return <figure className="tl-hero-figure" data-ready={ready} aria-labelledby="tl-finance-preview-title">
-    <div className="tl-hero-panel">
-      <div className="tl-hero-panel-top">
-        <img src={appConfig.logoUrl} alt="Turnits" />
-        <span>Ilustración del panel</span>
-      </div>
-      <div className="tl-hero-panel-content">
-        <h2 id="tl-finance-preview-title">Finanzas</h2>
-        <p className="tl-finance-period">Resumen del mes · datos de ejemplo</p>
-        <div className="tl-finance-body">
-          <dl className="tl-finance-metrics">
-            <div><dt>Cobros netos de los turnos</dt><dd>$120.000</dd></div>
-            <div><dt>Gastos totales</dt><dd>$34.000</dd></div>
-            <div><dt>Balance operativo estimado</dt><dd>$86.000</dd></div>
-          </dl>
-          <div className="tl-finance-chart" aria-hidden="true"><div><span>Balance</span><strong>72%</strong></div></div>
-        </div>
-      </div>
-    </div>
-  </figure>
 }
 
 function FillingAgenda() {
@@ -206,7 +141,7 @@ export default function LandingLab() {
     </header>
 
     <main>
-      <section className="tl-hero" aria-labelledby="tl-title" data-ready={!opening}>
+      <section className="tl-hero" aria-labelledby="tl-title">
         <div className="tl-hero-grid tl-wrap">
           <div className="tl-intro">
             <h1 id="tl-title">Tu negocio, <span className="brand-accent">en orden.</span></h1>
@@ -216,7 +151,6 @@ export default function LandingLab() {
               <a className="tl-secondary" href="#como-funciona">Explorar la gestión</a>
             </div>
           </div>
-          <HeroFinance ready={!opening} />
         </div>
       </section>
 
@@ -246,14 +180,6 @@ export default function LandingLab() {
             <p>Sí. Cada plan tiene un límite de profesionales y opciones de cobro diferentes. <Link to="/planes">Compará los planes.</Link></p>
           </details>
         </div>
-      </section>
-      <section className="tl-booking-feature tl-wrap" aria-labelledby="tl-booking-feature-title">
-        <div>
-          <h2 id="tl-booking-feature-title">Tu negocio, <span className="brand-accent">abierto a reservas.</span></h2>
-          <p>Compartí tu enlace y dejá que tus clientes elijan el servicio y el horario disponible.</p>
-          <a className="tl-secondary" href={agendaUrl}>Ver la agenda real</a>
-        </div>
-        <BookingMarkScene />
       </section>
       <FillingAgenda />
       <section className="tl-close" aria-labelledby="tl-close-title">

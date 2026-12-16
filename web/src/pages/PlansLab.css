@@ -17,8 +17,8 @@
 .pl-intro p { max-width: 31ch; color: var(--muted); line-height: 1.5; font-size: clamp(15px, 1.6vw, 19px); padding-bottom: 4px; }
 .pl-period { display: inline-flex; align-items: center; gap: 4px; padding: 4px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .pl button { font: inherit; cursor: pointer; }
-.pl-period button,.pl-state button { min-height: 42px; border: 0; border-radius: 6px; padding: 0 15px; color: var(--ink); background: transparent; font-size: 14px; font-weight: 700; }
-.pl-period button[aria-pressed="true"],.pl-state button { background: var(--brand); color: #fff; }
+.pl-period button { min-height: 42px; border: 0; border-radius: 6px; padding: 0 15px; color: var(--ink); background: transparent; font-size: 14px; font-weight: 700; }
+.pl-period button[aria-pressed="true"] { background: var(--brand); color: #fff; }
 .pl-period span { font-size: .8em; margin-left: 4px; }
 .pl-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; gap: clamp(9px, 1.7vw, 24px); }
 .pl-card {
@@ -51,7 +51,6 @@
 .pl-card[data-plan="basico"] .pl-action:hover { background: var(--brand-hover); }
 
 .pl-note { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 15px; max-width: 92ch; }
-.pl-state { min-height: 200px; display: grid; justify-items: start; align-content: center; gap: 10px; }
 .pl-compare { padding-block: 75px 60px; }
 .pl-compare h2 { font-size: clamp(38px, 5.7vw, 76px); margin-bottom: 23px; }
 .pl-table-frame { border: 1px solid var(--line); border-radius: 10px; overflow: clip; }

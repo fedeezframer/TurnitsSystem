@@ -1,0 +1,81 @@
+{
+  "dias_prueba_basico": 30,
+  "dias_prueba_premium": 30,
+  "comision_trial": {
+    "minima": 0,
+    "tasa": 0
+  },
+  "planes": [
+    {
+      "id": "gratis",
+      "creditos_manual_incluidos": 50,
+      "nombre": "Gratis",
+      "precio_mensual": 0,
+      "miembros_adicionales": 0,
+      "comision_minima": 300,
+      "comision_tasa": 0.02,
+      "comision_umbral_ars": 0,
+      "clientes_visibles": 10,
+      "finanzas": true,
+      "temas": false,
+      "promociones": true,
+      "pagos_directos": false,
+      "sin_cobro": false,
+      "sucursales": false,
+      "limites": {
+        "servicios": 5,
+        "productos": 5,
+        "promociones": 3,
+        "suscripciones": 1
+      },
+      "soporte": "lista_espera"
+    },
+    {
+      "id": "basico",
+      "creditos_manual_incluidos": 125,
+      "nombre": "Básico",
+      "precio_mensual": 19900,
+      "precio_anual": 159996,
+      "descuento_anual": 33,
+      "dias_anual": 365,
+      "miembros_adicionales": 2,
+      "comision_minima": 0,
+      "comision_tasa": 0,
+      "clientes_visibles": 50,
+      "finanzas": true,
+      "temas": true,
+      "promociones": true,
+      "pagos_directos": true,
+      "sin_cobro": true,
+      "sucursales": false,
+      "limites": {
+        "servicios": 10,
+        "productos": 10,
+        "promociones": 10,
+        "suscripciones": 5
+      },
+      "soporte": "lista_espera"
+    },
+    {
+      "id": "premium",
+      "creditos_manual_incluidos": 500,
+      "nombre": "Premium",
+      "precio_mensual": 49900,
+      "precio_anual": 401196,
+      "descuento_anual": 33,
+      "dias_anual": 365,
+      "miembros_adicionales": null,
+      "comision_minima": 0,
+      "comision_tasa": 0,
+      "comision_umbral_ars": 0,
+      "clientes_visibles": null,
+      "finanzas": true,
+      "temas": true,
+      "promociones": true,
+      "pagos_directos": true,
+      "sin_cobro": true,
+      "sucursales": true,
+      "soporte": "prioritario"
+    }
+  ]
+}
