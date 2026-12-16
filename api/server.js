@@ -6693,28 +6693,29 @@ const turnosHoyDetalle = turnosData
     };
 
     let resumenAsistente = null;
-    if (process.env.APP_ENV === "staging" && slug === "turnits" && !req.sucursalAdmin) {
+    if (process.env.APP_ENV === "staging" && slug === "turnits" && !req.sucursalAdmin &&
+        (diaHoyNum <= 7 || diaHoyNum >= 15)) {
       const { data: primeraReserva, error: errorPrimeraReserva } = await branchPanel.from(req, "turnos")
         .select("created_at").eq("slug", slug)
         .not("created_at", "is", null)
         .order("created_at", { ascending: true }).limit(1).maybeSingle();
       if (errorPrimeraReserva) throw errorPrimeraReserva;
       if (primeraReserva) {
-        const desdePrimerTramo = fechaArgDe(new Date(primeraReserva.created_at));
-        const cierrePrimerTramo = sumarDiasISO(desdePrimerTramo, 30);
+        const primerDia = fechaArgDe(new Date(primeraReserva.created_at));
+        const cierrePrimerTramo = sumarDiasISO(primerDia, 30);
         if (hoyISO >= cierrePrimerTramo) {
-          const primerTramo = { desde: desdePrimerTramo, hasta: sumarDiasISO(cierrePrimerTramo, -1) };
-          const mesPrevio = {
-            desde: inicioMesAnterior,
-            hasta: sumarDiasISO(inicioMes, -1),
+          const esAvance = diaHoyNum >= 15;
+          const finMesPrevio = sumarDiasISO(inicioMes, -1);
+          const actual = esAvance
+            ? { desde: inicioMes, hasta: sumarDiasISO(hoyISO, -1) }
+            : { desde: inicioMesAnterior, hasta: finMesPrevio };
+          const finAnterior = sumarDiasISO(actual.desde, -1);
+          const desdeAnterior = finAnterior.slice(0, 8) + "01";
+          const avanceAnterior = sumarDiasISO(desdeAnterior, diaHoyNum - 2);
+          const anterior = desdeAnterior < primerDia ? null : {
+            desde: desdeAnterior,
+            hasta: esAvance && avanceAnterior < finAnterior ? avanceAnterior : finAnterior,
           };
-          const usaMesCompleto = mesPrevio.desde >= cierrePrimerTramo;
-          const actual = usaMesCompleto ? mesPrevio : primerTramo;
-          const mesAnteriorAlPrevio = sumarDiasISO(mesPrevio.desde, -1);
-          const desdeAnterior = mesAnteriorAlPrevio.slice(0, 8) + "01";
-          const anterior = !usaMesCompleto ? null : desdeAnterior >= cierrePrimerTramo
-            ? { desde: desdeAnterior, hasta: mesAnteriorAlPrevio }
-            : primerTramo;
           const [actualResumen, anteriorResumen] = await Promise.all([
             resumenTurnosRango(actual.desde, actual.hasta),
             anterior ? resumenTurnosRango(anterior.desde, anterior.hasta) : null,
@@ -6722,7 +6723,7 @@ const turnosHoyDetalle = turnosData
           resumenAsistente = {
             actual: armarTramo(actual, actualResumen),
             anterior: anterior && anteriorResumen ? armarTramo(anterior, anteriorResumen) : null,
-            tipo: usaMesCompleto ? "mes" : "inicio",
+            tipo: esAvance ? "avance" : "mes",
           };
         }
       }

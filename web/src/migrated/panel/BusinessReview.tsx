@@ -3,7 +3,7 @@ import "./business-review.css"
 
 type Topic = "turnos" | "clientes_nuevos" | "ingresos"
 type Period = Record<Topic, number> & { desde: string; hasta: string }
-type AssistantSummary = { actual: Period; anterior: Period | null; tipo: "inicio" | "mes" }
+type AssistantSummary = { actual: Period; anterior: Period | null; tipo: "avance" | "mes" }
 
 const topics: Topic[] = ["turnos", "clientes_nuevos", "ingresos"]
 const titles = { turnos: "Turnos", clientes_nuevos: "Clientes nuevos", ingresos: "Valor de los turnos" }
@@ -24,7 +24,6 @@ const periodLabel = (period: Period) =>
 export default function BusinessReview({ summary }: { summary: AssistantSummary }) {
     const { actual, anterior, tipo } = summary
     const [active, setActive] = useState(0)
-    const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     const [interacting, setInteracting] = useState(false)
     const slider = useRef<HTMLDivElement>(null)
     const idleTimer = useRef<number | undefined>(undefined)
@@ -34,7 +33,6 @@ export default function BusinessReview({ summary }: { summary: AssistantSummary 
         current: weekly(actual, key),
     }))
     const declines = differences.filter(metric => metric.previous !== null && metric.current < metric.previous)
-    const maintained = differences.filter(metric => metric.current > 0 && (metric.previous === null || metric.current >= metric.previous))
 
     const open = useCallback((index: number) => {
         const track = slider.current
@@ -44,14 +42,6 @@ export default function BusinessReview({ summary }: { summary: AssistantSummary 
             behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
         })
     }, [])
-
-    useEffect(() => {
-        if (!playing || interacting) return
-        const nextSlide = window.setTimeout(() => {
-            if (document.visibilityState === "visible") open((active + 1) % 3)
-        }, 5000)
-        return () => window.clearTimeout(nextSlide)
-    }, [active, interacting, open, playing])
 
     useEffect(() => {
         const onVisibilityChange = () => setInteracting(document.hidden)
@@ -72,14 +62,11 @@ export default function BusinessReview({ summary }: { summary: AssistantSummary 
             <header className="business-review__header">
                 <div>
                     <h2 id="business-review-title">Tu negocio en perspectiva</h2>
-                    <p>{tipo === "inicio" ? "Tus primeros 30 días" : "Último mes cerrado"} · {periodLabel(actual)}</p>
+                    <p>{tipo === "avance" ? "Avance del mes · Datos parciales" : "Mes cerrado"} · {periodLabel(actual)}</p>
                 </div>
                 <nav className="business-review__steps" aria-label="Vistas del resumen">
                     {["Resumen", "A mejorar", "Ritmo"].map((label, index) => <button type="button" key={label}
                         aria-current={index === active ? "true" : undefined} onClick={() => open(index)}>{label}</button>)}
-                    <button type="button" onClick={() => setPlaying(value => !value)}>
-                        {playing ? "Pausar" : "Reproducir"}
-                    </button>
                 </nav>
             </header>
             <div className="business-review__slider" ref={slider} onScroll={event => {
@@ -92,7 +79,7 @@ export default function BusinessReview({ summary }: { summary: AssistantSummary 
                 tabIndex={0} aria-label="Resumen deslizable del negocio">
                 <article className="business-review__slide business-review__slide--summary" aria-label="Resumen">
                     <div>
-                        <h3>{tipo === "inicio" ? "Ya tenés un punto de partida" : "Así cerró el mes"}</h3>
+                        <h3>{tipo === "avance" ? "Así viene el mes" : "Así cerró el mes"}</h3>
                         <p>{anterior ? `Para comparar el ritmo, usamos ${periodLabel(anterior)} como referencia.`
                             : "Este tramo queda como referencia para tus próximos meses."}</p>
                     </div>
@@ -112,14 +99,18 @@ export default function BusinessReview({ summary }: { summary: AssistantSummary 
                 </article>
                 <article className="business-review__slide business-review__slide--pace" aria-label="Ritmo">
                     <div>
-                        <h3>El ritmo que vale sostener</h3>
-                        <p>{maintained.length ? "Un promedio semanal basado en el período cerrado."
-                            : "Todavía no hay un indicador con actividad que haya mantenido su ritmo en este tramo."}</p>
+                        <h3>Tu ritmo semanal</h3>
+                        <p>Promedios observados en este tramo. Usalos como referencia para ver qué ritmo sostener o recuperar.</p>
                     </div>
-                    {maintained.length > 0 && <dl>{maintained.map(({ key, current }) => <div key={key}>
+                    <dl>{differences.map(({ key, current }) => <div key={key}>
                         <dt>{titles[key]} por semana</dt><dd>{format(key, current)}</dd>
-                    </div>)}</dl>}
+                    </div>)}</dl>
                 </article>
+            </div>
+            <div className="business-review__progress" aria-hidden="true">
+                {!interacting && <span key={active} onAnimationEnd={() => {
+                    if (!document.hidden) open((active + 1) % 3)
+                }} />}
             </div>
         </section>
     )
