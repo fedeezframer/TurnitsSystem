@@ -124,10 +124,21 @@ function DailyRace({ date, today, previous }: { date: string; today: number; pre
                 : `Superaste al ${day} pasado`}</h2>
             <p>{today} para hoy · {previous} el {day} pasado</p>
         </div>
-        <div className="daily-race__track" aria-hidden="true">
-            <span className="daily-race__progress" style={{ "--position": `${Math.min(100, today / goal * 100)}%` } as CSSProperties} />
-            <span className="daily-race__last-week" style={{ "--position": `${previous / goal * 100}%` } as CSSProperties} />
-            <span className="daily-race__finish" />
+        <div className="daily-race__course" aria-hidden="true">
+            <div className="daily-race__track">
+                <span className="daily-race__start" />
+                <span className="daily-race__finish" />
+                <div className="daily-race__lane">
+                    <span className="daily-race__car" style={{ "--position": `${Math.min(100, today / goal * 100)}%` } as CSSProperties}>
+                        <i className="daily-race__car-roof" />
+                        <i className="daily-race__car-body" />
+                        <i className="daily-race__wheel daily-race__wheel--back" />
+                        <i className="daily-race__wheel daily-race__wheel--front" />
+                    </span>
+                </div>
+                <span className="daily-race__flag" />
+            </div>
+            <div className="daily-race__labels"><span>Largada</span><span>Meta · {goal} {goal === 1 ? "turno" : "turnos"}</span></div>
         </div>
     </section>
 }
