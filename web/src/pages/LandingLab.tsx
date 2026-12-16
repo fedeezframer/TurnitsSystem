@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import type { CSSProperties } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
 import { ChatIcon } from "../components/ChatChrome"
@@ -8,8 +9,6 @@ import "./LandingLab.css"
 const times = ["10:30", "11:15", "14:00"]
 const agendaUrl = "https://turnits.com/agenda/turnits"
 const services = ["Corte de Pelo", "Corte de Pelo + Barba", "Global", "Mechitas"]
-const bookingSteps = ["Servicio", "Fecha", "Horario", "Confirmar"]
-const panelModules = ["Mis Servicios", "Mi Equipo", "Finanzas", "Agenda pública"]
 const serviceDurations = ["40 min", "1 h", "1 h", "1 h"]
 const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie"]
 const schedule = [
@@ -53,64 +52,46 @@ function CreateAccountLink() {
   return <Link className="tl-button" to="/registro">Crear mi cuenta <ChatIcon name="send" size={17} /></Link>
 }
 
-function ProductLoop() {
-  const [step, setStep] = useState(0)
+const markSlices = [-8, -6, -4, -2, 0, 2, 4, 6, 8]
+
+function BookingMarkScene() {
   const [paused, setPaused] = useState(false)
   const [visible, setVisible] = useState(false)
   const scene = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!scene.current) return
+    if (!("IntersectionObserver" in window)) {
+      setVisible(true)
+      return
+    }
+    const node = scene.current
+    if (!node) return
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
-    observer.observe(scene.current)
+    observer.observe(node)
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (!visible || paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    const scenes = panelModules.length - 1 + bookingSteps.length
-    const delay = step < panelModules.length - 1 ? 2600 : step === scenes - 1 ? 2050 : 1500
-    const timer = window.setTimeout(() => setStep((step + 1) % scenes), delay)
-    return () => window.clearTimeout(timer)
-  }, [paused, step, visible])
-
-  const module = Math.min(step, panelModules.length - 1)
-  const bookingStep = step - (panelModules.length - 1)
-
-  return <div className="tl-stage" id="demo" ref={scene}>
-    <div className="tl-loop-top"><img src={appConfig.loginLogoUrl} alt="" /><strong>Turnits</strong><small>{bookingStep >= 0 ? "La Nueva | Santa I" : "Panel de gestión"}</small></div>
-    <div className="tl-loop-display" aria-hidden="true">
-      <ol className="tl-loop-progress">{panelModules.map((name, index) => <li key={name} data-current={index === module}>{name}</li>)}</ol>
-      <div className="tl-loop-frame" key={step}>
-        {module === 0 && <>
-          <strong>Mis Servicios</strong>
-          <ul>{services.slice(0, 3).map((name, index) => <li key={name}>{name}<span>{serviceDurations[index]}</span></li>)}</ul>
-        </>}
-        {module === 1 && <>
-          <strong>Mi Equipo</strong>
-          <ul><li>Titular <span>Administra el negocio</span></li><li>Profesional <span>Acceso a su agenda</span></li></ul>
-        </>}
-        {module === 2 && <>
-          <strong>Resumen financiero</strong>
-          <dl className="tl-finance-preview">
-            <div><dt>Ingresos brutos</dt><dd>$ 180.000</dd></div>
-            <div><dt>Gastos totales</dt><dd>$ 42.000</dd></div>
-            <div><dt>Balance estimado</dt><dd>$ 138.000</dd></div>
-          </dl>
-        </>}
-        {bookingStep >= 0 && <>
-          <small className="tl-booking-step">Paso {bookingStep + 1} de {bookingSteps.length} · {bookingSteps[bookingStep]}</small>
-          {bookingStep === 0 && <><strong>Elegí un servicio</strong><ul><li data-selected="true">{services[0]}<span>{serviceDurations[0]}</span></li><li>{services[1]}<span>{serviceDurations[1]}</span></li></ul></>}
-          {bookingStep === 1 && <><strong>Elegí una fecha</strong><div className="tl-loop-options">{weekdays.map((item, index) => <span key={item} data-selected={index === 2}>{item}</span>)}</div></>}
-          {bookingStep === 2 && <><strong>Elegí un horario</strong><div className="tl-loop-options">{times.map((item, index) => <span key={item} data-selected={index === 1}>{item}</span>)}</div></>}
-          {bookingStep === 3 && <div className="tl-loop-confirm"><span>✓</span><div><strong>Turno confirmado</strong><p>{services[0]} · {times[1]}</p></div></div>}
-        </>}
+  return <div className="tl-mark-scene" id="demo" ref={scene} data-playing={visible && !paused}>
+    <div className="tl-mark-object" aria-hidden="true">
+      <div className="tl-mark-rotor" style={{ "--mark-image": `url("${appConfig.loginLogoUrl}")` } as CSSProperties}>
+        {markSlices.map(depth => (
+          <span key={depth} className="tl-mark-slice" style={{ "--depth": `${depth}px` } as CSSProperties} />
+        ))}
+        <span className="tl-mark-face tl-mark-front" />
+        <span className="tl-mark-face tl-mark-back" />
       </div>
     </div>
-    <div className="tl-stage-footer">
-      <span>Vista animada · datos de ejemplo</span>
-      <button className="tl-loop-pause" type="button" onClick={() => setPaused(!paused)}>{paused ? "Reproducir animación" : "Pausar animación"}</button>
+    <div className="tl-confirmations">
+      <p>Reservas confirmadas <small>Ejemplo</small></p>
+      <ol className="tl-confirmation-list">
+        {times.map((time, index) => <li key={time}>
+          <span className="tl-confirmation-tick" aria-hidden="true" />
+          <strong>{services[index]}</strong>
+          <time>{time}</time>
+        </li>)}
+      </ol>
     </div>
+    <button className="tl-loop-pause" type="button" onClick={() => setPaused(!paused)}>{paused ? "Reproducir animación" : "Pausar animación"}</button>
   </div>
 }
 
@@ -155,7 +136,7 @@ function FillingAgenda() {
         <h2 id="tl-agenda-title">Los turnos, <span className="brand-accent">en su lugar.</span></h2>
         <p>Cada reserva entra en el calendario de tu negocio.</p>
       </div>
-      <div className="tl-agenda-perspective" aria-hidden="true">
+      <div className="tl-agenda-preview" aria-hidden="true">
         <div className="tl-agenda-board">
           <div className="tl-agenda-bar">
             <div className="tl-agenda-brand"><img src={appConfig.loginLogoUrl} alt="" /><span>Mi Agenda</span></div>
@@ -214,7 +195,7 @@ export default function LandingLab() {
           </div>
         </div>
 
-        <ProductLoop />
+        <BookingMarkScene />
       </section>
 
       <section className="tl-story" id="como-funciona" aria-labelledby="tl-story-title">
