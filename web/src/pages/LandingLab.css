@@ -13,7 +13,6 @@
 .tl-brand img { width: 120px; height: auto; display: block; }
 .tl-nav nav { display: flex; gap: 30px; font-size: 14px; }
 .tl-login { font-size: 14px; font-weight: 700; }
-.tl-login span { margin-left: 4px; }
 .tl-hero { min-height: 645px; padding-block: 66px 78px; display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: clamp(16px, 4vw, 65px); }
 .tl h1,.tl h2 { font-family: var(--display); font-weight: 600; letter-spacing: -.065em; line-height: 1.04; }
 .tl h1 { font-size: clamp(48px, 6vw, 92px); margin: 0 0 24px; }
@@ -152,7 +151,7 @@
 .tl a.tl-button,.tl-loop-pause {
   transition: background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .24s cubic-bezier(.18,.85,.32,1);
 }
-.tl :where(.tl-button,.tl-secondary,.tl-login) > span { display: inline-block; transition: transform .24s cubic-bezier(.18,.85,.32,1); }
+.tl .tl-button > svg { display: inline-block; transition: transform .24s cubic-bezier(.18,.85,.32,1); }
 .tl :where(.tl-button,.tl-loop-pause):active:not(:disabled) { transform: scale(.97); }
 @keyframes tl-confirm-pop { from { opacity: 0; transform: scale(.64); } }
 
@@ -176,8 +175,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .tl :where(.tl-button,.tl-loop-pause):hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 4px 0 #1b6b1a1f; }
-  .tl :where(.tl-button,.tl-login):hover:not(:disabled) > span { transform: translate(3px,-2px); }
-  .tl .tl-secondary:hover > span { transform: translate(2px,3px); }
+  .tl .tl-button:hover > svg { transform: translateX(3px); }
   .tl-questions summary:hover { color: var(--brand); }
 }
 
@@ -187,7 +185,7 @@
   .tl-agenda-pin { position: static; min-height: 0; padding-block: 42px; }
   .tl-agenda-board,.tl-agenda-meter::before { transform: none; }
   .tl-questions details::details-content { transition: none !important; }
-  .tl :is(a,button):hover,.tl :is(a,button):active,.tl :is(a,button):hover > span { transform: none !important; }
+  .tl :is(a,button):hover,.tl :is(a,button):active,.tl .tl-button:hover > svg { transform: none !important; }
   .tl *, .tl *::before, .tl *::after { animation: none !important; transition: none !important; }
 }
 

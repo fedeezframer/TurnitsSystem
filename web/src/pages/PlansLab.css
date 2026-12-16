@@ -11,7 +11,6 @@
 .pl-brand { display: inline-flex; align-items: center; }
 .pl-brand img { display: block; width: 120px; height: auto; }
 .pl-header a:hover,.pl-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.pl-header span { margin-left: 5px; }
 .pl-intro { padding: 55px 0 26px; display: flex; align-items: end; justify-content: space-between; gap: 24px; }
 .pl h1,.pl-compare h2 { font-family: var(--display); font-weight: 600; letter-spacing: -.062em; line-height: 1.04; }
 .pl h1 { font-size: clamp(48px, 7vw, 96px); }
@@ -46,7 +45,7 @@
 .pl-card ul { flex: 1; display: grid; align-content: start; gap: 10px; padding: 17px 0 21px; margin-top: 14px; list-style: none; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
 .pl-card li { display: flex; gap: 9px; }
 .pl-card li::before { content: ""; width: 6px; height: 6px; margin-top: .55em; flex: 0 0 6px; border-radius: 50%; background: var(--brand); }
-.pl-action { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; border: 1px solid var(--ink); border-radius: 7px; padding: 8px 12px; font-size: 14px; font-weight: 700; transition: background .2s ease; }
+.pl-action { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--ink); border-radius: 7px; padding: 8px 12px; font-size: 14px; font-weight: 700; transition: background .2s ease; }
 .pl-action:hover { background: var(--brand-soft); }
 .pl-card[data-plan="basico"] .pl-action { color: #fff; background: var(--brand); border-color: var(--brand); }
 .pl-card[data-plan="basico"] .pl-action:hover { background: var(--brand-hover); }
@@ -92,14 +91,12 @@
   .pl-cell-status[data-included="true"]::before { display: none; }
 }
 .pl-action,.pl-period button { transition: background .2s, box-shadow .22s, transform .22s cubic-bezier(.18,.85,.32,1); }
-.pl-action > span { transition: transform .22s ease; }
 .pl :is(.pl-action,.pl-period button):active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) {
   .pl-action:hover { transform: translateY(-2px); box-shadow: 0 4px 0 #1b6b1a1f; }
-  .pl-action:hover > span { transform: translate(3px,-2px); }
   .pl-period button:hover:not([aria-pressed="true"]) { background: var(--brand-selected); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pl :is(.pl-action,.pl-period button,.pl-action > span) { transition: none; transform: none !important; }
+  .pl :is(.pl-action,.pl-period button) { transition: none; transform: none !important; }
   .pl-action { transition: none; }
 }

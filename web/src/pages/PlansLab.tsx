@@ -151,7 +151,7 @@ export default function PlansLab() {
   return <div className="pl turnits-marketing">
     <header className="pl-header pl-wrap">
       <Link className="pl-brand" to="/landing-lab"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
-      <Link to="/login">Iniciar sesión <span aria-hidden="true">↗</span></Link>
+      <Link to="/login">Iniciar sesión</Link>
     </header>
     <main className="pl-wrap">
       <section className="pl-intro" aria-labelledby="plans-title">
@@ -190,7 +190,7 @@ export default function PlansLab() {
                 <li>{trialDays ? `Prueba de ${trialDays} días según elegibilidad` : "Agenda, recordatorios y catálogo"}</li>
               </ul>
               <Link className="pl-action" to={free ? "/registro" : panelLink}>
-                {free ? "Crear cuenta" : "Gestionar en el panel"} <span aria-hidden="true">↗</span>
+                {free ? "Crear cuenta" : "Gestionar en el panel"}
               </Link>
             </article>
           })}

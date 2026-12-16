@@ -7,3 +7,5 @@
 - Vinculá cada efecto de scroll con un cambio de estado o una parte del recorrido. Comprobá la lectura, la navegación y la experiencia con movimiento reducido en escritorio y móvil.
 
 - Presentá Turnits como una herramienta de gestión de negocios. La agenda pública es uno de sus recorridos. En la comunicación de producto, incluí también catálogo, equipo, clientes y finanzas según las capacidades verificadas.
+
+- Para indicar avance en un llamado a la acción, reutilizá el SVG existente de Turnits. En la landing y Planes, reservá la flecha para los dos llamados principales de la landing. Evitá flechas de texto en botones y enlaces.

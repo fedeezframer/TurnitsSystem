@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
+import { ChatIcon } from "../components/ChatChrome"
 import "./turnits-marketing.css"
 import "./LandingLab.css"
 
@@ -46,6 +47,10 @@ function BookingOpening({ onDone }: { onDone: () => void }) {
 
 function Brand() {
   return <Link to="/landing-lab" className="tl-brand"><img src={appConfig.logoUrl} alt="Turnits" /></Link>
+}
+
+function CreateAccountLink() {
+  return <Link className="tl-button" to="/registro">Crear mi cuenta <ChatIcon name="send" size={17} /></Link>
 }
 
 function ProductLoop() {
@@ -179,7 +184,7 @@ function FillingAgenda() {
       </div>
       <div className="tl-agenda-bottom">
         <small>Ejemplo ilustrativo. Los turnos no corresponden a reservas reales.</small>
-        <a className="tl-secondary" href={agendaUrl}>Ver la agenda real <span aria-hidden="true">↗</span></a>
+        <a className="tl-secondary" href={agendaUrl}>Ver la agenda real</a>
       </div>
     </div>
   </section>
@@ -195,7 +200,7 @@ export default function LandingLab() {
         <a href="#como-funciona">Cómo funciona</a>
         <Link to="/planes">Planes</Link>
       </nav>
-      <Link className="tl-login" to="/login">Ingresar <span aria-hidden="true">↗</span></Link>
+      <Link className="tl-login" to="/login">Ingresar</Link>
     </header>
 
     <main>
@@ -204,8 +209,8 @@ export default function LandingLab() {
           <h1 id="tl-title">Tu negocio, <span className="brand-accent">en orden.</span></h1>
           <p className="tl-lead">Gestioná tus servicios, productos, equipo y clientes. Organizá turnos, cobros y gastos desde el mismo panel.</p>
           <div className="tl-actions">
-            <Link className="tl-button" to="/registro">Crear mi cuenta <span aria-hidden="true">↗</span></Link>
-            <a className="tl-secondary" href="#como-funciona">Explorar la gestión <span aria-hidden="true">↓</span></a>
+            <CreateAccountLink />
+            <a className="tl-secondary" href="#como-funciona">Explorar la gestión</a>
           </div>
         </div>
 
@@ -244,8 +249,8 @@ export default function LandingLab() {
         <div className="tl-wrap tl-close-layout">
           <h2 id="tl-close-title">Empezá a gestionar <span className="brand-accent">con Turnits.</span></h2>
           <div className="tl-actions">
-            <Link className="tl-button" to="/registro">Crear mi cuenta <span aria-hidden="true">↗</span></Link>
-            <Link className="tl-secondary" to="/planes">Ver planes <span aria-hidden="true">↗</span></Link>
+            <CreateAccountLink />
+            <Link className="tl-secondary" to="/planes">Ver planes</Link>
           </div>
         </div>
       </section>
