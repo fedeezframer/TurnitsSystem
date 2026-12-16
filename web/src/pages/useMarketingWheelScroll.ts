@@ -1,5 +1,7 @@
 import { useLayoutEffect } from "react"
 
+const wheelSmoothingMs = 145
+
 export function useMarketingWheelScroll(pathname: string) {
   useLayoutEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -24,7 +26,7 @@ export function useMarketingWheelScroll(pathname: string) {
       if (window.scrollY !== displayed) return
 
       const elapsed = Math.max(0, Math.min(now - previousTime, 50))
-      const blend = 1 - Math.exp(-elapsed / 75)
+      const blend = 1 - Math.exp(-elapsed / wheelSmoothingMs)
       previousTime = now
       const done = Math.abs(target - position) < 0.8
       position = done ? target : position + (target - position) * blend
