@@ -97,7 +97,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  const submit=async()=>{const value=normalize(text);if(value==="confirmar"&&draft.client&&draft.service&&draft.time){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
  return <div className="panel-assistant">
   {open&&<section className="panel-assistant-window" aria-label="Asistente de Turnits">
-   <header><div><strong>Asistente Turnits</strong><small>Agenda y tareas del panel</small></div><button onClick={()=>setOpen(false)} aria-label="Cerrar asistente">×</button></header>
+   <header><div><strong>Otturn</strong><small>Agenda y tareas del panel</small></div><button onClick={()=>setOpen(false)} aria-label="Cerrar asistente">×</button></header>
    <div className="panel-assistant-messages" ref={list} aria-live="polite">
     {messages.map((m,i)=><p key={i} className={"panel-assistant-message "+m.role}>{m.text}</p>)}
     {draft.options?.length&&!draft.time&&<div className="panel-assistant-options" aria-label="Horarios disponibles">{draft.options.slice(0,8).map(option=><button key={option.hora} onClick={()=>chooseTime(option.hora)}>{option.hora}</button>)}</div>}
@@ -108,6 +108,6 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    </div>
    <form onSubmit={e=>{e.preventDefault();void submit()}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Ej. turno para Chalo mañana…" aria-label="Escribí una tarea"/><button disabled={busy||!text.trim()}>{busy?"…":"Enviar"}</button></form>
   </section>}
-  <button className="panel-assistant-launcher" onClick={()=>setOpen(value=>!value)} aria-label={open?"Cerrar asistente":"Abrir asistente"} aria-expanded={open}>✦</button>
+  <button className="panel-assistant-launcher" onClick={()=>setOpen(value=>!value)} aria-label={open?"Cerrar asistente":"Abrir asistente"} aria-expanded={open}><img src="/assets/assistant/otturn.svg" alt="" width="30" height="30" /></button>
  </div>
 }
