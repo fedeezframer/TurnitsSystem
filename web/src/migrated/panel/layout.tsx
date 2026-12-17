@@ -1,3 +1,4 @@
+import Otturn from "./Otturn";
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
@@ -972,6 +973,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     </div>
                 </nav>
             )}
+            {import.meta.env.VITE_OTTURN_ENABLED === "true" && !branchAdmin && <Otturn api={baseUrl} />}
             {appConfig.quoteBookingEnabled && quoteMode && agendaConsultaPermitida && !branchAdmin && seccionActiva !== "consultas" && <>
                 {avisoMensaje && <div className="panel-message-notice" role="status">
                     <button type="button" onClick={() => abrirMensajeNotificado(avisoMensaje.id)}>
