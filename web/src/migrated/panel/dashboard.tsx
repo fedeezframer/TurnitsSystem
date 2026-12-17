@@ -2323,6 +2323,7 @@ function TurnitsDashboard_Fetch({
         }
         let timer: ReturnType<typeof setTimeout> | undefined
         let request: AbortController | null = null
+        let pendingRefresh = false
         let cancelled = false
         let tries = 0
         const api = String(baseUrl).replace(/\/+$/, "")
@@ -2357,7 +2358,7 @@ function TurnitsDashboard_Fetch({
                 const data = await res.json()
                 if (!data || data.turnosMes === undefined)
                     throw new Error("Respuesta inesperada del servidor.")
-                if (cancelled) return
+                if (cancelled || pendingRefresh) return
                 setStats(data)
                 setError("")
                 setLoading(false)
@@ -2369,12 +2370,18 @@ function TurnitsDashboard_Fetch({
             } finally {
                 clearTimeout(deadline)
                 request = null
+                if (pendingRefresh && !cancelled) {
+                    pendingRefresh = false
+                    void load()
+                }
             }
         }
         load()
         const interval = setInterval(load, 30000)
         const refresh = () => {
-            if (document.visibilityState !== "hidden") load()
+            if (document.visibilityState === "hidden") return
+            if (request) pendingRefresh = true
+            else void load()
         }
         window.addEventListener("turno_cancelado", refresh)
         window.addEventListener("turno_actualizado", refresh)

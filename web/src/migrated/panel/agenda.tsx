@@ -50,6 +50,8 @@ async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean
     return data.cobro as ResumenCobro | undefined
 }
 
+const avisoImporte = new Intl.NumberFormat("es-AR", { style:"currency", currency:"ARS", minimumFractionDigits:0, maximumFractionDigits:2 })
+
 function AgendaPanel(props: any) {
     const branchAdmin = useBranchAdmin()
     const ahora = useAgendaClock()
@@ -616,9 +618,11 @@ function AgendaPanel(props: any) {
     }
 
     // ─── NUEVO: alta manual ────────────────────────────────────
+    const [falloServicios, setFalloServicios] = useState(false)
     const fetchServicios = React.useCallback(async (equipoId = "") => {
         const slug = slugAgenda()
         if (!slug) return
+        setFalloServicios(false)
         const request = ++serviciosRequest.current
         setServiciosCargando(true)
         setServicios([])
@@ -631,20 +635,25 @@ function AgendaPanel(props: any) {
                 cache: "no-cache",
             })
             const data = await res.json()
-            if (request === serviciosRequest.current && data.success) {
+            if (!res.ok || !data.success || !Array.isArray(data.servicios)) throw Error("Servicios no disponibles")
+            if (request === serviciosRequest.current) {
                 const disponibles = (data.servicios || []).filter((service: any) => service.activo !== false && service.activo !== "false")
                 setServicios(disponibles)
                 setNuevo((prev: any) => {
-                    if (!prev?.servicio_id || disponibles.some((service: any) => service.id === prev.servicio_id)) return prev
+                    if (!prev) return prev
+                    if (disponibles.length === 1 && !prev.servicio_id) return { ...prev, servicio_id: disponibles[0].id }
+                    if (!prev.servicio_id || disponibles.some((service: any) => service.id === prev.servicio_id)) return prev
                     return { ...prev, servicio_id: "" }
                 })
             }
-        } catch {} finally {
+        } catch {
+            if (request === serviciosRequest.current) setFalloServicios(true)
+        } finally {
             if (request === serviciosRequest.current) setServiciosCargando(false)
         }
     }, [baseUrl,branchAdmin])
 
-    const abrirNuevo = (fecha = fechaConsulta || AgendaPanel_hoyISO()) => {
+    const abrirNuevo = (fecha = fechaConsulta || today) => {
         if (dialogoNuevo.current?.open || (esEmpleado && !empleado.puedeCrear)) return
         setPermiteCorreo(null)
         setGestionUrl("")
@@ -678,6 +687,12 @@ function AgendaPanel(props: any) {
         fetchServicios(borradorTurno.current?.equipo_id ?? empleado?.id ?? branchAdmin?.equipo_id ?? "")
     }
 
+    React.useEffect(() => {
+        if (!props.registroRapido || loading || error || nuevo || calendario || esEmpleado) return
+        props.onRegistroAbierto?.()
+        abrirNuevo(today)
+    }, [props.registroRapido, loading, error, nuevo, calendario, esEmpleado, today])
+
     useLayoutEffect(() => {
         const dialog = dialogoNuevo.current
         if (nuevo && dialog && !dialog.open) dialog.showModal()
@@ -694,7 +709,11 @@ function AgendaPanel(props: any) {
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
     const setCampoNuevo = (campo: string, valor: unknown) => {
-        setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
+        setNuevo((prev: any) => {
+            if (!prev) return prev
+            const cambios = campo === "servicio_id" || campo === "equipo_id" ? { duracion_minutos: "" } : {}
+            return { ...prev, ...cambios, [campo]: valor }
+        })
         if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
     }
@@ -702,9 +721,21 @@ function AgendaPanel(props: any) {
     const duracionVariable = servicios.some(servicio => servicio.id === nuevo?.servicio_id && servicio.duracion_variable)
     const precioManual = Number(servicios.find(servicio => servicio.id === nuevo?.servicio_id)?.precio || 0) + (nuevo?.monto_extras || 0)
 
+    const totalCentavos = Math.round(precioManual * 100)
+    const pagoManual = nuevo && totalCentavos > 0 ? nuevo.recibido : recibidoVacio
+    const anticipo = importeParcial(pagoManual, precioManual, porcentajeSena)
+    const recibido = pagoManual.modo === "total" ? totalCentavos : anticipo ?? 0
+    const parcialInvalido = anticipo !== null && (anticipo <= 0 || anticipo >= totalCentavos)
+    const resumenFecha = nuevo?.fecha ? new Date(nuevo.fecha + "T12:00:00Z").toLocaleDateString("es-AR", {
+        weekday:"short", day:"numeric", month:"short", timeZone:"UTC"
+    }) : ""
     const handleCrearManual = async () => {
         if (!nuevo) return
-        if (serviciosCargando || permiteCorreo === null || nuevoGuardandoRef.current) return
+        if (serviciosCargando || falloServicios || permiteCorreo === null || nuevoGuardandoRef.current || nuevoOk) return
+        if (parcialInvalido) {
+            setNuevoError("Revisá el importe. Debe ser mayor a cero y menor al total. Para cobrar todo elegí Pago completo.")
+            return
+        }
 
         if ((!permiteCorreo || nuevo.nombre.trim()) && nuevo.nombre.trim().length < 2) {
             setNuevoError("Ingresá el nombre del cliente.")
@@ -750,9 +781,9 @@ function AgendaPanel(props: any) {
                     ...(permiteCorreo && { email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
-                    medio_cobro: nuevo.recibido.modo === "none" ? "none" : nuevo.recibido.medio,
-                    sena_centavos: importeParcial(nuevo.recibido, precioManual, porcentajeSena),
-                    tipo_pago_manual: ["sena", "otro"].includes(nuevo.recibido.modo) ? nuevo.recibido.modo : undefined,
+                    medio_cobro: pagoManual.modo === "none" ? "none" : pagoManual.medio,
+                    sena_centavos: anticipo,
+                    tipo_pago_manual: ["sena", "otro"].includes(pagoManual.modo) ? pagoManual.modo : undefined,
                     servicio_id: nuevo.servicio_id || null,
                     duracion_minutos: duracionVariable ? Number(nuevo.duracion_minutos) : undefined,
                     extra_ids: Object.keys(nuevo.extra_cantidades),
@@ -765,10 +796,9 @@ function AgendaPanel(props: any) {
                 borradorTurno.current = null
                 setNuevoOk(true)
                 setGestionUrl(data.gestion_url || "")
-                if (Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now()) {
+                if (fechaConsulta || Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now()) {
                     setFechaConsulta(nuevo.fecha)
                 }
-                fetchAgenda()
                 window.dispatchEvent(
                     new CustomEvent("turno_actualizado", {
                         detail: { id: data.turno_id },
@@ -780,17 +810,17 @@ function AgendaPanel(props: any) {
                     : data.error || "No se pudo agendar el turno.")
             }
         } catch {
-            setNuevoError("Error de conexión.")
+            setNuevoError("No pudimos confirmar el registro. Revisá la conexión y reintentá sin cerrar el formulario.")
         } finally {
             setNuevoGuardando(false)
             nuevoGuardandoRef.current = false
         }
     }
 
-    if (loading)
+    if (loading && !nuevo)
         return <AgendaPanel_SkeletonAgenda accentColor={accentColor} colsDias={colsDias} isMobile={isMobile} />
 
-    if (error)
+    if (error && !nuevo)
         return (
             <div
                 ref={containerRef}
@@ -1855,7 +1885,8 @@ function AgendaPanel(props: any) {
                         <BackButton onClick={cerrarNuevo} aria-label="Cerrar" />
                     </header>
                     {nuevoOk ? <>
-                        <p role="status">El turno ya aparece en la agenda.</p>
+                        <p role="status"><strong>{resumenFecha} · {nuevo.hora}</strong><br />{[nuevo.nombre, servicios.find(s => s.id === nuevo.servicio_id)?.nombre].filter(Boolean).join(" · ")}</p>
+                        <button type="button" className="manual-done" onClick={cerrarNuevo}>Volver a turnos</button>
                         {gestionUrl && <label style={AgendaPanel_labelStyle}>
                             Enlace para que el cliente gestione su turno
                             <input readOnly value={gestionUrl} style={AgendaPanel_inputStyle} onFocus={event => event.currentTarget.select()} />
@@ -1867,19 +1898,15 @@ function AgendaPanel(props: any) {
                                 })
                             }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
                     </> : <>
-                        <div className="agenda-manual-fields">
-                            {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
-                                onChange={id => setCampoNuevo("servicio_id", id)} />}
-                            <ManualProductPicker
-                                url={baseUrl.replace(/\/+$/, "") + (esEmpleado ? "/empleado/" + encodeURIComponent(slugAgenda()) + "/extras" : "/admin/extras/" + slugAgenda())}
-                                token={tokenAgenda()}
-                                professionalId={nuevo.equipo_id}
-                                value={nuevo.extra_cantidades}
-                                onChange={(ids, total) => {
-                                    setCampoNuevo("extra_cantidades", ids)
-                                    setCampoNuevo("monto_extras", total)
-                                }}
-                            />
+                        <fieldset disabled={nuevoGuardando} className="agenda-manual-fields">
+                            <div className="manual-days" role="group" aria-label="Fecha rápida">
+                                {["Hoy","Mañana"].map((label, offset) => {
+                                    const day = new Date(today + "T12:00:00Z")
+                                    day.setUTCDate(day.getUTCDate() + offset)
+                                    const iso = day.toISOString().slice(0,10)
+                                    return <button key={iso} type="button" aria-pressed={nuevo.fecha === iso} onClick={() => setCampoNuevo("fecha", iso)}>{label}</button>
+                                })}
+                            </div>
                             <div className="agenda-manual-date panel-date-time-row">
                                 <label style={AgendaPanel_labelStyle}>
                                     Fecha
@@ -1892,12 +1919,11 @@ function AgendaPanel(props: any) {
                                         onChange={event => setCampoNuevo("hora", event.target.value)} />
                                 </label>
                             </div>
-                            {duracionVariable && <label style={AgendaPanel_labelStyle}>Duración del turno (minutos)
-                                    <input required type="number" min={1} max={1440} step={1} inputMode="numeric"
-                                        value={nuevo.duracion_minutos} onChange={event => setCampoNuevo("duracion_minutos", event.target.value)} style={AgendaPanel_inputStyle} />
-                                </label>}
-                            <TurnoManualPago pago={nuevo.recibido} disabled={precioManual <= 0}
-                                total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
+                            <label style={AgendaPanel_labelStyle}>
+                                {permiteCorreo ? "Nombre (opcional)" : "Nombre"}
+                                <input required={permiteCorreo === false} type="text" value={nuevo.nombre} maxLength={80}
+                                    style={AgendaPanel_inputStyle} onChange={event => setCampoNuevo("nombre", event.target.value)} />
+                            </label>
                             {!esEmpleado && equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
                                 <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}
@@ -1908,22 +1934,47 @@ function AgendaPanel(props: any) {
                                     </option>)}
                                 </select>
                             </label>}
-                            <label style={AgendaPanel_labelStyle}>
-                                {permiteCorreo ? "Nombre (opcional)" : "Nombre"}
-                                <input required={permiteCorreo === false} type="text" value={nuevo.nombre} maxLength={80}
-                                    style={AgendaPanel_inputStyle} onChange={event => setCampoNuevo("nombre", event.target.value)} />
-                            </label>
+                            {serviciosCargando && <small role="status">Buscando servicios…</small>}
+                            {falloServicios && <div role="alert">No pudimos cargar los servicios. <button type="button" className="manual-done" onClick={() => fetchServicios(nuevo.equipo_id)}>Reintentar</button></div>}
+
+                            {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
+                                onChange={id => setCampoNuevo("servicio_id", id)} />}
+                            <ManualProductPicker
+                                url={baseUrl.replace(/\/+$/, "") + (esEmpleado ? "/empleado/" + encodeURIComponent(slugAgenda()) + "/extras" : "/admin/extras/" + slugAgenda())}
+                                token={tokenAgenda()}
+                                professionalId={nuevo.equipo_id}
+                                value={nuevo.extra_cantidades}
+                                onChange={(ids, total) => {
+                                    setCampoNuevo("extra_cantidades", ids)
+                                    setCampoNuevo("monto_extras", total)
+                                }}
+                            />
+                            {duracionVariable && <label style={AgendaPanel_labelStyle}>Duración del turno (minutos)
+                                    <input required type="number" min={1} max={1440} step={1} inputMode="numeric"
+                                        value={nuevo.duracion_minutos} onChange={event => setCampoNuevo("duracion_minutos", event.target.value)} style={AgendaPanel_inputStyle} />
+                                </label>}
+                            <TurnoManualPago pago={pagoManual} disabled={precioManual <= 0}
+                                total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
+
+                            <details className="manual-contact" open={Boolean(nuevo.telefono.digits || nuevo.email) || undefined}>
+                                <summary>Datos de contacto (opcional)</summary>
                             <ManualPhoneField value={nuevo.telefono} onChange={value => setCampoNuevo("telefono", value)} />
                             {permiteCorreo && <label style={AgendaPanel_labelStyle}>
                                 Correo (opcional)
                                     <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
                                         onChange={event => setCampoNuevo("email", event.target.value)} />
                             </label>}
-                        </div>
+                            </details>
+                        </fieldset>
+                        {precioManual > 0 && !falloServicios && !serviciosCargando && <div className="manual-total" aria-live="polite">
+                            <span>Total <strong>{avisoImporte.format(precioManual)}</strong></span>
+                            <span>Recibido <strong>{parcialInvalido ? "—" : avisoImporte.format(recibido / 100)}</strong></span>
+                            <span>Saldo <strong>{parcialInvalido ? "—" : avisoImporte.format((totalCentavos - recibido) / 100)}</strong></span>
+                        </div>}
                         {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
-                        <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteCorreo === null}
+                        <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteCorreo === null || serviciosCargando || falloServicios}
                             style={{ background: "#1b6b1a" }}>
-                            {nuevoGuardando ? "Agendando…" : "Agendar turno"}
+                            {nuevoGuardando ? "Agendando…" : nuevo.fecha && nuevo.hora ? "Agendar · " + resumenFecha + " · " + nuevo.hora : "Agendar turno"}
                         </button>
                     </>}
                 </form>}

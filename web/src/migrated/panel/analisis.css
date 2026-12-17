@@ -104,3 +104,14 @@
 @media (max-width: 540px) {
     .analisis-heatmap td span { font-size: 10px; }
 }
+
+.lectura-mes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; }
+.lectura-mes > div { display:grid; gap:6px; align-content:start; padding:18px; border:1px solid #dce6da; background:white; border-radius:16px; color:#1c3220; }
+.lectura-mes > div:first-child { background:#eff7ed; }
+.lectura-mes span { font-size:14px; font-weight:650; }
+.lectura-mes strong { font-size:clamp(24px,3vw,32px); letter-spacing:-.04em; }
+.lectura-mes small { font-size:13px; color:#516551; line-height:1.45; }
+@media(max-width:540px) {
+  .lectura-mes > div { grid-template-columns:1fr auto; align-items:center; padding:12px 15px; }
+  .lectura-mes small { grid-column:1/-1; }
+}

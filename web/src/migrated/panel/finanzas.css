@@ -107,3 +107,8 @@
 .fin-kpi-retenciones span { display:flex; justify-content:space-between; gap:8px; }
 
 .fin-kpi .turnits-dashboard-revenue-trend { margin-top:6px; padding:5px 8px; font-size:11px; line-height:1.2; }
+
+.fin-guia { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; justify-content:space-between; color:#48604b; font-size:14px; line-height:1.4; }
+.fin-guia button,.fin-volver { color:#1b6b1a; background:transparent; border:0; font:inherit; font-size:14px; font-weight:650; min-height:38px; cursor:pointer; padding:4px; }
+.fin-expenses { scroll-margin-top:96px; }
+.fin-toolbar > div { min-width:0; }

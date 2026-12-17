@@ -243,7 +243,10 @@ function FinanzasPanel({
         }
     }, [api, slug, token, mes])
     React.useEffect(() => {
-        cargar()
+        void cargar()
+        const actualizar = () => { void cargar(true) }
+        window.addEventListener("turno_actualizado", actualizar)
+        return () => window.removeEventListener("turno_actualizado", actualizar)
     }, [cargar])
 
     const abrirNuevo = () => {
@@ -297,7 +300,9 @@ function FinanzasPanel({
             if (!res.ok || !json.success)
                 throw new Error(json.error || "No se pudo guardar el gasto.")
             setModal(false)
-            await cargar()
+            const mesGasto = form.fecha.slice(0, 7)
+            if (mesGasto !== mes) setMes(mesGasto)
+            else await cargar()
         } catch (e: any) {
             setError(e?.message || "Error guardando el gasto.")
         } finally {
@@ -400,9 +405,10 @@ function FinanzasPanel({
             >
                 <span>{periodo?.desde && periodo?.hasta ? "Del " + fechaCorta(periodo.desde) + " al " + fechaCorta(periodo.hasta) : "Período del resumen"}</span>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    {mes !== finanzasHoyLocal().slice(0, 7) && <button type="button" className="fin-volver" onClick={() => setMes(finanzasHoyLocal().slice(0, 7))}>Mes actual</button>}
                     <FinanzasMonthPicker value={mes} onChange={setMes} />
                     <button onClick={abrirNuevo} style={button}>
-                        Crear +
+                        + Registrar gasto
                     </button>
                 </div>
             </div>
@@ -415,9 +421,17 @@ function FinanzasPanel({
                         background: "#fffafa",
                     }}
                 >
-                    {error}
+                    {error} {!modal && <button type="button" className="fin-volver" onClick={() => void cargar()}>Actualizar resumen</button>}
                 </div>
             )}
+            <div className="fin-guia">
+                <span>La caja muestra los movimientos de hoy. El resumen usa el mes elegido.</span>
+                {periodo && !cargando && <button type="button" onClick={() => {
+                    const destino = document.getElementById("fin-gastos-periodo")
+                    destino?.focus({ preventScroll:true })
+                    destino?.scrollIntoView({ block:"start" })
+                }}>Ver gastos ({gastos.length}) ↓</button>}
+            </div>
             <div className="fin-overview">
                 <CajaDeHoy key={slug} api={api} slug={slug} token={token} onChange={cargar} />
             {cargando || (data && data.periodo !== mes && !error) ? (
@@ -468,8 +482,11 @@ function FinanzasPanel({
                                           ? money(value)
                                           : value}
                                 </div>
+                                {label === "Valor de reservas" && <small className="fin-kpi-note">Incluye importes aún no cobrados.</small>}
+                                {label === "Cobros netos de los turnos" && <small className="fin-kpi-note">Después de Mercado Pago y las comisiones online de Turnits.</small>}
                                 {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
                                 {label === "Cobros de los turnos" && <small className="fin-kpi-note">Antes de comisiones</small>}
+                                {label === "Balance operativo estimado" && <small className="fin-kpi-note">Cobros brutos menos gastos totales, incluidas las comisiones.</small>}
                                 {label === "Balance operativo estimado" && margenOperativo !== null && Number.isFinite(margenOperativo) && (
                                     <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${tonoMargen}`}>
                                         Margen operativo · {margenOperativo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%
@@ -646,7 +663,7 @@ function FinanzasPanel({
                             </div>
                         </div>
                     </div>
-                    <div className="fin-expenses" style={card}>
+                    <div className="fin-expenses" id="fin-gastos-periodo" tabIndex={-1} aria-label="Gastos del período" style={card}>
                         <div
                             style={{
                                 display: "flex",

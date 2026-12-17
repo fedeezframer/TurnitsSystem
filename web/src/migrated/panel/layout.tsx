@@ -1,3 +1,4 @@
+import "./inicio-acciones.css"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
@@ -157,9 +158,11 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
+    const [registroRapido, setRegistroRapido] = React.useState(false)
     const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
+        setRegistroRapido(false)
         setSeccionActiva(id)
         if (id === "agenda") setMenuExpandido("agenda")
         setSearchParams(previous => {
@@ -650,6 +653,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
+                    {!quoteMode && <div className="inicio-acciones" role="group" aria-label="Acciones de agenda">
+                        <button type="button" onClick={() => irA("agenda", "turnos")}>Ver turnos</button>
+                        <button type="button" onClick={() => { irA("agenda", "turnos"); setRegistroRapido(true) }}>+ Registrar turno</button>
+                    </div>}
                     <SeccionInicio
                         baseUrl={baseUrl}
                         accentColor={accentColor}
@@ -750,6 +757,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         />
                         <SectionLoadingBoundary>
                             <AgendaPanel key={vistaAgenda}
+                                registroRapido={registroRapido}
+                                onRegistroAbierto={() => setRegistroRapido(false)}
                                 vista={vistaAgenda}
                                 turnoInicial={searchParams.get("turno_id") || undefined}
                                 baseUrl={baseUrl}

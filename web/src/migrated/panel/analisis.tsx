@@ -41,6 +41,31 @@ function Tarjeta({ titulo, subtitulo, children }: { titulo: string; subtitulo: s
     </section>
 }
 
+function LecturaDelMes({ datos }: { datos: Analisis }) {
+    const { completadas, ausentes, canceladas, pendientes } = datos.resultados
+    const { nuevos, recurrentes } = datos.clientes
+    const identificados = nuevos + recurrentes
+    const resultados = completadas + ausentes + canceladas
+    let disponible = 0, ocupado = 0
+    for (const franja of datos.ocupacion) {
+        for (const celda of franja.dias) {
+            if (celda.disponible > 0) {
+                disponible += celda.disponible
+                ocupado += celda.ocupado
+            }
+        }
+    }
+    const minutos = (valor: number) => valor.toLocaleString("es-AR") + " min"
+    return <section className="lectura-mes" aria-label="Resumen del mes">
+        <div><span>Tiempo reservado</span><strong>{disponible ? porcentaje(ocupado, disponible) + "%" : "—"}</strong>
+            <small>{disponible ? minutos(ocupado) + " de " + minutos(disponible) + " disponibles en días transcurridos" : "Sin horarios disponibles para calcularlo"}</small></div>
+        <div><span>Clientes que volvieron</span><strong>{identificados ? recurrentes + " de " + identificados : "—"}</strong>
+            <small>{identificados ? "Clientes identificados que ya habían reservado antes de este mes" : "Sin clientes identificados"}</small></div>
+        <div><span>Reservas completadas</span><strong>{resultados ? completadas + " de " + resultados : "—"}</strong>
+            <small>{resultados ? "Entre reservas con resultado" : "Todavía sin resultados"} · {pendientes === 1 ? "1 pendiente" : (pendientes || 0) + " pendientes"}</small></div>
+    </section>
+}
+
 function Ocupacion({ franjas, periodo }: { franjas: Analisis["ocupacion"]; periodo: string }) {
     return <Tarjeta titulo="Ocupación de tu agenda" subtitulo={periodo}>
         {franjas.length ? <>
@@ -163,7 +188,7 @@ function EstadoReservas({ analisis }: { analisis: Analisis }) {
         return [estado.color + " " + inicio + "deg " + fin + "deg", "#f9f9f9 " + fin + "deg " + angulo + "deg"]
     })
     return <Tarjeta titulo="Estado de tus reservas" subtitulo={mesLabel(analisis.mes)}>
-        <p className="analisis-note">{total ? "Distribución de " + total + (total === 1 ? " reserva." : " reservas.") : "Todavía no hay reservas con resultado en este período."}</p>
+        <p className="analisis-note">{total ? "Resultados de " + total + (total === 1 ? " reserva." : " reservas.") : "Todavía no hay reservas con resultado en este período."}</p>
         <div className="analisis-dona" role="img" aria-label={estados.map(e => e.valor + " " + e.nombre.toLowerCase()).join(", ")}
             style={{ background: total ? "conic-gradient(" + segmentos.join(", ") + ")" : "#eeeeee" }} />
         <Leyenda items={estados} />
@@ -171,7 +196,7 @@ function EstadoReservas({ analisis }: { analisis: Analisis }) {
             <div><strong>{total ? porcentaje(canceladas, total) + "%" : "—"}</strong><span>Cancelaciones</span></div>
             <div><strong>{completadas + ausentes ? porcentaje(ausentes, completadas + ausentes) + "%" : "—"}</strong><span>Ausencias</span></div>
         </div>
-        <p className="analisis-note">Completadas incluye los turnos ya transcurridos que siguen confirmados y no tienen ausencia registrada.
+        <p className="analisis-note">Las cancelaciones se calculan sobre todas las reservas con resultado. Las ausencias excluyen las canceladas. Los turnos confirmados que ya terminaron cuentan como completados si no se marcó una ausencia.
             {!!pendientes && " Pendientes fuera del gráfico: " + pendientes + "."}</p>
     </Tarjeta>
 }
@@ -206,7 +231,7 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
         request("/resumen" + parametros, { signal: controller.signal }).then(data => {
             if (!controller.signal.aborted) setAnalisis(data)
         }).catch(() => {
-            if (!controller.signal.aborted) setError("No pudimos cargar el análisis.")
+            if (!controller.signal.aborted) setError("No pudimos actualizar el análisis. Si hay datos visibles, corresponden al último mes cargado.")
         }).finally(() => { if (!controller.signal.aborted) setCargandoMes(false) })
         return () => controller.abort()
     }, [request, revision, mes])
@@ -218,6 +243,7 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
                 <strong aria-live="polite">{mesLabel(analisis.mes)}</strong>
                 <button type="button" aria-label="Mes siguiente" disabled={cargandoMes || analisis.mes >= analisis.mesActual} onClick={() => setMes(moverMes(analisis.mes, 1))}>›</button>
             </div>
+            <LecturaDelMes datos={analisis} />
             <Ocupacion franjas={analisis.ocupacion} periodo={mesLabel(analisis.mes)} />
             <Fidelizacion key={analisis.mes} clientes={analisis.clientes} periodo={mesLabel(analisis.mes)} />
             <Servicios analisis={analisis} />

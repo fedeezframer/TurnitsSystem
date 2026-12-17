@@ -33,6 +33,7 @@ export function useAgendaMembershipPayments(api: string, enabled: boolean) {
         setLoading(true)
         setError("")
         request<{ pagos: MembershipPayment[] }>("?vista=turnos", { signal: controller.signal }).then(data => {
+            if (!Array.isArray(data.pagos)) throw Error("No pudimos cargar los cobros de suscripciones.")
             if (!controller.signal.aborted) setPayments(data.pagos)
         }).catch(err => {
             if (!controller.signal.aborted) setError(err.message)

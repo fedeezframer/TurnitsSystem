@@ -176,7 +176,6 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
             }))
             setMensaje("Cobro actualizado.")
             window.dispatchEvent(new Event("turno_actualizado"))
-            void onChange(true)
         } catch (err) {
             if (elegido !== "sena") {
                 setTipo(turno.ajuste?.tipo === "otro" ? "sena" : turno.ajuste?.tipo ?? "automatico")
