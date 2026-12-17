@@ -242,7 +242,7 @@ function TurnitsPanel_Inner(props: any) {
 
     const navItemsVisibles = NAV_ITEMS.filter(
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
-    ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(b.id))
+    )
 
     const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", ofertaId: string | null = null) => {
         setOfertaHorarioId(ofertaId)
@@ -928,10 +928,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             navIconos={navIconos}
                         />
                         <BottomNavIcon
-                            id="servicios"
-                            active={seccionActiva === "servicios"}
+                            id="agenda"
+                            active={seccionActiva === "agenda"}
                             accentColor={accentColor}
-                            onClick={() => irA("servicios")}
+                            onClick={() => irA("agenda")}
                             navIconos={navIconos}
                         />
                         <div
@@ -952,10 +952,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             />
                         </div>
                         <BottomNavIcon
-                            id="agenda"
-                            active={seccionActiva === "agenda"}
+                            id="servicios"
+                            active={seccionActiva === "servicios"}
                             accentColor={accentColor}
-                            onClick={() => irA("agenda")}
+                            onClick={() => irA("servicios")}
                             navIconos={navIconos}
                         />
                         <BottomNavMore
