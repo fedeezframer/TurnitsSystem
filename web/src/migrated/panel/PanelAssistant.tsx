@@ -74,7 +74,10 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  const send=async()=>{
   const prompt=text.trim()
   if(!prompt||busy)return
-  setText("");setMessages(items=>[...items,{role:"user",text:prompt}]);setBusy(true)
+  setText("");setMessages(items=>[...items,{role:"user",text:prompt}]);
+  const greeting=normalize(prompt).replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
+  if(/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|como andas|como estas|gracias)$/.test(greeting)){say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return}
+  setBusy(true)
   try {
    const next={...draft}
    const day=dateFromText(prompt);if(day)next.date=day
