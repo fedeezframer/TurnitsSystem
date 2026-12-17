@@ -1,0 +1,49 @@
+export function normalizeOtturn(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+}
+const days = ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"]
+function todayInArgentina(now: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Argentina/Buenos_Aires", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(now)
+  const part = (name: string) => Number(parts.find(p => p.type === name)?.value)
+  return new Date(Date.UTC(part("year"), part("month")-1, part("day")))
+}
+export function dateFromText(value: string, now = new Date()): string | undefined {
+  const text = normalizeOtturn(value), today = todayInArgentina(now)
+  const result = new Date(today)
+  if (/\bpasado manana\b/.test(text)) result.setUTCDate(result.getUTCDate()+2)
+  else if (/\bmanana\b/.test(text)) result.setUTCDate(result.getUTCDate()+1)
+  else if (/\bhoy\b/.test(text)) {}
+  else {
+    const day = days.findIndex(d => new RegExp("\\b"+d+"\\b").test(text))
+    if (day >= 0) {
+      let offset = (day - today.getUTCDay() + 7) % 7
+      if (/\b(proximo|proxima|que viene)\b/.test(text) && offset === 0) offset = 7
+      result.setUTCDate(result.getUTCDate()+offset)
+    } else {
+      const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)
+      const slash = text.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/)
+      if (!iso && !slash) return undefined
+      const year = iso ? +iso[1] : slash?.[3] ? Number(slash[3]) + (slash[3].length === 2 ? 2000 : 0) : today.getUTCFullYear()
+      const month = iso ? +iso[2] : Number(slash?.[2])
+      const dayOfMonth = iso ? +iso[3] : Number(slash?.[1])
+      const parsed = new Date(Date.UTC(year, month-1, dayOfMonth))
+      if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month-1 || parsed.getUTCDate() !== dayOfMonth || parsed < today) return undefined
+      return parsed.toISOString().slice(0,10)
+    }
+  }
+  return result.toISOString().slice(0,10)
+}
+export function timeFromText(value: string): string | undefined {
+  const text = normalizeOtturn(value)
+  const m = text.match(/\b(?:a las?\s+)?(\d{1,2})(?::([0-5]\d)\s*(?:hs?|horas)?|\s*(?:hs?|horas|de la (?:tarde|noche|manana)))\b/) ||
+    text.match(/\ba las?\s+(\d{1,2})(?::([0-5]\d))?\b/)
+  if (!m) return undefined
+  let hour = Number(m[1])
+  if (/de la (tarde|noche)/.test(text) && hour < 12) hour += 12
+  if (hour > 23) return undefined
+  return String(hour).padStart(2,"0")+":"+String(Number(m[2]||0)).padStart(2,"0")
+}
+export function containsName(text: string, name: string) {
+  const escaped = normalizeOtturn(name).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g,"\\s+")
+  return !!escaped && new RegExp("(^|[^a-z0-9])"+escaped+"(?=$|[^a-z0-9])").test(normalizeOtturn(text))
+}
