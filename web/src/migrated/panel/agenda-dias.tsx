@@ -167,11 +167,12 @@ export function accionesTurno(turno: Turno, fecha: string, asistenciaHabilitada:
     return { asistencia, cancelar, motivo: edad < 0 ? "La asistencia se registra desde el inicio del turno." : "" }
 }
 
-function AccionesReserva({ turno, fecha, asistenciaHabilitada, ocupado, onAccion }: {
-    turno: Turno; fecha: string; asistenciaHabilitada: boolean; ocupado: boolean; onAccion: (accion: "asistencia" | "completar" | "cancelar") => void
+function AccionesReserva({ turno, fecha, ahora, asistenciaHabilitada, ocupado, onAccion }: {
+    turno: Turno; fecha: string; ahora: number; asistenciaHabilitada: boolean; ocupado: boolean; onAccion: (accion: "asistencia" | "completar" | "cancelar") => void
 }) {
     const [abierto, setAbierto] = React.useState(false)
-    const permiso = accionesTurno(turno, fecha, asistenciaHabilitada)
+    const permiso = accionesTurno(turno, fecha, asistenciaHabilitada, ahora)
+    const finalizado = ahora >= finAgendaTurno(turno, fecha)
     const anchor = React.useRef<HTMLButtonElement>(null)
     const primeraAccion = React.useRef<HTMLButtonElement>(null)
 
@@ -208,12 +209,12 @@ function AccionesReserva({ turno, fecha, asistenciaHabilitada, ocupado, onAccion
         <button ref={anchor} type="button" className="svc-more-button" aria-label={"Más opciones para " + nameOf(turno)}
             aria-expanded={abierto} aria-disabled={ocupado} onClick={() => { if (!ocupado) setAbierto(value => !value) }}>•••</button>
         <AnimatePresence>{abierto && <ServiciosManager_RowMenu anchor={anchor}>
-            <button ref={permiso.asistencia ? primeraAccion : undefined} type="button" disabled={!permiso.asistencia} onClick={() => elegir("asistencia")}>
+            {finalizado && <button ref={permiso.asistencia ? primeraAccion : undefined} type="button" disabled={!permiso.asistencia} onClick={() => elegir("asistencia")}>
                 {turno.ausente ? "Quitar ausencia" : "Ausente"}
-            </button>
-            <button ref={permiso.asistencia ? undefined : primeraAccion} type="button" className="is-danger" disabled={!permiso.cancelar} onClick={() => elegir("cancelar")}>Cancelar turno</button>
-            <button type="button" disabled={!permiso.asistencia} onClick={() => elegir("completar")}>Completo</button>
-            {permiso.motivo && <span className="agenda-action-note">{permiso.motivo}</span>}
+            </button>}
+            <button ref={finalizado && permiso.asistencia ? undefined : primeraAccion} type="button" className="is-danger" disabled={!permiso.cancelar} onClick={() => elegir("cancelar")}>Cancelar turno</button>
+            {finalizado && <button type="button" disabled={!permiso.asistencia} onClick={() => elegir("completar")}>Completo</button>}
+            {finalizado && permiso.motivo && <span className="agenda-action-note">{permiso.motivo}</span>}
         </ServiciosManager_RowMenu>}</AnimatePresence>
     </div>
 }
@@ -301,7 +302,7 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
         if (entry.kind === "reserva") {
             const { turno, fecha } = entry
             return <ReservaRow key={"reserva-" + turno.id} turno={turno} fecha={fecha} showDate={mostrarFecha} ahora={ahora} siguiente={entry === siguiente}
-                onClick={() => onTurnoClick(turno, fecha)} acciones={onAccion && turno.estado !== "cancelado" && <AccionesReserva turno={turno} fecha={fecha} asistenciaHabilitada={asistenciaHabilitada} ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(turno, fecha, tipo)} />} />
+                onClick={() => onTurnoClick(turno, fecha)} acciones={onAccion && turno.estado !== "cancelado" && <AccionesReserva turno={turno} fecha={fecha} ahora={ahora} asistenciaHabilitada={asistenciaHabilitada} ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(turno, fecha, tipo)} />} />
         }
         const { payment, timestamp, pending } = entry
         return <AgendaRow key={"suscripcion-" + payment.id}

@@ -928,7 +928,7 @@ function AgendaPanel(props: any) {
         : modal.turno.ausente || modal.turno.estado === "no_asistio" ? "ausente"
         : modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))
             ? "completar" : null
-    const asistencia = modal && <div className="agenda-turn-status" role="group" aria-label="Estado del turno">
+    const asistencia = modal && ahora >= finAgendaTurno(modal.turno, modal.fecha) && <div className="agenda-turn-status" role="group" aria-label="Estado del turno">
         {([["completar", "Completo"], ["ausente", "Ausente"], ["cancelar", "Cancelado"]] as const).map(([accion, etiqueta]) => (
             <button key={accion} type="button" data-status={accion} aria-pressed={estadoModal === accion}
                 disabled={Boolean(accionTurno.id) || (accion === "cancelar" ? !permisosModal.cancelar : !permisosModal.asistencia)
@@ -1899,14 +1899,6 @@ function AgendaPanel(props: any) {
                             }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
                     </> : <>
                         <fieldset disabled={nuevoGuardando} className="agenda-manual-fields">
-                            <div className="manual-days" role="group" aria-label="Fecha rápida">
-                                {["Hoy","Mañana"].map((label, offset) => {
-                                    const day = new Date(today + "T12:00:00Z")
-                                    day.setUTCDate(day.getUTCDate() + offset)
-                                    const iso = day.toISOString().slice(0,10)
-                                    return <button key={iso} type="button" aria-pressed={nuevo.fecha === iso} onClick={() => setCampoNuevo("fecha", iso)}>{label}</button>
-                                })}
-                            </div>
                             <div className="agenda-manual-date panel-date-time-row">
                                 <label style={AgendaPanel_labelStyle}>
                                     Fecha
