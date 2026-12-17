@@ -2,29 +2,13 @@ import React, { useEffect, useRef, useState } from "react"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
+import { normalizeOtturn as normalize, dateFromText, timeFromText, containsName } from "./otturn-language"
 
 type Message = { role:"assistant"|"user"; text:string }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId:string; nombre:string; apellido?:string; telefono?:string; email?:string }
-type Draft = { client?:Client; service?:Service; date?:string; time?:string; options?:{hora:string;equipo_id:string|null;disponibles:number}[] }
+type Draft = { active?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:{hora:string;equipo_id:string|null;disponibles:number}[] }
 
-function isoDay(offset:number) {
-  const date=new Date()
-  date.setDate(date.getDate()+offset)
-  return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}).format(date)
-}
-function normalize(value:string){return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()}
-function dateFromText(value:string) {
-  const text=normalize(value)
-  if(/\bpasado manana\b/.test(text))return isoDay(2)
-  if(/\bmanana\b/.test(text))return isoDay(1)
-  if(/\bhoy\b/.test(text))return isoDay(0)
-  const m=text.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/)
-  if(!m)return undefined
-  const year=m[3]?Number(m[3].length===2?"20"+m[3]:m[3]):new Date().getFullYear()
-  return year+"-"+String(Number(m[2])).padStart(2,"0")+"-"+String(Number(m[1])).padStart(2,"0")
-}
-function timeFromText(value:string){const m=value.match(/\b([01]?\d|2[0-3])(?::([0-5]\d))?\s*(?:hs?|horas?)?\b/i);return m?String(m[1]).padStart(2,"0")+":"+String(m[2]||"00"):""}
 async function getJson(url:string,token:string) {
   const response=await fetch(url,{cache:"no-store",headers:{Authorization:"Bearer "+token}})
   const data=await response.json()
@@ -74,46 +58,64 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  const send=async()=>{
   const prompt=text.trim()
   if(!prompt||busy)return
-  setText("");setMessages(items=>[...items,{role:"user",text:prompt}]);
-  const greeting=normalize(prompt).replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
-  if(/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|como andas|como estas|gracias)$/.test(greeting)){say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return}
+  setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
+  const q=normalize(prompt)
+  const greeting=q.replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
+  if(/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|como andas|como estas|gracias)$/.test(greeting)){
+    say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return
+  }
+  if(/\b(cancelar|cancela|cancelalo|empezar de nuevo)\b/.test(q)){setDraft({});say("Listo, descarté la preparación del turno.");return}
+  const bookingIntent=/\b(agendame|agendar|agenda|turno|turnos|reservar|reservame|reserva)\b/.test(q)
+  if(!draft.active&&!bookingIntent){say("Puedo ayudarte a preparar un turno. Decime para quién y qué servicio necesita.");return}
   setBusy(true)
   try {
-   const next={...draft}
-   const day=dateFromText(prompt);if(day)next.date=day
+   const next:Draft={...draft,active:true}
+   const day=dateFromText(prompt);if(day){next.date=day;next.options=undefined}
    const clock=timeFromText(prompt);if(clock)next.time=clock
    const [serviceData,clientData]=await Promise.all([
     getJson(api+"/servicios/"+encodeURIComponent(slug),token),
     getJson(api+"/admin/clientes/"+encodeURIComponent(slug),token)
    ])
    const services:Service[]=(serviceData.servicios||[]).filter((s:Service)=>s.activo!==false&&s.activo!=="false")
-   const clients:Client[]=(clientData.clientes||[])
-   const q=normalize(prompt)
-   const serviceMatches=services.filter(s=>q.includes(normalize(s.nombre)))
-   if(serviceMatches.length===1)next.service=serviceMatches[0]
-   else if(serviceMatches.length>1){setDraft(next);say("Encontré varios servicios parecidos. Abrí Agenda para elegir el servicio exacto.");return}
-   const clientMatches=clients.filter(c=>q.includes(normalize([c.nombre,c.apellido].filter(Boolean).join(" "))))
-   if(clientMatches.length===1)next.client=clientMatches[0]
-   else if(clientMatches.length>1){setDraft(next);say("Hay más de un cliente con ese nombre. Decime su teléfono para identificarlo.");return}
-   if(!next.client){
-    const words=q.split(/\s+/).filter(w=>w.length>2&&!["agendame","agenda","turno","turnos","para","con","corte","pelo","manana","hoy","lunes","martes","miercoles","jueves","viernes","sabado","domingo"].includes(w))
-    const matches=clients.filter(c=>words.some(w=>normalize([c.nombre,c.apellido].filter(Boolean).join(" ")).includes(w)))
-    if(matches.length===1)next.client=matches[0]
+   const clients:Client[]=clientData.clientes||[]
+   let serviceMatches=services.filter(s=>containsName(prompt,s.nombre))
+   if(serviceMatches.length>1) {
+     const longest=Math.max(...serviceMatches.map(s=>s.nombre.length))
+     serviceMatches=serviceMatches.filter(s=>s.nombre.length===longest)
    }
-   if(!next.service&&services.length===1)next.service=services[0]
-   if(!next.date){setDraft(next);say("¿Para qué día lo agendo? Podés decir hoy, mañana o indicar una fecha.");return}
+   if(!serviceMatches.length){
+     const phrase=q.match(/(?:\b(?:un|una|servicio de)\s+)(.+?)(?=\s+(?:para|el|este|esta|a las)\b|[,.!?]|$)/)?.[1]?.trim()
+     const short=phrase||(!bookingIntent&&q.split(/\s+/).length<=4?q.trim():"")
+     if(short&&short.length>=3)serviceMatches=services.filter(s=>containsName(s.nombre,short))
+   }
+   if(serviceMatches.length===1){next.service=serviceMatches[0];next.options=undefined}
+   else if(serviceMatches.length>1){setDraft(next);say("Encontré varios servicios: "+serviceMatches.map(s=>s.nombre).join(", ")+". ¿Cuál elegís?");return}
+   const digits=prompt.replace(/\D/g,"")
+   const phoneOnly=/^[+\d\s().-]+$/.test(prompt)&&digits.length>=7
+   if(phoneOnly&&next.candidates?.length){
+     const found=next.candidates.filter(c=>(c.telefono||"").replace(/\D/g,"")===digits)
+     if(found.length===1){next.client=found[0];next.candidates=undefined}
+     else {setDraft(next);say("Ese teléfono no identifica a uno de los clientes. ¿Podés revisarlo?");return}
+   }
+   if(!phoneOnly){
+    const matches=clients.filter(c=>{
+      const full=[c.nombre,c.apellido].filter(Boolean).join(" ")
+      const first=normalize(c.nombre)
+      return containsName(prompt,full) || (first.length>=2 && (new RegExp("(?:\\bpara\\s+|^)" + first.replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + "(?=$|[^a-z0-9])")).test(q))
+    })
+    if(matches.length===1){next.client=matches[0];next.candidates=undefined}
+    else if(matches.length>1){next.client=undefined;next.candidates=matches;setDraft(next);say("Hay más de un cliente con ese nombre. Decime su teléfono para identificarlo.");return}
+   }
    if(!next.client){setDraft(next);say("¿A nombre de quién agendo el turno?");return}
-   if(!next.service){setDraft(next);say("¿Qué servicio necesita "+[next.client.nombre,next.client.apellido].filter(Boolean).join(" ")+"?");return}
+   if(!next.service){setDraft(next);say("¿Qué servicio necesita "+next.client.nombre+"?");return}
+   if(!next.date){setDraft(next);say("¿Qué día le queda bien? Podés decir domingo, mañana o una fecha.");return}
    const params=new URLSearchParams({fecha:next.date,servicio_id:next.service.id})
    const availability=await getJson(api+"/slots-disponibles/"+encodeURIComponent(slug)+"?"+params,token)
    next.options=(availability.slots||[]).filter((s:any)=>!s.lleno&&s.disponibles>0).map((s:any)=>({hora:s.hora.slice(0,5),equipo_id:s.equipo_id||null,disponibles:s.disponibles}))
-   if(next.time&&!next.options.some(s=>s.hora===next.time)){setDraft(next);say("Ese horario no aparece disponible. Elegí uno de los horarios libres que te muestro.");return}
-   if(!next.time){
-    setDraft(next)
-    say(next.options.length?"Encontré horarios disponibles. Elegí uno para revisar la reserva.":"No encontré horarios libres para ese día. Probá con otra fecha.")
-    return
-   }
-   setDraft(next);say("Revisá la propuesta y confirmala cuando esté correcta.")
+   if(next.time&&!next.options?.some(s=>s.hora===next.time)){next.time=undefined;setDraft(next);say("Ese horario no está disponible. Elegí uno de los horarios libres.");return}
+   setDraft(next)
+   if(!next.time){say(next.options?.length?"Tengo a "+next.client.nombre+" para "+next.service.nombre+" el "+next.date+". Elegí un horario disponible.":"No hay horarios libres para esa fecha. ¿Probamos otro día?");return}
+   say("Revisá la propuesta y confirmala cuando esté correcta.")
   }catch(error){say(error instanceof Error?error.message:"No pude preparar la acción.")}
   finally{setBusy(false)}
  }
