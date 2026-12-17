@@ -121,7 +121,7 @@ function ReservaRow({ turno, fecha, showDate, onClick, acciones, ahora, siguient
         status={showDate && status === "Confirmado" ? "Turno confirmado" : status} pending={pending} amount={amount} onClick={onClick} acciones={acciones} enCurso={enCurso} siguiente={siguiente} />
 }
 
-export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps & { today: string }) {
+export function AgendaPanel_Layout({ dias, today, onTurnoClick, onCrear }: ReservasProps & { today: string; onCrear?: (fecha: string) => void }) {
     const ahora = useAgendaClock()
     // La agenda existente entrega los 30 días siguientes, incluidos los turnos de hoy.
     const lastDay = shiftDay(today, 30)
@@ -143,6 +143,7 @@ export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps 
                 </div>
                 <BackButton aria-label="Cerrar reservas del día" onClick={() => { selectDay(""); dateTrigger.current?.focus({ preventScroll: true }) }} />
             </header>
+            {onCrear && <button type="button" className="manual-from-day" onClick={() => onCrear(selected)}>+ Registrar turno</button>}
             {appointments.length > 0 && <ul className="agenda-appointment-list">
                 {appointments.map(turno => <ReservaRow key={turno.id} turno={turno} fecha={selected} ahora={ahora} siguiente={turno === siguiente} onClick={() => onTurnoClick(turno, selected)} />)}
             </ul>}

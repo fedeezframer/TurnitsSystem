@@ -1,4 +1,5 @@
 import "./inicio-acciones.css"
+import type { ClienteAgenda } from "./cliente-agenda"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
@@ -158,7 +159,7 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
-    const [registroRapido, setRegistroRapido] = React.useState(false)
+    const [registroRapido, setRegistroRapido] = React.useState<boolean | ClienteAgenda>(false)
     const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
@@ -730,11 +731,15 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     >
                         <SeccionHeader
                             title="Clientes"
-                            subtitle="Ofrece promociones a tus clientes, descuentos y combos para mejorar su experiencia"
+                            subtitle="Consultá las visitas de tus clientes y agendá su próximo turno."
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
                         <ClientesGrid
+                            onReservar={quoteMode ? undefined : (cliente: ClienteAgenda) => {
+                                irA("agenda", "turnos")
+                                setRegistroRapido(cliente)
+                            }}
                             baseUrl={baseUrl}
                             accentColor={accentColor}
                         />

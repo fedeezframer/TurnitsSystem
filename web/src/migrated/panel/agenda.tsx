@@ -1,4 +1,5 @@
-import { emptyManualPhone, manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
+import { ClienteManual, datosCliente, HorasManuales } from "./TurnoManualRapido"
+import { manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
 import { CobroTurno, type EstadoCobro } from "./CobroTurno"
@@ -269,7 +270,7 @@ function AgendaPanel(props: any) {
     // en el modal). No es crítico para ver la agenda, así que un error
     // acá no bloquea nada: el selector simplemente no aparece.
     React.useEffect(() => {
-        if (calendario || esEmpleado) return
+        if (esEmpleado) return
         const slug = slugAgenda()
         const token = tokenAgenda()
         if (!slug || !token) return
@@ -653,7 +654,7 @@ function AgendaPanel(props: any) {
         }
     }, [baseUrl,branchAdmin])
 
-    const abrirNuevo = (fecha = fechaConsulta || today) => {
+    const abrirNuevo = (fechaElegida?: string) => {
         if (dialogoNuevo.current?.open || (esEmpleado && !empleado.puedeCrear)) return
         setPermiteCorreo(null)
         setGestionUrl("")
@@ -670,14 +671,14 @@ function AgendaPanel(props: any) {
         } else setPermiteCorreo(false)
         setNuevoError("")
         setNuevoOk(false)
-        setNuevo(borradorTurno.current ?? {
+        const guardado = borradorTurno.current
+        const cliente = typeof props.registroRapido === "object" ? props.registroRapido : undefined
+        setNuevo(guardado ? { ...guardado, fecha: fechaElegida || guardado.fecha } : {
             solicitud_id: crypto.randomUUID(),
             recibido: recibidoVacio,
             duracion_minutos: "",
-            nombre: "",
-            telefono: emptyManualPhone,
-            email: "",
-            fecha,
+            ...datosCliente(cliente),
+            fecha: fechaElegida || fechaConsulta || today,
             hora: "",
             servicio_id: "",
             extra_cantidades: {},
@@ -718,8 +719,9 @@ function AgendaPanel(props: any) {
         setNuevoError("")
     }
 
-    const duracionVariable = servicios.some(servicio => servicio.id === nuevo?.servicio_id && servicio.duracion_variable)
-    const precioManual = Number(servicios.find(servicio => servicio.id === nuevo?.servicio_id)?.precio || 0) + (nuevo?.monto_extras || 0)
+    const servicioElegido = servicios.find(servicio => servicio.id === nuevo?.servicio_id)
+    const duracionVariable = !!servicioElegido?.duracion_variable
+    const precioManual = Number(servicioElegido?.precio || 0) + (nuevo?.monto_extras || 0)
 
     const totalCentavos = Math.round(precioManual * 100)
     const pagoManual = nuevo && totalCentavos > 0 ? nuevo.recibido : recibidoVacio
@@ -796,7 +798,7 @@ function AgendaPanel(props: any) {
                 borradorTurno.current = null
                 setNuevoOk(true)
                 setGestionUrl(data.gestion_url || "")
-                if (fechaConsulta || Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now()) {
+                if (fechaConsulta || (!calendario && Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now())) {
                     setFechaConsulta(nuevo.fecha)
                 }
                 window.dispatchEvent(
@@ -991,8 +993,8 @@ function AgendaPanel(props: any) {
                 className="agenda-board" style={style}
             >
                 {calendario && !fechaConsulta
-                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
-                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={calendario || (esEmpleado && !empleado.puedeCrear) ? undefined : () => abrirNuevo()} membership={membershipPayments} includeMembership={!esEmpleado && !calendario && !fechaConsulta && sucursalFiltro === "todas"}
+                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCrear={esEmpleado && !empleado.puedeCrear ? undefined : abrirNuevo} />
+                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={esEmpleado && !empleado.puedeCrear ? undefined : () => abrirNuevo(fechaConsulta || undefined)} membership={membershipPayments} includeMembership={!esEmpleado && !calendario && !fechaConsulta && sucursalFiltro === "todas"}
                         fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
                         onAccion={calendario || esEmpleado ? undefined : ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
@@ -1886,7 +1888,12 @@ function AgendaPanel(props: any) {
                     </header>
                     {nuevoOk ? <>
                         <p role="status"><strong>{resumenFecha} · {nuevo.hora}</strong><br />{[nuevo.nombre, servicios.find(s => s.id === nuevo.servicio_id)?.nombre].filter(Boolean).join(" · ")}</p>
-                        <button type="button" className="manual-done" onClick={cerrarNuevo}>Volver a turnos</button>
+                        <button type="button" className="manual-done" onClick={cerrarNuevo}>{calendario ? "Volver al calendario" : "Volver a turnos"}</button>
+                        <button type="button" className="manual-done" onClick={() => {
+                            const fecha = nuevo.fecha
+                            cerrarNuevo()
+                            abrirNuevo(fecha)
+                        }}>+ Otro turno</button>
                         {gestionUrl && <label style={AgendaPanel_labelStyle}>
                             Enlace para que el cliente gestione su turno
                             <input readOnly value={gestionUrl} style={AgendaPanel_inputStyle} onFocus={event => event.currentTarget.select()} />
@@ -1899,6 +1906,19 @@ function AgendaPanel(props: any) {
                             }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
                     </> : <>
                         <fieldset disabled={nuevoGuardando} className="agenda-manual-fields">
+                            <ClienteManual nombre={nuevo.nombre} elegido={nuevo.clienteElegido}
+                                opcional={permiteCorreo === true}
+                                url={esEmpleado ? "" : baseUrl.replace(/\/+$/, "") + "/admin/clientes/" + encodeURIComponent(slugAgenda())}
+                                token={tokenAgenda()}
+                                onNombre={nombre => {
+                                    if (nuevo.clienteElegido) setNuevo({ ...nuevo, ...datosCliente(), nombre })
+                                    else setCampoNuevo("nombre", nombre)
+                                }}
+                                onSeleccion={cliente => {
+                                    setNuevo({ ...nuevo, ...datosCliente(cliente) })
+                                    setNuevoError("")
+                                }} />
+                            {nuevo.revisarTelefono && <small role="alert">Revisá el teléfono de la ficha. No se pudo completar automáticamente.</small>}
                             <div className="agenda-manual-date panel-date-time-row">
                                 <label style={AgendaPanel_labelStyle}>
                                     Fecha
@@ -1911,11 +1931,6 @@ function AgendaPanel(props: any) {
                                         onChange={event => setCampoNuevo("hora", event.target.value)} />
                                 </label>
                             </div>
-                            <label style={AgendaPanel_labelStyle}>
-                                {permiteCorreo ? "Nombre (opcional)" : "Nombre"}
-                                <input required={permiteCorreo === false} type="text" value={nuevo.nombre} maxLength={80}
-                                    style={AgendaPanel_inputStyle} onChange={event => setCampoNuevo("nombre", event.target.value)} />
-                            </label>
                             {!esEmpleado && equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
                                 <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}
@@ -1931,6 +1946,12 @@ function AgendaPanel(props: any) {
 
                             {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
                                 onChange={id => setCampoNuevo("servicio_id", id)} />}
+                            <HorasManuales fecha={nuevo.fecha} hora={nuevo.hora}
+                                url={baseUrl.replace(/\/+$/, "") + "/slots-disponibles/" + encodeURIComponent(slugAgenda())}
+                                sugerir={!serviciosCargando && !falloServicios && nuevo.fecha >= today && !duracionVariable && (!!servicioElegido || !servicios.length)}
+                                equipo={nuevo.equipo_id} servicio={nuevo.servicio_id}
+                                minutos={Number(duracionVariable ? nuevo.duracion_minutos : servicioElegido?.duracion)}
+                                onHora={hora => setCampoNuevo("hora", hora)} />
                             <ManualProductPicker
                                 url={baseUrl.replace(/\/+$/, "") + (esEmpleado ? "/empleado/" + encodeURIComponent(slugAgenda()) + "/extras" : "/admin/extras/" + slugAgenda())}
                                 token={tokenAgenda()}
@@ -1948,15 +1969,17 @@ function AgendaPanel(props: any) {
                             <TurnoManualPago pago={pagoManual} disabled={precioManual <= 0}
                                 total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
 
-                            <details className="manual-contact" open={Boolean(nuevo.telefono.digits || nuevo.email) || undefined}>
-                                <summary>Datos de contacto (opcional)</summary>
-                            <ManualPhoneField value={nuevo.telefono} onChange={value => setCampoNuevo("telefono", value)} />
+                            <details className="manual-contact" key={nuevo.solicitud_id} open={Boolean(nuevo.revisarTelefono || (nuevo.telefono.digits && !manualPhoneNumber(nuevo.telefono))) || undefined}>
+                                <summary>{[manualPhoneNumber(nuevo.telefono), permiteCorreo && nuevo.email].filter(Boolean).join(" · ") || "Datos de contacto (opcional)"}</summary>
+                            <ManualPhoneField value={nuevo.telefono} onChange={value => setNuevo({ ...nuevo, telefono:value, revisarTelefono:false })} />
                             {permiteCorreo && <label style={AgendaPanel_labelStyle}>
                                 Correo (opcional)
                                     <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
                                         onChange={event => setCampoNuevo("email", event.target.value)} />
                             </label>}
                             </details>
+                            {!manualPhoneNumber(nuevo.telefono) && !(permiteCorreo && nuevo.email) &&
+                                <small className="manual-link-note">Para encontrar este turno en Clientes, agregá {permiteCorreo ? "teléfono o correo" : "un teléfono"}.</small>}
                         </fieldset>
                         {precioManual > 0 && !falloServicios && !serviciosCargando && <div className="manual-total" aria-live="polite">
                             <span>Total <strong>{avisoImporte.format(precioManual)}</strong></span>
