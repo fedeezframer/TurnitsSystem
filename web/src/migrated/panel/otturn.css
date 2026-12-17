@@ -1,0 +1,10 @@
+.otturn-widget{position:fixed;right:18px;bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:900;display:flex;flex-direction:column;align-items:flex-end;gap:10px;font:14px system-ui,sans-serif;color:#17241b}
+.otturn-widget button{cursor:pointer;border:0;border-radius:10px;padding:9px 12px;background:#e6f4e9;color:#173c24;font:inherit}
+.otturn-widget button:disabled{opacity:.55;cursor:default}
+.otturn-widget .otturn-toggle{background:#166534;color:white;border-radius:24px;padding:12px 20px;box-shadow:0 4px 16px #0003}
+.otturn-panel{width:min(370px,calc(100vw - 36px));background:white;border:1px solid #cbdacf;border-radius:18px;box-shadow:0 10px 40px #0003;overflow:hidden;display:flex;flex-direction:column}
+.otturn-panel header,.otturn-panel form{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px}
+.otturn-panel header{border-bottom:1px solid #dce6de}
+.otturn-log{overflow:auto;max-height:min(48vh,380px);padding:12px;display:flex;flex-direction:column;gap:8px}
+.otturn-message{background:#f1f6f2;border-radius:12px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.otturn-panel input{min-width:0;flex:1;border:1px solid #b6c8ba;border-radius:10px;padding:10px;font:inherit}
