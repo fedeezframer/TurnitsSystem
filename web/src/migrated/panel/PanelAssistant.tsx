@@ -32,14 +32,39 @@ async function getJson(url:string,token:string) {
   return data
 }
 export function PanelAssistant({baseUrl}:{baseUrl:string}) {
- const [open,setOpen]=useState(false),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
+ const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([{role:"assistant",text:"Puedo ayudarte con tareas simples del panel. Por ahora, agendar turnos. Decime quién viene, qué servicio necesita y cuándo."}])
  const list=useRef<HTMLDivElement>(null)
- useEffect(()=>{
-  if(!open)return
+ const launcher=useRef<HTMLButtonElement>(null)
+ const dragStart=useRef<{x:number;y:number;left:number;top:number;moved:boolean}|null>(null)
+ const wasDragged=useRef(false)
+ useEffect(()=>{try{const raw=localStorage.getItem("turnits.otturn.launcher.position");if(raw){const saved=JSON.parse(raw);if(Number.isFinite(saved.left)&&Number.isFinite(saved.top))setPosition({left:Math.max(8,Math.min(innerWidth-74,saved.left)),top:Math.max(8,Math.min(innerHeight-74,saved.top))})}}catch{}},[])
+ useEffect(()=>{const clamp=()=>setPosition(current=>current?{left:Math.max(8,Math.min(window.innerWidth-74,current.left)),top:Math.max(8,Math.min(window.innerHeight-74,current.top))}:current);window.addEventListener("resize",clamp);return()=>window.removeEventListener("resize",clamp)},[])
+ const openChat=()=>{setClosing(false);setMounted(true);setOpen(true)}
+ const closeChat=()=>{if(!open||closing)return;setClosing(true);window.setTimeout(()=>{setOpen(false);setMounted(false);setClosing(false)},460)}
+ const pointerDown=(event:React.PointerEvent<HTMLButtonElement>)=>{
+  if(open)return
+  const rect=event.currentTarget.getBoundingClientRect()
+  dragStart.current={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top,moved:false}
+  event.currentTarget.setPointerCapture(event.pointerId)
+ }
+ const pointerMove=(event:React.PointerEvent<HTMLButtonElement>)=>{
+  const start=dragStart.current;if(!start)return
+  const dx=event.clientX-start.x,dy=event.clientY-start.y
+  if(!start.moved&&Math.hypot(dx,dy)<5)return
+  start.moved=true
+  const next={left:Math.max(8,Math.min(window.innerWidth-74,start.left+dx)),top:Math.max(8,Math.min(window.innerHeight-74,start.top+dy))}
+  setPosition(next)
+ }
+ const pointerUp=()=>{
+  const start=dragStart.current;if(!start)return
+  if(start.moved){wasDragged.current=true;const rect=launcher.current?.getBoundingClientRect();if(rect){const next={left:rect.left,top:rect.top};try{localStorage.setItem("turnits.otturn.launcher.position",JSON.stringify(next))}catch{}}}
+  dragStart.current=null
+ }
+ useEffect(()=>{if(!open)return
   const previous=document.body.style.overflow
   document.body.style.overflow="hidden"
-  const close=(event:KeyboardEvent)=>{if(event.key==="Escape")setOpen(false)}
+  const close=(event:KeyboardEvent)=>{if(event.key==="Escape")closeChat()}
   window.addEventListener("keydown",close)
   return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",close)}
  },[open])
@@ -104,10 +129,10 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   finally{setBusy(false)}
  }
  const submit=async()=>{const value=normalize(text);if(value==="confirmar"&&draft.client&&draft.service&&draft.time){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
- return <div className={"panel-assistant"+(open?" is-open":"")}>
-  {open&&<div className="panel-assistant-expansion" aria-hidden="true" />}
-  {open&&<section className="panel-assistant-window" aria-label="Asistente de Turnits">
-   <header><div><strong>Otturn</strong><small>Tu asistente para el negocio</small></div><BackButton className="panel-assistant-back" onClick={()=>setOpen(false)} aria-label="Volver" /></header>
+ return <div className={"panel-assistant"+(open?" is-open":"")+(closing?" is-closing":"")}>
+  {mounted&&<div className={"panel-assistant-expansion"+(closing?" is-closing":"")} aria-hidden="true" />}
+  {mounted&&<section className={"panel-assistant-window"+(closing?" is-closing":"")} aria-label="Asistente de Turnits">
+   <header><div><strong>Otturn</strong><small>Tu asistente para el negocio</small></div><BackButton className="panel-assistant-back" onClick={closeChat} aria-label="Volver" /></header>
    <div className="panel-assistant-messages" ref={list} aria-live="polite">
     {messages.map((m,i)=><p key={i} className={"panel-assistant-message "+m.role}>{m.text}</p>)}
     {draft.options?.length&&!draft.time&&<div className="panel-assistant-options" aria-label="Horarios disponibles">{draft.options.slice(0,8).map(option=><button key={option.hora} onClick={()=>chooseTime(option.hora)}>{option.hora}</button>)}</div>}
@@ -118,7 +143,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    </div>
    <form onSubmit={e=>{e.preventDefault();void submit()}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Hablá con Otturn" aria-label="Hablá con Otturn"/><button className="panel-assistant-send" type="submit" disabled={busy||!text.trim()} aria-label="Enviar mensaje"><img src="/assets/boxicons_arrow-down-right-stroke-filled.svg" alt="" width="20" height="20" /></button></form>
   </section>}
-  <button className="panel-assistant-launcher" onClick={()=>setOpen(value=>!value)} aria-label={open?"Cerrar asistente":"Abrir asistente"} aria-expanded={open}><svg className="otturn-mark" viewBox="0 0 48 48" aria-hidden="true">
+  <button ref={launcher} className="panel-assistant-launcher" style={position?{left:position.left,top:position.top,right:"auto",bottom:"auto"}:undefined} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onClick={()=>{if(wasDragged.current){wasDragged.current=false;return}open?closeChat():openChat()}} aria-label={open?"Cerrar asistente":"Abrir asistente"} aria-expanded={open}><svg className="otturn-mark" viewBox="0 0 48 48" aria-hidden="true">
     <g className="otturn-head">
       <path d="M30.76 13.5C34.061 15.039 36.738 17.658 38.349 20.924c1.611 3.266 2.06 6.984 1.272 10.54-.788 3.555-2.766 6.736-5.606 9.016C31.175 42.759 27.642 44.002 24 44.002c-3.642 0-7.175-1.243-10.015-3.522-2.84-2.28-4.818-5.46-5.606-9.016-.788-3.556-.34-7.274 1.272-10.54C11.262 17.658 13.939 15.039 17.24 13.5M24 6v6M18 6h12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
       <path d="M16 20.336l-2 .795-2 .794c.941-.817 2.436-1.308 4-1.589ZM20 20c3.314 0 3 .685 3 3.999S20.314 30 17 30s-6-2.687-6-6c0-.857.38-1.538 1-2.077l4-1.59C17.394 20.084 18.842 20 20 20ZM37 23.997c0 3.314-2.686 6-6 6s-6-2.686-6-6 0-1.504 4-1.504 8-1.81 8 1.504Z" fill="currentColor"/>
