@@ -60,3 +60,7 @@
  .panel-assistant-window { animation:none; }
  .panel-assistant.is-open .panel-assistant-launcher { transition:none; }
 }
+.panel-assistant-window > header .panel-assistant-back { --button-size:42px; --icon-size:21px; flex:0 0 42px; border-color:#dce7dc; }
+.panel-assistant-window form .panel-assistant-send { flex:0 0 48px; width:48px; min-width:48px; height:48px; min-height:48px; padding:0; display:grid; place-items:center; border-radius:50%; }
+.panel-assistant-send img { display:block; width:20px; height:20px; transform:rotate(-45deg); }
+.panel-assistant-window form .panel-assistant-send:disabled { opacity:.48; }

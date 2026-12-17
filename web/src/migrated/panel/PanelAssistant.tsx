@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
+import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
 
 type Message = { role:"assistant"|"user"; text:string }
@@ -106,7 +107,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  return <div className={"panel-assistant"+(open?" is-open":"")}>
   {open&&<div className="panel-assistant-expansion" aria-hidden="true" />}
   {open&&<section className="panel-assistant-window" aria-label="Asistente de Turnits">
-   <header><div><strong>Otturn</strong><small>Tu asistente para el negocio</small></div><button onClick={()=>setOpen(false)} aria-label="Cerrar asistente">×</button></header>
+   <header><div><strong>Otturn</strong><small>Tu asistente para el negocio</small></div><BackButton className="panel-assistant-back" onClick={()=>setOpen(false)} aria-label="Volver" /></header>
    <div className="panel-assistant-messages" ref={list} aria-live="polite">
     {messages.map((m,i)=><p key={i} className={"panel-assistant-message "+m.role}>{m.text}</p>)}
     {draft.options?.length&&!draft.time&&<div className="panel-assistant-options" aria-label="Horarios disponibles">{draft.options.slice(0,8).map(option=><button key={option.hora} onClick={()=>chooseTime(option.hora)}>{option.hora}</button>)}</div>}
@@ -115,7 +116,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
       <button disabled={busy} onClick={confirm}>{busy?"Agendando…":"Confirmar y agendar"}</button>
     </div>}
    </div>
-   <form onSubmit={e=>{e.preventDefault();void submit()}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Ej. turno para Chalo mañana…" aria-label="Escribí una tarea"/><button disabled={busy||!text.trim()}>{busy?"…":"Enviar"}</button></form>
+   <form onSubmit={e=>{e.preventDefault();void submit()}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Hablá con Otturn" aria-label="Hablá con Otturn"/><button className="panel-assistant-send" type="submit" disabled={busy||!text.trim()} aria-label="Enviar mensaje"><img src="/assets/boxicons_arrow-down-right-stroke-filled.svg" alt="" width="20" height="20" /></button></form>
   </section>}
   <button className="panel-assistant-launcher" onClick={()=>setOpen(value=>!value)} aria-label={open?"Cerrar asistente":"Abrir asistente"} aria-expanded={open}><svg className="otturn-mark" viewBox="0 0 48 48" aria-hidden="true">
     <g className="otturn-head">
