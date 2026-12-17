@@ -8,3 +8,6 @@
 .otturn-log{overflow:auto;max-height:min(48vh,380px);padding:12px;display:flex;flex-direction:column;gap:8px}
 .otturn-message{background:#f1f6f2;border-radius:12px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
 .otturn-panel input{min-width:0;flex:1;border:1px solid #b6c8ba;border-radius:10px;padding:10px;font:inherit}
+
+.otturn-widget .otturn-toggle{width:54px;height:54px;padding:0;display:grid;place-items:center;border-radius:50%}
+.otturn-heading{display:inline-flex;align-items:center;gap:9px;color:#166534}
