@@ -1,3 +1,4 @@
+import { AgendaCalendar, shiftDay } from "./AgendaCalendar"
 import { InlineLoading } from "../../components/LoadingRunner"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import * as React from "react"
@@ -23,11 +24,9 @@ type ReservasProps = { dias: Dia[]; onTurnoClick: (turno: Turno, fecha: string) 
 type Comprobante = { url: string; loading: boolean; error: string }
 
 const dateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "full", timeZone: "UTC" })
-const monthFormat = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
 const agendaTimeZone = "America/Argentina/Buenos_Aires"
 const listDate = new Intl.DateTimeFormat("es-AR", { weekday: "short", day: "numeric", month: "short", timeZone: agendaTimeZone })
 const activityTime = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: agendaTimeZone })
-const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const toDate = (day: string) => new Date(day + "T12:00:00Z")
 const toIso = (date: Date) => date.toISOString().slice(0, 10)
 function inicioTurno(fecha: string, hora: string) {
@@ -45,16 +44,6 @@ export function useAgendaClock() {
         return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", actualizar) }
     }, [])
     return ahora
-}
-function shiftDay(iso: string, count: number) {
-    const date = toDate(iso)
-    date.setUTCDate(date.getUTCDate() + count)
-    return toIso(date)
-}
-function shiftMonth(iso: string, count: number) {
-    const date = toDate(iso.slice(0, 7) + "-01")
-    date.setUTCMonth(date.getUTCMonth() + count)
-    return toIso(date)
 }
 function nameOf(turno: Turno) {
     return [turno.nombre, turno.apellido].filter(Boolean).join(" ")
@@ -137,56 +126,15 @@ export function AgendaPanel_Layout({ dias, today, onTurnoClick }: ReservasProps 
     // La agenda existente entrega los 30 días siguientes, incluidos los turnos de hoy.
     const lastDay = shiftDay(today, 30)
     const [selectedDay, selectDay] = React.useState("")
-    const [browsedMonth, setBrowsedMonth] = React.useState("")
-    const dateTrigger = React.useRef<HTMLButtonElement>(null)
-    const firstMonth = shiftMonth(today, 0)
+    const dateTrigger = React.useRef<HTMLButtonElement | null>(null)
     const selected = selectedDay >= today && selectedDay <= lastDay ? selectedDay : ""
-    const month = browsedMonth >= firstMonth && browsedMonth <= shiftMonth(lastDay, 0) ? browsedMonth : firstMonth
-    function browseMonth(next: string) {
-        setBrowsedMonth(next)
-        selectDay("")
-    }
-    const prevMonth = shiftMonth(month, -1)
-    const nextMonth = shiftMonth(month, 1)
-    const offset = (toDate(month).getUTCDay() + 6) % 7
-    const size = toDate(shiftDay(nextMonth, -1)).getUTCDate()
     const days = new Map(dias.map(day => [day.fecha, day.turnos]))
     const appointments = [...(days.get(selected) || [])].sort((a, b) =>
         compararPorCercania(inicioTurno(selected, a.hora), inicioTurno(selected, b.hora), ahora,
             turnoEnCurso(a, selected, ahora), turnoEnCurso(b, selected, ahora)))
     const siguiente = appointments.find(turno => esProximoConfirmado(turno, inicioTurno(selected, turno.hora), ahora))
     return <div className="agenda-calendar-layout" data-day-open={Boolean(selected)}>
-        <section className="agenda-calendar" aria-label="Calendario de reservas">
-            <header className="agenda-calendar-head">
-                <h2 aria-live="polite">{monthFormat.format(toDate(month))}</h2>
-                <div className="agenda-calendar-controls">
-                    <button type="button" className="agenda-today" onClick={event => { dateTrigger.current = event.currentTarget; setBrowsedMonth(firstMonth); selectDay(today) }}>Hoy</button>
-                    <button type="button" aria-label="Mes anterior" disabled={prevMonth < firstMonth}
-                        onClick={() => browseMonth(prevMonth)}>
-                        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m10 3-5 5 5 5" /></svg>
-                    </button>
-                    <button type="button" aria-label="Mes siguiente" disabled={nextMonth > lastDay} onClick={() => browseMonth(nextMonth)}>
-                        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m6 3 5 5-5 5" /></svg>
-                    </button>
-                </div>
-            </header>
-            <div className="agenda-calendar-grid">
-                {weekdays.map(day => <span className="agenda-weekday" key={day} aria-hidden="true">{day}</span>)}
-                {Array.from({ length: offset }, (_, index) => <span aria-hidden="true" key={`pad-${index}`} />)}
-                {Array.from({ length: size }, (_, index) => {
-                    const day = shiftDay(month, index)
-                    const count = days.get(day)?.length || 0
-                    const available = day >= today && day <= lastDay
-                    return <button type="button" key={day} disabled={!available} aria-pressed={selected === day}
-                        aria-current={day === today ? "date" : undefined}
-                        aria-label={`${dateFormat.format(toDate(day))}${available ? `, ${count} ${count === 1 ? "reserva" : "reservas"}` : ""}`}
-                        className="agenda-calendar-day" onClick={event => { dateTrigger.current = event.currentTarget; selectDay(day) }}>
-                        <span>{index + 1}</span>
-                        {count > 0 && <small aria-hidden="true">{count}<span> {count === 1 ? "reserva" : "reservas"}</span></small>}
-                    </button>
-                })}
-            </div>
-        </section>
+        <AgendaCalendar {...{ today, selected, selectDay, days, dateTrigger }} />
         {selected && <section className="agenda-day-reservations" aria-labelledby="agenda-selected-day">
             <header>
                 <div>

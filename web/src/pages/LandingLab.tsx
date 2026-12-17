@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
 import { MarketingFooter } from "./MarketingFooter"
 import { ChatIcon } from "../components/ChatChrome"
+import { AgendaCalendar, shiftDay } from "../migrated/panel/AgendaCalendar"
 import "./LandingLab.css"
 
 const times = ["10:30", "11:15", "14:00"]
@@ -16,14 +17,6 @@ const calendarRanges = [
   { area: "3 / 1 / 5 / 2", shape: "column" },
   { area: "4 / 6 / 5 / 8", shape: "row" },
   { area: "5 / 2 / 6 / 3", shape: "day" },
-]
-const schedule = [
-  { day: 0, row: 0, service: 0 },
-  { day: 2, row: 1, service: 1 },
-  { day: 4, row: 0, service: 2 },
-  { day: 1, row: 2, service: 3 },
-  { day: 3, row: 2, service: 0 },
-  { day: 4, row: 2, service: 1 },
 ]
 const chapters = [
   { name: "Servicios y productos", text: "Armá tu catálogo y definí precios y duración de los servicios." },
@@ -77,67 +70,28 @@ function HeroCalendar({ opening }: { opening: boolean }) {
   </div>
 }
 
-function FillingAgenda() {
-  const track = useRef<HTMLElement>(null)
-  const [filled, setFilled] = useState(0)
-
-  useEffect(() => {
-    const node = track.current
-    if (!node) return
-    let frame = 0
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    function update() {
-      frame = 0
-      if (!node) return
-      const rect = node.getBoundingClientRect()
-      const span = Math.max(1, rect.height - window.innerHeight)
-      const progress = Math.max(0, Math.min(1, -rect.top / span))
-      setFilled(motion.matches ? schedule.length : Math.min(schedule.length, Math.floor(progress * 7)))
-    }
-    function requestUpdate() {
-      if (!frame) frame = requestAnimationFrame(update)
-    }
-    update()
-    window.addEventListener("scroll", requestUpdate, { passive: true })
-    window.addEventListener("resize", requestUpdate)
-    motion.addEventListener("change", requestUpdate)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener("scroll", requestUpdate)
-      window.removeEventListener("resize", requestUpdate)
-      motion.removeEventListener("change", requestUpdate)
-    }
-  }, [])
-
-  const latest = filled ? schedule[filled - 1] : null
-
-  return <section className="tl-agenda-track" ref={track} aria-labelledby="tl-agenda-title">
-    <div className="tl-agenda-pin">
-      <div className="tl-agenda-heading">
-        <h2 id="tl-agenda-title">Los <span className="brand-accent">turnos</span>, en su lugar.</h2>
-        <p>Cada reserva entra en el calendario de tu negocio.</p>
+function PanelAgendaDemo() {
+  const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()))
+  const [selected, selectDay] = useState(today)
+  const dateTrigger = useRef<HTMLButtonElement | null>(null)
+  const [days] = useState(() => new Map(Array.from({ length: 31 }, (_, index) => {
+    const count = [3, 2, 1, 0, 2, 3, 1][index % 7]
+    return [shiftDay(today, index), times.slice(0, count).map((time, i) => ({ time, service: (index + i) % services.length }))]
+  })))
+  const appointments = days.get(selected) || []
+  return <section className="tl-demo" aria-labelledby="tl-agenda-title">
+    <div className="tl-agenda-heading">
+      <h2 id="tl-agenda-title">Los <span className="brand-accent">turnos</span>, en su lugar.</h2>
+      <p>Elegí un día para explorar la agenda con reservas de ejemplo.</p>
+    </div>
+    <div className="tl-demo-body">
+      <div className="tl-demo-calendar">
+        <AgendaCalendar {...{ today, selected, selectDay, days, dateTrigger }} />
       </div>
-      <div className="tl-agenda-preview" aria-hidden="true">
-        <div className="tl-agenda-board">
-          <strong className="tl-agenda-caption">Calendario de turnos</strong>
-          <div className="tl-agenda-grid">
-            <span />
-            {weekdays.map((day, index) => <div key={day} className="tl-agenda-day" data-highlight={index === 2}><span>{day}</span><strong>{14 + index}</strong></div>)}
-            {times.map((time, row) => <div className="tl-agenda-grid-row" key={time}>
-              <time>{time}</time>
-              {weekdays.map((day, column) => {
-                const index = schedule.findIndex(slot => slot.row === row && slot.day === column)
-                return <div className="tl-agenda-cell" key={day}>
-                  {index !== -1 && <span className="tl-agenda-slot" data-filled={index < filled}><strong>{services[schedule[index].service]}</strong><small>{serviceDurations[schedule[index].service]}</small></span>}
-                </div>
-              })}
-            </div>)}
-          </div>
-          <div className="tl-agenda-latest">
-            <span>Último turno recibido</span>
-            {latest ? <strong key={filled}>{services[latest.service]} · {weekdays[latest.day]} {14 + latest.day}, {times[latest.row]}</strong> : <strong>Esperando reservas</strong>}
-          </div>
-        </div>
+      <div className="tl-demo-list" aria-live="polite">
+        <h3>{selected ? new Date(selected + "T12:00:00Z").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }) : "Elegí un día"}</h3>
+        {appointments.map(({ time, service }) => <p key={time}><time>{time}</time><strong>{services[service]}</strong><small>{serviceDurations[service]}</small></p>)}
+        {selected && !appointments.length && <p>Sin reservas para este día.</p>}
       </div>
     </div>
   </section>
@@ -202,7 +156,7 @@ export default function LandingLab({ showOpening }: { showOpening: boolean }) {
           </details>
         </div>
       </section>
-      <FillingAgenda />
+      <PanelAgendaDemo />
       <section className="tl-close" aria-labelledby="tl-close-title">
         <div className="tl-wrap tl-close-layout">
           <h2 id="tl-close-title">Empezá a gestionar con Turnits.</h2>
