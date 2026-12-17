@@ -1,4 +1,4 @@
-import "./inicio-acciones.css"
+const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
 import type { ClienteAgenda } from "./cliente-agenda"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
@@ -654,10 +654,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
-                    {!quoteMode && <div className="inicio-acciones" role="group" aria-label="Acciones de agenda">
-                        <button type="button" onClick={() => irA("agenda", "turnos")}>Ver turnos</button>
-                        <button type="button" onClick={() => { irA("agenda", "turnos"); setRegistroRapido(true) }}>+ Registrar turno</button>
-                    </div>}
                     <SeccionInicio
                         baseUrl={baseUrl}
                         accentColor={accentColor}
@@ -891,6 +887,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 )}
                 {seccionActiva === "perfil" && <PerfilNegocio publicaciones={publicaciones} baseUrl={baseUrl} isMobile={isMobile}/>}
             </div>
+
+            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} /></React.Suspense>
 
             <OwnerOnly><TurnitsDashboardSidePanel
                 baseUrl={baseUrl}
