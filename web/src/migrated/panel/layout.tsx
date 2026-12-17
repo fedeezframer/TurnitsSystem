@@ -1,4 +1,3 @@
-import Otturn from "./Otturn";
 const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
 import type { ClienteAgenda } from "./cliente-agenda"
 import type { VistaAgenda } from "./agenda-dias"
@@ -981,7 +980,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     </div>
                 </nav>
             )}
-            {import.meta.env.VITE_OTTURN_ENABLED === "true" && !branchAdmin && <Otturn api={baseUrl} />}
             {appConfig.quoteBookingEnabled && quoteMode && agendaConsultaPermitida && !branchAdmin && seccionActiva !== "consultas" && <>
                 {avisoMensaje && <div className="panel-message-notice" role="status">
                     <button type="button" onClick={() => abrirMensajeNotificado(avisoMensaje.id)}>
