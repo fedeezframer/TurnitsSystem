@@ -26,3 +26,37 @@
 @keyframes otturn-look { 0%,14%,38%,100% { translate:0 0; } 20%,28% { translate:1.3px 0; } 44%,52% { translate:-1px 0; } }
 @keyframes otturn-blink { 0%,39%,42%,78%,81%,100% { scale:1 1; } 40%,41%,79%,80% { scale:1 .12; } }
 @media (prefers-reduced-motion:reduce) { .otturn-head,.otturn-pupil { animation:none !important; } }
+
+/* Otturn opens from its launcher into a calm, full-screen workspace. */
+.panel-assistant-expansion { position:fixed; inset:0; z-index:119; pointer-events:none; background:linear-gradient(145deg,#f8fcf7 0%,#eef7ed 48%,#f7fbf5 100%); clip-path:circle(0 at calc(100% - 55px) calc(100% - 55px)); animation:otturn-open .78s cubic-bezier(.18,.78,.18,1) forwards; }
+@keyframes otturn-open { 0% { clip-path:circle(0 at calc(100% - 55px) calc(100% - 55px)); } 62% { clip-path:circle(115vmax at calc(100% - 55px) calc(100% - 55px)); } 78% { clip-path:circle(108vmax at calc(100% - 55px) calc(100% - 55px)); } 100% { clip-path:circle(112vmax at calc(100% - 55px) calc(100% - 55px)); } }
+.panel-assistant.is-open .panel-assistant-launcher { opacity:0; transform:scale(.25) rotate(-18deg); pointer-events:none; transition:opacity .18s ease,transform .62s cubic-bezier(.2,.8,.2,1); }
+.panel-assistant-window { inset:0; z-index:121; width:100%; height:100dvh; max-height:100dvh; border:0; border-radius:0; background:transparent; box-shadow:none; animation:otturn-content-in .38s .16s both cubic-bezier(.2,.7,.2,1); }
+.panel-assistant-window > header { flex:none; padding:calc(16px + env(safe-area-inset-top)) max(20px,calc((100vw - 760px)/2)) 16px; background:rgba(255,255,255,.66); backdrop-filter:blur(14px); }
+.panel-assistant-window > header button { width:42px;height:42px;border-radius:14px;font-size:25px; }
+.panel-assistant-window > header strong { font-size:19px; letter-spacing:-.02em; }
+.panel-assistant-window > header small { font-size:13px; }
+.panel-assistant-messages { width:min(100%,800px); align-self:center; padding:clamp(20px,5vw,42px) clamp(18px,4vw,32px); gap:14px; }
+.panel-assistant-message { font-size:15px; padding:14px 17px; border-radius:18px; }
+.panel-assistant-message.assistant { background:rgba(255,255,255,.82); border-color:#dcebd9; }
+.panel-assistant-message.user { background:#1b6b2b; }
+.panel-assistant-confirm { width:min(100%,520px); padding:20px; border-radius:20px; background:linear-gradient(135deg,#fff,#f0f8ed); box-shadow:0 12px 38px #28532b12; }
+.panel-assistant-options { max-width:600px; }
+.panel-assistant-options button { min-width:66px; min-height:44px; background:rgba(255,255,255,.8); }
+.panel-assistant-window form { flex:none; width:100%; justify-content:center; padding:16px max(18px,calc((100vw - 800px)/2)) calc(16px + env(safe-area-inset-bottom)); background:rgba(255,255,255,.76); backdrop-filter:blur(16px); }
+.panel-assistant-window form input { max-width:680px; min-height:52px; border-radius:18px; padding:12px 16px; background:white; box-shadow:0 6px 22px #28532b0d; }
+.panel-assistant-window form button { min-width:90px; min-height:52px; border-radius:16px; }
+@keyframes otturn-content-in { from { opacity:0; transform:translateY(14px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+.otturn-pupil { animation-name:otturn-look-up-left,otturn-blink; }
+@keyframes otturn-look-up-left { 0%,12%,40%,100% { translate:0 0; } 18%,27%,65%,75% { translate:-1.1px -1.25px; } }
+@media(max-width:540px) {
+ .panel-assistant-launcher { right:16px; bottom:calc(82px + env(safe-area-inset-bottom)); }
+ .panel-assistant-expansion { clip-path:circle(0 at calc(100% - 49px) calc(100% - 115px)); }
+ @keyframes otturn-open { 0% { clip-path:circle(0 at calc(100% - 49px) calc(100% - 115px)); } 62% { clip-path:circle(140vmax at calc(100% - 49px) calc(100% - 115px)); } 78% { clip-path:circle(132vmax at calc(100% - 49px) calc(100% - 115px)); } 100% { clip-path:circle(137vmax at calc(100% - 49px) calc(100% - 115px)); } }
+ .panel-assistant-window { inset:0; width:100vw; height:100dvh; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .panel-assistant-expansion { animation:none; clip-path:none; }
+ .panel-assistant-window { animation:none; }
+ .panel-assistant.is-open .panel-assistant-launcher { transition:none; }
+}

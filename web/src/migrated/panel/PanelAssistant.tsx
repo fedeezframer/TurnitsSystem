@@ -34,6 +34,14 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  const [open,setOpen]=useState(false),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([{role:"assistant",text:"Puedo ayudarte con tareas simples del panel. Por ahora, agendar turnos. Decime quién viene, qué servicio necesita y cuándo."}])
  const list=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+  if(!open)return
+  const previous=document.body.style.overflow
+  document.body.style.overflow="hidden"
+  const close=(event:KeyboardEvent)=>{if(event.key==="Escape")setOpen(false)}
+  window.addEventListener("keydown",close)
+  return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",close)}
+ },[open])
  const slug=MenuFooter_getSlug(),token=MenuFooter_getToken(),api=baseUrl.replace(/\/+$/,"")
  useEffect(()=>{if(open)list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"})},[messages,open])
  const say=(value:string)=>setMessages(items=>[...items,{role:"assistant",text:value}])
@@ -95,9 +103,10 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   finally{setBusy(false)}
  }
  const submit=async()=>{const value=normalize(text);if(value==="confirmar"&&draft.client&&draft.service&&draft.time){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
- return <div className="panel-assistant">
+ return <div className={"panel-assistant"+(open?" is-open":"")}>
+  {open&&<div className="panel-assistant-expansion" aria-hidden="true" />}
   {open&&<section className="panel-assistant-window" aria-label="Asistente de Turnits">
-   <header><div><strong>Otturn</strong><small>Agenda y tareas del panel</small></div><button onClick={()=>setOpen(false)} aria-label="Cerrar asistente">×</button></header>
+   <header><div><strong>Otturn</strong><small>Tu asistente para el negocio</small></div><button onClick={()=>setOpen(false)} aria-label="Cerrar asistente">×</button></header>
    <div className="panel-assistant-messages" ref={list} aria-live="polite">
     {messages.map((m,i)=><p key={i} className={"panel-assistant-message "+m.role}>{m.text}</p>)}
     {draft.options?.length&&!draft.time&&<div className="panel-assistant-options" aria-label="Horarios disponibles">{draft.options.slice(0,8).map(option=><button key={option.hora} onClick={()=>chooseTime(option.hora)}>{option.hora}</button>)}</div>}
