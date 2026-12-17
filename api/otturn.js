@@ -66,14 +66,17 @@ export function registerOtturn({ app, db, requireAuth, isQuoteMode, invalidateCa
   };
   app.post("/otturn/mensaje", limiter, requireAuth, ownerOnly, async (req, res) => {
     try {
-      const services = await read(req.auth.slug);
       const message = typeof req.body?.mensaje === "string" ? req.body.mensaje.trim() : "";
       if (!message || message.length > 500) return fail(res, 400, "Mensaje inválido.");
+      const greeting = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[¡!¿?.,]/g, " ").trim().replace(/\s+/g, " ");
+      if (/^(hola( otturn)?( (como andas|como estas|que tal|buen dia))?|como andas|como estas|que tal|buen dia|buenas|gracias|muchas gracias)$/.test(greeting))
+        return res.json({ success: true, kind: "answer", answer: greeting.includes("gracias") ? "¡De nada! ¿Te ayudo con algo más?" : "¡Hola! Todo bien 😊 ¿En qué te ayudo?" });
+      const services = await read(req.auth.slug);
       let intent = parseOtturnMessage(message, services);
       if (intent.kind === "clarify" || intent.kind === "help") {
         try { intent = await interpretWithModel(message, services) || intent; } catch { return fail(res, 503, "El asistente está temporalmente ocupado. Intentá nuevamente."); }
       }
-      if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: intent.answer });
+      if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: /[$€]|\b(?:ARS|USD)\s*\d/i.test(intent.answer) ? "Para consultar un precio, indicame el servicio que querés revisar." : intent.answer });
       if (intent.kind === "list") return res.json({ success: true, kind: "list", services });
       if (intent.kind === "read") return res.json({ success: true, kind: "read", service: services.find(s => s.id === intent.id) });
       if (intent.kind !== "propose") return res.json({ success: true, kind: intent.kind });
