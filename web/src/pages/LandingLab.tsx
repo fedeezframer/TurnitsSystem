@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { appConfig } from "../config"
 import { MarketingFooter } from "./MarketingFooter"
@@ -72,7 +72,46 @@ function HeroCalendar({ opening }: { opening: boolean }) {
 
 function PanelAgendaDemo() {
   const [today] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()))
-  const [selected, selectDay] = useState(today)
+  const [selected, selectDay] = useState("")
+  const [manual, setManual] = useState(false)
+  const preview = useRef<HTMLDivElement>(null)
+  const stopDemo = () => setManual(true)
+  useEffect(() => {
+    const node = preview.current
+    if (!node || manual) return
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const sequence = [0, 1, 2].map(offset => shiftDay(today, offset))
+    let step = 0
+    let timer = 0
+    let visible = false
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (motion.matches) {
+        selectDay(today)
+        step = sequence.length
+        return
+      }
+      if (!visible || document.hidden || step >= sequence.length) return
+      timer = window.setTimeout(() => {
+        selectDay(sequence[step++])
+        schedule()
+      }, step ? 1700 : 550)
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.intersectionRatio >= 0.35
+      schedule()
+    }, { threshold: [0, 0.35] })
+    observer.observe(node)
+    document.addEventListener("visibilitychange", schedule)
+    motion.addEventListener("change", schedule)
+    schedule()
+    return () => {
+      window.clearTimeout(timer)
+      observer.disconnect()
+      document.removeEventListener("visibilitychange", schedule)
+      motion.removeEventListener("change", schedule)
+    }
+  }, [manual, today])
   const dateTrigger = useRef<HTMLButtonElement | null>(null)
   const [days] = useState(() => new Map(Array.from({ length: 31 }, (_, index) => {
     const count = [3, 2, 1, 0, 2, 3, 1][index % 7]
@@ -84,14 +123,19 @@ function PanelAgendaDemo() {
       <h2 id="tl-agenda-title">Los <span className="brand-accent">turnos</span>, en su lugar.</h2>
       <p>Elegí un día para explorar la agenda con reservas de ejemplo.</p>
     </div>
-    <div className="tl-demo-body">
+    <div className="tl-demo-body" ref={preview} onPointerDownCapture={stopDemo} onFocusCapture={stopDemo} onClickCapture={stopDemo}>
+      <div className="agenda-calendar-layout" data-day-open={Boolean(selected)}>
       <div className="tl-demo-calendar">
-        <AgendaCalendar {...{ today, selected, selectDay, days, dateTrigger }} />
+        <AgendaCalendar {...{ today, selected, days, dateTrigger }} selectDay={day => { stopDemo(); selectDay(day) }} />
       </div>
-      <div className="tl-demo-list" aria-live="polite">
-        <h3>{selected ? new Date(selected + "T12:00:00Z").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }) : "Elegí un día"}</h3>
+      <div className="tl-demo-detail" aria-live={manual ? "polite" : "off"}>
+        {selected && <div key={selected} className="agenda-day-reservations tl-demo-list">
+        <div className="tl-demo-head"><h3>{new Date(selected + "T12:00:00Z").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</h3>
+          <button type="button" aria-label="Cerrar reservas del día" onClick={() => { selectDay(""); dateTrigger.current?.focus({ preventScroll: true }) }}>×</button></div>
         {appointments.map(({ time, service }) => <p key={time}><time>{time}</time><strong>{services[service]}</strong><small>{serviceDurations[service]}</small></p>)}
-        {selected && !appointments.length && <p>Sin reservas para este día.</p>}
+        {!appointments.length && <p>Sin reservas para este día.</p>}
+        </div>}
+      </div>
       </div>
     </div>
   </section>

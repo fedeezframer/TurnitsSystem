@@ -29,7 +29,7 @@ export function AgendaCalendar({ today, selected, selectDay, days, dateTrigger }
     const lastDay = shiftDay(today, 30)
     const [browsedMonth, setBrowsedMonth] = React.useState("")
     const firstMonth = shiftMonth(today, 0)
-    const month = browsedMonth >= firstMonth && browsedMonth <= shiftMonth(lastDay, 0) ? browsedMonth : firstMonth
+    const month = selected ? selected.slice(0, 7) + "-01" : browsedMonth >= firstMonth && browsedMonth <= shiftMonth(lastDay, 0) ? browsedMonth : firstMonth
     function browseMonth(next: string) {
         setBrowsedMonth(next)
         selectDay("")
