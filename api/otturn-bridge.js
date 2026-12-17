@@ -8,7 +8,7 @@ export async function interpretRemote(message, services) {
   const response = await fetch(url.origin + "/interpret", {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(95000),
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.OTTURN_BRIDGE_TOKEN },
-    body: JSON.stringify({ message, services: services.map(s => ({ id:s.id, nombre:s.nombre })) })
+    body: JSON.stringify({ message, services: services.filter(s => { const normalize = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return normalize(message).includes(normalize(s.nombre)) && /\b(precio|precios|cuesta|cuestan|valor|duracion|dura|minutos|cambia|cambiar|actualiza|modifica)\b/.test(normalize(message)); }).map(s => ({ id:s.id, nombre:s.nombre })) })
   });
   if (!response.ok) throw new Error("Bridge unavailable");
   const { intent } = await response.json();
