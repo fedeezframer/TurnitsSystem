@@ -227,8 +227,7 @@
 @container (max-width:530px) { .tl-demo .agenda-calendar-grid { grid-template-rows:auto repeat(6,46px); } }
 @container (max-width:375px) { .tl-demo .agenda-calendar-head { flex-direction:column; align-items:flex-start; } }
 .tl-demo-detail { min-width:0; overflow:clip; }
-.tl-demo-head { display:flex; gap:6px; align-items:center; justify-content:space-between; margin-bottom:8px; }
-.tl-demo-head button { flex:none; width:36px; height:36px; color:#244629; border:1px solid #d7e5d5; background:white; border-radius:9px; font-size:22px; cursor:pointer; }
+.tl-demo-head { min-height:36px; display:flex; gap:6px; align-items:center; justify-content:space-between; margin-bottom:8px; }
 .tl-demo .agenda-calendar-day { transition:background-color .22s, border-color .22s; }
 @container (max-width:830px) {
   .tl-demo-detail { min-height:264px; }

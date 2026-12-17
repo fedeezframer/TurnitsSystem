@@ -130,8 +130,7 @@ function PanelAgendaDemo() {
       </div>
       <div className="tl-demo-detail" aria-live={manual ? "polite" : "off"}>
         {selected && <div key={selected} className="agenda-day-reservations tl-demo-list">
-        <div className="tl-demo-head"><h3>{new Date(selected + "T12:00:00Z").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</h3>
-          <button type="button" aria-label="Cerrar reservas del día" onClick={() => { selectDay(""); dateTrigger.current?.focus({ preventScroll: true }) }}>×</button></div>
+        <div className="tl-demo-head"><h3>{new Date(selected + "T12:00:00Z").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</h3></div>
         {appointments.map(({ time, service }) => <p key={time}><time>{time}</time><strong>{services[service]}</strong><small>{serviceDurations[service]}</small></p>)}
         {!appointments.length && <p>Sin reservas para este día.</p>}
         </div>}
