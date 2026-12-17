@@ -1,3 +1,4 @@
+import { registerOtturn } from "./otturn.js";
 import express        from "express";
 import cors           from "cors";
 import { createClient } from "@supabase/supabase-js";
@@ -1031,6 +1032,7 @@ async function requireAuth(req, res, next) {
 // COMISIONES TURNITS — saldo mensual por efectivo / transferencia
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
+if (process.env.APP_ENV === "staging" && process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false}) });
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug});
 const consumerAccounts=createConsumerAccounts({app,supabase,bcrypt,jwt,limiterAuth,limiterCodigo,fetch,
   mailUrl:APPS_SCRIPT_URL,rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});
