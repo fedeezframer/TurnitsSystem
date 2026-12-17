@@ -1,0 +1,111 @@
+import { interpretRemote as interpretWithModel } from "./otturn-bridge.js";
+import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+
+export function parseOtturnMessage(message, services) {
+  const text = String(message || "").trim();
+  if (!text || text.length > 500) return { kind: "help" };
+  if (/^(hola|ayuda|help|que podes hacer|qué podés hacer)[.!¿? ]*$/i.test(text)) return { kind: "help" };
+  const normalize = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = normalize(text);
+  const price = /\b(precio|precios|cuesta|cuestan|valor)\b/.test(q);
+  const duration = /\b(duracion|dura|minutos|duracion)\b/.test(q);
+  const change = /\b(cambia|cambiar|cambiale|actualiza|actualizar|pone|poner|pon|subi|baja|bajale|deja|ajusta|modifica|modificar)\b/.test(q);
+  if (/\b(lista|listar|servicios|catalogo)\b/.test(q) && !change && !price && !duration) return { kind: "list" };
+  const matches = services.filter(s => {
+    const name = normalize(s.nombre).trim();
+    return name.length > 1 && q.includes(name);
+  });
+  if (matches.length !== 1) return { kind: "clarify" };
+  if (!change && (price || duration)) return { kind: "read", id: matches[0].id };
+  if (!change || price === duration) return { kind: "clarify" };
+  // Require one unambiguous integer. Formatting and percentages need a separate flow.
+  const numbers = q.match(/\d+/g) || [];
+  if (numbers.length !== 1 || /[%.,-]/.test(q)) return { kind: "clarify" };
+  const value = Number(numbers[0]);
+  const field = price ? "precio" : "duracion";
+  if (!Number.isSafeInteger(value) || (price ? value < 2500 || value > 1000000000 : value < 1 || value > 1440)) return { kind: "clarify" };
+  return { kind: "propose", id: matches[0].id, field, value };
+}
+
+function signature(body, secret) {
+  return createHmac("sha256", secret).update("otturn-proposal-v1:" + body).digest();
+}
+export function signProposal(payload, secret) {
+  if (!secret) throw new Error("Missing signing secret");
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return body + "." + signature(body, secret).toString("base64url");
+}
+export function verifyProposal(token, secret, now = Date.now()) {
+  if (!secret || typeof token !== "string" || token.length > 4096) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  try {
+    const expected = signature(parts[0], secret);
+    const received = Buffer.from(parts[1], "base64url");
+    if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
+    const p = JSON.parse(Buffer.from(parts[0], "base64url").toString());
+    if (!Number.isFinite(p.expires) || p.expires <= now || !["precio","duracion"].includes(p.field)) return null;
+    if (!Number.isSafeInteger(p.value) || (p.field === "precio" ? p.value < 2500 || p.value > 1000000000 : p.value < 1 || p.value > 1440)) return null;
+    return p;
+  } catch { return null; }
+}
+
+export function registerOtturn({ app, db, requireAuth, isQuoteMode, invalidateCache, limiter }) {
+  const ownerOnly = (req, res, next) => {
+    if (req.auth?.rol !== "owner" || !req.auth.slug || !req.auth.negocioId)
+      return res.status(403).json({ success: false, error: "Disponible para el titular del negocio." });
+    next();
+  };
+  const fail = (res, status, error) => res.status(status).json({ success: false, error });
+  const read = async slug => {
+    const { data, error } = await db.from("servicios")
+      .select("id,nombre,precio,duracion,duracion_variable,owner_equipo_id")
+      .eq("slug", slug).is("owner_equipo_id", null);
+    if (error) throw error;
+    return data || [];
+  };
+  app.post("/otturn/mensaje", limiter, requireAuth, ownerOnly, async (req, res) => {
+    try {
+      const services = await read(req.auth.slug);
+      const message = typeof req.body?.mensaje === "string" ? req.body.mensaje.trim() : "";
+      if (!message || message.length > 500) return fail(res, 400, "Mensaje inválido.");
+      let intent = parseOtturnMessage(message, services);
+      if (intent.kind === "clarify" || intent.kind === "help") {
+        try { intent = await interpretWithModel(message, services) || intent; } catch { return fail(res, 503, "El asistente está temporalmente ocupado. Intentá nuevamente."); }
+      }
+      if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: intent.answer });
+      if (intent.kind === "list") return res.json({ success: true, kind: "list", services });
+      if (intent.kind === "read") return res.json({ success: true, kind: "read", service: services.find(s => s.id === intent.id) });
+      if (intent.kind !== "propose") return res.json({ success: true, kind: intent.kind });
+      if (intent.field === "precio" && await isQuoteMode(req.auth.slug))
+        return fail(res, 400, "Este negocio trabaja con presupuestos. Editá el precio desde el panel correspondiente.");
+      const service = services.find(s => s.id === intent.id);
+      const proposal = { id: service.id, slug: req.auth.slug, owner: req.auth.negocioId, field: intent.field,
+        value: intent.value, previous: service[intent.field], variable: service.duracion_variable,
+        expires: Date.now() + 300000, nonce: randomUUID() };
+      const token = signProposal(proposal, process.env.JWT_SECRET);
+      return res.json({ success: true, kind: "proposal", name: service.nombre, field: proposal.field,
+        previous: proposal.field === "duracion" && proposal.variable ? null : proposal.previous, value: proposal.value, token });
+    } catch { return fail(res, 503, "No se pudo preparar la respuesta."); }
+  });
+  app.post("/otturn/confirmar", limiter, requireAuth, ownerOnly, async (req, res) => {
+    try {
+      const p = verifyProposal(req.body?.token, process.env.JWT_SECRET);
+      if (!p || p.slug !== req.auth.slug || p.owner !== req.auth.negocioId)
+        return fail(res, 400, "La propuesta venció o no es válida. Pedí un cambio nuevo.");
+      if (p.field === "precio" && await isQuoteMode(p.slug)) return fail(res, 400, "El negocio trabaja con presupuestos.");
+      const update = { [p.field]: p.value };
+      if (p.field === "duracion") update.duracion_variable = false;
+      let query = db.from("servicios").update(update).eq("id", p.id).eq("slug", p.slug).is("owner_equipo_id", null);
+      query = p.previous === null ? query.is(p.field, null) : query.eq(p.field, p.previous);
+      if (p.field === "duracion") query = p.variable === null ? query.is("duracion_variable", null) : query.eq("duracion_variable", p.variable);
+      const { data, error } = await query.select("id,nombre,precio,duracion,duracion_variable").maybeSingle();
+      if (error) throw error;
+      if (!data) return fail(res, 409, "El servicio cambió. Prepará una propuesta nueva.");
+      invalidateCache(p.slug);
+      return res.json({ success: true, service: data });
+    } catch { return fail(res, 503, "No se pudo confirmar el cambio. Revisá el servicio antes de reintentar."); }
+  });
+}
+
+
