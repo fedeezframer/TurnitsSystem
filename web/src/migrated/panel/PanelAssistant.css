@@ -17,3 +17,12 @@
 .panel-assistant-window form input { flex:1; min-width:0; min-height:42px; padding:8px 12px; border:1px solid #dce7dc; border-radius:11px; font:inherit; }
 .panel-assistant-window form button:disabled,.panel-assistant-confirm button:disabled { opacity:.6; cursor:wait; }
 @media(max-width:540px) { .panel-assistant-launcher { right:16px; bottom:calc(82px + env(safe-area-inset-bottom)); } .panel-assistant-window { right:10px; bottom:calc(148px + env(safe-area-inset-bottom)); width:calc(100vw - 20px); height:min(62dvh,520px); } }
+.panel-assistant-launcher { width:66px; height:66px; display:grid; place-items:center; overflow:hidden; }
+.otturn-mark { display:block; width:44px; height:44px; color:#fff; overflow:visible; }
+.otturn-head { transform-box:view-box; transform-origin:24px 26px; animation:otturn-greet 7.2s ease-in-out infinite; }
+.otturn-pupil { transform-box:fill-box; transform-origin:center; animation:otturn-look 5.8s ease-in-out infinite, otturn-blink 5.8s linear infinite; }
+.otturn-pupil-right { animation-delay:.04s, .04s; }
+@keyframes otturn-greet { 0%,72%,100% { transform:rotate(0deg); } 76% { transform:rotate(-7deg); } 80% { transform:rotate(5deg); } 84% { transform:rotate(-3deg); } 88% { transform:rotate(0deg); } }
+@keyframes otturn-look { 0%,14%,38%,100% { translate:0 0; } 20%,28% { translate:1.3px 0; } 44%,52% { translate:-1px 0; } }
+@keyframes otturn-blink { 0%,39%,42%,78%,81%,100% { scale:1 1; } 40%,41%,79%,80% { scale:1 .12; } }
+@media (prefers-reduced-motion:reduce) { .otturn-head,.otturn-pupil { animation:none !important; } }
