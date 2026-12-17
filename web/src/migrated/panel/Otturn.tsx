@@ -10,12 +10,19 @@ function describe(s: Service) {
   return `${s.nombre} · $${Number(s.precio).toLocaleString("es-AR")} · ${s.duracion_variable || s.duracion == null ? "duración variable" : s.duracion + " min"}`;
 }
 
+function OtturnFace() {
+  return <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 8V4H8" /><rect x="4" y="8" width="16" height="12" rx="2" />
+    <path d="M2 14h2m16 0h2m-7-1v2m-6-2v2" />
+  </svg>;
+}
+
 export default function Otturn({ api }: { api: string }) {
   const [open, setOpen] = React.useState(false);
   const [input, setInput] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [messages, setMessages] = React.useState<Message[]>([
-    { text: "Hola, soy Otturn. Podés pedirme la lista de servicios o cambiar un precio o duración. Siempre te voy a pedir confirmación." }
+    { text: "¡Hola! Soy Otturn. ¿En qué te ayudo?" }
   ]);
   const end = React.useRef<HTMLDivElement>(null);
   const lock = React.useRef(false);
@@ -63,7 +70,7 @@ export default function Otturn({ api }: { api: string }) {
   }
   return <aside className="otturn-widget">
     {open && <section className="otturn-panel" aria-label="Asistente Otturn">
-      <header><strong>Otturn</strong><button type="button" onClick={() => setOpen(false)} aria-label="Cerrar Otturn">×</button></header>
+      <header><span className="otturn-heading"><OtturnFace /><strong>Otturn</strong></span><button type="button" onClick={() => setOpen(false)} aria-label="Cerrar Otturn">×</button></header>
       <div className="otturn-log" role="log" aria-live="polite">
         {messages.map((m, i) => <div className="otturn-message" key={i}>{m.text}
           {m.proposal && <div><p>{m.proposal.name} · {m.proposal.field === "precio" ? "Precio" : "Duración"}<br/>
@@ -74,7 +81,7 @@ export default function Otturn({ api }: { api: string }) {
       </div>
       <form onSubmit={send}><input aria-label="Mensaje para Otturn" value={input} maxLength={500} onChange={e => setInput(e.target.value)} placeholder="Escribile a Otturn…"/><button disabled={busy || !input.trim()}>Enviar</button></form>
     </section>}
-    <button className="otturn-toggle" type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? "Cerrar" : "Otturn"}</button>
+    <button className="otturn-toggle" type="button" aria-label={open ? "Cerrar Otturn" : "Abrir Otturn"} aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? "Cerrar" : <OtturnFace />}</button>
   </aside>;
 }
 
