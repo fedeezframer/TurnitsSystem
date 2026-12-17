@@ -3969,10 +3969,10 @@ type SeccionId =
 
 const NAV_ITEMS: { id: SeccionId; label: string }[] = [
     { id: "inicio", label: "Inicio" },
+    { id: "agenda", label: "Agenda" },
     { id: "servicios", label: "Servicios" },
     { id: "clientes", label: "Clientes" },
     { id: "consultas", label: "Consultas" },
-    { id: "agenda", label: "Agenda" },
     { id: "horarios", label: "Horarios" },
     { id: "pagos", label: "Pagos" },
     { id: "finanzas", label: "Finanzas" },
