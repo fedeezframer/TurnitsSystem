@@ -2929,7 +2929,7 @@ app.get('/promociones/:slug',limiterBooking,promocionesAsync(async(req,res)=>{
   res.json({success:true,promociones});
 }));
 
-app.get("/slots-disponibles/:slug", async (req, res) => {
+const slotsDisponiblesHandler = async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { fecha, servicio_id } = req.query;
@@ -3001,6 +3001,27 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
     if (serviciosError) throw serviciosError;
     const duracionPorServicio = {};
     (todosServicios || []).forEach((s) => { duracionPorServicio[s.id] = s.duracion; });
+    let historialOtturn = [], fechasOtturn = [];
+    const esConsultaOtturn = req.path.startsWith("/otturn/horarios/") && !!req.auth;
+    if (esConsultaOtturn) {
+      const hoy = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
+      const base = new Date(hoy+"T00:00:00Z"), objetivo = new Date(fecha+"T00:00:00Z").getUTCDay();
+      for (let i=1; i<=28 && fechasOtturn.length<4; i++) {
+        const d=new Date(base); d.setUTCDate(d.getUTCDate()-i);
+        if(d.getUTCDay()===objetivo) fechasOtturn.push(d.toISOString().slice(0,10));
+      }
+      if(fechasOtturn.length) {
+        for(let offset=0;;offset+=1000) {
+          const {data,error}=await supabase.from("turnos").select("fecha,hora,servicio_id,duracion_reservada,equipo_id")
+            .eq("slug",slug).in("fecha",fechasOtturn).in("estado",["confirmado","completado","pendiente"])
+            .order("fecha").order("hora").range(offset,offset+999);
+          if(error) throw error;
+          historialOtturn.push(...(data||[]));
+          if((data||[]).length<1000) break;
+        }
+      }
+    }
+
     const slotsPorHora = new Map();
     const sedesActivas = await sucursalesApp.sedesActivas(slug, user);
     const sedeSolicitada = req.query.sucursal_id;
@@ -3034,7 +3055,13 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
         const disponibles = Math.max(0, capacidad - ocupados);
         const hora = fromMin(slotInicio);
         const anterior = slotsPorHora.get(hora);
-        const candidato = { hora, disponibles, lleno: disponibles <= 0, equipo_id: miembro?.id || null, sucursal_id: sede };
+        const demandaHistorica = esConsultaOtturn && historialOtturn.length && capacidad > 0 ? historialOtturn.filter(t => {
+          if (miembro ? (t.equipo_id !== miembro.id && !(miembro.es_dueño && !t.equipo_id)) : !!t.equipo_id) return false;
+          const inicio=toMin(String(t.hora||"").slice(0,5));
+          const fin=inicio+(t.duracion_reservada || duracionPorServicio[t.servicio_id] || user.duracion_turno || 30);
+          return slotInicio<fin && slotFin>inicio;
+        }).length / (Number(capacidad)*fechasOtturn.length) : null;
+        const candidato = { hora, disponibles, lleno: disponibles <= 0, equipo_id: miembro?.id || null, sucursal_id: sede, ...(esConsultaOtturn ? { capacidad, ocupados, demanda_historica:demandaHistorica } : {}) };
         if (!anterior || (candidato.disponibles > 0 && anterior.disponibles <= 0)) slotsPorHora.set(hora, candidato);
       }
     }
@@ -3047,7 +3074,10 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
     console.error("Error en /slots-disponibles:", e.message);
     res.status(500).json({ success: false, error: "Error al obtener los turnos disponibles." });
   }
-});
+};
+app.get("/slots-disponibles/:slug", slotsDisponiblesHandler);
+app.get("/otturn/horarios/:slug", requireAuth, slotsDisponiblesHandler);
+
 
 // ══════════════════════════════════════════════════════════════
 // SERVICIOS — PÚBLICOS
