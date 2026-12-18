@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, bookingChoice, relativeMinutes, shiftBookingTime, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal }
@@ -11,7 +11,7 @@ type Service = { id:string; nombre:string; precio:number; duracion:number; activ
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null}
-type MoveDraft = {active?:boolean; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
+type MoveDraft = {active?:boolean; offset?:number; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
 type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
 
 function OtturnMark({thinking=false}:{thinking?:boolean}) {
@@ -109,7 +109,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    }catch{say("La IA local está temporalmente desconectada. Voy a intentar interpretar los datos básicos.")}
    finally{setBusy(false)}
   }
-  const wantsMove=/\b(reprogram\w*|reagend\w*|mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa)\b/.test(q)&&(/\b(turno|su turno|lo|reprogram\w*|reagend\w*)\b/.test(q)||!!move.name);
+  const wantsMove=/\b(reprog(?:r)?am\w*|reagend\w*|mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa)\b/.test(q)&&(/\b(turno|su turno|lo|reprog(?:r)?am\w*|reagend\w*)\b/.test(q)||!!move.name);
   if(wantsMove||move.active||move.name||move.selected){
     if(/\b(no lo hagas|descarta\w*|cancelar cambio|dejalo asi|no lo reprogrames)\b/.test(q)){
       setMove({});say("Listo, descarté el cambio. El turno original sigue igual.");return
@@ -118,13 +118,16 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
       await confirmMove();return
     }
     const next:MoveDraft={...move,active:true,token:undefined,summary:undefined}
-    const day=dateFromText(prompt),clock=timeFromText(prompt)
+    const choice=move.bookings&&!move.selected?bookingChoice(prompt):undefined
+    const day=choice===undefined?dateFromText(prompt):undefined,clock=timeFromText(prompt)
     if(day)next.date=day
-    if(clock)next.time=clock
+    if(clock){next.time=clock;next.offset=undefined}
+    const offset=relativeMinutes(prompt)
+    if(offset!==undefined){next.offset=offset;next.time=undefined;next.date=undefined}
     const leading=prompt.match(/^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+me\s+(?:pidi[oó]|pide|cancel[oó]|solicit[oó])/iu)?.[1]
-    const named=prompt.match(/\b(?:turno de|turno para|reprograma(?:lo)? a)\s+([\p{L}]+(?:\s+[\p{L}]+)?)(?=\s+(?:para|el|a las|me|por|del)\b|$)/iu)?.[1]
+    const named=prompt.match(/\b(?:turno de|turno para|reprograma(?:lo)? a)\s+([\p{L}]+(?:\s+[\p{L}]+)?)(?=\s+(?:para|el|a las|me|por|del|tambien|también|una?|media|\d+|dos|tres)\b|$)/iu)?.[1]
     if(!next.name){
-      const candidate=leading||named||understanding?.client
+      const candidate=leading||named?.replace(/\s+(?:tambien|también)$/i,"")||understanding?.client
       if(candidate)next.name=candidate.trim()
     }
     if(!next.name){
@@ -141,11 +144,15 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
       }
       if(!next.bookings?.length){setMove({active:true});say("No encontré turnos vigentes para "+next.name+". ¿Me indicás el nombre completo?");return}
       if(!next.selected){
-        const index=next.bookings.length===1?0:Number(q.trim())-1
-        if(Number.isInteger(index)&&index>=0&&index<next.bookings.length)next.selected=next.bookings[index]
+        const index=next.bookings.length===1?0:choice
+        if(index!==undefined&&Number.isInteger(index)&&index>=0&&index<next.bookings.length)next.selected=next.bookings[index]
         else{
           setMove(next);say("Encontré varios turnos. Elegí el número:\n"+next.bookings.map((t,i)=>(i+1)+". "+t.nombre+" · "+t.servicio_nombre+" · "+t.fecha+" "+t.hora.slice(0,5)).join("\n"));return
         }
+      }
+      if(next.offset!==undefined&&!next.time){
+        const shifted=shiftBookingTime(next.selected.fecha,next.selected.hora,next.offset)
+        if(shifted){next.date=shifted.date;next.time=shifted.time}
       }
       if(!next.time){setMove(next);say("Encontré el turno de "+next.selected.nombre+" para "+next.selected.fecha+" a las "+next.selected.hora.slice(0,5)+". ¿A qué hora lo paso?");return}
       const fecha=next.date||next.selected.fecha
