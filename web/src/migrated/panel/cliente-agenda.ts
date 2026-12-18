@@ -17,6 +17,17 @@ function normalizar(valor: string) {
     return valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
 }
 
+export function coincideNombreCliente(c: ClienteAgenda, consulta: string) {
+    const texto = normalizar(consulta)
+    const nombre = normalizar(nombreCliente(c))
+    return !!texto && !!nombre && texto.split(/\s+/).every(palabra => nombre.includes(palabra))
+}
+
+export function telefonoClienteConPrefijo(telefono?: string) {
+    const digitos = (telefono || "").replace(/\D/g, "").replace(/^00/, "")
+    return digitos ? "+" + digitos : ""
+}
+
 export function coincideCliente(c: ClienteAgenda, consulta: string) {
     const texto = normalizar(consulta)
     if (!texto) return true

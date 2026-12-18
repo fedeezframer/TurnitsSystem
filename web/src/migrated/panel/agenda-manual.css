@@ -214,6 +214,8 @@ fieldset.agenda-manual-fields { border:0; min-width:0; padding:0; margin:0; grid
 .manual-matches button:hover { background: #e7f3e4; }
 .manual-matches button:focus-visible { outline: 2px solid #36713a; outline-offset: -3px; }
 .manual-match-copy { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.manual-match-contact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 6px; min-width: 0; }
+.manual-match-contact > span { min-width: 0; overflow-wrap: anywhere; }
 .manual-match-action {
     flex: none; padding: 5px 8px; border-radius: 8px;
     background: #dfefdc; color: #245c2a; font-size: 12px; font-weight: 700;

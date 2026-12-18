@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { parsePhoneInput } from "../../shared/phone-policy.js"
 import { AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 import { emptyManualPhone, manualPhoneNumber } from "./TurnoManualTelefono"
-import { clientesVisibles, coincideCliente, nombreCliente, type ClienteAgenda } from "./cliente-agenda"
+import { clientesVisibles, coincideNombreCliente, nombreCliente, telefonoClienteConPrefijo, type ClienteAgenda } from "./cliente-agenda"
 
 export function datosCliente(c?: ClienteAgenda) {
     const raw = (c?.telefono || "").replace(/\D/g, "").replace(/^00/, "")
@@ -47,7 +47,7 @@ export function useSugerenciasClienteManual(url: string, token: string, consulta
         if (consulta.campo === "email") {
             return (cliente.email || "").trim().toLowerCase() === consulta.valor
         }
-        return coincideCliente(cliente, consulta.valor)
+        return coincideNombreCliente(cliente, consulta.valor)
     }).slice(0, 4) : []
     return { opciones, fallo: buscar && !!actual?.fallo }
 }
@@ -64,7 +64,7 @@ export function ClienteManual({id, nombre, elegido, opcional, buscar, onNombre, 
     return <div className="manual-person">
         <label htmlFor={id} style={AgendaPanel_labelStyle}>{opcional ? "Nombre (opcional)" : "Nombre"}</label>
         <input id={id} type="text" autoComplete="off" required={!opcional} maxLength={80}
-            style={AgendaPanel_inputStyle} value={nombre} placeholder={buscar ? "Escribí un nombre o buscá por teléfono" : "Nombre del cliente"}
+            style={AgendaPanel_inputStyle} value={nombre} placeholder={buscar ? "Escribí el nombre o apellido" : "Nombre del cliente"}
             onChange={e => onNombre(e.target.value)} />
         {elegido && <div className="manual-chosen"><span role="status">Cliente seleccionado</span>
             <button type="button" onClick={onCambiar}>Cambiar</button></div>}
@@ -83,9 +83,18 @@ export function SugerenciasClienteManual({ opciones, fallo, onSeleccion }: {
         {opciones.map(cliente => {
             const nombre = nombreCliente(cliente)
             const titulo = opciones.length === 1 ? (nombre ? `¿Es ${nombre} tu cliente?` : "¿Es este tu cliente?") : nombre || "Cliente sin nombre"
+            const telefono = telefonoClienteConPrefijo(cliente.telefono)
+            const email = cliente.email?.trim()
             return <button key={cliente.bookingId} type="button" onClick={() => onSeleccion(cliente)}>
-                <span className="manual-match-copy"><strong>{titulo}</strong>
-                    <small>{cliente.telefono || cliente.email || (cliente.turnos === 1 ? "1 reserva" : cliente.turnos + " reservas")}</small></span>
+                <span className="manual-match-copy">
+                    <strong>{titulo}</strong>
+                    <small className="manual-match-contact">
+                        {telefono && <span>{telefono}</span>}
+                        {telefono && email && <span aria-hidden="true">·</span>}
+                        {email && <span>{email}</span>}
+                        {!telefono && !email && (cliente.turnos === 1 ? "1 reserva" : cliente.turnos + " reservas")}
+                    </small>
+                </span>
                 <span className="manual-match-action" aria-hidden="true">Elegir</span>
             </button>
         })}
