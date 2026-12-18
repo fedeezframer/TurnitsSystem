@@ -10,6 +10,8 @@ type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
+type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null}
+type MoveDraft = {active?:boolean; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
 type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
 
 function OtturnMark({thinking=false}:{thinking?:boolean}) {
@@ -33,6 +35,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
  const [showAll,setShowAll]=useState(false)
+ const [move,setMove]=useState<MoveDraft>({})
  const list=useRef<HTMLDivElement>(null)
  const launcher=useRef<HTMLButtonElement>(null)
  const dragStart=useRef<{x:number;y:number;left:number;top:number;moved:boolean}|null>(null)
@@ -77,6 +80,16 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   const data=await getJson(api+"/otturn/sena?"+params,token)
   return data.cents===data.totalCents?{...payment,kind:"total",cents:undefined,configured:true}:{...payment,cents:data.cents,configured:true}
  }
+ const confirmMove=async()=>{
+   if(!move.token||busy)return
+   setBusy(true)
+   try{
+     const response=await fetch(api+"/otturn/reprogramar",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({confirmar:true,token:move.token})})
+     const data=await response.json();if(!response.ok||!data.success)throw Error(data.error||"No pude reprogramar.")
+     setMove({});say("Turno reprogramado · "+move.summary);window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno.id}}))
+   }catch(error){setMove(m=>({...m,token:undefined}));say(error instanceof Error?error.message:"No pude reprogramar.")}
+   finally{setBusy(false)}
+ }
  const send=async()=>{
   const prompt=text.trim()
   if(!prompt||busy)return
@@ -95,6 +108,54 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
     const data=await response.json();understanding=data.understanding||null
    }catch{say("La IA local está temporalmente desconectada. Voy a intentar interpretar los datos básicos.")}
    finally{setBusy(false)}
+  }
+  const wantsMove=/\b(reprogram\w*|reagend\w*|mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa)\b/.test(q)&&(/\b(turno|su turno|lo|reprogram\w*|reagend\w*)\b/.test(q)||!!move.name);
+  if(wantsMove||move.active||move.name||move.selected){
+    if(/\b(no lo hagas|descarta\w*|cancelar cambio|dejalo asi|no lo reprogrames)\b/.test(q)){
+      setMove({});say("Listo, descarté el cambio. El turno original sigue igual.");return
+    }
+    if(move.token && /^(confirmar|confirmo|si|dale)$/.test(q)){
+      await confirmMove();return
+    }
+    const next:MoveDraft={...move,active:true,token:undefined,summary:undefined}
+    const day=dateFromText(prompt),clock=timeFromText(prompt)
+    if(day)next.date=day
+    if(clock)next.time=clock
+    const leading=prompt.match(/^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+me\s+(?:pidi[oó]|pide|cancel[oó]|solicit[oó])/iu)?.[1]
+    const named=prompt.match(/\b(?:turno de|turno para|reprograma(?:lo)? a)\s+([\p{L}]+(?:\s+[\p{L}]+)?)(?=\s+(?:para|el|a las|me|por|del)\b|$)/iu)?.[1]
+    if(!next.name){
+      const candidate=leading||named||understanding?.client
+      if(candidate)next.name=candidate.trim()
+    }
+    if(!next.name){
+      const candidate=nameFromReply(prompt)
+      if(candidate&&!wantsMove)next.name=candidate
+    }
+    setDraft({})
+    if(!next.name){setMove(next);say("¿De quién es el turno que querés reprogramar?");return}
+    setBusy(true)
+    try{
+      if(!next.bookings){
+        const data=await getJson(api+"/otturn/turnos?"+new URLSearchParams({nombre:next.name}),token)
+        next.bookings=data.turnos||[]
+      }
+      if(!next.bookings?.length){setMove({active:true});say("No encontré turnos vigentes para "+next.name+". ¿Me indicás el nombre completo?");return}
+      if(!next.selected){
+        const index=next.bookings.length===1?0:Number(q.trim())-1
+        if(Number.isInteger(index)&&index>=0&&index<next.bookings.length)next.selected=next.bookings[index]
+        else{
+          setMove(next);say("Encontré varios turnos. Elegí el número:\n"+next.bookings.map((t,i)=>(i+1)+". "+t.nombre+" · "+t.servicio_nombre+" · "+t.fecha+" "+t.hora.slice(0,5)).join("\n"));return
+        }
+      }
+      if(!next.time){setMove(next);say("Encontré el turno de "+next.selected.nombre+" para "+next.selected.fecha+" a las "+next.selected.hora.slice(0,5)+". ¿A qué hora lo paso?");return}
+      const fecha=next.date||next.selected.fecha
+      const response=await fetch(api+"/otturn/reprogramar",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({id:next.selected.id,fecha,hora:next.time})})
+      const data=await response.json()
+      if(!response.ok||!data.success){next.time=undefined;setMove(next);say(data.error||"Ese horario no está disponible. Indicame otro.");return}
+      next.token=data.token;next.summary=next.selected.nombre+" · "+next.selected.servicio_nombre+" · "+fecha+" "+next.time
+      setMove(next);say("Revisá el cambio y confirmalo para reprogramar.");return
+    }catch(error){setMove(next);say(error instanceof Error?error.message:"No pude buscar el turno.");return}
+    finally{setBusy(false)}
   }
   const greeting=q.replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
   const clearGreeting=/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|hola+ otturn como estas|hola+ como andas|hola+ como estas|como andas|como estas|gracias)$/.test(greeting)
@@ -253,6 +314,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
+    {move.token&&<div className="panel-assistant-confirm"><strong>Reprogramar turno</strong><span>{move.summary}</span><button disabled={busy} onClick={()=>void confirmMove()}>Confirmar reprogramación</button><button disabled={busy} onClick={()=>{setMove({});say("Cambio descartado. El turno original sigue igual.")}}>Descartar</button></div>}
     {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<div className="panel-assistant-confirm">
       <strong>{draft.client.nombre} {draft.client.apellido||""}</strong><span>{draft.service.nombre} · {draft.date} · {draft.time}</span>
       <span>{draft.payment?.method&&draft.payment.method!=="none"?`${draft.payment.kind==="sena"?"Seña":draft.payment.kind==="otro"?"Pago parcial":"Pago total"} · ${draft.payment.method} ${draft.payment.cents?"· $"+(draft.payment.cents/100).toLocaleString("es-AR"):""}`:"Sin cobro registrado"}</span>
