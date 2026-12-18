@@ -55,6 +55,30 @@
     font-weight: 700;
     cursor: pointer;
 }
+@media (max-width: 600px) {
+    .agenda-manual-content:has(.agenda-manual-actions) {
+        --agenda-manual-padding: clamp(16px, 5vw, 26px);
+        padding-bottom: 0;
+    }
+    .agenda-manual-dialog {
+        scroll-padding-bottom: 70px;
+    }
+    .agenda-manual-actions {
+        position: sticky;
+        z-index: 1;
+        bottom: 0;
+        margin-inline: calc(-1 * var(--agenda-manual-padding));
+        padding: 10px var(--agenda-manual-padding) 12px;
+        border-top: 1px solid #e8e8e4;
+        background: #fff;
+    }
+    .agenda-manual-actions .agenda-manual-error {
+        margin: 0 0 8px;
+    }
+    .agenda-manual-actions .agenda-manual-submit {
+        margin-top: 0;
+    }
+}
 .agenda-manual-submit:disabled {
     opacity: 0.65;
     cursor: default;

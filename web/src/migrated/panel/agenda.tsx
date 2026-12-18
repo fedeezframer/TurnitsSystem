@@ -1919,18 +1919,6 @@ function AgendaPanel(props: any) {
                                     setNuevoError("")
                                 }} />
                             {nuevo.revisarTelefono && <small role="alert">Revisá el teléfono de la ficha. No se pudo completar automáticamente.</small>}
-                            <div className="agenda-manual-date panel-date-time-row">
-                                <label style={AgendaPanel_labelStyle}>
-                                    Fecha
-                                    <input required type="date" value={nuevo.fecha} style={AgendaPanel_inputStyle}
-                                        onChange={event => setCampoNuevo("fecha", event.target.value)} />
-                                </label>
-                                <label style={AgendaPanel_labelStyle}>
-                                    Hora
-                                    <input required type="time" value={nuevo.hora} style={AgendaPanel_inputStyle}
-                                        onChange={event => setCampoNuevo("hora", event.target.value)} />
-                                </label>
-                            </div>
                             {!esEmpleado && equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
                                 <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}
@@ -1946,6 +1934,18 @@ function AgendaPanel(props: any) {
 
                             {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
                                 onChange={id => setCampoNuevo("servicio_id", id)} />}
+                            <div className="agenda-manual-date panel-date-time-row">
+                                <label style={AgendaPanel_labelStyle}>
+                                    Fecha
+                                    <input required type="date" value={nuevo.fecha} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("fecha", event.target.value)} />
+                                </label>
+                                <label style={AgendaPanel_labelStyle}>
+                                    Hora
+                                    <input required type="time" value={nuevo.hora} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("hora", event.target.value)} />
+                                </label>
+                            </div>
                             <HorasManuales fecha={nuevo.fecha} hora={nuevo.hora}
                                 url={baseUrl.replace(/\/+$/, "") + "/slots-disponibles/" + encodeURIComponent(slugAgenda())}
                                 sugerir={!serviciosCargando && !falloServicios && nuevo.fecha >= today && !duracionVariable && (!!servicioElegido || !servicios.length)}
@@ -1986,11 +1986,13 @@ function AgendaPanel(props: any) {
                             <span>Recibido <strong>{parcialInvalido ? "—" : avisoImporte.format(recibido / 100)}</strong></span>
                             <span>Saldo <strong>{parcialInvalido ? "—" : avisoImporte.format((totalCentavos - recibido) / 100)}</strong></span>
                         </div>}
-                        {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
-                        <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteCorreo === null || serviciosCargando || falloServicios}
-                            style={{ background: "#1b6b1a" }}>
-                            {nuevoGuardando ? "Agendando…" : nuevo.fecha && nuevo.hora ? "Agendar · " + resumenFecha + " · " + nuevo.hora : "Agendar turno"}
-                        </button>
+                        <div className="agenda-manual-actions">
+                            {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
+                            <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteCorreo === null || serviciosCargando || falloServicios}
+                                style={{ background: "#1b6b1a" }}>
+                                {nuevoGuardando ? "Agendando…" : nuevo.fecha && nuevo.hora ? "Agendar · " + resumenFecha + " · " + nuevo.hora : "Agendar turno"}
+                            </button>
+                        </div>
                     </>}
                 </form>}
             </dialog>
