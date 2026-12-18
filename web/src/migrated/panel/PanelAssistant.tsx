@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal }
@@ -75,6 +75,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items.map(m=>({...m,proposal:undefined})),{role:"user",text:prompt}]);setDraft(d=>({...d,showOptions:false}));setShowAll(false)
   const q=normalize(prompt)
+  if(draft.active && isBookingDismissal(prompt)){setDraft({});say("Listo, descarté la preparación. No agendé ningún turno nuevo.");return}
   const phoneOnlyInput=/^[+\d\s().-]+$/.test(prompt)&&prompt.replace(/\D/g,"").length>=7
   let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;reply?:string|null}|null=null
   if(!phoneOnlyInput){
@@ -119,7 +120,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    const next:Draft={...draft,active:true,showOptions:false}
    if(/\b(ultimo|ultima|mas tarde|final del dia)\b/.test(q)&&/horario|hora|turno|disponible|tarde/.test(q))next.preferLatest=true
    const day=dateFromText(prompt)|| (understanding?.date?dateFromText(understanding.date):undefined);if(day){if(day!==next.date)next.time=undefined;next.date=day;next.options=undefined}
-   const clock=timeFromText(prompt)|| (understanding?.time?timeFromText(understanding.time):undefined);if(clock){next.time=clock;next.preferLatest=false}
+   const clock=timeFromText(prompt)|| (understanding?.time?timeFromText(understanding.time):undefined)
    const [serviceData,clientData]=await Promise.all([
     getJson(api+"/servicios/"+encodeURIComponent(slug),token),
     getJson(api+"/admin/clientes/"+encodeURIComponent(slug),token)
@@ -150,6 +151,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
        next.client={nombre:replyName,nuevo:true};next.candidates=undefined;next.awaitingClient=false
      }
    }
+   if(clock){next.time=clock;next.preferLatest=false}
    if(!next.client){
      next.awaitingClient=true;setDraft(next)
      say("¿A nombre de quién agendo el turno? Podés escribir el nombre, aunque sea un cliente nuevo.");return
