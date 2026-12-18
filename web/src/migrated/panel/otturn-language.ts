@@ -99,7 +99,7 @@ export function matchOtturnServices<T extends {nombre:string}>(message:string, s
   return (exact.length?exact:winners).map(x=>x.service)
 }
 
-export type OtturnPayment = {method?:"none"|"efectivo"|"transferencia"; kind?:"total"|"sena"|"otro"; cents?:number}
+export type OtturnPayment = {method?:"none"|"efectivo"|"transferencia"; kind?:"total"|"sena"|"otro"; cents?:number; configured?:boolean}
 export function paymentFromText(value:string): OtturnPayment | undefined {
   const q=normalizeOtturn(value)
   const payment:OtturnPayment={}
