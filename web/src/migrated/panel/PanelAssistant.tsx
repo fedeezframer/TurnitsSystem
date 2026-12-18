@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from "react"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, dateFromText, timeFromText, containsName } from "./otturn-language"
+import { normalizeOtturn as normalize, dateFromText, timeFromText, containsName, nameFromReply } from "./otturn-language"
 
 type Message = { role:"assistant"|"user"; text:string }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
-type Client = { bookingId:string; nombre:string; apellido?:string; telefono?:string; email?:string }
-type Draft = { active?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:{hora:string;equipo_id:string|null;disponibles:number}[] }
+type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
+type Draft = { active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:{hora:string;equipo_id:string|null;disponibles:number}[] }
 
 async function getJson(url:string,token:string) {
   const response=await fetch(url,{cache:"no-store",headers:{Authorization:"Bearer "+token}})
@@ -61,7 +61,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=normalize(prompt)
   const greeting=q.replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
-  if(/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|como andas|como estas|gracias)$/.test(greeting)){
+  if(/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|hola+ como andas|hola+ como estas|como andas|como estas|gracias)$/.test(greeting)){
     say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return
   }
   if(/\b(cancelar|cancela|cancelalo|empezar de nuevo)\b/.test(q)){setDraft({});say("Listo, descarté la preparación del turno.");return}
@@ -85,7 +85,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    }
    if(!serviceMatches.length){
      const phrase=q.match(/(?:\b(?:un|una|servicio de)\s+)(.+?)(?=\s+(?:para|el|este|esta|a las)\b|[,.!?]|$)/)?.[1]?.trim()
-     const short=phrase||(!bookingIntent&&q.split(/\s+/).length<=4?q.trim():"")
+     const short=phrase||(!next.awaitingClient&&!bookingIntent&&q.split(/\s+/).length<=4?q.trim():"")
      if(short&&short.length>=3)serviceMatches=services.filter(s=>containsName(s.nombre,short))
    }
    if(serviceMatches.length===1){next.service=serviceMatches[0];next.options=undefined}
@@ -94,19 +94,24 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    const phoneOnly=/^[+\d\s().-]+$/.test(prompt)&&digits.length>=7
    if(phoneOnly&&next.candidates?.length){
      const found=next.candidates.filter(c=>(c.telefono||"").replace(/\D/g,"")===digits)
-     if(found.length===1){next.client=found[0];next.candidates=undefined}
-     else {setDraft(next);say("Ese teléfono no identifica a uno de los clientes. ¿Podés revisarlo?");return}
+     if(found.length===1){next.client=found[0];next.candidates=undefined;next.awaitingClient=false}
+     else {setDraft(next);say("Ese teléfono no identifica a un cliente de la lista. Podés indicar su nombre completo.");return}
+   } else if(!phoneOnly) {
+     const replyName=next.awaitingClient?nameFromReply(prompt):undefined
+     const matches=clients.filter(c=>{
+       const full=[c.nombre,c.apellido].filter(Boolean).join(" ")
+       return containsName(prompt,full) || (!!replyName && (normalize(full)===normalize(replyName) || normalize(c.nombre)===normalize(replyName)))
+     })
+     if(matches.length===1){next.client=matches[0];next.candidates=undefined;next.awaitingClient=false}
+     else if(matches.length>1){next.client=undefined;next.candidates=matches;next.awaitingClient=true;setDraft(next);say("Hay más de un cliente con ese nombre. Indicá el nombre completo o el teléfono.");return}
+     else if(replyName){
+       next.client={nombre:replyName,nuevo:true};next.candidates=undefined;next.awaitingClient=false
+     }
    }
-   if(!phoneOnly){
-    const matches=clients.filter(c=>{
-      const full=[c.nombre,c.apellido].filter(Boolean).join(" ")
-      const first=normalize(c.nombre)
-      return containsName(prompt,full) || (first.length>=2 && (new RegExp("(?:\\bpara\\s+|^)" + first.replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + "(?=$|[^a-z0-9])")).test(q))
-    })
-    if(matches.length===1){next.client=matches[0];next.candidates=undefined}
-    else if(matches.length>1){next.client=undefined;next.candidates=matches;setDraft(next);say("Hay más de un cliente con ese nombre. Decime su teléfono para identificarlo.");return}
+   if(!next.client){
+     next.awaitingClient=true;setDraft(next)
+     say("¿A nombre de quién agendo el turno? Podés escribir el nombre, aunque sea un cliente nuevo.");return
    }
-   if(!next.client){setDraft(next);say("¿A nombre de quién agendo el turno?");return}
    if(!next.service){setDraft(next);say("¿Qué servicio necesita "+next.client.nombre+"?");return}
    if(!next.date){setDraft(next);say("¿Qué día le queda bien? Podés decir domingo, mañana o una fecha.");return}
    const params=new URLSearchParams({fecha:next.date,servicio_id:next.service.id})
