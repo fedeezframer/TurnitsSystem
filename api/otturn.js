@@ -91,8 +91,10 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
   app.get("/otturn/turnos", limiter, requireAuth, ownerOnly, async (req,res) => {
     const name=String(req.query.nombre||"").trim();
     if(name.length<2||name.length>80||! /^[\p{L} '\u2019-]+$/u.test(name))return fail(res,400,"Indicá un nombre válido.");
-    try{return res.json({success:true,turnos:await findOtturnBookings(req,name)});}
-    catch{return fail(res,503,"No pude buscar los turnos.");}
+    try {
+      const result = await findOtturnBookings(req, name);
+      return res.json({ success: true, ...result });
+    } catch { return fail(res, 503, "No pude buscar los turnos."); }
   });
   app.post("/otturn/reprogramar", limiter, requireAuth, ownerOnly, async (req,res) => {
     try{
