@@ -181,3 +181,30 @@ export function wantsNewBooking(value: string) {
 export function needsMessageRepeated(value: string) {
   return /^[¿¡]*(?:que|como|no entendi|no entiendo|no se|no te entendi|repeti|repetime|podes repetir|me lo repetis|cual)[!?¿¡. ]*$/i.test(normalizeOtturn(value).trim())
 }
+
+
+export function moveClientName(value: string) {
+  const text = value.trim().replace(/^(?:(?:y|tamb[ií]en|bueno|che|ahora|al final)\b[\s,]+)+/iu, "")
+  const name = text.match(
+    /^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+(?:me\s+(?:pidi[oó]|pide|cancel[oó]|solicit[oó]|dijo)|necesita|quiere|prefiere)(?=\s+(?:(?:q(?:ue)?\s+)?(?:pasar|mover|cambiar|reprogramar|reagendar)|.*\b(?:turno|horario|reserva)\b))/iu
+  )?.[1] || text.match(/^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+(?:pasalo|movelo|reprogramalo|reagendalo)\b/iu)?.[1]
+  return name?.trim()
+}
+
+export function moveTimePreference(value: string): "primero" | "ultimo" | undefined {
+  const text = normalizeOtturn(value)
+  const earlier = /\b(?:mas temprano|a primera hora|lo antes posible|primer(?:a|ito)?\s+(?:horario|turno|hora)(?:\s+(?:libre|disponible))?|hora mas temprana)\b/.test(text)
+  const later = /\b(?:mas tarde posible|a ultima hora|ultim[oa]\s+(?:horario|turno|hora)|hora mas tardia)\b/.test(text)
+  if (earlier === later) return
+  return earlier ? "primero" : "ultimo"
+}
+
+export function wantsBookingMove(value: string) {
+  const text = normalizeOtturn(value)
+  if (asksForExplanation(value)) return false
+  if (/\b(?:no (?:lo )?(?:muevas|pases|cambies|reprogram(?:es|ar))|no (?:quiere|quiero) (?:mover|pasar|cambiar|reprogramar))\b/.test(text))
+    return false
+  if (/\b(?:reprog(?:r)?am\w*|reagend\w*)\b/.test(text)) return true
+  return /\b(?:mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa|cambiar|cambialo)\b/.test(text) &&
+    (/\b(?:turno|reserva|su horario|el horario (?:de su turno|del turno))\b/.test(text) || !!moveClientName(value))
+}
