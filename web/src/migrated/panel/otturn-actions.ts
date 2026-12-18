@@ -51,6 +51,8 @@ export function quickReply(text: string) {
     return "Puedo agendar o mover turnos, registrar cancelaciones y ausencias, cambiar precios, ajustar horarios y gestionar pagos. También podés decirme «gasté 12 mil en insumos» o «¿cómo vienen mis finanzas?»."
 }
 
+const cannotAttend = /\bno\s+(?:va\s+a\s+(?:poder\s+)?|(?:puede|podra|pueden)\s+)(?:venir|venr|asistir|llegar|ir)\b/
+
 export function actionKind(text: string): Kind | undefined {
   const q = normalizeOtturn(text)
   if (
@@ -67,9 +69,8 @@ export function actionKind(text: string): Kind | undefined {
     return "absence"
   if (
     !/\b(promo|promocion|suscripcion|plan|membresia)\b/.test(q) &&
-    /\b(cancelo|canselo|canclelo|cancelar|cancela|cancelame|anula|anulame|dio de baja|no va a venir)\b/.test(
-      q
-    )
+    (/\b(cancelo|canselo|canclelo|cancelar|cancela|cancelame|anula|anulame|dio de baja)\b/.test(q) ||
+      (cannotAttend.test(q) && !/\b(?:yo|no se si|quizas|tal vez)\b/.test(q)))
   )
     return "cancel"
   if (/\b(?:turno|reservar|agendar|agendame|reserva|reprogramar)\b/.test(q)) return
@@ -253,7 +254,10 @@ export async function prepareAction(
   const time = timeFromText(q.replace(/\b(?:de |a )?las? /, "a las "))
   if (time) next.time = time
   if (!selected && choice === undefined) {
-    const name = dated
+    const nameText = cannotAttend.test(dated)
+      ? dated.replace(cannotAttend, " ").replace(/^\s*y\s+|\b(?:me (?:dijo|aviso)|dijo|aviso)\s+(?:que|q)\b|\bal final\b/g, " ")
+      : dated
+    const name = nameText
       .replace(
         /\b(no (?:se presento|vino|bino|asistio|aparecio|llego|va a venir)|dio de baja|me planto|cancel\w*|canselo|canclelo|anula\w*|ausent\w*|inasistencia|falto|marc\w*|registr\w*|quiero|cliente|clienta|turno|llamo|tengo|tuve|avisaron|aviso|dijo|muchas|gracias|podes|podrias|puedo|necesito|hacer|poner|pone|poneme|dejame|estuvo|vino|hora|horas|reserva|tenia|estaba|era|es|llama|llamaba|nombre|mi|que|hace|hola|al|su|con|otturn|se|me|un|una|el|la|las|los|de|del|a|para|por|favor|hoy|ayer|manana|pasado|lunes|martes|miercoles|jueves|viernes|sabado|domingo|dia|hs?|como)\b/g,
         " "
