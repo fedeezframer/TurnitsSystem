@@ -1,5 +1,23 @@
 import assert from "node:assert/strict"
 import { actionKind, prepareAction, quickReply } from "../src/migrated/panel/otturn-actions.ts"
+import { isBookingDismissal, moveClientName, wantsBookingMove } from "../src/migrated/panel/otturn-language.ts"
+
+for (const [mensaje, nombre] of [
+  ["mové el turno de Juan mañana a las 15", "Juan"],
+  ["moveme el turno de Carla Gómez a las 14", "Carla Gómez"],
+  ["mueve la reserva de Juan el martes a las 10", "Juan"],
+  ["Juan me pidió pasar el turno", "Juan"],
+]) {
+  assert.equal(wantsBookingMove(mensaje), true, mensaje)
+  assert.equal(moveClientName(mensaje), nombre, mensaje)
+}
+assert.equal(wantsBookingMove("¿Cómo puedo mover el turno?"), false)
+assert.equal(wantsBookingMove("No quiero mover el turno de Juan"), false)
+assert.equal(isBookingDismissal("cancelá el turno de Ana"), false)
+assert.equal(actionKind("cancelá el turno de Ana"), "cancel")
+assert.equal(isBookingDismissal("cancelá"), true)
+assert.equal(isBookingDismissal("mejor no"), true)
+
 
 const now = new Date("2026-12-17T17:00:00-03:00")
 const visits = ["10:00", "15:30"].map((hora, i) => ({

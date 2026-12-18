@@ -1029,7 +1029,7 @@ function AgendaPanel(props: any) {
             >
                 {calendario && !fechaConsulta
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCrear={esEmpleado && !empleado.puedeCrear ? undefined : abrirNuevo} />
-                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={esEmpleado && !empleado.puedeCrear ? undefined : () => abrirNuevo(fechaConsulta || undefined)} membership={membershipPayments} includeMembership={!esEmpleado && !calendario && !fechaConsulta && sucursalFiltro === "todas"}
+                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={esEmpleado && !empleado.puedeCrear ? undefined : () => abrirNuevo(fechaConsulta || undefined)} membership={membershipPayments} includeMembership={!esEmpleado && !calendario && sucursalFiltro === "todas"} soloProximos={!calendario}
                         fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
                         onAccion={calendario || esEmpleado ? undefined : ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>

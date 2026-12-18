@@ -210,7 +210,8 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
   }
   const phoneOnlyInput=/^[+\d\s().-]+$/.test(prompt)&&prompt.replace(/\D/g,"").length>=7
   let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;payment?:string|null;reply?:string|null}|null=null
-  if(!phoneOnlyInput){
+  const localMoveName=moveClientName(prompt)
+  if(!phoneOnlyInput && !(move.name || (wantsMove && localMoveName))){
    setBusy(true)
    try {
     const response=await fetch(api+"/otturn/comprender",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
@@ -248,7 +249,7 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
     } else if(preference){
       next.preference=preference;next.time=undefined;next.offset=undefined
     }
-    const leading=moveClientName(prompt)
+    const leading=localMoveName
     const named=prompt.match(/\b(?:turno de|turno para|reprograma(?:lo)? a)\s+([\p{L}]+(?:\s+[\p{L}]+)?)(?=\s+(?:para|el|a las|me|por|del|tambien|también|una?|media|\d+|dos|tres)\b|$)/iu)?.[1]
     if(!next.name){
       const candidate=leading||named?.replace(/\s+(?:tambien|también)$/i,"")||understanding?.client

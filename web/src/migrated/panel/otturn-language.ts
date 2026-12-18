@@ -47,6 +47,9 @@ export function dateFromText(value: string, now = new Date()): string | undefine
 export function isBookingDismissal(value: string): boolean {
   const text = normalizeOtturn(value).replace(/[¡!¿?.,]/g," ").replace(/\s+/g," ").trim()
   if (/\b(ponelo|ponela|mejor a|mejor para|en vez|en lugar)\b/.test(text)) return false
+  // A named cancellation refers to a reservation, not the unsaved draft.
+  if (/\b(?:cancelar|cancela|cancelame)\s+(?:el(?:\s+turno)?|la(?:\s+reserva)?)\s+(?:de|del|hoy|manana|a las?)\b/.test(text) && !/\bno\b/.test(text))
+    return false
   return /\b(?:no (?:lo |la |me lo |me la )?(?:agendes|agendes mas|reserves|hagas|confirmes|crees)|no (?:quiero|necesito) (?:agendar|reservar|el turno)|cancelar|cancela(?:lo|la)?|descarta(?:lo|la)?|dejalo|dejala)\b/.test(text) ||
     /^(?:bueno |mejor )?no(?: (?:al final|gracias|mejor no|dejalo asi))?$/.test(text)
 }
@@ -188,7 +191,8 @@ export function moveClientName(value: string) {
   const name = text.match(
     /^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+(?:me\s+(?:pidi[oó]|pide|cancel[oó]|solicit[oó]|dijo)|necesita|quiere|prefiere)(?=\s+(?:(?:q(?:ue)?\s+)?(?:pasar|mover|cambiar|reprogramar|reagendar)|.*\b(?:turno|horario|reserva)\b))/iu
   )?.[1] || text.match(/^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+(?:pasalo|movelo|reprogramalo|reagendalo)\b/iu)?.[1]
-  return name?.trim()
+  const namedBooking = text.match(/\b(?:turno|reserva)\s+(?:de|para)\s+([\p{L}][\p{L} '\u2019-]{1,65}?)(?=\s+(?:hoy|ma[nñ]ana|pasado\s+ma[nñ]ana|el|para|a\s+las?|de\s+la|por\s+la|un[ao]?|media|\d+|dos|tres|m[aá]s)\b|[,.!?]|$)/iu)?.[1]
+  return (name || namedBooking)?.trim()
 }
 
 export function moveTimePreference(value: string): "primero" | "ultimo" | undefined {
@@ -205,7 +209,7 @@ export function wantsBookingMove(value: string) {
   if (/\b(?:no (?:lo )?(?:muevas|pases|cambies|reprogram(?:es|ar))|no (?:quiere|quiero) (?:mover|pasar|cambiar|reprogramar))\b/.test(text))
     return false
   if (/\b(?:reprog(?:r)?am\w*|reagend\w*)\b/.test(text)) return true
-  return /\b(?:mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa|cambiar|cambialo)\b/.test(text) &&
+  return /\b(?:mover|movelo|moverlo|move|moveme|movele|mueve|muevelo|pasarlo|pasalo|pasar|pasa|cambiar|cambialo)\b/.test(text) &&
     (/\b(?:turno|reserva|su horario|el horario (?:de su turno|del turno))\b/.test(text) || !!moveClientName(value))
 }
 

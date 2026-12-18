@@ -258,8 +258,9 @@ function estadoFiltro(turno: Turno) {
     return turno.estado === "confirmado" || turno.estado === "completado" ? "confirmados" : undefined
 }
 
-export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, asistenciaHabilitada, onAccion }: ReservasProps & {
+export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, asistenciaHabilitada, onAccion, soloProximos = true }: ReservasProps & {
     historial: boolean
+    soloProximos?: boolean
     onHistorial: (abierto: boolean) => void
     onCreateTurno?: () => void
     includeMembership: boolean
@@ -285,20 +286,42 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
             pending: payment.estado !== "cobrado",
         })),
     ]
+    const hoy = fechaActividad.format(ahora)
+    const principal = soloProximos && !historial
+    const filtros = principal ? filtrosTurnos.filter(item => item.id === "todos" || item.id === "confirmados") : filtrosTurnos
+    const filtroActivo = filtros.some(item => item.id === filtro) ? filtro : "todos"
+    function cambiarHistorial(abierto: boolean) {
+        setFiltro("todos")
+        onHistorial(abierto)
+    }
     const entradasDeLaVista = entries.filter(entrada => {
-        if (fechaConsulta || entrada.kind !== "reserva") return true
-        const terminoHaceUnDia = ahora - finAgendaTurno(entrada.turno, entrada.fecha) >= horas24
-        return historial === terminoHaceUnDia
+        if (entrada.kind === "suscripcion") {
+            if (fechaConsulta && fechaActividad.format(entrada.timestamp) !== fechaConsulta) return false
+            if (!principal) return true
+            const pagado = Date.parse(entrada.payment.pagado_at || "")
+            return !entrada.pending && Number.isFinite(pagado) && pagado <= ahora && fechaActividad.format(pagado) === hoy
+        }
+        if (!soloProximos) {
+            if (fechaConsulta) return true
+            const terminoHaceUnDia = ahora - finAgendaTurno(entrada.turno, entrada.fecha) >= horas24
+            return historial === terminoHaceUnDia
+        }
+        const { turno, timestamp } = entrada
+        const finalizado = turno.ausente || ["cancelado", "no_asistio", "completado"].includes(turno.estado || "")
+        const proximo = !finalizado && timestamp > ahora
+        return historial ? !proximo : proximo
     })
     const enCurso = (entrada: Activity) => entrada.kind === "reserva" && turnoEnCurso(entrada.turno, entrada.fecha, ahora)
     entradasDeLaVista.sort((a, b) => historial ? b.timestamp - a.timestamp
         : compararPorCercania(a.timestamp, b.timestamp, ahora, enCurso(a), enCurso(b)))
-    const visible = filtro === "todos" ? entradasDeLaVista : entradasDeLaVista.filter(entry =>
-        entry.kind === "reserva" && estadoFiltro(entry.turno) === filtro)
+    const visible = filtroActivo === "todos" ? entradasDeLaVista : entradasDeLaVista.filter(entry =>
+        entry.kind === "reserva" && estadoFiltro(entry.turno) === filtroActivo)
+    const cobrosDeHoy = principal ? visible.filter(entry => entry.kind === "suscripcion") : []
+    const listaPrincipal = principal ? visible.filter(entry => entry.kind === "reserva") : visible
     const siguiente = historial ? undefined : visible.find(entrada =>
         entrada.kind === "reserva" && esProximoConfirmado(entrada.turno, entrada.timestamp, ahora))
-    const loading = filtro === "todos" && includeMembership && membership.loading
-    const error = filtro === "todos" && includeMembership ? membership.error : ""
+    const loading = filtroActivo === "todos" && includeMembership && membership.loading
+    const error = filtroActivo === "todos" && includeMembership ? membership.error : ""
     function renderEntrada(entry: Activity, mostrarFecha: boolean) {
         if (entry.kind === "reserva") {
             const { turno, fecha } = entry
@@ -327,12 +350,15 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
             </header>}
             <div className="svc-toolbar agenda-turn-toolbar">
                 <div className="svc-toolbar-filters" role="group" aria-label="Filtrar turnos por estado">
-                    {filtrosTurnos.map(({ id, label }) =>
+                    {filtros.map(({ id, label }) =>
                         <button key={id} type="button" className={"svc-filter-button" + (filtro === id ? " is-active" : "")}
-                            aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{label}</button>)}
+                            aria-pressed={filtroActivo === id} onClick={() => setFiltro(id)}>{label}</button>)}
                 </div>
-                <AgendaFechaFiltro fecha={fechaConsulta} onFecha={onFechaConsulta} />
-                {historial ? <BackButton className="agenda-turn-back" onClick={() => { onFechaConsulta(""); onHistorial(false) }}
+                <AgendaFechaFiltro fecha={fechaConsulta} onFecha={fecha => {
+                    onFechaConsulta(fecha)
+                    if (principal && fecha && fecha < hoy) cambiarHistorial(true)
+                }} />
+                {historial ? <BackButton className="agenda-turn-back" onClick={() => { onFechaConsulta(""); cambiarHistorial(false) }}
                     aria-label="Volver a los turnos recientes" />
                     : onCreateTurno && <button className="svc-create-button" type="button" onClick={onCreateTurno}>
                         Crear turno <span aria-hidden="true">+</span>
@@ -342,12 +368,20 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
             {loading && visible.length === 0 && <InlineLoading label="Cargando cobros…" />}
             {error && <p className="agenda-empty-note" role="alert">{error} <button className="svc-edit-button" type="button" onClick={membership.retry}>Reintentar</button></p>}
             {visible.length === 0 && !loading && !error &&
-                <PanelEmptyState fullPage>{filtro === "todos" ? "No hay reservas ni cobros para mostrar." : "No hay turnos para el filtro seleccionado."}</PanelEmptyState>}
+                <PanelEmptyState fullPage>{filtroActivo === "todos" ? (principal ? "No hay próximos turnos ni cobros de hoy." : "No hay reservas ni cobros para mostrar.") : "No hay turnos para el filtro seleccionado."}</PanelEmptyState>}
             {historial ? <HistorialTurnos entradas={visible} renderEntrada={renderEntrada} /> : <>
-                {visible.length > 0 && <ul className="agenda-appointment-list">
-                    {visible.slice(0, 10).map(entry => renderEntrada(entry, true))}
+                {listaPrincipal.length > 0 && <ul className="agenda-appointment-list">
+                    {listaPrincipal.slice(0, 10).map(entry => renderEntrada(entry, true))}
                 </ul>}
-                <button type="button" className="svc-edit-button agenda-ver-historial" onClick={() => onHistorial(true)}>Ver historial de turnos</button>
+                {cobrosDeHoy.length > 0 && <section className="agenda-historial-dias" aria-label="Suscripciones cobradas hoy">
+                    <section>
+                        <h3>Suscripciones cobradas hoy</h3>
+                        <ul className="agenda-appointment-list">
+                            {cobrosDeHoy.map(entry => renderEntrada(entry, false))}
+                        </ul>
+                    </section>
+                </section>}
+                <button type="button" className="svc-edit-button agenda-ver-historial" onClick={() => cambiarHistorial(true)}>Ver historial de turnos</button>
             </>}
             {selectedPayment && <MembershipPaymentReview payment={selectedPayment} request={membership.request}
                 review={membership.review} onClose={() => selectPayment(null)} />}
