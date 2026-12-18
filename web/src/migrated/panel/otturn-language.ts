@@ -33,8 +33,20 @@ export function dateFromText(value: string, now = new Date()): string | undefine
   }
   return result.toISOString().slice(0,10)
 }
+export function isBookingDismissal(value: string): boolean {
+  const text = normalizeOtturn(value).replace(/[¡!¿?.,]/g," ").replace(/\s+/g," ").trim()
+  if (/\b(ponelo|ponela|mejor a|mejor para|en vez|en lugar)\b/.test(text)) return false
+  return /\b(?:no (?:lo |la |me lo |me la )?(?:agendes|agendes mas|reserves|hagas|confirmes|crees)|no (?:quiero|necesito) (?:agendar|reservar|el turno)|cancelar|cancela(?:lo|la)?|descarta(?:lo|la)?|dejalo|dejala)\b/.test(text) ||
+    /^(?:bueno |mejor )?no(?: (?:al final|gracias|mejor no|dejalo asi))?$/.test(text)
+}
 export function timeFromText(value: string): string | undefined {
   const text = normalizeOtturn(value)
+  const minutePhrase = text.match(/\b(?:a las?\s+)?(\d{1,2})\s+y\s+(\d{1,2})\s+minutos?\b/)
+  if (minutePhrase) {
+    let hour=Number(minutePhrase[1]), minute=Number(minutePhrase[2])
+    if (/de la (tarde|noche)/.test(text) && hour<12) hour+=12
+    if (hour<24 && minute<60) return String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0")
+  }
   const m = text.match(/\b(?:a las?\s+)?(\d{1,2})(?::([0-5]\d)\s*(?:hs?|horas)?|\s*(?:hs?|horas|de la (?:tarde|noche|manana)))\b/) ||
     text.match(/\ba las?\s+(\d{1,2})(?::([0-5]\d))?\b/)
   if (!m) return undefined
