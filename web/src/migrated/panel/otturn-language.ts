@@ -122,3 +122,29 @@ export function paymentFromText(value:string): OtturnPayment | undefined {
   }
   return Object.keys(payment).length?payment:undefined
 }
+
+export function bookingChoice(value:string):number|undefined {
+  const q=normalizeOtturn(value).trim().replace(/[.!¿?¡]/g,"")
+  const m=q.match(/^(?:(?:el|la|opcion|numero)\s+)?(\d{1,2})$/)
+  if(m)return Number(m[1])-1
+  const words:Record<string,number>={primero:0,primera:0,segundo:1,segunda:1,tercero:2,tercera:2}
+  return words[q.replace(/^(?:el|la)\s+/,"")]
+}
+export function relativeMinutes(value:string):number|undefined {
+  const q=normalizeOtturn(value)
+  const m=q.match(/\b(una?|media|\d{1,3}|dos|tres|cuatro|quince|treinta)\s+(horas?|minutos?)\s+(antes|despues|mas tarde|mas temprano)\b/)
+  if(!m)return undefined
+  const numbers:Record<string,number>={un:1,una:1,media:.5,dos:2,tres:3,cuatro:4,quince:15,treinta:30}
+  const amount=numbers[m[1]]??Number(m[1])
+  const minutes=amount*(m[2].startsWith("hora")?60:1)
+  if(!Number.isInteger(minutes)||minutes<=0||minutes>1440)return undefined
+  return /antes|temprano/.test(m[3])?-minutes:minutes
+}
+export function shiftBookingTime(date:string,time:string,minutes:number):{date:string;time:string}|undefined {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}/.test(time))return undefined
+  const value=new Date(date+"T"+time.slice(0,5)+":00Z")
+  if(!Number.isFinite(value.getTime()))return undefined
+  value.setUTCMinutes(value.getUTCMinutes()+minutes)
+  const iso=value.toISOString()
+  return {date:iso.slice(0,10),time:iso.slice(11,16)}
+}
