@@ -34,7 +34,12 @@ async function getJson(url:string,token:string) {
   if(!response.ok||data.success===false)throw Error(data.error||"No pude consultar los datos del negocio.")
   return data
 }
-export function PanelAssistant({baseUrl}:{baseUrl:string}) {
+export function PanelAssistant(props: {baseUrl:string}) {
+  if (!import.meta.env.DEV && import.meta.env.VITE_OTTURN_ENABLED !== "true") return null
+  return <OtturnChat {...props} />
+}
+
+function OtturnChat({baseUrl}:{baseUrl:string}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
  const [showAll,setShowAll]=useState(false)
@@ -211,7 +216,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
     if(clock){next.time=clock;next.offset=undefined}
     const offset=relativeMinutes(prompt)
     if(offset!==undefined){next.offset=offset;next.time=undefined;next.date=undefined}
-    const leading=prompt.match(/^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+me\s+(?:pidi[oó]|pide|cancel[oó]|solicit[oó])/iu)?.[1]
+    const leading=prompt.match(/^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+(?:me\s+(?:pidi[oó]|pide|cancel[oó]|solicit[oó])|necesita|quiere|prefiere)(?=\s+(?:(?:que\s+)?(?:pasar|mover|reprogramar|reagendar)|.*\bturno\b))/iu)?.[1]
     const named=prompt.match(/\b(?:turno de|turno para|reprograma(?:lo)? a)\s+([\p{L}]+(?:\s+[\p{L}]+)?)(?=\s+(?:para|el|a las|me|por|del|tambien|también|una?|media|\d+|dos|tres)\b|$)/iu)?.[1]
     if(!next.name){
       const candidate=leading||named?.replace(/\s+(?:tambien|también)$/i,"")||understanding?.client
