@@ -1,4 +1,5 @@
-import { ClienteManual, datosCliente, HorasManuales } from "./TurnoManualRapido"
+import { ClienteManual, datosCliente, HorasManuales, SugerenciasClienteManual, useSugerenciasClienteManual, type CampoClienteManual } from "./TurnoManualRapido"
+import type { ClienteAgenda } from "./cliente-agenda"
 import { manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
@@ -160,6 +161,11 @@ function AgendaPanel(props: any) {
     const [nuevoOk, setNuevoOk] = React.useState(false)
     const [contactoAbierto, setContactoAbierto] = useState(false)
     const contactoId = React.useId()
+    const nombreClienteId = React.useId()
+    const [campoCliente, setCampoCliente] = useState<CampoClienteManual | null>(null)
+    const clientesUrl = esEmpleado || !nuevo ? "" : baseUrl.replace(/\/+$/, "") + "/admin/clientes/" + encodeURIComponent(slugAgenda())
+
+
     const [gestionUrl, setGestionUrl] = useState("")
     const [linkCopiado, setLinkCopiado] = useState(false)
     const nuevoGuardandoRef = React.useRef(false)
@@ -656,6 +662,29 @@ function AgendaPanel(props: any) {
         }
     }, [baseUrl,branchAdmin])
 
+    const consultaCliente = (() => {
+        if (!nuevo || nuevo.clienteElegido || !campoCliente) return undefined
+        if (campoCliente === "telefono") {
+            const valor = contactoAbierto ? manualPhoneNumber(nuevo.telefono) : ""
+            return valor ? { campo: campoCliente, valor } : undefined
+        }
+        const valor = (campoCliente === "email" ? nuevo.email : nuevo.nombre).trim().toLowerCase()
+        if (campoCliente === "email") {
+            return contactoAbierto && permiteCorreo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor) ? { campo: campoCliente, valor } : undefined
+        }
+        return valor.length >= 2 ? { campo: campoCliente, valor } : undefined
+    })()
+    const sugerenciasCliente = useSugerenciasClienteManual(clientesUrl, clientesUrl ? tokenAgenda() : "", consultaCliente)
+
+    const seleccionarClienteManual = (cliente?: ClienteAgenda) => {
+        const datos = datosCliente(cliente)
+        setNuevo((actual: any) => actual ? { ...actual, ...datos } : actual)
+        setCampoCliente(null)
+        setNuevoError("")
+        if (datos.revisarTelefono) setContactoAbierto(true)
+        document.getElementById(nombreClienteId)?.focus({ preventScroll: true })
+    }
+
     const abrirNuevo = (fechaElegida?: string) => {
         if (dialogoNuevo.current?.open || (esEmpleado && !empleado.puedeCrear)) return
         setPermiteCorreo(null)
@@ -676,6 +705,7 @@ function AgendaPanel(props: any) {
         const guardado = borradorTurno.current
         const cliente = typeof props.registroRapido === "object" ? props.registroRapido : undefined
         const datos = guardado || datosCliente(cliente)
+        setCampoCliente(null)
         setContactoAbierto(Boolean(datos.revisarTelefono || (datos.telefono.digits && !manualPhoneNumber(datos.telefono))))
         setNuevo(guardado ? { ...guardado, fecha: fechaElegida || guardado.fecha } : {
             solicitud_id: crypto.randomUUID(),
@@ -1911,20 +1941,16 @@ function AgendaPanel(props: any) {
                             }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
                     </> : <>
                         <fieldset disabled={nuevoGuardando} className="agenda-manual-fields">
-                            <ClienteManual nombre={nuevo.nombre} elegido={nuevo.clienteElegido}
-                                opcional={permiteCorreo === true}
-                                url={esEmpleado ? "" : baseUrl.replace(/\/+$/, "") + "/admin/clientes/" + encodeURIComponent(slugAgenda())}
-                                token={tokenAgenda()}
+                            <ClienteManual id={nombreClienteId} nombre={nuevo.nombre} elegido={nuevo.clienteElegido}
+                                opcional={permiteCorreo === true} buscar={!!clientesUrl}
                                 onNombre={nombre => {
+                                    setCampoCliente("nombre")
                                     if (nuevo.clienteElegido) setNuevo({ ...nuevo, ...datosCliente(), nombre })
                                     else setCampoNuevo("nombre", nombre)
                                 }}
-                                onSeleccion={cliente => {
-                                    const datos = datosCliente(cliente)
-                                    setNuevo({ ...nuevo, ...datos })
-                                    if (datos.revisarTelefono) setContactoAbierto(true)
-                                    setNuevoError("")
-                                }} />
+                                onCambiar={() => seleccionarClienteManual()} />
+                            {consultaCliente?.campo === "nombre" &&
+                                <SugerenciasClienteManual {...sugerenciasCliente} onSeleccion={seleccionarClienteManual} />}
                             {nuevo.revisarTelefono && <small role="alert">Revisá el teléfono de la ficha. No se pudo completar automáticamente.</small>}
                             {!esEmpleado && equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
                                 Profesional
@@ -1995,13 +2021,25 @@ function AgendaPanel(props: any) {
                                     aria-hidden={!contactoAbierto} {...(!contactoAbierto ? { inert: "" } : {})}>
                                     <div className="manual-contact-clip">
                                         <div className="manual-contact-fields">
-                                            <ManualPhoneField value={nuevo.telefono} onChange={value => setNuevo({ ...nuevo, telefono:value, revisarTelefono:false })} />
+                                            <ManualPhoneField value={nuevo.telefono} onChange={value => {
+                                                setCampoCliente("telefono")
+                                                setCampoNuevo("telefono", value)
+                                                setNuevo((actual: any) => actual ? { ...actual, revisarTelefono:false, clienteElegido:false } : actual)
+                                            }} />
+                                            {consultaCliente?.campo === "telefono" &&
+                                                <SugerenciasClienteManual {...sugerenciasCliente} onSeleccion={seleccionarClienteManual} />}
                                             {permiteCorreo && <label style={AgendaPanel_labelStyle}>
                                                 Correo (opcional)
                                                 <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
                                                     onInvalid={() => setContactoAbierto(true)}
-                                                    onChange={event => setCampoNuevo("email", event.target.value)} />
+                                                    onChange={event => {
+                                                        setCampoCliente("email")
+                                                        setCampoNuevo("email", event.target.value)
+                                                        setNuevo((actual: any) => actual ? { ...actual, clienteElegido:false } : actual)
+                                                    }} />
                                             </label>}
+                                            {consultaCliente?.campo === "email" &&
+                                                <SugerenciasClienteManual {...sugerenciasCliente} onSeleccion={seleccionarClienteManual} />}
                                         </div>
                                     </div>
                                 </div>

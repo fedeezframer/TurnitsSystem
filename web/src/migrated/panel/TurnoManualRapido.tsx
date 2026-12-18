@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react"
+import { useEffect, useState } from "react"
 import { parsePhoneInput } from "../../shared/phone-policy.js"
 import { AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 import { emptyManualPhone, manualPhoneNumber } from "./TurnoManualTelefono"
@@ -17,60 +17,78 @@ export function datosCliente(c?: ClienteAgenda) {
     }
 }
 
-type ClienteProps = {
-    url: string
-    token: string
-    nombre: string
-    elegido: boolean
-    opcional: boolean
-    onNombre: (value: string) => void
-    onSeleccion: (cliente?: ClienteAgenda) => void
-}
+export type CampoClienteManual = "nombre" | "telefono" | "email"
+type Consulta = { campo: CampoClienteManual; valor: string }
+type ClientesCargados = { url: string; token: string; lista: ClienteAgenda[]; fallo?: boolean }
 
-export function ClienteManual({url, token, nombre, elegido, opcional, onNombre, onSeleccion}: ClienteProps) {
-    const id = useId()
-    const [lista, setLista] = useState<ClienteAgenda[] | null>(null)
-    const [fallo, setFallo] = useState(false)
-    const [activo, setActivo] = useState(false)
-    const buscar = !!url && !!token && activo && !elegido && nombre.trim().length >= 2
+export function useSugerenciasClienteManual(url: string, token: string, consulta?: Consulta) {
+    const [resultado, setResultado] = useState<ClientesCargados>()
+    const actual = resultado?.url === url && resultado?.token === token ? resultado : undefined
+    const buscar = Boolean(url && token && consulta?.valor)
     useEffect(() => {
-        if (!buscar || lista) return
+        if (!buscar || actual) return
         const controller = new AbortController()
-        setFallo(false)
         const timer = setTimeout(async () => {
             try {
                 const res = await fetch(url, { headers: { Authorization: "Bearer " + token }, cache:"no-store", signal:controller.signal })
                 const data = await res.json()
                 if (!res.ok || !Array.isArray(data.clientes)) throw Error()
-                if (!controller.signal.aborted) setLista(clientesVisibles(data.clientes, data.plan || data.config?.plan))
+                if (!controller.signal.aborted) setResultado({ url, token, lista: clientesVisibles(data.clientes, data.plan || data.config?.plan) })
             } catch {
-                if (!controller.signal.aborted) setFallo(true)
+                if (!controller.signal.aborted) setResultado({ url, token, lista: [], fallo: true })
             }
         }, 160)
         return () => { clearTimeout(timer); controller.abort() }
-    }, [buscar, url, token, lista])
-    const opciones = buscar ? lista?.filter(c => coincideCliente(c, nombre)).slice(0, 4) : []
-    return <div className="manual-person" onBlur={e => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setActivo(false)
-    }} onKeyDown={e => {
-        if (buscar && e.key === "Escape") { e.preventDefault(); setActivo(false) }
-    }}>
+    }, [buscar, url, token, actual])
+    const opciones = buscar && consulta && actual ? actual.lista.filter(cliente => {
+        if (consulta.campo === "telefono") {
+            return (cliente.telefono || "").replace(/\D/g, "").replace(/^00/, "") === consulta.valor
+        }
+        if (consulta.campo === "email") {
+            return (cliente.email || "").trim().toLowerCase() === consulta.valor
+        }
+        return coincideCliente(cliente, consulta.valor)
+    }).slice(0, 4) : []
+    return { opciones, fallo: buscar && !!actual?.fallo }
+}
+
+export function ClienteManual({id, nombre, elegido, opcional, buscar, onNombre, onCambiar}: {
+    id: string
+    nombre: string
+    elegido: boolean
+    opcional: boolean
+    buscar: boolean
+    onNombre: (value: string) => void
+    onCambiar: () => void
+}) {
+    return <div className="manual-person">
         <label htmlFor={id} style={AgendaPanel_labelStyle}>{opcional ? "Nombre (opcional)" : "Nombre"}</label>
         <input id={id} type="text" autoComplete="off" required={!opcional} maxLength={80}
-            style={AgendaPanel_inputStyle} value={nombre} placeholder={url ? "Escribí un nombre o buscá por teléfono" : "Nombre del cliente"}
-            onFocus={() => setActivo(true)}
-            onChange={e => { setActivo(true); onNombre(e.target.value) }} />
-        {elegido && <div className="manual-chosen"><span>Cliente seleccionado</span>
-            <button type="button" onClick={() => { onSeleccion(); document.getElementById(id)?.focus() }}>Cambiar</button></div>}
-        {buscar && fallo && <small>No se pudo consultar Clientes. Podés completar los datos a mano.</small>}
-        {buscar && !lista && !fallo && <small role="status">Buscando clientes…</small>}
-        {!!opciones?.length && <div className="manual-matches" role="group" aria-label="Clientes encontrados">
-            {opciones.map(c => <button key={c.bookingId} type="button" onMouseDown={e => e.preventDefault()}
-                onClick={() => { setActivo(false); onSeleccion(c) }}>
-                <strong>{nombreCliente(c) || "Sin nombre"}</strong>
-                <small>{c.telefono || c.email || (c.turnos === 1 ? "1 reserva" : c.turnos + " reservas")}</small>
-            </button>)}
-        </div>}
+            style={AgendaPanel_inputStyle} value={nombre} placeholder={buscar ? "Escribí un nombre o buscá por teléfono" : "Nombre del cliente"}
+            onChange={e => onNombre(e.target.value)} />
+        {elegido && <div className="manual-chosen"><span role="status">Cliente seleccionado</span>
+            <button type="button" onClick={onCambiar}>Cambiar</button></div>}
+    </div>
+}
+
+export function SugerenciasClienteManual({ opciones, fallo, onSeleccion }: {
+    opciones: ClienteAgenda[]
+    fallo: boolean
+    onSeleccion: (cliente: ClienteAgenda) => void
+}) {
+    if (fallo) return <small className="manual-link-note">No se pudo consultar Clientes. Podés completar los datos a mano.</small>
+    if (!opciones.length) return null
+    return <div className="manual-matches" role="group" aria-label="Sugerencias de clientes">
+        {opciones.length > 1 && <p>¿Cuál es tu cliente?</p>}
+        {opciones.map(cliente => {
+            const nombre = nombreCliente(cliente)
+            const titulo = opciones.length === 1 ? (nombre ? `¿Es ${nombre} tu cliente?` : "¿Es este tu cliente?") : nombre || "Cliente sin nombre"
+            return <button key={cliente.bookingId} type="button" onClick={() => onSeleccion(cliente)}>
+                <span className="manual-match-copy"><strong>{titulo}</strong>
+                    <small>{cliente.telefono || cliente.email || (cliente.turnos === 1 ? "1 reserva" : cliente.turnos + " reservas")}</small></span>
+                <span className="manual-match-action" aria-hidden="true">Elegir</span>
+            </button>
+        })}
     </div>
 }
 
