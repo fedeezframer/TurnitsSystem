@@ -60,18 +60,37 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=normalize(prompt)
+  const phoneOnlyInput=/^[+\d\s().-]+$/.test(prompt)&&prompt.replace(/\D/g,"").length>=7
+  let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;reply?:string|null}|null=null
+  if(!phoneOnlyInput){
+   setBusy(true)
+   try {
+    const response=await fetch(api+"/otturn/comprender",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+      signal:AbortSignal.timeout(95000),body:JSON.stringify({mensaje:prompt,contexto:{active:!!draft.active,awaiting:draft.awaitingClient?"client":draft.active&&!draft.service?"service":null,
+        client:draft.client?.nombre,service:draft.service?.nombre,date:draft.date,time:draft.time}})})
+    if(!response.ok)throw Error("IA no disponible")
+    const data=await response.json();understanding=data.understanding||null
+   }catch{say("La IA local está temporalmente desconectada. Voy a intentar interpretar los datos básicos.")}
+   finally{setBusy(false)}
+  }
   const greeting=q.replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
-  if(/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|hola+ como andas|hola+ como estas|como andas|como estas|gracias)$/.test(greeting)){
+  const clearGreeting=/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|hola+ otturn como estas|hola+ como andas|hola+ como estas|como andas|como estas|gracias)$/.test(greeting)
+  const explicitBooking=/\b(agendame|agendar|agenda|turno|turnos|reservar|reservame|reserva)\b/.test(q)
+  if(clearGreeting || (understanding?.intent==="greeting"&&!explicitBooking)){
     say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return
   }
-  if(/\b(cancelar|cancela|cancelalo|empezar de nuevo)\b/.test(q)){setDraft({});say("Listo, descarté la preparación del turno.");return}
-  const bookingIntent=/\b(agendame|agendar|agenda|turno|turnos|reservar|reservame|reserva)\b/.test(q)
-  if(!draft.active&&!bookingIntent){say("Puedo ayudarte a preparar un turno. Decime para quién y qué servicio necesita.");return}
+  if(/\b(cancelar|cancela|cancelalo|empezar de nuevo)\b/.test(q) || (understanding?.intent==="cancel" && /cancel|descart/.test(q))){
+    setDraft({});say("Listo, descarté la preparación del turno.");return
+  }
+  const bookingIntent=explicitBooking||understanding?.intent==="booking"
+  if(!draft.active&&!bookingIntent){
+    say(understanding?.reply && ["help","other"].includes(understanding.intent)?understanding.reply:"Puedo ayudarte a preparar un turno. Decime para quién y qué servicio necesita.");return
+  }
   setBusy(true)
   try {
    const next:Draft={...draft,active:true}
-   const day=dateFromText(prompt);if(day){next.date=day;next.options=undefined}
-   const clock=timeFromText(prompt);if(clock)next.time=clock
+   const day=dateFromText(prompt)|| (understanding?.date?dateFromText(understanding.date):undefined);if(day){next.date=day;next.options=undefined}
+   const clock=timeFromText(prompt)|| (understanding?.time?timeFromText(understanding.time):undefined);if(clock)next.time=clock
    const [serviceData,clientData]=await Promise.all([
     getJson(api+"/servicios/"+encodeURIComponent(slug),token),
     getJson(api+"/admin/clientes/"+encodeURIComponent(slug),token)
@@ -83,6 +102,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
      const longest=Math.max(...serviceMatches.map(s=>s.nombre.length))
      serviceMatches=serviceMatches.filter(s=>s.nombre.length===longest)
    }
+   if(!serviceMatches.length&&understanding?.service)serviceMatches=services.filter(s=>containsName(s.nombre,understanding!.service!))
    if(!serviceMatches.length){
      const phrase=q.match(/(?:\b(?:un|una|servicio de)\s+)(.+?)(?=\s+(?:para|el|este|esta|a las)\b|[,.!?]|$)/)?.[1]?.trim()
      const short=phrase||(!next.awaitingClient&&!bookingIntent&&q.split(/\s+/).length<=4?q.trim():"")
@@ -97,7 +117,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
      if(found.length===1){next.client=found[0];next.candidates=undefined;next.awaitingClient=false}
      else {setDraft(next);say("Ese teléfono no identifica a un cliente de la lista. Podés indicar su nombre completo.");return}
    } else if(!phoneOnly) {
-     const replyName=next.awaitingClient?nameFromReply(prompt):undefined
+     const replyName=understanding?.client?nameFromReply(understanding.client):next.awaitingClient?nameFromReply(prompt):undefined
      const matches=clients.filter(c=>{
        const full=[c.nombre,c.apellido].filter(Boolean).join(" ")
        return containsName(prompt,full) || (!!replyName && (normalize(full)===normalize(replyName) || normalize(c.nombre)===normalize(replyName)))
