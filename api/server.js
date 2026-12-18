@@ -1069,7 +1069,7 @@ async function requireAuth(req, res, next) {
 // COMISIONES TURNITS — saldo mensual por efectivo / transferencia
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
-if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false}) });
+if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false}) });
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug,sedesParaHorarios:sucursalesApp.sedesParaHorarios});
 allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
 registerAccountPasswordCode({ app, db: supabase, requireAuth, limiter: limiterAuth, bcrypt, rounds: BCRYPT_ROUNDS, validatePassword, passwordError: PASSWORD_ERROR });
@@ -2928,6 +2928,49 @@ app.get('/promociones/:slug',limiterBooking,promocionesAsync(async(req,res)=>{
   }
   res.json({success:true,promociones});
 }));
+
+async function findOtturnBookings(req, name) {
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
+  const {data,error}=await branchPanel.from(req,"turnos")
+    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,estado")
+    .eq("slug",req.auth.slug).in("estado",["confirmado","pendiente"])
+    .gte("fecha",today).ilike("nombre","%"+name+"%")
+    .order("fecha").order("hora").limit(20);
+  if(error)throw error;
+  return (data||[]).filter(t=>horarioDeReprogramacionVigente(t.fecha,t.hora));
+}
+async function moveOtturnBooking(req, input, apply=false) {
+  const {id,fecha,hora,originalFecha,originalHora}=input;
+  if(!UUID_REGEX.test(String(id))||!esFechaAgenda(fecha)||!HORA_REGEX.test(String(hora)))
+    return {error:"Fecha u horario inválido.",status:400};
+  const slug=req.auth.slug;
+  const {data:t,error}=await branchPanel.from(req,"turnos")
+    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,estado,email")
+    .eq("slug",slug).eq("id",id).maybeSingle();
+  if(error)throw error;
+  if(!t||!["confirmado","pendiente"].includes(t.estado)||!horarioDeReprogramacionVigente(t.fecha,t.hora))
+    return {error:"El turno ya no está vigente.",status:409};
+  if(apply&&(t.fecha!==originalFecha||String(t.hora).slice(0,5)!==originalHora))
+    return {error:"El turno cambió. Prepará la reprogramación de nuevo.",status:409};
+  if(t.fecha===fecha&&String(t.hora).slice(0,5)===hora)
+    return {error:"Ese ya es el horario del turno.",status:409};
+  let result,status=200;
+  await slotsDisponiblesHandler({params:{slug},query:{fecha,servicio_id:t.servicio_id,equipo_id:t.equipo_id||""},path:"/otturn/horarios/"+slug},
+    {status(n){status=n;return this},json(v){result=v;return this}});
+  if(status!==200||!result?.success||!result.slots?.some(s=>s.hora===hora&&!s.lleno&&s.disponibles>0))
+    return {error:"Ese horario no está disponible para el turno.",status:409};
+  if(apply){
+    const {data:updated,error:writeError}=await branchPanel.from(req,"turnos").update({fecha,hora})
+      .eq("slug",slug).eq("id",id).eq("fecha",t.fecha).eq("hora",t.hora).eq("estado",t.estado).select("id").maybeSingle();
+    if(writeError)throw writeError;
+    if(!updated)return {error:"El turno cambió. Revisalo antes de reintentar.",status:409};
+    invalidateCache(slug);
+    if(emailEnabled&&t.email)sendNotificationEmail({action:"reprogramacionAprobada",emailCliente:t.email,nombreCliente:t.nombre,
+      fechaNueva:fecha+" "+hora,servicio:t.servicio_nombre||"",slug}).catch(()=>{});
+  }
+  return {turno:{id:t.id,nombre:t.nombre,apellido:t.apellido,servicio_nombre:t.servicio_nombre,
+    originalFecha:t.fecha,originalHora:String(t.hora).slice(0,5),fecha,hora}};
+}
 
 const slotsDisponiblesHandler = async (req, res) => {
   try {
