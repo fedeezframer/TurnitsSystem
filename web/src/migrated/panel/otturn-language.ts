@@ -47,3 +47,15 @@ export function containsName(text: string, name: string) {
   const escaped = normalizeOtturn(name).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g,"\\s+")
   return !!escaped && new RegExp("(^|[^a-z0-9])"+escaped+"(?=$|[^a-z0-9])").test(normalizeOtturn(text))
 }
+
+export function nameFromReply(value: string): string | undefined {
+  const cleaned = value.trim().replace(/[¡!¿?.,]+$/g, "").trim()
+    .replace(/^(?:se llama|a nombre de|el nombre es|la nombre es|de|para)\s+/i, "")
+    .replace(/\s+se llama$/i, "").trim()
+  const normalized = normalizeOtturn(cleaned)
+  if (!cleaned || cleaned.length > 80 || !/^[\p{L}][\p{L}\s'’-]*$/u.test(cleaned) ||
+      cleaned.split(/\s+/).length > 4 ||
+      /\b(hola|otturn|turno|turnos|domingo|lunes|martes|miercoles|jueves|viernes|sabado|hoy|manana|cancelar|agendar|quiero|necesito|como|que|por|favor)\b/.test(normalized))
+    return undefined
+  return cleaned
+}
