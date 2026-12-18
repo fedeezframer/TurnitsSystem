@@ -22,7 +22,7 @@ function clarificationFor(message) {
     return "¿De qué servicio hablás? Si querés cambiarlo, pasame también el nuevo precio o la duración en minutos.";
   if (/\b(?:reserva|reservar|turno|agendar|reprogramar)\b/.test(text))
     return "¿Querés crear un turno o mover uno existente? Decime para quién y qué día y horario te sirven.";
-  return "¿Qué querés hacer en el panel? Podés decirme qué querés cambiar y sobre qué servicio, turno o persona.";
+  return "No entendí bien qué querés hacer. ¿Me lo podés decir de otra forma? Por ejemplo, «mové el turno de Pipi a las 19».";
 }
 
 export function parseOtturnMessage(message, services) {
@@ -158,7 +158,9 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     const clarification = clarificationFor(message);
     try {
       const understanding=await understandRemote(message.replace(/\d{7,15}/g,"[teléfono]"),context);
-      if (understanding.intent === "other") understanding.reply = clarification;
+      if (["other", "clarify"].includes(understanding.intent)) understanding.reply = clarification;
+      if (understanding.intent === "unsupported")
+        understanding.reply = "Esa acción todavía no la puedo hacer desde el chat.";
       return res.json({success:true,understanding});
     } catch { return fail(res,503,`No pude interpretar el mensaje en este momento. ${clarification}`); }
   });
