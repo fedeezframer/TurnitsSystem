@@ -6,14 +6,14 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
-type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null}
+type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null;equipo_nombre?:string|null}
 type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
 type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
 
@@ -235,7 +235,7 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
     const next:MoveDraft={...move,active:true,token:undefined,summary:undefined}
     const choice=move.bookings&&!move.selected?bookingChoice(prompt):undefined
     const sameDay=/\b(?:ese dia|mismo dia|misma fecha)\b/.test(q)
-    const day=choice===undefined&&!sameDay?dateFromText(q.replace(/\b(?:de la|por la|a la) manana\b/g,"")):undefined
+    const day=choice===undefined?moveDestinationDate(prompt):undefined
     if(sameDay)next.date=undefined
     else if(day)next.date=day
     const offset=relativeMinutes(prompt)
@@ -265,13 +265,21 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
       if(!next.bookings){
         const data=await getJson(api+"/otturn/turnos?"+new URLSearchParams({nombre:next.name}),token)
         next.bookings=data.turnos||[]
+        const past=data.turnoNoVigente
+        if(!next.bookings?.length && past){
+          setMove({})
+          const date=past.fecha.split("-").reverse().join("/")
+          const status=past.estado==="cancelado"?"figura cancelado":past.estado==="completado"?"figura completado":past.estado==="no_asistio"?"figura como ausencia":"ya pasó"
+          say("Encontré el turno de "+next.name+" del "+date+" a las "+past.hora+", pero "+status+". No hay un turno vigente con ese nombre para mover.")
+          return
+        }
       }
-      if(!next.bookings?.length){setMove({...next,name:undefined,bookings:undefined});say("No encontré turnos vigentes para "+next.name+". ¿Me indicás el nombre completo?");return}
+      if(!next.bookings?.length){setMove({...next,name:undefined,bookings:undefined});say("No encontré turnos vigentes para "+next.name+". ¿Con qué nombre o apellido figura en la Agenda?");return}
       if(!next.selected){
         const index=next.bookings.length===1?0:choice
         if(index!==undefined&&Number.isInteger(index)&&index>=0&&index<next.bookings.length)next.selected=next.bookings[index]
         else{
-          setMove(next);say("Encontré varios turnos. Elegí el número:\n"+next.bookings.map((t,i)=>(i+1)+". "+t.nombre+" · "+t.servicio_nombre+" · "+t.fecha+" "+t.hora.slice(0,5)).join("\n"));return
+          setMove(next);say("Encontré varios turnos. Elegí el número:\n"+next.bookings.map((t,i)=>(i+1)+". "+[t.nombre,t.apellido].filter(Boolean).join(" ")+" · "+t.servicio_nombre+" · "+t.fecha+" "+t.hora.slice(0,5)+(t.equipo_nombre?" · "+t.equipo_nombre:"")).join("\n"));return
         }
       }
       if(next.offset!==undefined&&!next.time){
@@ -426,7 +434,7 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
   setBusy(true)
   try {
    const choice=draft.options?.find(s=>s.hora===draft.time)
-   const response=await fetch(api+"/admin/turnos/manual",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({slug,solicitud_id:crypto.randomUUID(),nombre:[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" "),telefono:draft.client.telefono||"",email:draft.client.email||"",fecha:draft.date,hora:draft.time,servicio_id:draft.service.id,equipo_id:choice?.equipo_id||null,medio_cobro:draft.payment?.method||"none",sena_centavos:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.cents:undefined,tipo_pago_manual:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.kind:undefined})})
+   const response=await fetch(api+"/admin/turnos/manual",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({slug,solicitud_id:crypto.randomUUID(),nombre:draft.client.nombre,apellido:draft.client.apellido||undefined,telefono:draft.client.telefono||"",email:draft.client.email||"",fecha:draft.date,hora:draft.time,servicio_id:draft.service.id,equipo_id:choice?.equipo_id||null,medio_cobro:draft.payment?.method||"none",sena_centavos:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.cents:undefined,tipo_pago_manual:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.kind:undefined})})
    const data=await response.json()
    if(!response.ok||!data.success)throw Error(data.error||"No pude crear el turno.")
    say("Turno creado para "+[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")+" · "+draft.date+" · "+draft.time+".")
