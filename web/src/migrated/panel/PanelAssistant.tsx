@@ -3,14 +3,14 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
-type Draft = { showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
+type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
 
 function OtturnMark({thinking=false}:{thinking?:boolean}) {
  return <svg className={"otturn-mark"+(thinking?" is-thinking":"")} viewBox="0 0 48 48" aria-hidden="true">
@@ -77,7 +77,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   const q=normalize(prompt)
   if(draft.active && isBookingDismissal(prompt)){setDraft({});say("Listo, descarté la preparación. No agendé ningún turno nuevo.");return}
   const phoneOnlyInput=/^[+\d\s().-]+$/.test(prompt)&&prompt.replace(/\D/g,"").length>=7
-  let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;reply?:string|null}|null=null
+  let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;payment?:string|null;reply?:string|null}|null=null
   if(!phoneOnlyInput){
    setBusy(true)
    try {
@@ -95,7 +95,8 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   if(clearGreeting || (understanding?.intent==="greeting"&&!explicitBooking)){
     say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return
   }
-  if(/\b(cancelar|cancela|cancelalo|empezar de nuevo)\b/.test(q) || (understanding?.intent==="cancel" && /cancel|descart/.test(q))){
+  if(/\b(cancelar|cancela|cancelalo|cancelo|empezar de nuevo)\b/.test(q) || (understanding?.intent==="cancel" && /cancel|descart/.test(q))){
+    if(!draft.active){say("¿Querés cancelar un turno ya agendado? Para evitar cancelar uno equivocado, revisalo en la Agenda.");return}
     setDraft({});say("Listo, descarté la preparación del turno.");return
   }
   const bookingIntent=explicitBooking||understanding?.intent==="booking"
@@ -118,6 +119,12 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   setBusy(true)
   try {
    const next:Draft={...draft,active:true,showOptions:false}
+   const payment=paymentFromText(prompt) || (understanding?.payment?paymentFromText(understanding.payment):undefined) || (next.payment && /^(?:\$\s*)?\d[\d.,]*(?:\s*pesos)?$/.test(q)?paymentFromText("otro importe "+prompt+" pesos"):undefined)
+   if(payment){
+     next.payment=payment.method==="none"?payment:{...next.payment,...payment}
+     if(!next.payment.kind && payment.method && /\b(pago|pago en|cobro|cobre)\b/.test(q))next.payment.kind="total"
+     if(payment.kind==="total")delete next.payment.cents
+   }
    if(/\b(ultimo|ultima|mas tarde|final del dia)\b/.test(q)&&/horario|hora|turno|disponible|tarde/.test(q))next.preferLatest=true
    const day=dateFromText(prompt)|| (understanding?.date?dateFromText(understanding.date):undefined);if(day){if(day!==next.date)next.time=undefined;next.date=day;next.options=undefined}
    const clock=timeFromText(prompt)|| (understanding?.time?timeFromText(understanding.time):undefined)
@@ -174,6 +181,9 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
      next.showOptions=!!next.options?.length;setDraft(next)
      say(next.options?.length?"Te sugiero estos horarios para "+next.service.nombre+" el "+next.date+(next.options.some(s=>s.demanda_historica!==null)?", según la demanda reciente.":", según la disponibilidad actual."):"No hay horarios libres para esa fecha. ¿Probamos otro día?");return
    }
+   if(next.payment && next.payment.method!=="none" && (!next.payment.method || !next.payment.kind || ((next.payment.kind==="sena"||next.payment.kind==="otro")&&!next.payment.cents))){
+     setDraft(next);say(!next.payment.method?"¿Fue en efectivo o por transferencia?":!next.payment.kind?"¿Pagó el total, una seña o un importe parcial?":"¿Qué importe pagó?");return
+   }
    setDraft(next)
    say("Revisá la propuesta y confirmala cuando esté correcta.")
   }catch(error){say(error instanceof Error?error.message:"No pude preparar la acción.")}
@@ -196,7 +206,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   setBusy(true)
   try {
    const choice=draft.options?.find(s=>s.hora===draft.time)
-   const response=await fetch(api+"/admin/turnos/manual",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({slug,solicitud_id:crypto.randomUUID(),nombre:[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" "),telefono:draft.client.telefono||"",email:draft.client.email||"",fecha:draft.date,hora:draft.time,servicio_id:draft.service.id,equipo_id:choice?.equipo_id||null,medio_cobro:"none"})})
+   const response=await fetch(api+"/admin/turnos/manual",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({slug,solicitud_id:crypto.randomUUID(),nombre:[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" "),telefono:draft.client.telefono||"",email:draft.client.email||"",fecha:draft.date,hora:draft.time,servicio_id:draft.service.id,equipo_id:choice?.equipo_id||null,medio_cobro:draft.payment?.method||"none",sena_centavos:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.cents:undefined,tipo_pago_manual:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.kind:undefined})})
    const data=await response.json()
    if(!response.ok||!data.success)throw Error(data.error||"No pude crear el turno.")
    say("Turno creado para "+[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")+" · "+draft.date+" · "+draft.time+".")
@@ -204,7 +214,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   }catch(error){say(error instanceof Error?error.message:"No se pudo crear el turno.")}
   finally{setBusy(false)}
  }
- const submit=async()=>{const value=normalize(text);if(value==="confirmar"&&draft.client&&draft.service&&draft.time){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
+ const submit=async()=>{const value=normalize(text);if(value==="confirmar"&&draft.client&&draft.service&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method&&(draft.payment.kind==="total"||!!draft.payment.cents)))){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
  return <div className={"panel-assistant"+(open?" is-open":"")+(closing?" is-closing":"")}>
   {mounted&&<div className={"panel-assistant-expansion"+(closing?" is-closing":"")} aria-hidden="true" />}
   {mounted&&<section className={"panel-assistant-window"+(closing?" is-closing":"")} aria-label="Asistente de Turnits">
@@ -222,8 +232,9 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
-    {draft.client&&draft.service&&draft.date&&draft.time&&<div className="panel-assistant-confirm">
+    {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<div className="panel-assistant-confirm">
       <strong>{draft.client.nombre} {draft.client.apellido||""}</strong><span>{draft.service.nombre} · {draft.date} · {draft.time}</span>
+      <span>{draft.payment?.method&&draft.payment.method!=="none"?`${draft.payment.kind==="sena"?"Seña":draft.payment.kind==="otro"?"Pago parcial":"Pago total"} · ${draft.payment.method} ${draft.payment.cents?"· $"+(draft.payment.cents/100).toLocaleString("es-AR"):""}`:"Sin cobro registrado"}</span>
       <button disabled={busy} onClick={confirm}>{busy?"Agendando…":"Confirmar y agendar"}</button>
     </div>}
    </div>
