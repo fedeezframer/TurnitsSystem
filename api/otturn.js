@@ -1,6 +1,30 @@
 import { understandRemote, interpretRemote as interpretWithModel } from "./otturn-bridge.js";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 
+function normalizeMessage(text) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function readSmallTalk(message) {
+  const text = normalizeMessage(message).replace(/[¡!¿?.,]/g, " ").trim().replace(/\s+/g, " ");
+  if (/^(?:(?:h+o+l+a+|ola+)(?: otturn)?(?: (?:como andas|como estas|que tal|buen dia))?|como andas|como estas|que tal|buen(?:os)? dias?|buenas(?: tardes| noches)?)$/.test(text))
+    return { intent: "greeting", reply: "¡Hola! ¿En qué te ayudo?" };
+  if (/^(?:(?:muchas )?gracias+|grasia+s|genial|perfecto|buenisimo)$/.test(text))
+    return { intent: "other", reply: "¡De nada! Si necesitás algo más, decime." };
+  if (/^(?:ayuda|help|que podes hacer|en que me podes ayudar)$/.test(text))
+    return { intent: "help", reply: "Puedo ayudarte con turnos y con el precio o la duración de tus servicios. ¿Qué querés hacer?" };
+  return null;
+}
+
+function clarificationFor(message) {
+  const text = normalizeMessage(message);
+  if (/\b(?:precio|valor|duracion|minutos|cuesta|dura)\b/.test(text))
+    return "¿De qué servicio hablás? Si querés cambiarlo, pasame también el nuevo precio o la duración en minutos.";
+  if (/\b(?:reserva|reservar|turno|agendar|reprogramar)\b/.test(text))
+    return "¿Querés crear un turno o mover uno existente? Decime para quién y qué día y horario te sirven.";
+  return "¿Qué querés hacer en el panel? Podés decirme qué querés cambiar y sobre qué servicio, turno o persona.";
+}
+
 export function parseOtturnMessage(message, services) {
   const text = String(message || "").trim();
   if (!text || text.length > 500) return { kind: "help" };
@@ -129,27 +153,31 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     const short=v=>typeof v==="string"?v.slice(0,100).replace(/\d{7,15}/g,"[teléfono]"):null;
     const context={active:raw.active===true,awaiting:short(raw.awaiting),client:short(raw.client),
       service:short(raw.service),date:short(raw.date),time:short(raw.time)};
+    const smallTalk = !context.active && !context.awaiting && readSmallTalk(message);
+    if (smallTalk) return res.json({ success: true, understanding: smallTalk });
+    const clarification = clarificationFor(message);
     try {
       const understanding=await understandRemote(message.replace(/\d{7,15}/g,"[teléfono]"),context);
+      if (understanding.intent === "other") understanding.reply = clarification;
       return res.json({success:true,understanding});
-    } catch { return fail(res,503,"La IA local no está disponible en este momento."); }
+    } catch { return fail(res,503,`No pude interpretar el mensaje en este momento. ${clarification}`); }
   });
   app.post("/otturn/mensaje", limiter, requireAuth, ownerOnly, async (req, res) => {
     try {
       const message = typeof req.body?.mensaje === "string" ? req.body.mensaje.trim() : "";
       if (!message || message.length > 500) return fail(res, 400, "Mensaje inválido.");
-      const greeting = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[¡!¿?.,]/g, " ").trim().replace(/\s+/g, " ");
-      if (/^(hola( otturn)?( (como andas|como estas|que tal|buen dia))?|como andas|como estas|que tal|buen dia|buenas|gracias|muchas gracias)$/.test(greeting))
-        return res.json({ success: true, kind: "answer", answer: greeting.includes("gracias") ? "¡De nada! ¿Te ayudo con algo más?" : "¡Hola! Todo bien 😊 ¿En qué te ayudo?" });
+      const smallTalk = readSmallTalk(message);
+      if (smallTalk) return res.json({ success: true, kind: "answer", answer: smallTalk.reply });
       const services = await read(req.auth.slug);
       let intent = parseOtturnMessage(message, services);
       if (intent.kind === "clarify" || intent.kind === "help") {
-        try { intent = await interpretWithModel(message, services) || intent; } catch { return fail(res, 503, "El asistente está temporalmente ocupado. Intentá nuevamente."); }
+        try { intent = await interpretWithModel(message, services) || intent; } catch { intent = { kind: "clarify" }; }
       }
       if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: /[$€]|\b(?:ARS|USD)\s*\d/i.test(intent.answer) ? "Para consultar un precio, indicame el servicio que querés revisar." : intent.answer });
       if (intent.kind === "list") return res.json({ success: true, kind: "list", services });
       if (intent.kind === "read") return res.json({ success: true, kind: "read", service: services.find(s => s.id === intent.id) });
-      if (intent.kind !== "propose") return res.json({ success: true, kind: intent.kind });
+      if (intent.kind !== "propose")
+        return res.json({ success: true, kind: "answer", answer: clarificationFor(message) });
       if (intent.field === "precio" && await isQuoteMode(req.auth.slug))
         return fail(res, 400, "Este negocio trabaja con presupuestos. Editá el precio desde el panel correspondiente.");
       const service = services.find(s => s.id === intent.id);
