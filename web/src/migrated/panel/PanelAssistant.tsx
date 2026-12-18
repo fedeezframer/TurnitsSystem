@@ -403,7 +403,7 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
    <div className="panel-assistant-messages" ref={list} aria-live="polite">
     {messages.map((m,i)=><React.Fragment key={i}><p className={"panel-assistant-message "+m.role}>{m.text}</p>
       {m.proposal&&<div className="panel-assistant-confirm"><strong>{m.proposal.name}</strong><span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
-       <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button><button disabled={busy} onClick={()=>setMessages(ms=>ms.map((x,j)=>j===i?{role:"assistant",text:"Cambio descartado."}:x))}>Descartar</button></div>}
+       <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button></div>}
      </React.Fragment>)}
     <AnimatePresence>
      {busy&&<motion.div key="thinking" className="otturn-thinking" role="status" aria-label="Otturn está pensando" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}}><OtturnMark thinking/><span>Otturn está pensando</span><span className="otturn-thinking-dots">…</span></motion.div>}
@@ -416,9 +416,9 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
     {action && <div className="panel-assistant-confirm">
      {action.review && <><strong>{action.review.title}</strong>
       <button disabled={busy} onClick={()=>void applyAction()}>Confirmar cambio</button></>}
-     <button disabled={busy} onClick={()=>{setAction(undefined);say("Descarté el cambio.")}}>Descartar</button>
+     
     </div>}
-    {move.token&&<div className="panel-assistant-confirm"><strong>Reprogramar turno</strong><span>{move.summary}</span><button disabled={busy} onClick={()=>void confirmMove()}>Confirmar reprogramación</button><button disabled={busy} onClick={()=>{setMove({});say("Cambio descartado. El turno original sigue igual.")}}>Descartar</button></div>}
+    {move.token&&<div className="panel-assistant-confirm"><strong>Reprogramar turno</strong><span>{move.summary}</span><button disabled={busy} onClick={()=>void confirmMove()}>Confirmar reprogramación</button></div>}
     {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<div className="panel-assistant-confirm">
       <strong>{draft.client.nombre} {draft.client.apellido||""}</strong><span>{draft.service.nombre} · {draft.date} · {draft.time}</span>
       <span>{draft.payment?.method&&draft.payment.method!=="none"?`${draft.payment.kind==="sena"?"Seña":draft.payment.kind==="otro"?"Pago parcial":"Pago total"} · ${draft.payment.method} ${draft.payment.cents?"· $"+(draft.payment.cents/100).toLocaleString("es-AR"):""}`:"Sin cobro registrado"}</span>
