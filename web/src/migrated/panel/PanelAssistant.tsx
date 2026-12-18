@@ -70,6 +70,13 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  const slug=MenuFooter_getSlug(),token=MenuFooter_getToken(),api=baseUrl.replace(/\/+$/,"")
  useEffect(()=>{if(open)list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"})},[messages,open])
  const say=(value:string)=>setMessages(items=>[...items,{role:"assistant",text:value}])
+ const resolveDeposit=async(payment:OtturnPayment,service:Service,team?:string|null):Promise<OtturnPayment>=>{
+  if(payment.kind!=="sena" || (payment.cents && !payment.configured))return payment
+  const params=new URLSearchParams({servicio_id:service.id})
+  if(team)params.set("equipo_id",team)
+  const data=await getJson(api+"/otturn/sena?"+params,token)
+  return data.cents===data.totalCents?{...payment,kind:"total",cents:undefined,configured:true}:{...payment,cents:data.cents,configured:true}
+ }
  const send=async()=>{
   const prompt=text.trim()
   if(!prompt||busy)return
@@ -123,7 +130,8 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    if(payment){
      next.payment=payment.method==="none"?payment:{...next.payment,...payment}
      if(!next.payment.kind && payment.method && /\b(pago|pago en|cobro|cobre)\b/.test(q))next.payment.kind="total"
-     if(payment.kind==="total")delete next.payment.cents
+     if(payment.cents)next.payment.configured=false
+     if(payment.kind==="total"){delete next.payment.cents;delete next.payment.configured}
    }
    if(/\b(ultimo|ultima|mas tarde|final del dia)\b/.test(q)&&/horario|hora|turno|disponible|tarde/.test(q))next.preferLatest=true
    const day=dateFromText(prompt)|| (understanding?.date?dateFromText(understanding.date):undefined);if(day){if(day!==next.date)next.time=undefined;next.date=day;next.options=undefined}
@@ -181,6 +189,10 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
      next.showOptions=!!next.options?.length;setDraft(next)
      say(next.options?.length?"Te sugiero estos horarios para "+next.service.nombre+" el "+next.date+(next.options.some(s=>s.demanda_historica!==null)?", según la demanda reciente.":", según la disponibilidad actual."):"No hay horarios libres para esa fecha. ¿Probamos otro día?");return
    }
+   if(next.payment?.kind==="sena" && next.time){
+     const team=next.options?.find(s=>s.hora===next.time)?.equipo_id
+     next.payment=await resolveDeposit(next.payment,next.service,team)
+   }
    if(next.payment && next.payment.method!=="none" && (!next.payment.method || !next.payment.kind || ((next.payment.kind==="sena"||next.payment.kind==="otro")&&!next.payment.cents))){
      setDraft(next);say(!next.payment.method?"¿Fue en efectivo o por transferencia?":!next.payment.kind?"¿Pagó el total, una seña o un importe parcial?":"¿Qué importe pagó?");return
    }
@@ -200,7 +212,16 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
  }
  const hasHistory=!!draft.options?.some(s=>s.demanda_historica!==null)
  const recommended=[...(draft.options||[])].sort((a,b)=>(hasHistory?((a.demanda_historica??Infinity)-(b.demanda_historica??Infinity)):0)||(a.ocupados/a.capacidad)-(b.ocupados/b.capacidad)||a.hora.localeCompare(b.hora)).slice(0,3)
- const chooseTime=(time:string)=>{setDraft(d=>({...d,time,showOptions:false,preferLatest:false}));say("Elegiste las "+time+". Escribí «confirmar» para crear el turno, o corregí algún dato.")}
+ const chooseTime=async(time:string)=>{
+  const next={...draft,time,showOptions:false,preferLatest:false}
+  if(next.payment?.kind==="sena" && next.service){
+   setBusy(true)
+   try{next.payment=await resolveDeposit(next.payment,next.service,next.options?.find(s=>s.hora===time)?.equipo_id)}
+   catch(error){say(error instanceof Error?error.message:"No pude consultar la seña.");return}
+   finally{setBusy(false)}
+  }
+  setDraft(next);say(next.payment && next.payment.method!=="none" && !next.payment.method?"Elegiste las "+time+". ¿La seña fue en efectivo o por transferencia?":"Elegiste las "+time+". Escribí «confirmar» para crear el turno, o corregí algún dato.")
+ }
  const confirm=async()=>{
   if(!draft.client||!draft.service||!draft.date||!draft.time||busy)return
   setBusy(true)
