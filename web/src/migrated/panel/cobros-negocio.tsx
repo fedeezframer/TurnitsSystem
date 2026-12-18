@@ -346,11 +346,14 @@ export default function CobrosNegocio({ baseUrl, iconos, vista, isMobile, employ
       retry(value => value + 1);
     };
     const onSaveState = (event: Event) => setSaving((event as CustomEvent).detail?.saving === true);
+    const reloadPayments = () => retry(value => value + 1);
+    window.addEventListener("otturn_cobros_guardados", reloadPayments);
     window.addEventListener("turnits_global_save_state", onSaveState);
     window.addEventListener("turnits_global_saved", onSaved);
     window.addEventListener("turnits_global_discarded", onDiscarded);
     return () => {
       bankRequest.current?.abort();
+      window.removeEventListener("otturn_cobros_guardados", reloadPayments);
       window.removeEventListener("turnits_global_save_state", onSaveState);
       window.removeEventListener("turnits_global_saved", onSaved);
       window.removeEventListener("turnits_global_discarded", onDiscarded);

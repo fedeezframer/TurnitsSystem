@@ -48,7 +48,7 @@ export function quickReply(text: string) {
     return "¡Hola! ¿Qué necesitás hacer hoy?"
   if (/^(?:muchas )?(?:gracias+|gracias che|grax|grasias)$/.test(q)) return "¡De nada!"
   if (/^(ayuda|que podes hacer|que haces|help)$/.test(q))
-    return "Puedo agendar o mover turnos, registrar cancelaciones y ausencias, cambiar precios y ajustar el horario de un día. Probá con «mañana trabajo de 9 a 15»."
+    return "Puedo agendar o mover turnos, registrar cancelaciones y ausencias, cambiar precios, ajustar horarios y gestionar pagos. También podés decirme «gasté 12 mil en insumos» o «¿cómo vienen mis finanzas?»."
 }
 
 export function actionKind(text: string): Kind | undefined {

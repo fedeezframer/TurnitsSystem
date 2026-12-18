@@ -1,3 +1,4 @@
+import { financeReply, type FinanceAction } from "./otturn-finance"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -92,7 +93,7 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    }catch(error){setMove(m=>({...m,token:undefined}));say(error instanceof Error?error.message:"No pude reprogramar.")}
    finally{setBusy(false)}
  }
- const [action,setAction] = useState<Action>()
+ const [action,setAction] = useState<Action | FinanceAction>()
  const applying = useRef(false)
  const requestAction = async (path:string, body?:object, method="POST") => {
   if (!token || !slug) throw Error("Volvé a iniciar sesión en el panel.")
@@ -114,7 +115,14 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
   try {
    if (action.kind === "hours" && TurnitsGlobalSaveManager_get()?.getPending("excepciones"))
     throw Error("Tenés horarios especiales sin guardar. Guardalos o descartalos antes de volver a pedir el cambio.")
-   await requestAction(path,body,action.kind==="price"?"POST":"PUT")
+   if ("slug" in action && action.slug !== MenuFooter_getSlug()) throw Error("Cambió el negocio. Volvé a preparar la operación.")
+   if (action.kind==="payment" && TurnitsGlobalSaveManager_get()?.getPending("pagos"))
+    throw Error("Tenés cambios sin guardar en Cobros. Revisalos antes de continuar.")
+   const post = action.kind==="price" || action.kind==="expense"
+   await requestAction(path,body,post?"POST":"PUT")
+   if (action.kind==="expense" || action.kind==="absence" || action.kind==="cancel")
+    window.dispatchEvent(new Event("turno_actualizado"))
+   if (action.kind==="payment") window.dispatchEvent(new Event("otturn_cobros_guardados"))
    say(done)
   } catch (error) {
    say(error instanceof Error ? error.message : "Revisá el panel para verificar si se guardó el cambio.")
@@ -139,11 +147,32 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    await applyAction()
    return
   }
+  if (!draft.active && !move.active && !move.name && !move.selected) {
+   setBusy(true)
+   try {
+    const pending = action && "slug" in action && action.slug===slug ? action : undefined
+    const result = await financeReply(prompt,slug,path=>getJson(api+path,token),pending)
+    if (result) {
+     setAction(result.next)
+     say(result.reply)
+     return
+    }
+   } catch(error) {
+    setAction(undefined)
+    say(error instanceof Error ? error.message : "No pude consultar los datos del negocio.")
+    return
+   } finally { setBusy(false) }
+  }
+  if (action && "slug" in action) {
+   setAction(undefined)
+   say("Descarté la propuesta. Decime qué querés hacer ahora.")
+   return
+  }
   const kind = actionKind(q)
   if (action || (kind && !draft.active && !move.active && !move.selected && !move.name)) {
    setBusy(true)
    try {
-    const current = action && (!kind || kind === action.kind) ? action : {kind:kind!}
+    const current = action && !("slug" in action) && (!kind || kind === action.kind) ? action : {kind:kind!}
     const result = await prepareAction(current,prompt,slug,requestAction)
     setAction(result.next)
     say(result.reply)

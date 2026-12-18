@@ -55,3 +55,71 @@ assert.equal((await chat("todos los viernes trabajo de 9 a 16")).review, undefin
 assert.equal((await chat("mañana de 9 a 16", "mejor hasta las 18")).review.body.fin, "18:00")
 assert.equal((await chat("Ana me canceló el de las 10")).review.path, "/turnos/0")
 assert.equal(actionKind("No quiero cancelar el turno"), undefined)
+
+import { financeReply } from "../src/migrated/panel/otturn-finance.ts"
+const settings = {
+  plan: "premium",
+  planes: { premium: { mediosOffline: true } },
+  mp_conectado: true,
+  metodo_pago: "total",
+  acepta_efectivo: false,
+  acepta_transferencia: false,
+  cbu_final: "1234",
+  agenda_sin_pagos: false,
+}
+async function read(path) {
+  if (path === "/settings/demo?vista=cobros") return { settings }
+  if (path === "/finanzas/demo/caja/actividad")
+    return {
+      fecha: "2026-12-17",
+      cobros: { efectivo: 150000, transferencia: 20000, mercadopago: 0, otros: 0 },
+    }
+  assert.match(path, /^\/finanzas\/demo\?mes=2026-(11|12)$/)
+  return {
+    periodo: path.slice(-7),
+    summary: {
+      ingresosBrutos: 20000,
+      gastosTotales: 8000,
+      comisionesTotales: 1000,
+      balance: 12000,
+      saldoPendiente: 2000,
+      mayorGasto: { label: "Productos", total: 7000, porcentajeGastos: 87.5 },
+    },
+    gastos: [{ fecha: "2026-12-17", descripcion: "crema", monto: 7000 }],
+  }
+}
+const askFinance = (message, pending) => financeReply(message, "demo", read, pending, now)
+const expense = (await askFinance("Cargá un gasto de 12 mil")).next
+assert.equal(expense.review, undefined)
+const supplies = (await askFinance("en insumos", expense)).next
+assert.deepEqual(supplies.review.body, {
+  descripcion: "insumos",
+  fecha: "2026-12-17",
+  monto: 12000,
+  categoria: "productos",
+  tipo: "variable",
+  recurrente: false,
+})
+assert.equal((await askFinance("mejor $15.200,50", supplies)).next.review.body.monto, 15200.5)
+assert.equal((await askFinance("pagué ayer $40.000 de alquiler fijo")).next.review.body.fecha, "2026-12-16")
+assert.equal((await askFinance("registrá un gasto de 10 y 12 mil")).next.review, undefined)
+assert.deepEqual((await askFinance("deshabilitá pagos")).next.review.body, { agenda_sin_pagos: true })
+assert.deepEqual((await askFinance("activá efectivo")).next.review.body, { acepta_efectivo: true })
+assert.deepEqual((await askFinance("habilita transferencias")).next.review.body, {
+  acepta_transferencia: true,
+})
+for (const question of [
+  "¿Cómo desactivo pagos?",
+  "¿Me conviene habilitar efectivo?",
+  "¿Cuánto gasté hoy?",
+  "no habilites pagos",
+  "qué me recomendás",
+  "compará los gastos con el mes pasado",
+]) {
+  assert.equal((await askFinance(question, supplies)).next, undefined)
+}
+assert.match((await askFinance("¿Cuánto cobré hoy?")).reply, /1.700/)
+assert.match((await askFinance("¿Cuánto gasté hoy?")).reply, /7.000/)
+assert.match((await askFinance("compará mis gastos con el mes pasado")).reply, /2026-11/)
+assert.match((await askFinance("recomendaciones")).reply, /87.5/)
+assert.equal(await askFinance("agendame a María en efectivo"), undefined)

@@ -1,0 +1,328 @@
+import { dateFromText, normalizeOtturn } from "./otturn-language.ts"
+
+type Read = (path: string) => Promise<any>
+type Review = { path: string; body: object; title: string; done: string }
+export type FinanceAction = {
+  kind: "expense" | "payment"
+  slug: string
+  amount?: number
+  description?: string
+  date?: string
+  fixed?: boolean
+  review?: Review
+}
+type Response = { reply: string; next?: FinanceAction }
+
+const categories: [string, string, RegExp][] = [
+  [
+    "productos",
+    "Productos e insumos",
+    /\b(insumos?|productos?|materiales?|shampoo|tintura|cremas?|guantes|mercaderia)\b/,
+  ],
+  ["alquiler", "Alquiler", /\b(alquiler|renta)\b/],
+  ["servicios", "Servicios", /\b(servicios?|luz|gas|agua|internet|telefono|electricidad)\b/],
+  ["personal", "Personal", /\b(personal|sueldos?|salarios?|comisiones?)\b/],
+  ["impuestos", "Impuestos", /\b(impuestos?|monotributo|iva)\b/],
+  ["marketing", "Marketing", /\b(marketing|publicidad|anuncios?|ads)\b/],
+  ["mantenimiento", "Mantenimiento", /\b(mantenimiento|reparacion|arreglo)\b/],
+]
+const money = (amount: number) => "$" + Number(amount).toLocaleString("es-AR", { maximumFractionDigits: 2 })
+const months =
+  "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ")
+function period(q: string, today: string) {
+  const month = months.findIndex((name) => new RegExp("\\b" + name + "\\b").test(q))
+  if (month >= 0)
+    return (q.match(/\b20\d{2}\b/)?.[0] || today.slice(0, 4)) + "-" + String(month + 1).padStart(2, "0")
+  if (/mes (pasado|anterior)/.test(q))
+    return new Date(Date.parse(today.slice(0, 7) + "-01") - 86400000).toISOString().slice(0, 7)
+  return q.match(/\b20\d\d-(?:0[1-9]|1[012])\b/)?.[0] || today.slice(0, 7)
+}
+
+async function report(q: string, slug: string, today: string, read: Read): Promise<Response> {
+  const day = /\bayer\b/.test(q)
+    ? new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
+    : /\bhoy\b/.test(q)
+    ? today
+    : undefined
+  const mes = day?.slice(0, 7) ?? period(q.replace(/(con|vs|versus) (el )?mes (pasado|anterior)/, ""), today)
+  const data = await read("/finanzas/" + encodeURIComponent(slug) + "?mes=" + mes)
+  if (!data.summary || data.periodo !== mes) throw Error("No pude verificar el período de Finanzas.")
+  const s = data.summary
+  const lines = [months[Number(mes.slice(5)) - 1] + " " + mes.slice(0, 4)]
+  const requested = categories.find(([, , pattern]) => pattern.test(q))
+  if (day && /gasto|gaste/.test(q)) {
+    const items = data.gastos.filter(
+      (g: any) => g.fecha === day && (!requested || g.categoria === requested[0])
+    )
+    const total = items.reduce((sum: number, g: any) => sum + Number(g.monto), 0)
+    return {
+      reply: [
+        "Gastos manuales del " + day + " · " + money(total),
+        ...items.slice(0, 5).map((g: any) => g.descripcion + " · " + money(g.monto)),
+      ].join("\n"),
+    }
+  }
+  if (requested && !/comision/.test(q)) {
+    const item = s.categorias?.find((c: any) => c.categoria === requested[0])
+    lines.push(requested[1] + " · " + money(item?.total ?? 0))
+  }
+  lines.push(
+    "Cobros brutos " + money(s.ingresosBrutos),
+    "Gastos " + money(s.gastosTotales) + " (incluyen " + money(s.comisionesTotales) + " de comisiones)",
+    "Balance operativo estimado " + money(s.balance)
+  )
+  if (/pendiente|cobrar/.test(q)) lines.push("Saldo pendiente " + money(s.saldoPendiente))
+  if (/ticket|turnos|atendi/.test(q))
+    lines.push(
+      "Turnos atendidos " +
+        s.turnosAtendidos +
+        (s.ticket != null ? " · Ticket promedio " + money(s.ticket) : "")
+    )
+  if (/detalle|ultimos|lista|en que|mostra|desglose/.test(q)) {
+    const entries = (data.gastos || [])
+      .filter((g: any) => !requested || g.categoria === requested[0])
+      .slice(0, 5)
+    lines.push(entries.length ? "Últimos gastos registrados" : "Sin gastos manuales para mostrar.")
+    for (const g of entries) lines.push(g.fecha + " · " + g.descripcion + " · " + money(g.monto))
+  }
+  if (/compar|respecto|vs |versus/.test(q)) {
+    const before = period("mes anterior", mes + "-01")
+    const previous = await read("/finanzas/" + encodeURIComponent(slug) + "?mes=" + before)
+    if (previous.periodo !== before || !previous.summary) throw Error("No pude verificar el mes anterior.")
+    const delta = (value: number) => (value > 0 ? "+" : "") + money(value)
+    lines.push(
+      "Diferencia frente a " +
+        before +
+        " · Cobros " +
+        delta(s.ingresosBrutos - previous.summary.ingresosBrutos) +
+        " · Gastos " +
+        delta(s.gastosTotales - previous.summary.gastosTotales) +
+        " · Balance " +
+        delta(s.balance - previous.summary.balance)
+    )
+  }
+  if (s.mayorGasto)
+    lines.push("Mayor gasto por categoría · " + s.mayorGasto.label + " " + money(s.mayorGasto.total))
+  if (/recom|consejo|mejorar|ahorr|sugeri|conviene|reducir/.test(q)) {
+    if (s.saldoPendiente > 0)
+      lines.push(
+        "Revisá primero los " +
+          money(s.saldoPendiente) +
+          " pendientes y distinguí los turnos ya atendidos de los próximos."
+      )
+    if (/compar|respecto|vs |versus/.test(q)) {
+      const before = period("mes anterior", mes + "-01")
+      const previous = await read("/finanzas/" + encodeURIComponent(slug) + "?mes=" + before)
+      if (previous.periodo !== before || !previous.summary) throw Error("No pude verificar el mes anterior.")
+      const delta = (value: number) => (value > 0 ? "+" : "") + money(value)
+      lines.push(
+        "Diferencia frente a " +
+          before +
+          " · Cobros " +
+          delta(s.ingresosBrutos - previous.summary.ingresosBrutos) +
+          " · Gastos " +
+          delta(s.gastosTotales - previous.summary.gastosTotales) +
+          " · Balance " +
+          delta(s.balance - previous.summary.balance)
+      )
+    }
+    if (s.mayorGasto)
+      lines.push(
+        "Compará " +
+          s.mayorGasto.label +
+          " con el mes anterior antes de ajustar precios. Representa el " +
+          Number(s.mayorGasto.porcentajeGastos).toFixed(1) +
+          " % del gasto."
+      )
+    else lines.push("Registrá los gastos fijos y los insumos del mes para poder estimar el margen.")
+    if (s.balance < 0)
+      lines.push(
+        "Faltan " + money(-s.balance) + " para cubrir los gastos registrados con los cobros actuales."
+      )
+  }
+  return { reply: lines.join("\n") }
+}
+
+async function payments(q: string, slug: string, read: Read, query: boolean): Promise<Response> {
+  const path = "/settings/" + encodeURIComponent(slug) + "?vista=cobros"
+  const { settings: s } = await read(path)
+  if (!s?.planes?.[s.plan]) throw Error("No pude verificar tus medios de pago.")
+  const cash = /\befectivo\b/.test(q),
+    transfer = /\btransferencias?\b/.test(q)
+  const enable = /\b(activ|habilit|prend|permit|acept|reactiv|exig)\w*/.test(q)
+  const disable = /\b(desactiv|deshabilit|apag|paus|quita|saca|bloque)\w*/.test(q)
+  const available = s.mp_conectado || s.acepta_transferencia || s.acepta_efectivo
+  const required = available && !s.agenda_sin_pagos && ["sena", "total"].includes(s.metodo_pago)
+  const status = [
+    required ? "Se requiere pago previo." : "La agenda permite reservar sin pago previo.",
+    "Efectivo " + (s.acepta_efectivo ? "activo" : "inactivo"),
+    "Transferencia " + (s.acepta_transferencia ? "activa" : "inactiva"),
+    "Mercado Pago " + (s.mp_conectado ? "conectado" : "sin conectar"),
+  ].join("\n")
+  if (
+    query ||
+    enable === disable ||
+    (cash && transfer) ||
+    /mercado pago|\bmp\b|\bsena\b|sin (pago|cobro)/.test(q)
+  )
+    return {
+      reply:
+        status +
+        "\nPodés pedirme «activá efectivo», «desactivá transferencia» o «habilitá pagos» para exigir pago previo.",
+    }
+  if (!s.planes[s.plan].mediosOffline)
+    return {
+      reply:
+        "Tu plan requiere Mercado Pago. Los otros medios y la agenda sin cobro están disponibles en Básico y Premium.",
+    }
+  const field = cash ? "acepta_efectivo" : transfer ? "acepta_transferencia" : "agenda_sin_pagos"
+  const value = cash || transfer ? enable : !enable
+  if (enable && !cash && !transfer && (!available || !["total", "sena"].includes(s.metodo_pago)))
+    return { reply: "Primero configurá un medio de pago y elegí seña o total en Cobros." }
+  if (s[field] === value) return { reply: status }
+  if (
+    disable &&
+    (cash || transfer) &&
+    required &&
+    !s.mp_conectado &&
+    !(cash ? s.acepta_transferencia : s.acepta_efectivo)
+  )
+    return { reply: "Es el último medio disponible. Activá otro o permití reservas sin pago previo primero." }
+  if (transfer && enable && !s.cbu_final) return { reply: "Primero completá los datos bancarios en Cobros." }
+  const title =
+    cash || transfer
+      ? (enable ? "Habilitar " : "Deshabilitar ") + (cash ? "efectivo" : "transferencia")
+      : enable
+      ? "Exigir pago previo para reservar"
+      : "Permitir reservas sin pago previo"
+  return {
+    reply: "¿Confirmás el cambio para las próximas reservas del negocio?",
+    next: {
+      kind: "payment",
+      slug,
+      review: { path, body: { [field]: value }, title, done: "Guardé el cambio en Cobros. " + title + "." },
+    },
+  }
+}
+
+function expense(q: string, slug: string, today: string, pending?: FinanceAction): Response {
+  const next: FinanceAction = { ...pending, kind: "expense", slug, review: undefined }
+  if (/recurrente|mensual|cada mes|todos los meses/.test(q))
+    return { reply: "Desde el chat puedo cargar un gasto puntual. Para repetirlo cada mes, usá Finanzas." }
+  const date = q.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/)
+  if (date) {
+    const iso = [date[3] || today.slice(0, 4), date[2].padStart(2, "0"), date[1].padStart(2, "0")].join("-")
+    if (!Number.isFinite(Date.parse(iso)) || new Date(iso).toISOString().slice(0, 10) !== iso)
+      return { reply: "Revisá la fecha y pasamela como día/mes/año.", next }
+    next.date = iso
+    q = q.replace(date[0], "")
+  } else if (/\bayer\b/.test(q)) next.date = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
+  else if (/\bhoy\b/.test(q) || !next.date) next.date = today
+  if (/\bfijo\b/.test(q)) next.fixed = true
+  if (/\bvariable\b/.test(q)) next.fixed = false
+  const amounts = q.match(/\d+(?:[.,]\d+)*\s*(?:mil\b|k\b)?/g) || []
+  if (amounts.length > 1 || /[-+%]|\b(millon|millones)\b/.test(q))
+    return {
+      reply: "Pasame un solo gasto con su importe en pesos y, si corresponde, la fecha en día/mes.",
+      next,
+    }
+  if (amounts.length) {
+    const raw = amounts[0].trim()
+    if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?\s*(mil|k)?$/.test(raw))
+      return { reply: "Usá pesos con coma para los centavos, por ejemplo «1.250,50».", next }
+    next.amount =
+      Number(raw.replace(/\./g, "").replace(",", ".").replace(/mil|k/, "")) * (/mil|k/.test(raw) ? 1000 : 1)
+    q = q.replace(amounts[0], " ")
+  }
+  const description = q
+    .replace(
+      /\b(?:quiero|necesito|podes|por favor|carg(?:a|ame|ar|ue)|anota(?:me|r)?|agrega(?:me|r)?|registra(?:me|r)?|suma(?:me|r)?|gastos?|gaste|pague|pesos|ars|hoy|ayer|fijo|variable|mejor|importe|monto)\b/g,
+      " "
+    )
+    .replace(/[$.,:¡!]/g, " ")
+    .trim()
+    .replace(/^(?:(?:de|en|por|un|una|el|para|la|a)\s+)+/, "")
+    .replace(/\s+/g, " ")
+    .replace(/ (?:de|por|en|el)$/, "")
+  if (description && !/^(un|una|en|a|de|por|el)$/.test(description)) next.description = description
+  if (!next.description) return { reply: "¿En qué gastaste? Por ejemplo, insumos o alquiler.", next }
+  if (!next.amount || next.amount > 1e11)
+    return { reply: "¿Cuánto pagaste por " + next.description + "?", next }
+  const [categoria, label] = categories.find(([, , pattern]) => pattern.test(next.description!)) || [
+    "otros",
+    "Otros gastos",
+  ]
+  const tipo = next.fixed ? "fijo" : "variable"
+  const title = [next.description, money(next.amount), next.date, label, tipo, "una sola vez"].join(" · ")
+  next.review = {
+    title,
+    path: "/finanzas/" + encodeURIComponent(slug) + "/gastos",
+    body: {
+      descripcion: next.description,
+      monto: next.amount,
+      categoria,
+      tipo,
+      fecha: next.date,
+      recurrente: false,
+    },
+    done: "Registré " + money(next.amount) + " en Finanzas por " + next.description + ".",
+  }
+  return { next, reply: "¿Registro este gasto? Podés corregir el importe o el tipo antes de confirmar." }
+}
+
+export async function financeReply(
+  text: string,
+  slug: string,
+  read: Read,
+  pending?: FinanceAction,
+  now = new Date()
+): Promise<Response | undefined> {
+  const q = normalizeOtturn(text).trim()
+  const today = dateFromText("hoy", now)!
+  const query =
+    /[?¿]|\b(?:no|cuanto|cuanta|cuantos|como|que|cual|recom\w*|conviene|compar\w*|resumen|listado|detalle|ultimos|si|mostra\w*|consulta\w*|ver|puedo|deberia|podria|consejo|sugeri\w*|reducir|ahorrar|mejorar)\b/.test(
+      q
+    )
+  if (
+    /\bcaja\b|\bhoy\b.*\b(cobre|cobros|ingresos|recaude)\b|\b(cobre|cobros|ingresos|recaude)\b.*\bhoy\b/.test(
+      q
+    ) &&
+    !/\b(activ\w*|desactiv\w*|habilit\w*|deshabilit\w*)\b/.test(q)
+  ) {
+    const data = await read("/finanzas/" + encodeURIComponent(slug) + "/caja/actividad")
+    if (!data.cobros || data.fecha !== today) throw Error("No pude comprobar la caja de hoy.")
+    const { efectivo, transferencia, mercadopago, otros } = data.cobros
+    const total = efectivo + transferencia + mercadopago + otros
+    return {
+      reply: [
+        "Caja de hoy · " + money(total / 100),
+        "Efectivo " + money(efectivo / 100),
+        "Transferencias " + money(transferencia / 100),
+        "Mercado Pago " + money(mercadopago / 100),
+        "Otros " + money(otros / 100),
+      ].join("\n"),
+    }
+  }
+  const add =
+    /\b(?:gaste|pague|gasto (?:de )?\$?\d+|(?:carga\w*|anota\w*|agrega\w*|registra\w*|suma\w*)\b.*\bgastos?)\b/.test(
+      q
+    )
+  if (
+    !query &&
+    (add || (pending?.kind === "expense" && !/\b(pagos?|cobros?|finanzas|balance|ingresos|gastos?|turno|agendame)\b/.test(q)))
+  )
+    return expense(q, slug, today, pending)
+  if (/\b(pagos?|cobros?|efectivo|transferencias?)\b/.test(q) && /recom|conviene|consejo/.test(q))
+    return payments(q, slug, read, true)
+  if (
+    /\b(finanzas|balance|gastos?|gaste|gano|gane|ahorro|ahorrar|facturacion|recaudacion|facture|ingresos|cobre|cobrado|recaude|comisiones|rentabilidad|ganancias?|ticket|margen|recomend\w*|consejos?|ahorrar|saldo pendiente)\b/.test(
+      q
+    )
+  )
+    return report(q, slug, today, read)
+  if (
+    /\b(pagos?|cobros?|efectivo|transferencias?|mercado pago)\b/.test(q) &&
+    !/\b(turno|reserva|agend\w*|cliente)\b/.test(q)
+  )
+    return payments(q, slug, read, query)
+}
