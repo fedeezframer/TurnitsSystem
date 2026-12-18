@@ -2929,15 +2929,56 @@ app.get('/promociones/:slug',limiterBooking,promocionesAsync(async(req,res)=>{
   res.json({success:true,promociones});
 }));
 
+function matchesOtturnClientName(booking, name) {
+  const words = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "")
+    .toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const wanted = words(name);
+  const saved = words([booking.nombre, booking.apellido].filter(Boolean).join(" "));
+  return wanted.length > 0 && wanted.every(word => saved.some(part =>
+    part === word || (word.length >= 3 && part.startsWith(word))
+  ));
+}
+
 async function findOtturnBookings(req, name) {
-  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
-  const {data,error}=await branchPanel.from(req,"turnos")
-    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,estado")
-    .eq("slug",req.auth.slug).in("estado",["confirmado","pendiente"])
-    .gte("fecha",today).ilike("nombre","%"+name+"%")
-    .order("fecha").order("hora").limit(20);
-  if(error)throw error;
-  return (data||[]).filter(t=>horarioDeReprogramacionVigente(t.fecha,t.hora));
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  const fields = "id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,equipo_nombre,sucursal_id,estado,ausente";
+  const forBusiness = () => branchPanel.from(req, "turnos").select(fields).eq("slug", req.auth.slug);
+  const pageSize = 300;
+  const results = [];
+  let inactive;
+
+  // Online and manual appointments share this query and the same name matcher.
+  for (const searchRecent of [false, true]) {
+    const query = searchRecent
+      ? forBusiness().gte("fecha", sumarDiasISO(today, -30)).lte("fecha", today)
+      : forBusiness().gte("fecha", today);
+    if (searchRecent) query.order("fecha", { ascending: false }).order("hora", { ascending: false });
+    else query.order("fecha").order("hora");
+    query.order("id");
+
+    for (let start = 0; ; start += pageSize) {
+      const { data, error } = await query.range(start, start + pageSize - 1);
+      if (error) throw error;
+      for (const booking of data || []) {
+        if (!matchesOtturnClientName(booking, name)) continue;
+        const movable = ESTADOS_GESTION_TURNO.includes(booking.estado) && !booking.ausente &&
+          horarioDeReprogramacionVigente(booking.fecha, booking.hora);
+        if (movable) {
+          results.push(booking);
+          if (results.length > 20) return { turnos: results.slice(0, 20), hayMas: true };
+        } else {
+          inactive ||= {
+            fecha: booking.fecha,
+            hora: booking.hora.slice(0, 5),
+            estado: booking.ausente ? "no_asistio" : booking.estado
+          };
+        }
+      }
+      if ((data || []).length < pageSize || (searchRecent && inactive)) break;
+    }
+    if (results.length || inactive) break;
+  }
+  return { turnos: results, ...(results.length || !inactive ? {} : { turnoNoVigente: inactive }) };
 }
 async function moveOtturnBooking(req, input, apply=false) {
   const { id, fecha, originalFecha, originalHora } = input;
@@ -2948,10 +2989,10 @@ async function moveOtturnBooking(req, input, apply=false) {
     return { error: "Fecha u horario inválido.", status: 400 };
   const slug=req.auth.slug;
   const {data:t,error}=await branchPanel.from(req,"turnos")
-    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,sucursal_id,duracion_reservada,estado,email")
+    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,sucursal_id,duracion_reservada,estado,ausente,email")
     .eq("slug",slug).eq("id",id).maybeSingle();
   if(error)throw error;
-  if(!t||!["confirmado","pendiente"].includes(t.estado)||!horarioDeReprogramacionVigente(t.fecha,t.hora))
+  if(!t||!ESTADOS_GESTION_TURNO.includes(t.estado)||t.ausente||!horarioDeReprogramacionVigente(t.fecha,t.hora))
     return {error:"El turno ya no está vigente.",status:409};
   if(apply&&(t.fecha!==originalFecha||String(t.hora).slice(0,5)!==originalHora))
     return {error:"El turno cambió. Prepará la reprogramación de nuevo.",status:409};
@@ -2981,7 +3022,7 @@ async function moveOtturnBooking(req, input, apply=false) {
     return { error: "Ese horario no está disponible para el turno.", status: 409 };
   if(apply){
     const {data:updated,error:writeError}=await branchPanel.from(req,"turnos").update({fecha,hora})
-      .eq("slug",slug).eq("id",id).eq("fecha",t.fecha).eq("hora",t.hora).eq("estado",t.estado).select("id").maybeSingle();
+      .eq("slug",slug).eq("id",id).eq("fecha",t.fecha).eq("hora",t.hora).eq("estado",t.estado).or("ausente.is.null,ausente.eq.false").select("id").maybeSingle();
     if(writeError)throw writeError;
     if(!updated)return {error:"El turno cambió. Revisalo antes de reintentar.",status:409};
     invalidateCache(slug);
@@ -4902,7 +4943,7 @@ registerManualCredits({
 
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
-    const { nombre, telefono, email, fecha, hora, servicio_id, extra_ids = [], extra_cantidades = {} } = req.body || {};
+    const { nombre, apellido, telefono, email, fecha, hora, servicio_id, extra_ids = [], extra_cantidades = {} } = req.body || {};
     const senaCentavos = req.body?.sena_centavos;
     const medio = req.body?.medio_cobro === undefined ? "efectivo" : req.body.medio_cobro;
     if (!["none", "efectivo", "transferencia"].includes(medio)) {
@@ -4915,6 +4956,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     if (!slugClean) return res.status(400).json({ success: false, error: "Falta el negocio." });
 
     const nombreClean = typeof nombre === "string" ? nombre.trim() : "";
+    const apellidoClean = typeof apellido === "string" ? apellido.trim().slice(0, 80) : "";
     if (!esFechaAgenda(fecha)) {
       return res.status(400).json({ success: false, error: "Fecha inválida." });
     }
@@ -5052,6 +5094,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       equipo_id:       miembroManual?.id || null,
       equipo_nombre:   miembroManual ? `${miembroManual.nombre}${miembroManual.apellido ? " " + miembroManual.apellido : ""}` : null,
       nombre:          nombreClean || "Sin nombre",
+      ...(apellidoClean ? { apellido: apellidoClean } : {}),
       telefono:        telefonoClean || null,
       email:           emailClean || null,
       fecha,
