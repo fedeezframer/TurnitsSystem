@@ -34,7 +34,7 @@ export async function understandRemote(message, context) {
   });
   if(!response.ok) throw new Error("Bridge unavailable");
   const {understanding:u}=await response.json();
-  if(!u || !["greeting","booking","cancel","confirm","help","other"].includes(u.intent)) throw new Error("Invalid response");
+  if(!u || !["greeting","booking","cancel","confirm","help","other","clarify","unsupported"].includes(u.intent)) throw new Error("Invalid response");
   const result={intent:u.intent};
   for(const key of ["client","service","date","time","payment","reply"])
     result[key]=typeof u[key]==="string"?u[key].slice(0,key==="reply"?1000:100):null;
