@@ -158,6 +158,8 @@ function AgendaPanel(props: any) {
     const [nuevoGuardando, setNuevoGuardando] = React.useState(false)
     const [nuevoError, setNuevoError] = React.useState("")
     const [nuevoOk, setNuevoOk] = React.useState(false)
+    const [contactoAbierto, setContactoAbierto] = useState(false)
+    const contactoId = React.useId()
     const [gestionUrl, setGestionUrl] = useState("")
     const [linkCopiado, setLinkCopiado] = useState(false)
     const nuevoGuardandoRef = React.useRef(false)
@@ -673,11 +675,13 @@ function AgendaPanel(props: any) {
         setNuevoOk(false)
         const guardado = borradorTurno.current
         const cliente = typeof props.registroRapido === "object" ? props.registroRapido : undefined
+        const datos = guardado || datosCliente(cliente)
+        setContactoAbierto(Boolean(datos.revisarTelefono || (datos.telefono.digits && !manualPhoneNumber(datos.telefono))))
         setNuevo(guardado ? { ...guardado, fecha: fechaElegida || guardado.fecha } : {
             solicitud_id: crypto.randomUUID(),
             recibido: recibidoVacio,
             duracion_minutos: "",
-            ...datosCliente(cliente),
+            ...datos,
             fecha: fechaElegida || fechaConsulta || today,
             hora: "",
             servicio_id: "",
@@ -758,6 +762,7 @@ function AgendaPanel(props: any) {
 
         const telefono = manualPhoneNumber(nuevo.telefono)
         if (nuevo.telefono.digits && !telefono) {
+            setContactoAbierto(true)
             setNuevoError("Revisá el teléfono y el país seleccionado.")
             return
         }
@@ -1915,7 +1920,9 @@ function AgendaPanel(props: any) {
                                     else setCampoNuevo("nombre", nombre)
                                 }}
                                 onSeleccion={cliente => {
-                                    setNuevo({ ...nuevo, ...datosCliente(cliente) })
+                                    const datos = datosCliente(cliente)
+                                    setNuevo({ ...nuevo, ...datos })
+                                    if (datos.revisarTelefono) setContactoAbierto(true)
                                     setNuevoError("")
                                 }} />
                             {nuevo.revisarTelefono && <small role="alert">Revisá el teléfono de la ficha. No se pudo completar automáticamente.</small>}
@@ -1969,15 +1976,36 @@ function AgendaPanel(props: any) {
                             <TurnoManualPago pago={pagoManual} disabled={precioManual <= 0}
                                 total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
 
-                            <details className="manual-contact" key={nuevo.solicitud_id} open={Boolean(nuevo.revisarTelefono || (nuevo.telefono.digits && !manualPhoneNumber(nuevo.telefono))) || undefined}>
-                                <summary>{[manualPhoneNumber(nuevo.telefono), permiteCorreo && nuevo.email].filter(Boolean).join(" · ") || "Datos de contacto (opcional)"}</summary>
-                            <ManualPhoneField value={nuevo.telefono} onChange={value => setNuevo({ ...nuevo, telefono:value, revisarTelefono:false })} />
-                            {permiteCorreo && <label style={AgendaPanel_labelStyle}>
-                                Correo (opcional)
-                                    <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
-                                        onChange={event => setCampoNuevo("email", event.target.value)} />
-                            </label>}
-                            </details>
+                            <div className="manual-contact">
+                                <button type="button" className="manual-contact-toggle" aria-expanded={contactoAbierto}
+                                    aria-controls={contactoId} onClick={() => setContactoAbierto(abierto => !abierto)}>
+                                    <span className="manual-contact-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 16 16" fill="none" width="16" height="16">
+                                            <path d="M4 8h8" />
+                                            <path className="manual-contact-icon-stem" d="M8 4v8" />
+                                        </svg>
+                                    </span>
+                                    <span>{contactoAbierto ? "Ocultar otros datos" : "Agregar otros datos"}</span>
+                                </button>
+                                {!contactoAbierto && [manualPhoneNumber(nuevo.telefono), permiteCorreo && nuevo.email].some(Boolean) &&
+                                    <small className="manual-contact-preview">
+                                        {[manualPhoneNumber(nuevo.telefono), permiteCorreo && nuevo.email].filter(Boolean).join(" · ")}
+                                    </small>}
+                                <div id={contactoId} className="manual-contact-panel" data-open={contactoAbierto}
+                                    aria-hidden={!contactoAbierto} {...(!contactoAbierto ? { inert: "" } : {})}>
+                                    <div className="manual-contact-clip">
+                                        <div className="manual-contact-fields">
+                                            <ManualPhoneField value={nuevo.telefono} onChange={value => setNuevo({ ...nuevo, telefono:value, revisarTelefono:false })} />
+                                            {permiteCorreo && <label style={AgendaPanel_labelStyle}>
+                                                Correo (opcional)
+                                                <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
+                                                    onInvalid={() => setContactoAbierto(true)}
+                                                    onChange={event => setCampoNuevo("email", event.target.value)} />
+                                            </label>}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             {!manualPhoneNumber(nuevo.telefono) && !(permiteCorreo && nuevo.email) &&
                                 <small className="manual-link-note">Para encontrar este turno en Clientes, agregá {permiteCorreo ? "teléfono o correo" : "un teléfono"}.</small>}
                         </fieldset>
