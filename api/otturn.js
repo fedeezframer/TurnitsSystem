@@ -50,7 +50,7 @@ export function verifyProposal(token, secret, now = Date.now()) {
   } catch { return null; }
 }
 
-export function registerOtturn({ app, db, requireAuth, isQuoteMode, invalidateCache, limiter }) {
+export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode, invalidateCache, limiter }) {
   const ownerOnly = (req, res, next) => {
     if (req.auth?.rol !== "owner" || !req.auth.slug || !req.auth.negocioId)
       return res.status(403).json({ success: false, error: "Disponible para el titular del negocio." });
@@ -64,6 +64,33 @@ export function registerOtturn({ app, db, requireAuth, isQuoteMode, invalidateCa
     if (error) throw error;
     return data || [];
   };
+  app.get("/otturn/turnos", limiter, requireAuth, ownerOnly, async (req,res) => {
+    const name=String(req.query.nombre||"").trim();
+    if(name.length<2||name.length>80||! /^[\p{L} '\u2019-]+$/u.test(name))return fail(res,400,"Indicá un nombre válido.");
+    try{return res.json({success:true,turnos:await findOtturnBookings(req,name)});}
+    catch{return fail(res,503,"No pude buscar los turnos.");}
+  });
+  app.post("/otturn/reprogramar", limiter, requireAuth, ownerOnly, async (req,res) => {
+    try{
+      let input=req.body||{}, apply=input.confirmar===true;
+      if(apply){
+        const parts=typeof input.token==="string"?input.token.split("."):[];
+        if(parts.length!==2||parts[0].length>4096||!process.env.JWT_SECRET)return fail(res,400,"Propuesta inválida.");
+        const expected=signature(parts[0],process.env.JWT_SECRET),received=Buffer.from(parts[1],"base64url");
+        if(expected.length!==received.length||!timingSafeEqual(expected,received))return fail(res,400,"Propuesta inválida.");
+        input=JSON.parse(Buffer.from(parts[0],"base64url").toString());
+        if(input.kind!=="move"||input.slug!==req.auth.slug||input.owner!==req.auth.negocioId||input.expires<Date.now())
+          return fail(res,400,"La propuesta venció o no es válida.");
+      }
+      const result=await moveOtturnBooking(req,input,apply);
+      if(result.error)return fail(res,result.status||409,result.error);
+      if(apply)return res.json({success:true,turno:result.turno});
+      const t=result.turno;
+      const token=signProposal({kind:"move",slug:req.auth.slug,owner:req.auth.negocioId,id:t.id,
+        originalFecha:t.originalFecha,originalHora:t.originalHora,fecha:t.fecha,hora:t.hora,expires:Date.now()+300000},process.env.JWT_SECRET);
+      return res.json({success:true,turno:t,token});
+    }catch{return fail(res,503,"No se pudo preparar o confirmar la reprogramación.");}
+  });
   app.get("/otturn/sena", limiter, requireAuth, ownerOnly, async (req, res) => {
     try {
       const validId = id => typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
