@@ -20,6 +20,17 @@ export function dateFromText(value: string, now = new Date()): string | undefine
       if (/\b(proximo|proxima|que viene)\b/.test(text) && offset === 0) offset = 7
       result.setUTCDate(result.getUTCDate()+offset)
     } else {
+      const numbered = text.match(/\b(?:el |para el )?dia\s+(\d{1,2})\b|\b(?:el|para el)\s+(\d{1,2})(?=\s*(?:$|[,.;]))/)
+      if (numbered) {
+        const dayOfMonth=Number(numbered[1]||numbered[2])
+        if(dayOfMonth<1||dayOfMonth>31)return undefined
+        for(let monthOffset=0;monthOffset<12;monthOffset++){
+          const candidate=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth()+monthOffset,dayOfMonth))
+          const monthIndex=(today.getUTCMonth()+monthOffset)%12
+          if(candidate.getUTCMonth()===monthIndex && candidate>=today)return candidate.toISOString().slice(0,10)
+        }
+        return undefined
+      }
       const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)
       const slash = text.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/)
       if (!iso && !slash) return undefined
@@ -86,4 +97,28 @@ export function matchOtturnServices<T extends {nombre:string}>(message:string, s
   const winners=ranked.filter(x=>x.score===best)
   const exact=winners.filter(x=>x.full)
   return (exact.length?exact:winners).map(x=>x.service)
+}
+
+export type OtturnPayment = {method?:"none"|"efectivo"|"transferencia"; kind?:"total"|"sena"|"otro"; cents?:number}
+export function paymentFromText(value:string): OtturnPayment | undefined {
+  const q=normalizeOtturn(value)
+  const payment:OtturnPayment={}
+  if(/\b(sin cobrar|sin pago|no pago|no pagaron|no me pago|pendiente de pago)\b/.test(q))return {method:"none"}
+  if(/\b(transferencia|transferido|transferencia bancaria|mercado pago|mp|alias|cbu)\b/.test(q))payment.method="transferencia"
+  else if(/\b(efectivo|en mano)\b/.test(q))payment.method="efectivo"
+  if(/\b(sena|seno|senia|adelanto|anticipo)\b/.test(q))payment.kind="sena"
+  else if(/\b(pago parcial|otro importe|otro monto|a cuenta|parte del total)\b/.test(q))payment.kind="otro"
+  else if(/\b(pago completo|pago total|pago todo|pago entero|cobro total|totalmente pagado)\b/.test(q))payment.kind="total"
+  const amount=q.match(/\$\s*(\d[\d.,]*)(?:\s*(mil))?/) ||
+    q.match(/\b(\d[\d.,]*)\s*(mil)?\s*pesos\b/) ||
+    (payment.kind==="sena"||payment.kind==="otro"?q.match(/\b(\d[\d.,]*)\s*(mil)\b/) : null)
+  if(amount && !payment.kind && payment.method && /\b(pago|pagaron|cobre|cobro)\b/.test(q))payment.kind="otro"
+  if(amount && payment.kind && payment.kind!=="total"){
+    let raw=amount[1].replace(/[.,]+$/,"")
+    if(/[,\.]\d{2}$/.test(raw)&&!/[.,]\d{3}$/.test(raw)){
+      const split=raw.match(/^(.*)[,.](\d{2})$/)
+      if(split){const n=Number(split[1].replace(/[.,]/g,""))*100+Number(split[2]);if(Number.isSafeInteger(n)&&n>0)payment.cents=n*(amount[2]?1000:1)}
+    }else{const n=Number(raw.replace(/[.,]/g,""))*100*(amount[2]?1000:1);if(Number.isSafeInteger(n)&&n>0)payment.cents=n}
+  }
+  return Object.keys(payment).length?payment:undefined
 }
