@@ -413,10 +413,9 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
-    {action && <div className="panel-assistant-confirm">
-     {action.review && <><strong>{action.review.title}</strong>
-      <button disabled={busy} onClick={()=>void applyAction()}>Confirmar cambio</button></>}
-     
+    {action?.review && <div className="panel-assistant-confirm">
+      <strong>{action.review.title}</strong>
+      <button disabled={busy} onClick={()=>void applyAction()}>Confirmar cambio</button>
     </div>}
     {move.token&&<div className="panel-assistant-confirm"><strong>Reprogramar turno</strong><span>{move.summary}</span><button disabled={busy} onClick={()=>void confirmMove()}>Confirmar reprogramación</button></div>}
     {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<div className="panel-assistant-confirm">
