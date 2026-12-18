@@ -1,4 +1,4 @@
-import { interpretRemote as interpretWithModel } from "./otturn-bridge.js";
+import { understandRemote, interpretRemote as interpretWithModel } from "./otturn-bridge.js";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 
 export function parseOtturnMessage(message, services) {
@@ -64,6 +64,18 @@ export function registerOtturn({ app, db, requireAuth, isQuoteMode, invalidateCa
     if (error) throw error;
     return data || [];
   };
+  app.post("/otturn/comprender", limiter, requireAuth, ownerOnly, async (req, res) => {
+    const message=typeof req.body?.mensaje==="string"?req.body.mensaje.trim():"";
+    if(!message || message.length>500) return fail(res,400,"Mensaje inválido.");
+    const raw=req.body?.contexto || {};
+    const short=v=>typeof v==="string"?v.slice(0,100).replace(/\d{7,15}/g,"[teléfono]"):null;
+    const context={active:raw.active===true,awaiting:short(raw.awaiting),client:short(raw.client),
+      service:short(raw.service),date:short(raw.date),time:short(raw.time)};
+    try {
+      const understanding=await understandRemote(message.replace(/\d{7,15}/g,"[teléfono]"),context);
+      return res.json({success:true,understanding});
+    } catch { return fail(res,503,"La IA local no está disponible en este momento."); }
+  });
   app.post("/otturn/mensaje", limiter, requireAuth, ownerOnly, async (req, res) => {
     try {
       const message = typeof req.body?.mensaje === "string" ? req.body.mensaje.trim() : "";
