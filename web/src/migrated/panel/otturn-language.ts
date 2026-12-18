@@ -148,3 +148,36 @@ export function shiftBookingTime(date:string,time:string,minutes:number):{date:s
   const iso=value.toISOString()
   return {date:iso.slice(0,10),time:iso.slice(11,16)}
 }
+
+
+const unclearMessage = "No entendí bien qué querés hacer. ¿Me lo podés decir de otra forma? Por ejemplo, «mové el turno de Pipi a las 19»."
+const unsupportedMessage = "Esa acción todavía no la puedo hacer desde el chat. Puedo ayudarte con turnos, precios, horarios y consultas del negocio."
+
+export function asksForExplanation(value: string) {
+  const text = normalizeOtturn(value).trim().replace(/^[¿¡]+/, "")
+  return /^(?:como|donde|en que parte|que significa|por que)\b/.test(text)
+}
+
+export function cannotExecuteFromChat(value: string) {
+  const text = normalizeOtturn(value).trim().replace(/^¿/, "")
+  return /^(?:(?:che|otturn)[, ]+)?(?:(?:podes|podrias|me ayudas a|quiero|necesito)\s+)?(?:mand(?:a|ar|ame|ale|ales)|envi(?:a|ar|ame|ale|ales))\s+.{0,70}\b(?:whatsapp|mail|correo|sms)\b/.test(text) ||
+    /\b(?:borr|elimin)[a-z]*\s+(?:(?:mi|la|el|tu|una)\s+)?(?:cuenta|negocio)\b/.test(text)
+}
+
+export function unclearRequestReply(intent?: string, assistantOffline = false) {
+  if (intent === "unsupported") return unsupportedMessage
+  if (assistantOffline) return "La IA local no está disponible ahora. Probá con un pedido directo, como «agendá un turno para Pipi mañana a las 15»."
+  return unclearMessage
+}
+
+export function wantsNewBooking(value: string) {
+  const text = normalizeOtturn(value)
+  return !asksForExplanation(text) && (
+    /\b(?:agend[aá](?:me|le|lo)?|agendar|reserv[aá](?:me|le|lo)?|reservar)\b/.test(text) ||
+    /\b(?:crea(?:me|r)?|carga(?:me|r)?|anota(?:me|r)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
+  )
+}
+
+export function needsMessageRepeated(value: string) {
+  return /^[¿¡]*(?:que|como|no entendi|no entiendo|no se|no te entendi|repeti|repetime|podes repetir|me lo repetis|cual)[!?¿¡. ]*$/i.test(normalizeOtturn(value).trim())
+}
