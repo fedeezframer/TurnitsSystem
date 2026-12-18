@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal }
@@ -14,7 +14,7 @@ type Service = { id:string; nombre:string; precio:number; duracion:number; activ
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null}
-type MoveDraft = {active?:boolean; offset?:number; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
+type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
 type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
 
 function OtturnMark({thinking=false}:{thinking?:boolean}) {
@@ -186,8 +186,9 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
    say("Descarté la propuesta. Decime qué querés hacer ahora.")
    return
   }
+  const wantsMove=wantsBookingMove(prompt)
   const kind = actionKind(q)
-  if (action || (kind && !move.active && !move.selected && !move.name && (!draft.active || (kind === "cancel" && !isBookingDismissal(prompt))))) {
+  if (action || (kind && !wantsMove && !move.active && !move.selected && !move.name && (!draft.active || (kind === "cancel" && !isBookingDismissal(prompt))))) {
    setBusy(true)
    try {
     const current = action && !("slug" in action) && (!kind || kind === action.kind) ? action : {kind:kind!}
@@ -220,11 +221,10 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
    }catch{assistantOffline=true}
    finally{setBusy(false)}
   }
-  if (understanding?.intent === "unsupported") {
+  if (understanding?.intent === "unsupported" && !wantsMove && !move.active) {
     say(unclearRequestReply("unsupported"))
     return
   }
-  const wantsMove=/\b(reprog(?:r)?am\w*|reagend\w*|mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa)\b/.test(q)&&(/\b(turno|su turno|lo|reprog(?:r)?am\w*|reagend\w*)\b/.test(q)||!!move.name);
   if(wantsMove||move.active||move.name||move.selected){
     if(/\b(no lo hagas|descarta\w*|cancelar cambio|dejalo asi|no lo reprogrames)\b/.test(q)){
       setMove({});say("Listo, descarté el cambio. El turno original sigue igual.");return
@@ -234,12 +234,21 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
     }
     const next:MoveDraft={...move,active:true,token:undefined,summary:undefined}
     const choice=move.bookings&&!move.selected?bookingChoice(prompt):undefined
-    const day=choice===undefined?dateFromText(prompt):undefined,clock=timeFromText(prompt)
-    if(day)next.date=day
-    if(clock){next.time=clock;next.offset=undefined}
+    const sameDay=/\b(?:ese dia|mismo dia|misma fecha)\b/.test(q)
+    const day=choice===undefined&&!sameDay?dateFromText(q.replace(/\b(?:de la|por la|a la) manana\b/g,"")):undefined
+    if(sameDay)next.date=undefined
+    else if(day)next.date=day
     const offset=relativeMinutes(prompt)
-    if(offset!==undefined){next.offset=offset;next.time=undefined;next.date=undefined}
-    const leading=prompt.match(/^([\p{L}][\p{L} '\u2019-]{1,65}?)\s+(?:me\s+(?:pidi[oó]|pide|cancel[oó]|solicit[oó])|necesita|quiere|prefiere)(?=\s+(?:(?:que\s+)?(?:pasar|mover|reprogramar|reagendar)|.*\bturno\b))/iu)?.[1]
+    const clock=timeFromText(prompt)
+    const preference=moveTimePreference(prompt)
+    if(offset!==undefined){
+      next.offset=offset;next.time=undefined;next.preference=undefined;next.date=undefined
+    } else if(clock){
+      next.time=clock;next.offset=undefined;next.preference=undefined
+    } else if(preference){
+      next.preference=preference;next.time=undefined;next.offset=undefined
+    }
+    const leading=moveClientName(prompt)
     const named=prompt.match(/\b(?:turno de|turno para|reprograma(?:lo)? a)\s+([\p{L}]+(?:\s+[\p{L}]+)?)(?=\s+(?:para|el|a las|me|por|del|tambien|también|una?|media|\d+|dos|tres)\b|$)/iu)?.[1]
     if(!next.name){
       const candidate=leading||named?.replace(/\s+(?:tambien|también)$/i,"")||understanding?.client
@@ -257,7 +266,7 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
         const data=await getJson(api+"/otturn/turnos?"+new URLSearchParams({nombre:next.name}),token)
         next.bookings=data.turnos||[]
       }
-      if(!next.bookings?.length){setMove({active:true});say("No encontré turnos vigentes para "+next.name+". ¿Me indicás el nombre completo?");return}
+      if(!next.bookings?.length){setMove({...next,name:undefined,bookings:undefined});say("No encontré turnos vigentes para "+next.name+". ¿Me indicás el nombre completo?");return}
       if(!next.selected){
         const index=next.bookings.length===1?0:choice
         if(index!==undefined&&Number.isInteger(index)&&index>=0&&index<next.bookings.length)next.selected=next.bookings[index]
@@ -269,13 +278,17 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
         const shifted=shiftBookingTime(next.selected.fecha,next.selected.hora,next.offset)
         if(shifted){next.date=shifted.date;next.time=shifted.time}
       }
-      if(!next.time){setMove(next);say("Encontré el turno de "+next.selected.nombre+" para "+next.selected.fecha+" a las "+next.selected.hora.slice(0,5)+". ¿A qué hora lo paso?");return}
+      if(!next.time&&!next.preference){setMove(next);say("Encontré el turno de "+next.selected.nombre+" para "+next.selected.fecha+" a las "+next.selected.hora.slice(0,5)+". ¿A qué hora lo paso?");return}
       const fecha=next.date||next.selected.fecha
-      const response=await fetch(api+"/otturn/reprogramar",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({id:next.selected.id,fecha,hora:next.time})})
+      const response=await fetch(api+"/otturn/reprogramar",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({id:next.selected.id,fecha,hora:next.time,preferencia:next.preference})})
       const data=await response.json()
       if(!response.ok||!data.success){next.time=undefined;setMove(next);say(data.error||"Ese horario no está disponible. Indicame otro.");return}
-      next.token=data.token;next.summary=next.selected.nombre+" · "+next.selected.servicio_nombre+" · "+fecha+" "+next.time
-      setMove(next);say("Revisá el cambio y confirmalo para reprogramar.");return
+      next.time=data.turno.hora
+      next.token=data.token
+      next.summary=next.selected.nombre+" · "+next.selected.servicio_nombre+" · "+data.turno.fecha+" "+data.turno.hora
+      setMove(next)
+      const proposedTime=next.preference==="primero"?"El horario disponible más temprano es a las "+next.time+". ":next.preference==="ultimo"?"El horario disponible más tarde es a las "+next.time+". ":""
+      say(proposedTime+"Revisá el cambio y confirmalo para reprogramar.");return
     }catch(error){setMove(next);say(error instanceof Error?error.message:"No pude buscar el turno.");return}
     finally{setBusy(false)}
   }
