@@ -36,7 +36,7 @@ export async function understandRemote(message, context) {
   const {understanding:u}=await response.json();
   if(!u || !["greeting","booking","cancel","confirm","help","other"].includes(u.intent)) throw new Error("Invalid response");
   const result={intent:u.intent};
-  for(const key of ["client","service","date","time","reply"])
+  for(const key of ["client","service","date","time","payment","reply"])
     result[key]=typeof u[key]==="string"?u[key].slice(0,key==="reply"?1000:100):null;
   return result;
 }
