@@ -248,6 +248,9 @@ export function registerAnalysis({ app, supabase, ajusteCompletarTurno, requireA
       .eq("slug", slug).eq("id", id).in("estado", visitasValidas).maybeSingle();
     if (consultaError) return res.status(500).json({ error: "No pudimos consultar el turno." });
     if (!turno) return res.status(404).json({ error: "No encontramos un turno con asistencia editable." });
+    const expected = req.body.turnoEsperado;
+    if (expected && (expected.fecha !== turno.fecha || expected.hora !== turno.hora.slice(0, 5) || expected.estado !== turno.estado))
+      return res.status(409).json({ success: false, error: "El turno cambió. Volvé a buscarlo antes de confirmar." });
     const edad = edadTurno(turno.fecha, turno.hora);
     if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
     if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ error: ERROR_PLAZO_TURNO });

@@ -162,6 +162,34 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
       return res.json({success:true,understanding});
     } catch { return fail(res,503,`No pude interpretar el mensaje en este momento. ${clarification}`); }
   });
+  app.put("/otturn/jornada", limiter, requireAuth, ownerOnly, async (req, res) => {
+    const { fecha, inicio, fin, anterior } = req.body || {};
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+    const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const day = new Date(fecha + "T00:00:00Z");
+    if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== fecha || fecha < today ||
+        typeof inicio !== "string" || typeof fin !== "string" || !clock.test(inicio) || !clock.test(fin) || inicio >= fin)
+      return fail(res, 400, "Indicá una fecha vigente y un horario válido dentro del día.");
+    try {
+      const slug = req.auth.slug;
+      const { data, error } = await db.from("usuarios").select("excepciones").eq("slug", slug).single();
+      if (error) throw error;
+      const previous = data.excepciones ?? [];
+      const sameDay = item => (typeof item === "string" ? item : item.fecha) === fecha;
+      const conflict = () => fail(res, 409, "Cambió la agenda. Volvé a pedirme el horario para revisar el cambio.");
+      if (JSON.stringify(previous.filter(sameDay)) !== JSON.stringify(anterior)) return conflict();
+      const excepciones = previous.filter(item => !sameDay(item));
+      excepciones.push({ fecha, type: "custom", slots: [[inicio, fin]] });
+      const query = db.from("usuarios").update({ excepciones }).eq("slug", slug);
+      if (data.excepciones == null) query.is("excepciones", null);
+      else query.eq("excepciones", JSON.stringify(previous));
+      const saved = await query.select("slug").maybeSingle();
+      if (saved.error) throw saved.error;
+      if (!saved.data) return conflict();
+      invalidateCache(slug);
+      return res.json({ success: true });
+    } catch { return fail(res, 503, "No pude guardar el horario. Revisá la agenda antes de reintentar."); }
+  });
   app.post("/otturn/mensaje", limiter, requireAuth, ownerOnly, async (req, res) => {
     try {
       const message = typeof req.body?.mensaje === "string" ? req.body.mensaje.trim() : "";
@@ -169,7 +197,14 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
       const smallTalk = readSmallTalk(message);
       if (smallTalk) return res.json({ success: true, kind: "answer", answer: smallTalk.reply });
       const services = await read(req.auth.slug);
-      let intent = parseOtturnMessage(message, services);
+      let intent;
+      if (req.body.precioServicio !== undefined) {
+        const { id, value } = req.body.precioServicio || {};
+        if (!services.some(service => service.id === id)) return fail(res, 404, "Revisá el servicio elegido.");
+        if (!Number.isSafeInteger(value) || value < 2500 || value > 1000000000)
+          return fail(res, 400, "Indicá el precio final en pesos enteros, entre $2.500 y $1.000.000.000.");
+        intent = { kind: "propose", field: "precio", id, value };
+      } else intent = parseOtturnMessage(message, services);
       if (intent.kind === "clarify" || intent.kind === "help") {
         try { intent = await interpretWithModel(message, services) || intent; } catch { intent = { kind: "clarify" }; }
       }

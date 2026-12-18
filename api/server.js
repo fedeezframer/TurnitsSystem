@@ -4668,6 +4668,9 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       return res.status(403).json({ success: false, error: "Sólo podés aprobar o rechazar turnos pendientes asignados a tu perfil." });
     }
 
+    const expected = req.body.turnoEsperado;
+    if (expected && (expected.fecha !== turnoExistente.fecha || expected.hora !== turnoExistente.hora.slice(0, 5) || expected.estado !== turnoExistente.estado))
+      return res.status(409).json({ success: false, error: "El turno cambió. Volvé a buscarlo antes de confirmar." });
     const cambiaAsistenciaOCancela = estado === "cancelado" || estado === "no_asistio";
     if (cambiaAsistenciaOCancela) {
       const edad = edadTurno(turnoExistente.fecha, turnoExistente.hora);
