@@ -22,3 +22,21 @@ export async function interpretRemote(message, services) {
     return {kind:"clarify"};
   return {kind:"propose",id:intent.id,field:intent.field,value:intent.value};
 }
+
+export async function understandRemote(message, context) {
+  const url = new URL(process.env.OTTURN_BRIDGE_URL || "https://invalid.invalid");
+  if (url.protocol !== "https:" || !/^[a-z0-9-]+\.trycloudflare\.com$/.test(url.hostname) || !process.env.OTTURN_BRIDGE_TOKEN)
+    throw new Error("Bridge not configured");
+  const response = await fetch(url.origin + "/understand", {
+    method:"POST", redirect:"error", signal:AbortSignal.timeout(90000),
+    headers:{"Content-Type":"application/json",Authorization:"Bearer " + process.env.OTTURN_BRIDGE_TOKEN},
+    body:JSON.stringify({message,context})
+  });
+  if(!response.ok) throw new Error("Bridge unavailable");
+  const {understanding:u}=await response.json();
+  if(!u || !["greeting","booking","cancel","confirm","help","other"].includes(u.intent)) throw new Error("Invalid response");
+  const result={intent:u.intent};
+  for(const key of ["client","service","date","time","reply"])
+    result[key]=typeof u[key]==="string"?u[key].slice(0,key==="reply"?1000:100):null;
+  return result;
+}
