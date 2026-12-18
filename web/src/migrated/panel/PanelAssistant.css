@@ -75,3 +75,17 @@
  @keyframes otturn-close-mobile { 0% { clip-path:circle(137vmax at calc(100% - 49px) calc(100% - 115px)); } 28% { clip-path:circle(143vmax at calc(100% - 49px) calc(100% - 115px)); } 100% { clip-path:circle(0 at calc(100% - 49px) calc(100% - 115px)); } }
 }
 @media(prefers-reduced-motion:reduce) { .panel-assistant-expansion.is-closing,.panel-assistant-window.is-closing { animation:none; } }
+
+.otturn-thinking { display:flex; align-items:center; gap:9px; color:#397349; font-size:14px; padding:6px 12px; }
+.otturn-thinking .otturn-mark { width:38px; height:38px; color:#176b25; overflow:visible; }
+.otturn-mark.is-thinking .otturn-head { transform-origin:24px 28px; animation:otturn-think 1.3s ease-in-out infinite; }
+.otturn-mark.is-thinking .otturn-pupil { animation:otturn-think-eyes 1.3s ease-in-out infinite; }
+.otturn-mark.is-thinking .otturn-pupil-right { animation-delay:.06s; }
+@keyframes otturn-think { 0%,100% { transform:translateY(0) rotate(0); } 35% { transform:translateY(-2px) rotate(-8deg); } 70% { transform:translateY(-1px) rotate(7deg); } }
+@keyframes otturn-think-eyes { 0%,100% { translate:0 0; } 30% { translate:-1.3px -1px; } 65% { translate:1.3px -1px; } }
+.otturn-thinking-dots { animation:otturn-dots 1.2s ease-in-out infinite; }
+@keyframes otturn-dots { 50% { opacity:.3; } }
+.otturn-suggestions { align-items:center; }
+.otturn-suggestions > span { width:100%; font-size:12px; color:#52745b; }
+.otturn-suggestions .otturn-show-all { background:transparent; color:#27623a; box-shadow:none; font-size:13px; }
+@media(prefers-reduced-motion:reduce) { .otturn-mark.is-thinking .otturn-head,.otturn-mark.is-thinking .otturn-pupil,.otturn-thinking-dots { animation:none; } }
