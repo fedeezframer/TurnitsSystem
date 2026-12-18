@@ -174,11 +174,12 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
    return
   }
   const kind = actionKind(q)
-  if (action || (kind && !draft.active && !move.active && !move.selected && !move.name)) {
+  if (action || (kind && !move.active && !move.selected && !move.name && (!draft.active || (kind === "cancel" && !isBookingDismissal(prompt))))) {
    setBusy(true)
    try {
     const current = action && !("slug" in action) && (!kind || kind === action.kind) ? action : {kind:kind!}
     const result = await prepareAction(current,prompt,slug,requestAction)
+    if (kind === "cancel") setDraft({})
     setAction(result.next)
     say(result.reply)
    } catch (error) {
