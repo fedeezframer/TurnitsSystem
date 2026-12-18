@@ -59,7 +59,7 @@ export function timeFromText(value: string): string | undefined {
     if (hour<24 && minute<60) return String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0")
   }
   const m = text.match(/\b(?:a las?\s+)?(\d{1,2})(?::([0-5]\d)\s*(?:hs?|horas)?|\s*(?:hs?|horas|de la (?:tarde|noche|manana)))\b/) ||
-    text.match(/\ba las?\s+(\d{1,2})(?::([0-5]\d))?\b/)
+    text.match(/\b(?:a|para) las?\s+(\d{1,2})(?::([0-5]\d))?\b/)
   if (!m) return undefined
   let hour = Number(m[1])
   if (/de la (tarde|noche)/.test(text) && hour < 12) hour += 12
