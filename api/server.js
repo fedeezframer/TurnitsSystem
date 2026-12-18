@@ -2940,25 +2940,45 @@ async function findOtturnBookings(req, name) {
   return (data||[]).filter(t=>horarioDeReprogramacionVigente(t.fecha,t.hora));
 }
 async function moveOtturnBooking(req, input, apply=false) {
-  const {id,fecha,hora,originalFecha,originalHora}=input;
-  if(!UUID_REGEX.test(String(id))||!esFechaAgenda(fecha)||!HORA_REGEX.test(String(hora)))
-    return {error:"Fecha u horario inválido.",status:400};
+  const { id, fecha, originalFecha, originalHora } = input;
+  const preference = apply ? undefined : input.preferencia;
+  let hora = input.hora;
+  if (!UUID_REGEX.test(String(id)) || !esFechaAgenda(fecha) ||
+      (preference === undefined ? !HORA_REGEX.test(String(hora)) : !["primero", "ultimo"].includes(preference)))
+    return { error: "Fecha u horario inválido.", status: 400 };
   const slug=req.auth.slug;
   const {data:t,error}=await branchPanel.from(req,"turnos")
-    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,estado,email")
+    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,sucursal_id,duracion_reservada,estado,email")
     .eq("slug",slug).eq("id",id).maybeSingle();
   if(error)throw error;
   if(!t||!["confirmado","pendiente"].includes(t.estado)||!horarioDeReprogramacionVigente(t.fecha,t.hora))
     return {error:"El turno ya no está vigente.",status:409};
   if(apply&&(t.fecha!==originalFecha||String(t.hora).slice(0,5)!==originalHora))
     return {error:"El turno cambió. Prepará la reprogramación de nuevo.",status:409};
-  if(t.fecha===fecha&&String(t.hora).slice(0,5)===hora)
-    return {error:"Ese ya es el horario del turno.",status:409};
-  let result,status=200;
-  await slotsDisponiblesHandler({params:{slug},query:{fecha,servicio_id:t.servicio_id,equipo_id:t.equipo_id||""},path:"/otturn/horarios/"+slug},
-    {status(n){status=n;return this},json(v){result=v;return this}});
-  if(status!==200||!result?.success||!result.slots?.some(s=>s.hora===hora&&!s.lleno&&s.disponibles>0))
-    return {error:"Ese horario no está disponible para el turno.",status:409};
+  const currentTime = String(t.hora).slice(0, 5);
+  const sameDay = t.fecha === fecha;
+  if (!preference && sameDay && currentTime === hora)
+    return { error: "Ese ya es el horario del turno.", status: 409 };
+  let result, status = 200;
+  await slotsDisponiblesHandler({
+    params: { slug },
+    query: { fecha, servicio_id: t.servicio_id, equipo_id: t.equipo_id || "", sucursal_id: t.sucursal_id || "principal" },
+    path: "/otturn/horarios/" + slug,
+    turnoReprogramado: { id: t.id, duracion: t.duracion_reservada }
+  }, { status(n) { status = n; return this; }, json(v) { result = v; return this; } });
+  if (status >= 500) return { error: "No pude consultar los horarios disponibles. Probá de nuevo.", status: 503 };
+  if (status !== 200 || !result?.success)
+    return { error: result?.error || "No pude consultar la disponibilidad del turno.", status: 409 };
+
+  const available = (result.slots || []).filter(slot => !slot.lleno && slot.disponibles > 0);
+  if (preference === "primero") hora = available.find(slot => !sameDay || slot.hora < currentTime)?.hora;
+  if (preference === "ultimo") hora = available.findLast(slot => !sameDay || slot.hora > currentTime)?.hora;
+  if (preference && !hora) {
+    const description = sameDay ? (preference === "primero" ? " más temprano" : " más tarde") : "";
+    return { error: "No encontré un horario libre" + description + " para ese día. ¿Probamos otro día?", status: 409 };
+  }
+  if (!available.some(slot => slot.hora === hora))
+    return { error: "Ese horario no está disponible para el turno.", status: 409 };
   if(apply){
     const {data:updated,error:writeError}=await branchPanel.from(req,"turnos").update({fecha,hora})
       .eq("slug",slug).eq("id",id).eq("fecha",t.fecha).eq("hora",t.hora).eq("estado",t.estado).select("id").maybeSingle();
@@ -3073,7 +3093,9 @@ const slotsDisponiblesHandler = async (req, res) => {
       if (!sedesActivas.has(sede) || (sedeSolicitada && sede !== sedeSolicitada)) continue;
       if(promocionSlots && miembro) {try{await resolverPromoBooking(slug,req.query.promocion_id,servicio_id,fecha,miembro.id);}catch(e){if(e.promoValidacion)continue;throw e;}}
       const configAgenda = configNegocioParaEquipo(user, miembro);
-      const duracionSolicitada = promocionSlots?.duracion || servicioBase?.duracion || user.duracion_turno || 30;
+      const duracionGuardada = Number(req.turnoReprogramado?.duracion);
+      const duracionSolicitada = (Number.isInteger(duracionGuardada) && duracionGuardada > 0 ? duracionGuardada : null)
+        || promocionSlots?.duracion || servicioBase?.duracion || user.duracion_turno || 30;
       const capacidad = promocionSlots?.capacidad || servicioBase?.capacidad || user.capacidad_por_turno || 1;
       const intervalosDia = obtenerIntervalosDia(configAgenda.horarios, configAgenda.excepciones, fecha);
       if (!intervalosDia) continue;
@@ -3081,6 +3103,7 @@ const slotsDisponiblesHandler = async (req, res) => {
       intervalosDia.forEach(([ini, fin]) => { for (let cursor = ini; cursor + duracionSolicitada <= fin; cursor += duracionSolicitada) slotsGenerados.push(cursor); });
       let queryTurnosDia = supabase.from("turnos").select("hora, estado, servicio_id, duracion_reservada")
         .eq("slug", slug).eq("fecha", fecha).in("estado", ["confirmado", "pendiente"]);
+      if (req.turnoReprogramado) queryTurnosDia = queryTurnosDia.neq("id", req.turnoReprogramado.id);
       if (miembro?.es_dueño) queryTurnosDia = queryTurnosDia.or(`equipo_id.eq.${miembro.id},equipo_id.is.null`);
       else queryTurnosDia = miembro ? queryTurnosDia.eq("equipo_id", miembro.id) : queryTurnosDia.is("equipo_id", null);
       const { data: turnosDia, error: turnosError } = await queryTurnosDia;
