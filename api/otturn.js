@@ -64,6 +64,37 @@ export function registerOtturn({ app, db, requireAuth, isQuoteMode, invalidateCa
     if (error) throw error;
     return data || [];
   };
+  app.get("/otturn/sena", limiter, requireAuth, ownerOnly, async (req, res) => {
+    try {
+      const validId = id => typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+      const serviceId=req.query.servicio_id, teamId=req.query.equipo_id;
+      if(!validId(serviceId) || (teamId && !validId(teamId))) return fail(res,400,"Servicio o profesional inválido.");
+      const slug=req.auth.slug;
+      const [{data:user,error:ue},{data:service,error:se}]=await Promise.all([
+        db.from("usuarios").select("metodo_pago,porcentaje_sena").eq("slug",slug).maybeSingle(),
+        db.from("servicios").select("precio").eq("slug",slug).eq("id",serviceId).maybeSingle()
+      ]);
+      if(ue||se)throw ue||se;
+      if(!user||!service)return fail(res,404,"No encontré el servicio.");
+      let percent=user.porcentaje_sena, mode=user.metodo_pago, price=Number(service.precio);
+      if(teamId){
+        const {data:team,error:te}=await db.from("equipo").select("es_dueño,puede_recibir_pagos_personales,metodo_pago,porcentaje_sena").eq("slug",slug).eq("id",teamId).maybeSingle();
+        if(te)throw te;
+        if(!team)return fail(res,404,"Profesional no encontrado.");
+        if(team.puede_recibir_pagos_personales){if(team.porcentaje_sena!=null)percent=team.porcentaje_sena;if(team.metodo_pago!=null)mode=team.metodo_pago;}
+        if(!team.es_dueño){
+          const {data:variant,error:ve}=await db.from("servicio_equipo").select("precio_override").eq("servicio_id",serviceId).eq("equipo_id",teamId).maybeSingle();
+          if(ve)throw ve;
+          if(!variant)return fail(res,400,"El servicio no está disponible para ese profesional.");
+          price=Number(variant.precio_override??price);
+        }
+      }
+      percent=mode==="sena"?Math.max(20,Math.min(100,Math.round(Number(percent)||30))):Number(percent);
+      if(!Number.isFinite(percent)||percent<=0||percent>100||!Number.isFinite(price)||price<=0)
+        return fail(res,400,"No hay una seña configurada válida para este servicio.");
+      return res.json({success:true,percent,cents:Math.round(price*100*percent/100),totalCents:Math.round(price*100)});
+    } catch {return fail(res,503,"No pude consultar la seña configurada.");}
+  });
   app.post("/otturn/comprender", limiter, requireAuth, ownerOnly, async (req, res) => {
     const message=typeof req.body?.mensaje==="string"?req.body.mensaje.trim():"";
     if(!message || message.length>500) return fail(res,400,"Mensaje inválido.");
