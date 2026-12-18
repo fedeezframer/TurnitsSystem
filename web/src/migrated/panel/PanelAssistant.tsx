@@ -1,3 +1,5 @@
+import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
+import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
@@ -90,11 +92,67 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
    }catch(error){setMove(m=>({...m,token:undefined}));say(error instanceof Error?error.message:"No pude reprogramar.")}
    finally{setBusy(false)}
  }
+ const [action,setAction] = useState<Action>()
+ const applying = useRef(false)
+ const requestAction = async (path:string, body?:object, method="POST") => {
+  if (!token || !slug) throw Error("Volvé a iniciar sesión en el panel.")
+  if (!body) return getJson(api+path,token)
+  const response = await fetch(api+path,{
+   method, headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+   body:JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok || !data.success) throw Error(data.error || "No pude completar el cambio. Revisá el panel.")
+  return data
+ }
+ const applyAction = async () => {
+  if (!action?.review || busy || applying.current) return
+  const {path,body,done} = action.review
+  applying.current = true
+  setBusy(true)
+  setAction(undefined)
+  try {
+   if (action.kind === "hours" && TurnitsGlobalSaveManager_get()?.getPending("excepciones"))
+    throw Error("Tenés horarios especiales sin guardar. Guardalos o descartalos antes de volver a pedir el cambio.")
+   await requestAction(path,body,action.kind==="price"?"POST":"PUT")
+   say(done)
+  } catch (error) {
+   say(error instanceof Error ? error.message : "Revisá el panel para verificar si se guardó el cambio.")
+  } finally {
+   applying.current = false
+   setBusy(false)
+  }
+ }
  const send=async()=>{
   const prompt=text.trim()
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items.map(m=>({...m,proposal:undefined})),{role:"user",text:prompt}]);setDraft(d=>({...d,showOptions:false}));setShowAll(false)
   const q=normalize(prompt)
+  const reply = quickReply(q)
+  if (reply) { say(reply); return }
+  if (action && /^(no|cancelar|dejalo|descartar|descarta|olvidalo|mejor no|salir)[.!]*$/.test(q)) {
+   setAction(undefined)
+   say("Listo, descarté el cambio.")
+   return
+  }
+  if (action?.review && /^(si|confirmo|confirmar|dale)[.!]*$/.test(q)) {
+   await applyAction()
+   return
+  }
+  const kind = actionKind(q)
+  if (action || (kind && !draft.active && !move.active && !move.selected && !move.name)) {
+   setBusy(true)
+   try {
+    const current = action && (!kind || kind === action.kind) ? action : {kind:kind!}
+    const result = await prepareAction(current,prompt,slug,requestAction)
+    setAction(result.next)
+    say(result.reply)
+   } catch (error) {
+    setAction(undefined)
+    say(error instanceof Error ? error.message : "No pude consultar el panel.")
+   } finally { setBusy(false) }
+   return
+  }
   if(draft.active && isBookingDismissal(prompt)){setDraft({});say("Listo, descarté la preparación. No agendé ningún turno nuevo.");return}
   const phoneOnlyInput=/^[+\d\s().-]+$/.test(prompt)&&prompt.replace(/\D/g,"").length>=7
   let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;payment?:string|null;reply?:string|null}|null=null
@@ -321,6 +379,11 @@ export function PanelAssistant({baseUrl}:{baseUrl:string}) {
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
+    {action && <div className="panel-assistant-confirm">
+     {action.review && <><strong>{action.review.title}</strong>
+      <button disabled={busy} onClick={()=>void applyAction()}>Confirmar cambio</button></>}
+     <button disabled={busy} onClick={()=>{setAction(undefined);say("Descarté el cambio.")}}>Descartar</button>
+    </div>}
     {move.token&&<div className="panel-assistant-confirm"><strong>Reprogramar turno</strong><span>{move.summary}</span><button disabled={busy} onClick={()=>void confirmMove()}>Confirmar reprogramación</button><button disabled={busy} onClick={()=>{setMove({});say("Cambio descartado. El turno original sigue igual.")}}>Descartar</button></div>}
     {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<div className="panel-assistant-confirm">
       <strong>{draft.client.nombre} {draft.client.apellido||""}</strong><span>{draft.service.nombre} · {draft.date} · {draft.time}</span>
