@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, bookingChoice, relativeMinutes, shiftBookingTime, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal }
@@ -139,10 +139,23 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
  const send=async()=>{
   const prompt=text.trim()
   if(!prompt||busy)return
-  setText("");setMessages(items=>[...items.map(m=>({...m,proposal:undefined})),{role:"user",text:prompt}]);setDraft(d=>({...d,showOptions:false}));setShowAll(false)
+  setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=normalize(prompt)
   const reply = quickReply(q)
   if (reply) { say(reply); return }
+  if (cannotExecuteFromChat(prompt)) { say(unclearRequestReply("unsupported")); return }
+  if (needsMessageRepeated(prompt)) {
+    const last = [...messages].reverse().find(message => message.role === "assistant")
+    say(last?.text || unclearRequestReply())
+    return
+  }
+  setMessages(items=>items.map(message=>message.proposal?{...message,proposal:undefined}:message))
+  setDraft(current=>({...current,showOptions:false}))
+  setShowAll(false)
+  if (asksForExplanation(prompt) && /\b(?:turno|turnos|agendar|agendo|reservar|reservo)\b/.test(q) && !draft.active && !move.active && !action) {
+    say("Para crear un turno, decime el nombre, el servicio, el día y la hora. Si querés mover o cancelar uno que ya existe, decime de quién es y qué querés cambiar.")
+    return
+  }
   if (action && /^(no|cancelar|dejalo|descartar|descarta|olvidalo|mejor no|salir)[.!]*$/.test(q)) {
    setAction(undefined)
    say("Listo, descarté el cambio.")
@@ -189,6 +202,11 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
    return
   }
   if(draft.active && isBookingDismissal(prompt)){setDraft({});say("Listo, descarté la preparación. No agendé ningún turno nuevo.");return}
+  let assistantOffline=false
+  if (!draft.active && !move.active && !action && /^(?:confirmar|confirmo)[.!]*$/.test(q)) {
+    say("No hay ningún cambio listo para confirmar. Decime qué querés hacer.")
+    return
+  }
   const phoneOnlyInput=/^[+\d\s().-]+$/.test(prompt)&&prompt.replace(/\D/g,"").length>=7
   let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;payment?:string|null;reply?:string|null}|null=null
   if(!phoneOnlyInput){
@@ -199,8 +217,12 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
         client:draft.client?.nombre,service:draft.service?.nombre,date:draft.date,time:draft.time}})})
     if(!response.ok)throw Error("IA no disponible")
     const data=await response.json();understanding=data.understanding||null
-   }catch{say("La IA local está temporalmente desconectada. Voy a intentar interpretar los datos básicos.")}
+   }catch{assistantOffline=true}
    finally{setBusy(false)}
+  }
+  if (understanding?.intent === "unsupported") {
+    say(unclearRequestReply("unsupported"))
+    return
   }
   const wantsMove=/\b(reprog(?:r)?am\w*|reagend\w*|mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa)\b/.test(q)&&(/\b(turno|su turno|lo|reprog(?:r)?am\w*|reagend\w*)\b/.test(q)||!!move.name);
   if(wantsMove||move.active||move.name||move.selected){
@@ -259,7 +281,7 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
   }
   const greeting=q.replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
   const clearGreeting=/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|hola+ otturn como estas|hola+ como andas|hola+ como estas|como andas|como estas|gracias)$/.test(greeting)
-  const explicitBooking=/\b(agendame|agendar|agenda|turno|turnos|reservar|reservame|reserva)\b/.test(q)
+  const explicitBooking=wantsNewBooking(q)
   if(clearGreeting || (understanding?.intent==="greeting"&&!explicitBooking)){
     say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return
   }
@@ -267,7 +289,9 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
     if(!draft.active){say("¿Querés cancelar un turno ya agendado? Para evitar cancelar uno equivocado, revisalo en la Agenda.");return}
     setDraft({});say("Listo, descarté la preparación del turno.");return
   }
-  const bookingIntent=explicitBooking||understanding?.intent==="booking"
+  const bookingIntent=explicitBooking||(!asksForExplanation(prompt) && !/^[¿¡]?(?:que|cuando|cual|cuantos?|quien|tengo|hay|mostrame|consulta)\b/.test(q) &&
+    understanding?.intent==="booking" && !!understanding.client && !!understanding.service &&
+    !!(understanding.date || understanding.time))
   if(!bookingIntent && /\b(servicios|servicio|precio|precios|duracion|cuesta|catalogo)\b/.test(q) && (!draft.active || /\b(precio|precios|duracion|cuesta)\b/.test(q))){
    setBusy(true)
    try{
@@ -282,7 +306,8 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
    finally{setBusy(false)}
   }
   if(!draft.active&&!bookingIntent){
-    say(understanding?.reply && ["help","other"].includes(understanding.intent)?understanding.reply:"Puedo ayudarte a preparar un turno. Decime para quién y qué servicio necesita.");return
+    say(understanding?.intent==="help" && understanding.reply ? understanding.reply : unclearRequestReply(understanding?.intent,assistantOffline))
+    return
   }
   setBusy(true)
   try {
@@ -332,8 +357,8 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
      next.awaitingClient=true;setDraft(next)
      say("¿A nombre de quién agendo el turno? Podés escribir el nombre, aunque sea un cliente nuevo.");return
    }
-   if(!next.service){setDraft(next);say("¿Qué servicio necesita "+next.client.nombre+"?");return}
-   if(!next.date){setDraft(next);say("¿Qué día le queda bien? Podés decir domingo, mañana o una fecha.");return}
+   if(!next.service){setDraft(next);say(draft.active && draft.client && !draft.service ? "No identifiqué el servicio. Escribí el nombre tal como aparece en tu lista de servicios." : "¿Qué servicio necesita "+next.client.nombre+"?");return}
+   if(!next.date){setDraft(next);say(draft.active && draft.service && !draft.date ? "No pude identificar el día. Probá con «mañana», un día de la semana o una fecha como «24/12»." : "¿Qué día le queda bien? Podés decir domingo, mañana o una fecha.");return}
    const params=new URLSearchParams({fecha:next.date,servicio_id:next.service.id})
    const availability=await getJson(api+"/otturn/horarios/"+encodeURIComponent(slug)+"?"+params,token)
    next.options=(availability.slots||[]).filter((s:any)=>!s.lleno&&s.disponibles>0).map((s:any)=>({
