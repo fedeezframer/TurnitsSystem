@@ -59,3 +59,19 @@ export function nameFromReply(value: string): string | undefined {
     return undefined
   return cleaned
 }
+
+export function matchOtturnServices<T extends {nombre:string}>(message:string, services:T[]):T[] {
+  const ignored = new Set(["de","del","con","para","por","una","uno","un","el","la","los","las","que","quiero","servicio","servicios","corte-y"])
+  const words = (s:string) => normalizeOtturn(s).match(/[a-z0-9]+/g)?.filter(w=>w.length>2&&!ignored.has(w)) || []
+  const input = new Set(words(message))
+  const ranked = services.map(service=>{
+    const terms=[...new Set(words(service.nombre))]
+    const score=terms.filter(w=>input.has(w)).length
+    return {service,score,full:containsName(message,service.nombre)}
+  }).filter(x=>x.score>0)
+  if(!ranked.length)return []
+  const best=Math.max(...ranked.map(x=>x.score))
+  const winners=ranked.filter(x=>x.score===best)
+  const exact=winners.filter(x=>x.full)
+  return (exact.length?exact:winners).map(x=>x.service)
+}
