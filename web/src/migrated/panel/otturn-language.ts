@@ -208,3 +208,11 @@ export function wantsBookingMove(value: string) {
   return /\b(?:mover|movelo|moverlo|pasarlo|pasalo|pasar|pasa|cambiar|cambialo)\b/.test(text) &&
     (/\b(?:turno|reserva|su horario|el horario (?:de su turno|del turno))\b/.test(text) || !!moveClientName(value))
 }
+
+
+export function moveDestinationDate(value: string, now = new Date()) {
+  const text = normalizeOtturn(value)
+  if (/\b(?:ese dia|mismo dia|misma fecha)\b/.test(text)) return undefined
+  const destination = text.replace(/\b(?:para el|al|el)\s+(\d{1,2})(?![\d:/-])(?=\s|[,.;!?]|$)(?!\s+de\b)/g, "el día $1")
+  return dateFromText(destination.replace(/\b(?:de la|por la|a la) manana\b/g, ""), now)
+}
