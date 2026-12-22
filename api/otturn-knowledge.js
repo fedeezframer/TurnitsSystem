@@ -1,3 +1,5 @@
+import { normalizeOtturnQuestion } from "./otturn-language.js";
+
 const supported = [
   ["como comparto mi agenda", "Tu agenda se comparte con el enlace público del negocio. Abrí el enlace de agenda desde el panel y compartilo con tus clientes."],
   ["como publico mi pagina", "Turnits tiene una página pública del negocio. Revisá Perfil y Publicaciones en el panel para completar lo que quieras mostrar."],
@@ -56,23 +58,48 @@ const unsupported = [
 
 export const OTturnKnowledge = [...supported, ...unsupported];
 
+// Alternative ways to ask for the same panel guidance.
+const faqAliases = [
+  ["como agrego un servicio", /^(?:como (?:creo|cargo|doy de alta)|donde (?:creo|cargo)) (?:un |el )?servicio$/],
+  ["como cambio el precio de un servicio", /^(?:como (?:actualizo|modifico|edito)|donde (?:edito|cambio)) (?:el )?precio (?:de un|del) servicio$/],
+  ["como cambio la duracion de un servicio", /^(?:como (?:actualizo|modifico|edito)|donde (?:edito|cambio)) (?:la )?duracion (?:de un|del) servicio$/],
+  ["como busco los turnos de un cliente", /^(?:como (?:encuentro|consulto)|donde (?:veo|encuentro)) (?:los )?turnos (?:de|de un) cliente$/],
+  ["como reprogramo un turno", /^(?:como (?:muevo|cambio)|donde (?:muevo|reprogramo)) (?:un |el )?turno$/],
+  ["como cancelo una reserva", /^(?:como cancelo|donde cancelo) (?:un turno|el turno|una reserva)$/],
+  ["como consulto la sena", /^(?:como (?:veo|consulto|calculo)|donde (?:veo|consulto)) (?:(?:la|el) )?(?:sena|anticipo|adelanto)(?: de un servicio)?$/],
+  ["como agrego un empleado", /^(?:como (?:sumo|incorporo|agrego)|donde agrego) (?:un |a un )?(?:profesional|colaborador|integrante)$/],
+  ["como administro sucursales", /^(?:como (?:gestiono|organizo)|donde (?:veo|gestiono)) (?:las )?sucursales$/],
+  ["como funcionan las promociones", /^(?:donde (?:gestiono|veo)|como gestiono) (?:las )?(?:promociones|descuentos)$/],
+  ["puedo vender productos", /^(?:como (?:gestiono|administro)|donde (?:veo|gestiono)) (?:(?:los|el) )?(?:productos|stock|inventario)$/],
+  ["como registro gastos", /^(?:como (?:cargo|agrego|anoto)|donde (?:cargo|registro)) (?:los )?gastos$/],
+  ["como cierro caja", /^(?:como (?:hago|registro)|donde (?:hago|registro)) (?:un )?cierre de caja$/],
+  ["como gestiono membresias", /^(?:como (?:administro|manejo)|donde (?:veo|gestiono)) (?:las )?(?:membresias|canjes)$/],
+  ["como cambio mi logo", /^(?:como (?:subo|actualizo)|donde (?:cambio|subo)) (?:el |mi )?logo$/],
+  ["como conecto mercado pago", /^(?:como (?:vinculo|configuro)|donde (?:vinculo|conecto)) mercado pago$/]
+];
+
 function normalize(text) {
   return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 export function findOtturnFaq(message) {
-  const query = normalize(message);
+  const query = normalizeOtturnQuestion(message);
   if (!query || query.length > 500) return null;
-  const exact = OTturnKnowledge.find(item => query === normalize(item.question));
+  const exact = OTturnKnowledge.find(item => normalize(message) === normalize(item.question) || query === normalize(item.question));
   if (exact) return exact;
+  const alias = faqAliases.find(([, pattern]) => pattern.test(query));
+  if (alias) return OTturnKnowledge.find(item => item.question === alias[0]) || null;
+  // Approximate matches are for help questions. Commands must reach the action flow.
+  if (!/^(?:como|donde|que|cual|cuales|cuanto|cuantos|cuantas|por que|puedo|en que)\b/.test(query) ||
+      /\b(?:no quiero|no necesito|si yo|si quisiera|por ejemplo)\b/.test(query)) return null;
   const tokens = new Set(query.split(" ").filter(token => token.length > 3));
   let best = null;
   let score = 0;
   for (const item of OTturnKnowledge) {
     const terms = item.question.split(" ").filter(token => token.length > 3);
     const overlap = terms.filter(token => tokens.has(token)).length;
-    const ratio = overlap / Math.max(terms.length, 1);
+    const ratio = overlap / Math.max(terms.length, tokens.size, 1);
     if (overlap >= 3 && ratio > score) {
       best = item;
       score = ratio;
@@ -80,3 +107,4 @@ export function findOtturnFaq(message) {
   }
   return score >= 0.6 ? best : null;
 }
+
