@@ -27,7 +27,6 @@ import { PerfilNegocio } from "./profile-section"
 import { ServiciosManager, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, PagosSettingsGuard, MercadoPagoConexion, ConfigPagos, FinanzasPanel, ThemeEditor, EquipoSecciones } from "./section-components"
 import Consultations from "../../pages/Consultations"
 import { ChatIcon } from "../../components/ChatChrome"
-import { OtturnChat } from "../../components/OtturnChat"
 
 function MenuFooter(props: any) { const branch = useBranchAdmin(); return branch ? <BranchAccountFooter {...props}/> : <OwnerMenuFooter {...props}/> }
 
@@ -990,7 +989,6 @@ function TurnitsPanel_Inner(props: any) {
                     <button type="button" className="panel-message-notice-close" aria-label="Cerrar notificación" onClick={() => setAvisoMensaje(null)}><ChatIcon name="close" size={16} /></button>
                 </div>}
             </>}
-            {!branchAdmin && <OtturnChat baseUrl={baseUrl} getToken={MenuFooter_getToken} openAgenda={() => irA("agenda")} />}
         </div>
     )
 }
