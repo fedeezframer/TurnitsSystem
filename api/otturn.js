@@ -161,10 +161,10 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     try {
       const understanding=await understandRemote(message.replace(/\d{7,15}/g,"[teléfono]"),context);
       if (["other", "clarify"].includes(understanding.intent)) understanding.reply = clarification;
-      if (understanding.intent === "unsupported")
+      if (understanding.intent === "unsupported" && !understanding.reply)
         understanding.reply = "Esa acción todavía no la puedo hacer desde el chat.";
       return res.json({success:true,understanding});
-    } catch { return fail(res,503,`No pude interpretar el mensaje en este momento. ${clarification}`); }
+    } catch { return res.json({ success: true, understanding: { intent: "clarify", reply: clarification } }); }
   });
   app.put("/otturn/jornada", limiter, requireAuth, ownerOnly, async (req, res) => {
     const { fecha, inicio, fin, anterior } = req.body || {};

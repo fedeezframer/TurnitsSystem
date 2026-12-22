@@ -1,42 +1,96 @@
-import { timingSafeEqual } from "node:crypto";
+import { findOtturnFaq } from "./otturn-knowledge.js";
 
-// Only the staging server may call the authenticated PC bridge.
-export async function interpretRemote(message, services) {
-  const url = new URL(process.env.OTTURN_BRIDGE_URL || "https://invalid.invalid");
-  if (url.protocol !== "https:" || !/^[a-z0-9-]+\.trycloudflare\.com$/.test(url.hostname) || !process.env.OTTURN_BRIDGE_TOKEN)
-    throw new Error("Bridge not configured");
-  const response = await fetch(url.origin + "/interpret", {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(95000),
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.OTTURN_BRIDGE_TOKEN },
-    body: JSON.stringify({ message, services: services.filter(s => { const normalize = v => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return normalize(message).includes(normalize(s.nombre)) && /\b(precio|precios|cuesta|cuestan|valor|duracion|dura|minutos|cambia|cambiar|actualiza|modifica)\b/.test(normalize(message)); }).map(s => ({ id:s.id, nombre:s.nombre })) })
+const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
+const INTENTS = new Set(["greeting", "booking", "cancel", "confirm", "help", "other", "clarify", "unsupported"]);
+
+function cloudflareConfig() {
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  if (!account || !/^[a-z0-9]{32}$/i.test(account) || !token) throw new Error("Workers AI not configured");
+  const model = process.env.OTTURN_AI_MODEL?.trim() || DEFAULT_MODEL;
+  if (!/^@[a-z0-9-]+\/[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(model)) throw new Error("Invalid Workers AI model");
+  return { account, token, model };
+}
+
+async function runModel(messages) {
+  const { account, token, model } = cloudflareConfig();
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messages, max_tokens: 240, temperature: 0.1 })
   });
-  if (!response.ok) throw new Error("Bridge unavailable");
-  const { intent } = await response.json();
-  if (!intent || !["answer","list","read","propose","clarify"].includes(intent.kind)) return { kind:"clarify" };
-  if (intent.kind === "answer") return typeof intent.answer === "string" ? {kind:"answer",answer:intent.answer.slice(0,1500)} : {kind:"clarify"};
-  if (intent.kind === "list" || intent.kind === "clarify") return {kind:intent.kind};
-  if (!services.some(s => s.id === intent.id)) return {kind:"clarify"};
-  if (intent.kind === "read") return {kind:"read",id:intent.id};
-  if (!["precio","duracion"].includes(intent.field) || !Number.isSafeInteger(intent.value) ||
-      (intent.field === "precio" ? intent.value < 2500 || intent.value > 1000000000 : intent.value < 1 || intent.value > 1440))
-    return {kind:"clarify"};
-  return {kind:"propose",id:intent.id,field:intent.field,value:intent.value};
+  if (!response.ok) throw new Error("Workers AI unavailable");
+  const payload = await response.json();
+  const text = payload?.result?.response;
+  if (typeof text !== "string" || text.length > 12000) throw new Error("Invalid Workers AI response");
+  const json = text.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) throw new Error("Workers AI did not return JSON");
+  return JSON.parse(json);
+}
+
+function normalizeUnderstanding(value) {
+  if (!value || !INTENTS.has(value.intent)) throw new Error("Invalid response");
+  const result = { intent: value.intent };
+  for (const key of ["client", "service", "date", "time", "payment", "reply"]) {
+    result[key] = typeof value[key] === "string"
+      ? value[key].slice(0, key === "reply" ? 1000 : 100)
+      : null;
+  }
+  return result;
+}
+
+// Keep the server's proposal confirmation and range checks authoritative.
+export async function interpretRemote(message, services) {
+  const intent = await runModel([
+    {
+      role: "system",
+      content: [
+        "Interpretá una instrucción del titular de un negocio para Turnits.",
+        "Respondé solo un objeto JSON válido con kind: answer, list, read, propose o clarify.",
+        "Para read usá id. Para propose usá id, field (precio o duracion) y value entero.",
+        "Solo asociá servicios cuyos id y nombre aparecen en el catálogo entregado.",
+        "No inventes datos, precios, servicios ni acciones. Si no es inequívoco, usá clarify.",
+        "No confirmes ni ejecutes cambios; el servidor siempre solicita confirmación al titular."
+      ].join(" ")
+    },
+    { role: "user", content: JSON.stringify({
+      message,
+      services: services.map(({ id, nombre }) => ({ id, nombre }))
+    }) }
+  ]);
+  if (!intent || !["answer", "list", "read", "propose", "clarify"].includes(intent.kind)) return { kind: "clarify" };
+  if (intent.kind === "answer") return typeof intent.answer === "string" ? { kind: "answer", answer: intent.answer.slice(0, 1500) } : { kind: "clarify" };
+  if (intent.kind === "list" || intent.kind === "clarify") return { kind: intent.kind };
+  if (!services.some(service => service.id === intent.id)) return { kind: "clarify" };
+  if (intent.kind === "read") return { kind: "read", id: intent.id };
+  if (!["precio", "duracion"].includes(intent.field) || !Number.isSafeInteger(intent.value) ||
+      (intent.field === "precio" ? intent.value < 2500 || intent.value > 1000000000 : intent.value < 1 || intent.value > 1440)) return { kind: "clarify" };
+  return { kind: "propose", id: intent.id, field: intent.field, value: intent.value };
 }
 
 export async function understandRemote(message, context) {
-  const url = new URL(process.env.OTTURN_BRIDGE_URL || "https://invalid.invalid");
-  if (url.protocol !== "https:" || !/^[a-z0-9-]+\.trycloudflare\.com$/.test(url.hostname) || !process.env.OTTURN_BRIDGE_TOKEN)
-    throw new Error("Bridge not configured");
-  const response = await fetch(url.origin + "/understand", {
-    method:"POST", redirect:"error", signal:AbortSignal.timeout(90000),
-    headers:{"Content-Type":"application/json",Authorization:"Bearer " + process.env.OTTURN_BRIDGE_TOKEN},
-    body:JSON.stringify({message,context})
-  });
-  if(!response.ok) throw new Error("Bridge unavailable");
-  const {understanding:u}=await response.json();
-  if(!u || !["greeting","booking","cancel","confirm","help","other","clarify","unsupported"].includes(u.intent)) throw new Error("Invalid response");
-  const result={intent:u.intent};
-  for(const key of ["client","service","date","time","payment","reply"])
-    result[key]=typeof u[key]==="string"?u[key].slice(0,key==="reply"?1000:100):null;
-  return result;
+  const faq = findOtturnFaq(message);
+  if (faq) return { intent: faq.supported ? "help" : "unsupported", client: null, service: null, date: null, time: null, payment: null, reply: faq.answer };
+
+  const understanding = await runModel([
+    {
+      role: "system",
+      content: [
+        "Sos Otturn, asistente del panel de Turnits para el titular del negocio.",
+        "Respondé solo JSON válido con intent: greeting, booking, cancel, confirm, help, other, clarify o unsupported.",
+        "Extraé client, service, date, time, payment y reply cuando correspondan; los campos desconocidos deben ser null.",
+        "Podés entender y guiar una consulta de turnos, una reprogramación, precio o duración de servicios.",
+        "No afirmes que creaste, cancelaste, cobraste o modificaste algo: esta ruta solo interpreta el mensaje.",
+        "No inventes políticas, precios de planes ni pasos de producto. Si no sabés, usá unsupported.",
+        "Si faltan datos para una reserva/reprogramación, usá clarify y pedí solo el dato faltante.",
+        "Respondé en español rioplatense, breve y claro."
+      ].join(" ")
+    },
+    { role: "user", content: JSON.stringify({ message, context }) }
+  ]);
+  return normalizeUnderstanding(understanding);
 }
+
+export { DEFAULT_MODEL };
