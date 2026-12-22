@@ -1,4 +1,5 @@
 import { findOtturnFaq } from "./otturn-knowledge.js";
+import { inferPanelRequest, findPanelGuidance } from "./otturn-language.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const INTENTS = new Set(["greeting", "booking", "cancel", "confirm", "deposit", "help", "other", "clarify", "unsupported"]);
@@ -46,32 +47,6 @@ function normalizeUnderstanding(value) {
   return result;
 }
 
-function inferPanelRequest(message) {
-  const q = String(message || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const areas = [
-    ["pagos", /sena|anticipo|adelanto|mercado pago|cobro|pago|transferencia|efectivo/],
-    ["turnos", /turno|reserva|agenda|reprogram|cancelar|cancelacion/],
-    ["servicios", /servicio|catalogo/], ["extras", /extra|adicional/],
-    ["equipo", /equipo|empleado|profesional|sucursal|colaborador/],
-    ["promociones", /promocion|promo|descuento/], ["productos", /producto|stock|inventario/],
-    ["finanzas", /finanza|gasto|ingreso|balance|caja|cierre de caja/],
-    ["membresias", /membresia|canje|ticket/], ["perfil", /logo|color|tema|pagina publica|perfil/],
-    ["notificaciones", /notificacion|aviso/], ["cuenta", /contrasena|suscripcion|plan|cuenta/],
-    ["analisis", /analisis|estadistica|rendimiento|reporte/], ["ajustes", /configuracion|ajuste|horario|jornada/],
-  ];
-  const area = areas.find(([, pattern]) => pattern.test(q))?.[0] || "general";
-  let action = "consultar";
-  if (/\b(?:crea|crear|agrega|agregar|registra|registrar|reserva|reservar|publica|publicar)\b/.test(q)) action = "crear";
-  else if (/\b(?:borra|borrar|elimina|eliminar|quita|quitar)\b/.test(q)) action = "eliminar";
-  else if (/\b(?:pausa|pausar|desactiva|desactivar)\b/.test(q)) action = "pausar";
-  else if (/\b(?:activa|activar|reanuda|reanudar)\b/.test(q)) action = "activar";
-  else if (/\b(?:cambia|cambiar|edita|editar|actualiza|actualizar|modifica|modificar|ajusta|ajustar)\b/.test(q)) action = "editar";
-  else if (/\b(?:mueve|mover|reprograma|reprogramar)\b/.test(q)) action = "reprogramar";
-  else if (/\b(?:cancela|cancelar)\b/.test(q)) action = "cancelar";
-  else if (/\b(?:cuanto|cuantos|cuantas|cual es|como esta|resumen|balance|rendimiento)\b/.test(q)) action = "resumir";
-  else if (/\b(?:lista|listar|mostrame|mostrar|ver)\b/.test(q)) action = "listar";
-  return { area, action };
-}
 
 // Keep the server's proposal confirmation and range checks authoritative.
 export async function interpretRemote(message, services) {
@@ -109,8 +84,15 @@ export async function interpretRemote(message, services) {
 
 export async function understandRemote(message, context) {
   const inferred = inferPanelRequest(message);
+  if (inferred.action === "ayuda" && inferred.area !== "general") return {
+    intent: "clarify", ...inferred, target: null, client: null, service: null,
+    date: null, time: null, payment: null,
+    reply: "¿Querés consultar algo del panel o preparar un cambio? Decime qué necesitás."
+  };
   const faq = findOtturnFaq(message);
   if (faq) return { intent: faq.supported ? "help" : "unsupported", ...inferred, target: null, client: null, service: null, date: null, time: null, payment: null, reply: faq.answer };
+  const guidance = findPanelGuidance(message);
+  if (guidance) return { intent: "help", ...guidance, target: null, client: null, service: null, date: null, time: null, payment: null };
 
   const understanding = await runModel([
     {
@@ -121,6 +103,8 @@ export async function understandRemote(message, context) {
         "Respondé solo JSON válido con intent: greeting, booking, cancel, confirm, deposit, help, other, clarify o unsupported.",
         "Incluí area y action cuando se puedan identificar. area puede ser agenda, turnos, servicios, extras, equipo, promociones, productos, finanzas, pagos, membresias, perfil, ajustes, analisis, notificaciones, cuenta o general. action puede ser consultar, listar, crear, editar, eliminar, activar, pausar, reservar, reprogramar, cancelar, confirmar, configurar, resumir o ayuda. target es el nombre concreto del elemento si aparece.",
         "No confundas preguntar cómo se hace algo con pedir que lo hagas. No conviertas una pregunta en una operación ni una intención en una confirmación.",
+        "Interpretá expresiones rioplatenses y abreviaturas habituales. Ejemplos: «moveme el turno» es reprogramar un turno; «sacame un turno» es reservar; «mostrame la agenda» es listar; «dnd veo el stock» pide orientación sobre productos; «cuánto sale la seña» consulta un anticipo; «dejá en pausa la promo» pide pausar una promoción.",
+        "En «no canceles el turno» hay una negación y en «si cambio el precio» hay una hipótesis. Pedí aclaración si no existe un pedido explícito. En «cómo cambio el precio» corresponde ayuda sobre el procedimiento.",
         "Distingí las consultas de saldo, ingresos, gastos y cierres en finanzas; cobros, señas y Mercado Pago en pagos; agenda, turnos, reservas y reprogramaciones en turnos; catálogo y extras en servicios; integrantes y sucursales en equipo; descuentos y vigencia en promociones; productos y stock en productos; membresías y canjes en membresias; imagen, colores y perfil en perfil o ajustes.",
         "Usá deposit cuando el titular consulte por seña, anticipo, adelanto o porcentaje de cobro; extraé service si lo menciona.",
         "Extraé client, service, date, time, payment y reply cuando correspondan; los campos desconocidos deben ser null.",
@@ -139,3 +123,4 @@ export async function understandRemote(message, context) {
 }
 
 export { DEFAULT_MODEL };
+
