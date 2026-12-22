@@ -1,3 +1,4 @@
+import { buildOtturnPresentation, requestedServiceEdit, serviceEditPresentation } from "./otturn-presentation.js";
 import { understandRemote, interpretRemote as interpretWithModel } from "./otturn-bridge.js";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 
@@ -161,20 +162,46 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     const short=v=>typeof v==="string"?v.slice(0,100).replace(/\d{7,15}/g,"[teléfono]"):null;
     const context={active:raw.active===true,awaiting:short(raw.awaiting),client:short(raw.client),
       service:short(raw.service),date:short(raw.date),time:short(raw.time)};
+    let availableServices;
+    const respond = async payload => {
+      const understanding = payload.understanding;
+      if (!understanding) return res.json(payload);
+      const needsServices = (understanding.intent === "deposit" && !understanding.service && /servicio/i.test(understanding.reply || "")) ||
+        (understanding.intent === "booking" && !understanding.service && !context.service);
+      if (needsServices && !availableServices) {
+        try { availableServices = await read(req.auth.slug); } catch { availableServices = []; }
+      }
+      const presentation = buildOtturnPresentation(understanding, context, availableServices || []);
+      return res.json({ ...payload, ...(presentation ? { presentation } : {}) });
+    };
     const smallTalk = !context.active && !context.awaiting && readSmallTalk(message);
-    if (smallTalk) return res.json({ success: true, understanding: smallTalk });
-    if (señaQuery(message)) {
+    if (smallTalk) return respond({ success: true, understanding: smallTalk });
+    const editField = requestedServiceEdit(message);
+    if (editField) {
       try {
         const services = await read(req.auth.slug);
+        const presentation = serviceEditPresentation(editField, message, services);
+        if (services.length && (presentation.selected || /\bservicios?\b/.test(normalizeMessage(message)))) return res.json({
+          success: true,
+          understanding: { intent: "help", area: "servicios", reply: "Elegí el servicio y el nuevo valor para preparar la propuesta." },
+          presentation
+        });
+      } catch {
+        return respond({ success: true, understanding: { intent: "clarify", reply: "No pude consultar los servicios ahora." } });
+      }
+    }
+    if (señaQuery(message)) {
+      try {
+        const services = availableServices = await read(req.auth.slug);
         const q = normalizeMessage(message);
         const matching = services.filter(service => q.includes(normalizeMessage(service.nombre).trim()));
         const service = matching.length === 1 ? matching[0] : services.length === 1 ? services[0] : null;
-        if (!service) return res.json({ success: true, understanding: {
+        if (!service) return respond({ success: true, understanding: {
           intent: "deposit", client: null, service: null, date: null, time: null, payment: null,
           reply: services.length ? "¿De qué servicio querés consultar la seña?" : "Todavía no hay servicios para consultar la seña."
         } });
         const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(service.id);
-        if (!validId) return res.json({ success: true, understanding: {
+        if (!validId) return respond({ success: true, understanding: {
           intent: "deposit", client: null, service: service.nombre, date: null, time: null, payment: null,
           reply: `Encontré ${service.nombre}, pero no pude consultar su configuración de seña.`
         } });
@@ -195,13 +222,13 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
           if(!team.es_dueño){
             const {data:variant,error:ve}=await db.from("servicio_equipo").select("precio_override").eq("servicio_id",service.id).eq("equipo_id",team.id).maybeSingle();
             if(ve)throw ve;
-            if(!variant)return res.json({success:true,understanding:{intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,reply:`${service.nombre} no está disponible con ese profesional.`}});
+            if(!variant)return respond({success:true,understanding:{intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,reply:`${service.nombre} no está disponible con ese profesional.`}});
             price=Number(variant.precio_override??price);
           }
         }
         percent=mode==="sena" ? Math.max(20,Math.min(100,Math.round(Number(percent)||30))) : Number(percent)||30;
         const totalCents=Math.round(price*100);
-        if (!Number.isFinite(totalCents) || totalCents<=0) return res.json({ success: true, understanding: {
+        if (!Number.isFinite(totalCents) || totalCents<=0) return respond({ success: true, understanding: {
           intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,
           reply:`Encontré ${service.nombre}, pero no tiene un precio configurado para calcular la seña.`
         } });
@@ -213,9 +240,9 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
           : mode==="total"
             ? `${label}, está configurado el cobro del total: ${money(totalCents)}. No hay una seña parcial configurada.`
             : `${label}, no hay seña configurada; el modo de pago actual es ${mode||"sin pago"}.`;
-        return res.json({success:true,understanding:{intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,reply}});
+        return respond({success:true,understanding:{intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,reply}});
       } catch {
-        return res.json({success:true,understanding:{intent:"clarify",client:null,service:null,date:null,time:null,payment:null,reply:"No pude consultar la seña ahora. Probá de nuevo en un momento."}});
+        return respond({success:true,understanding:{intent:"clarify",client:null,service:null,date:null,time:null,payment:null,reply:"No pude consultar la seña ahora. Probá de nuevo en un momento."}});
       }
     }
     const clarification = clarificationFor(message);
@@ -224,8 +251,8 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
       if (["other", "clarify"].includes(understanding.intent)) understanding.reply = clarification;
       if (understanding.intent === "unsupported" && !understanding.reply)
         understanding.reply = "Esa acción todavía no la puedo hacer desde el chat.";
-      return res.json({success:true,understanding});
-    } catch { return res.json({ success: true, understanding: { intent: "clarify", reply: clarification } }); }
+      return respond({success:true,understanding});
+    } catch { return respond({ success: true, understanding: { intent: "clarify", reply: clarification } }); }
   });
   app.put("/otturn/jornada", limiter, requireAuth, ownerOnly, async (req, res) => {
     const { fecha, inicio, fin, anterior } = req.body || {};
@@ -269,6 +296,12 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
         if (!Number.isSafeInteger(value) || value < 2500 || value > 1000000000)
           return fail(res, 400, "Indicá el precio final en pesos enteros, entre $2.500 y $1.000.000.000.");
         intent = { kind: "propose", field: "precio", id, value };
+      } else if (req.body.duracionServicio !== undefined) {
+        const { id, value } = req.body.duracionServicio || {};
+        if (!services.some(service => service.id === id)) return fail(res, 404, "Revisá el servicio elegido.");
+        if (!Number.isSafeInteger(value) || value < 1 || value > 1440)
+          return fail(res, 400, "Indicá una duración en minutos, entre 1 y 1440.");
+        intent = { kind: "propose", field: "duracion", id, value };
       } else intent = parseOtturnMessage(message, services);
       if (intent.kind === "clarify" || intent.kind === "help") {
         try { intent = await interpretWithModel(message, services) || intent; } catch { intent = { kind: "clarify" }; }
