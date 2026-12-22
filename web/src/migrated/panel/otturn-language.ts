@@ -1,6 +1,18 @@
 export function normalizeOtturn(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
 }
+
+// Expand common chat abbreviations for intent detection without changing names or dates.
+export function everydayOtturn(value:string) {
+  return normalizeOtturn(value)
+    .replace(/\bq\b/g,"que")
+    .replace(/\bdnd\b/g,"donde")
+    .replace(/\btmb\b/g,"tambien")
+    .replace(/\bdsp\b/g,"despues")
+    .replace(/\blaburamos\b/g,"trabajamos")
+    .replace(/\blaburo\b/g,"trabajo")
+    .replace(/\blaburar\b/g,"trabajar")
+}
 const days = ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"]
 function todayInArgentina(now: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Argentina/Buenos_Aires", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(now)
@@ -174,10 +186,10 @@ export function unclearRequestReply(intent?: string, assistantOffline = false) {
 }
 
 export function wantsNewBooking(value: string) {
-  const text = normalizeOtturn(value)
+  const text = everydayOtturn(value)
   return !asksForExplanation(text) && !/\bno (?:quiero|necesito|me (?:agendes|reserves)|agendes|reserves)\b/.test(text) && (
     /\b(?:agend[aá](?:me|le|lo)?|agendar|reserv[aá](?:me|le|lo)?|reservar)\b/.test(text) ||
-    /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
+    /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
   )
 }
 
