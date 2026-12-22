@@ -38,17 +38,15 @@ type Request = (path: string, body?: object, method?: string) => Promise<any>
 export function quickReply(text: string) {
   const q = normalizeOtturn(text)
     .replace(/[¡!¿?.,]/g, " ")
+    .replace(/\bq\b/g, "que")
     .trim()
     .replace(/\s+/g, " ")
-  if (
-    /^(?:(?:h*o+l+a+|buenas(?: tardes| noches)?|buen(?:os)? dias?)(?: ott?urn)?(?: (?:como andas|como estas|que tal))?|como andas|como estas|que tal)$/.test(
-      q
-    )
-  )
-    return "¡Hola! ¿Qué necesitás hacer hoy?"
-  if (/^(?:muchas )?(?:gracias+|gracias che|grax|grasias)$/.test(q)) return "¡De nada!"
+  const checkIn = "(?:como andas|como estas|como va|que tal|que onda|todo bien|que contas)"
+  if (new RegExp("^(?:(?:h+o+l+a+|ola+|buenas(?: tardes| noches)?|buen(?:os)? dias?)(?: otturn)?(?: " + checkIn + ")?|" + checkIn + ")$").test(q))
+    return "¡Todo bien! ¿En qué te ayudo?"
+  if (/^(?:muchas )?(?:gracias+|gracias che|grax|grasias)$/.test(q)) return "¡De nada! Si necesitás algo más, decime."
   if (/^(ayuda|que podes hacer|que haces|help)$/.test(q))
-    return "Puedo agendar o mover turnos, registrar cancelaciones y ausencias, cambiar precios, ajustar horarios y gestionar pagos. También podés decirme «gasté 12 mil en insumos» o «¿cómo vienen mis finanzas?»."
+    return "Puedo ayudarte con turnos, servicios y consultas del panel. ¿Qué querés hacer?"
 }
 
 const cannotAttend = /\bno\s+(?:va\s+a\s+(?:poder\s+)?|(?:puede|podra|pueden)\s+)(?:venir|venr|asistir|llegar|ir)\b/
