@@ -64,3 +64,21 @@ test("precio por id valida servicio e importe antes de firmar", async () => {
     else process.env.JWT_SECRET = previous;
   }
 });
+
+test("la aclaración genérica es profesional y no da ejemplos", async () => {
+  const {call} = fixture();
+  const previousAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const previousToken = process.env.CLOUDFLARE_API_TOKEN;
+  delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  delete process.env.CLOUDFLARE_API_TOKEN;
+  try {
+    const result = await call("comprender", {mensaje:"Necesito ayuda con esto"});
+    assert.equal(result.understanding.reply, "No pude comprender tu mensaje. ¿Podrías aclarar qué necesitás?");
+    assert.doesNotMatch(result.understanding.reply, /Pipi|por ejemplo|mové/i);
+  } finally {
+    if (previousAccount === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = previousAccount;
+    if (previousToken === undefined) delete process.env.CLOUDFLARE_API_TOKEN;
+    else process.env.CLOUDFLARE_API_TOKEN = previousToken;
+  }
+});

@@ -22,7 +22,7 @@ function clarificationFor(message) {
     return "¿De qué servicio hablás? Si querés cambiarlo, pasame también el nuevo precio o la duración en minutos.";
   if (/\b(?:reserva|reservar|turno|agendar|reprogramar)\b/.test(text))
     return "¿Querés crear un turno o mover uno existente? Decime para quién y qué día y horario te sirven.";
-  return "No entendí bien qué querés hacer. ¿Me lo podés decir de otra forma? Por ejemplo, «mové el turno de Pipi a las 19».";
+  return "No pude comprender tu mensaje. ¿Podrías aclarar qué necesitás?";
 }
 
 export function parseOtturnMessage(message, services) {
