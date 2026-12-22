@@ -4091,6 +4091,43 @@ app.get("/admin/turnos/:id/comprobante", requireAuth, async (req, res) => {
   }
 });
 
+// PUT /admin/turnos/:slug/:id/asistencia
+// Completa un turno, registra una ausencia o quita la marca de ausencia.
+app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
+  try {
+    const slug = cleanSlug(req.params.slug);
+    const id = String(req.params.id || "");
+    if (!slug || slug !== cleanSlug(req.auth?.slug || "")) {
+      return res.status(403).json({ success: false, error: "No tenés acceso a este negocio." });
+    }
+    if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
+      return res.status(403).json({ success: false, error: "El titular administra la asistencia de los turnos." });
+    }
+    const { ausente, completado } = req.body || {};
+    if (typeof ausente !== "boolean" || typeof completado !== "boolean" || (ausente && completado)) {
+      return res.status(400).json({ success: false, error: "Indicá si el turno fue completo o ausente." });
+    }
+    const { data: turno, error: turnoError } = await branchPanel.from(req, "turnos")
+      .select("id, estado").eq("id", id).eq("slug", slug).maybeSingle();
+    if (turnoError) throw turnoError;
+    if (!turno) return res.status(404).json({ success: false, error: "Turno no encontrado." });
+    if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
+      return res.status(409).json({ success: false, error: "Solo podés actualizar la asistencia de un turno confirmado." });
+    }
+    const estado = ausente ? "no_asistio" : completado ? "completado" : "confirmado";
+    const { data: actualizado, error: updateError } = await branchPanel.from(req, "turnos")
+      .update({ estado }).eq("id", id).eq("slug", slug)
+      .in("estado", ["confirmado", "completado", "no_asistio"]).select("id, estado, pago_estado, monto_pagado").maybeSingle();
+    if (updateError) throw updateError;
+    if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió mientras se actualizaba. Volvé a abrirlo." });
+    invalidateCache(slug);
+    res.json({ success: true, turno: actualizado });
+  } catch (e) {
+    console.error("Error en PUT /admin/turnos/:slug/:id/asistencia:", e.message);
+    res.status(500).json({ success: false, error: "No se pudo actualizar la asistencia." });
+  }
+});
+
 // ══════════════════════════════════════════════════════════════
 // TURNOS — ACTUALIZAR ESTADO (admin)
 // PUT /turnos/:id
@@ -4420,6 +4457,23 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       capacidad      = srv.capacidad || capacidad;
     }
 
+    const medioCobro = req.body?.medio_cobro === undefined ? "efectivo" : String(req.body.medio_cobro);
+    if (!["none", "efectivo", "transferencia"].includes(medioCobro)) {
+      return res.status(400).json({ success: false, error: "Elegí un medio de pago válido." });
+    }
+    const tipoPagoManual = req.body?.tipo_pago_manual || null;
+    if (tipoPagoManual !== null && !["sena", "otro"].includes(tipoPagoManual)) {
+      return res.status(400).json({ success: false, error: "El tipo de pago parcial no es válido." });
+    }
+    let montoPagado = precio > 0 && medioCobro !== "none" ? precio : 0;
+    if (tipoPagoManual) {
+      const cents = Number(req.body?.sena_centavos);
+      if (!Number.isSafeInteger(cents) || cents <= 0 || cents >= Math.round(precio * 100)) {
+        return res.status(400).json({ success: false, error: "El pago parcial debe ser mayor a cero y menor al total." });
+      }
+      montoPagado = cents / 100;
+    }
+
     // Comisión de Turnits: los turnos cargados a mano también la suman. Solo
     // si el servicio tiene precio (un turno sin servicio/precio, ej. para
     // bloquear un horario, no genera cargo porque se cobraría el mínimo).
@@ -4477,16 +4531,16 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       precio_cobrado:  precio,
       extras:          [],
       monto_extras:    0,
-      // Un turno cargado a mano con servicio de precio se asienta como cobrado
-      // en efectivo (se acordó por fuera y se cobra en persona), igual que
-      // cuando el dueño aprueba un turno por efectivo: así el ingreso suma en
-      // el canal Efectivo, en el balance y en las métricas. Sin servicio o con
-      // precio 0 no hay nada que asentar y queda como "sin pago".
-      monto_pagado:    precio > 0 ? precio : 0,
+      // El formulario permite registrar el importe que ya se recibió. Por
+      // defecto marca el total en efectivo; las señas y saldos quedan fieles
+      // a lo indicado por el negocio.
+      monto_pagado:    montoPagado,
       estado:          "confirmado",
-      metodo_pago:     precio > 0 ? "efectivo" : "none",
-      pago_estado:     precio > 0 ? "aprobado" : "sin_pago",
-      ...(precio > 0 ? { fecha_pago: new Date().toISOString() } : {}),
+      metodo_pago:     montoPagado > 0 ? medioCobro : "none",
+      pago_estado:     montoPagado > 0 ? "aprobado" : "sin_pago",
+      duracion_reservada: duracion,
+      ...(tipoPagoManual === "sena" ? { tipo_cobro: "sena", porcentaje_sena: precio > 0 ? Math.round(montoPagado / precio * 100) : 30 } : {}),
+      ...(montoPagado > 0 ? { fecha_pago: new Date().toISOString() } : {}),
     };
 
     let { data: turno, error: insertError } = await branchPanel.from(req, "turnos")
@@ -4542,6 +4596,33 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const slug     = cleanSlug(req.params.slug);
     const ahoraArg = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
     const hoyISO   = ahoraArg.toISOString().split("T")[0];
+    // Un turno confirmado queda completado al terminar su duración. Las
+    // ausencias y cancelaciones conservan su estado y siguen siendo editables.
+    if (req.auth?.rol !== "empleado" || req.sucursalAdmin) {
+      const horaAhora = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      }).format(new Date());
+      const { error: vencidosError } = await branchPanel.from(req, "turnos")
+        .update({ estado: "completado" })
+        .eq("slug", slug).eq("estado", "confirmado").lt("fecha", hoyISO);
+      if (vencidosError) throw vencidosError;
+      const { data: turnosHoy, error: turnosHoyError } = await branchPanel.from(req, "turnos")
+        .select("id, hora, duracion_reservada")
+        .eq("slug", slug).eq("fecha", hoyISO).eq("estado", "confirmado");
+      if (turnosHoyError) throw turnosHoyError;
+      const idsTerminados = (turnosHoy || []).filter((turno) => {
+        const [hora, minuto] = String(turno.hora || "00:00").slice(0, 5).split(":").map(Number);
+        const fin = hora * 60 + minuto + (Number(turno.duracion_reservada) || 30);
+        const [ahoraHora, ahoraMinuto] = horaAhora.split(":").map(Number);
+        return fin <= ahoraHora * 60 + ahoraMinuto;
+      }).map((turno) => turno.id);
+      if (idsTerminados.length) {
+        const { error: completarError } = await branchPanel.from(req, "turnos")
+          .update({ estado: "completado" })
+          .eq("slug", slug).eq("estado", "confirmado").in("id", idsTerminados);
+        if (completarError) throw completarError;
+      }
+    }
     const hasta    = new Date(ahoraArg); hasta.setDate(hasta.getDate() + 30);
     const hastaISO = hasta.toISOString().split("T")[0];
 
