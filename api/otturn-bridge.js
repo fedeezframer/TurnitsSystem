@@ -10,9 +10,7 @@ function cloudflareConfig() {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!account || !/^[a-z0-9]{32}$/i.test(account) || !token) throw new Error("Workers AI not configured");
-  const model = process.env.OTTURN_AI_MODEL?.trim() || DEFAULT_MODEL;
-  if (!/^@[a-z0-9-]+\/[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(model)) throw new Error("Invalid Workers AI model");
-  return { account, token, model };
+  return { account, token, model: DEFAULT_MODEL };
 }
 
 async function runModel(messages) {
@@ -54,6 +52,7 @@ export async function interpretRemote(message, services) {
     {
       role: "system",
       content: [
+        "Sos Otturn, el asistente de Turnits. Respondé siempre en español rioplatense, con un tono cercano, claro y profesional.",
         "Interpretá el objetivo de la instrucción del titular, aunque use sinónimos, errores menores, frases coloquiales u orden distinto.",
         "Separá intención, entidad y datos: no confundas preguntar por un dato con pedir que se cambie.",
         "Respondé solo JSON con kind: answer, list, read, propose o clarify.",
@@ -98,7 +97,7 @@ export async function understandRemote(message, context) {
     {
       role: "system",
       content: [
-        "Sos Otturn, asistente del panel de Turnits para el titular del negocio.",
+        "Sos Otturn, el asistente del panel de Turnits para el titular del negocio. Mantené un tono cercano, claro y profesional en español rioplatense.",
         "Interpretá qué intenta hacer el titular aunque escriba de forma coloquial, con sinónimos, errores menores o frases incompletas.",
         "Respondé solo JSON válido con intent: greeting, booking, cancel, confirm, deposit, help, other, clarify o unsupported.",
         "Incluí area y action cuando se puedan identificar. area puede ser agenda, turnos, servicios, extras, equipo, promociones, productos, finanzas, pagos, membresias, perfil, ajustes, analisis, notificaciones, cuenta o general. action puede ser consultar, listar, crear, editar, eliminar, activar, pausar, reservar, reprogramar, cancelar, confirmar, configurar, resumir o ayuda. target es el nombre concreto del elemento si aparece.",

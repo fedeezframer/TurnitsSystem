@@ -6,14 +6,16 @@ function normalizeMessage(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-function readSmallTalk(message) {
-  const text = normalizeMessage(message).replace(/[¡!¿?.,]/g, " ").trim().replace(/\s+/g, " ");
-  if (/^(?:(?:h+o+l+a+|ola+)(?: otturn)?(?: (?:como andas|como estas|que tal|buen dia))?|como andas|como estas|que tal|buen(?:os)? dias?|buenas(?: tardes| noches)?)$/.test(text))
-    return { intent: "greeting", reply: "¡Hola! ¿En qué te ayudo?" };
+export function readSmallTalk(message) {
+  const text = normalizeMessage(message).replace(/[¡!¿?.,]/g, " ").replace(/\bq\b/g, "que").trim().replace(/\s+/g, " ");
+  const checkIn = "(?:como andas|como estas|como va|que tal|que onda|todo bien|que contas)";
+  const greeting = new RegExp("^(?:(?:h+o+l+a+|ola+|buenas(?: tardes| noches)?|buen(?:os)? dias?)(?: otturn)?(?: " + checkIn + ")?|" + checkIn + ")$");
+  if (greeting.test(text))
+    return { intent: "greeting", reply: "¡Todo bien! ¿En qué te ayudo?" };
   if (/^(?:(?:muchas )?gracias+|grasia+s|genial|perfecto|buenisimo)$/.test(text))
     return { intent: "other", reply: "¡De nada! Si necesitás algo más, decime." };
   if (/^(?:ayuda|help|que podes hacer|en que me podes ayudar)$/.test(text))
-    return { intent: "help", reply: "Puedo ayudarte con turnos y con el precio o la duración de tus servicios. ¿Qué querés hacer?" };
+    return { intent: "help", reply: "Puedo ayudarte con turnos, servicios y consultas del panel. ¿Qué querés hacer?" };
   return null;
 }
 
