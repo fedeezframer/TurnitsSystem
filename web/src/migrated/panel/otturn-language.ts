@@ -13,6 +13,14 @@ export function everydayOtturn(value:string) {
     .replace(/\blaburo\b/g,"trabajo")
     .replace(/\blaburar\b/g,"trabajar")
 }
+
+// When a user corrects a detail, prefer the part after the correction marker.
+export function correctedBookingDetail(value:string):string {
+  const parts=value.split(/\b(?:mejor dicho|quise decir|mejor|corrijo|cambiemos a|cambialo a)\b[\s,:]*/iu)
+  if(parts.length<2)return value
+  const tail=parts.at(-1)?.trim()||""
+  return dateFromText(tail)||timeFromText(tail)?tail:value
+}
 const days = ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"]
 function todayInArgentina(now: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Argentina/Buenos_Aires", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(now)
