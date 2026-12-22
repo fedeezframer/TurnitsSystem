@@ -1,7 +1,7 @@
 import { findOtturnFaq } from "./otturn-knowledge.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
-const INTENTS = new Set(["greeting", "booking", "cancel", "confirm", "help", "other", "clarify", "unsupported"]);
+const INTENTS = new Set(["greeting", "booking", "cancel", "confirm", "deposit", "help", "other", "clarify", "unsupported"]);
 
 function cloudflareConfig() {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
@@ -85,7 +85,8 @@ export async function understandRemote(message, context) {
       content: [
         "Sos Otturn, asistente del panel de Turnits para el titular del negocio.",
         "Interpretá qué intenta hacer el titular aunque escriba de forma coloquial, con sinónimos, errores menores o frases incompletas.",
-        "Respondé solo JSON válido con intent: greeting, booking, cancel, confirm, help, other, clarify o unsupported.",
+        "Respondé solo JSON válido con intent: greeting, booking, cancel, confirm, deposit, help, other, clarify o unsupported.",
+        "Usá deposit cuando el titular consulte por seña, anticipo, adelanto o porcentaje de cobro; extraé service si lo menciona.",
         "Extraé client, service, date, time, payment y reply cuando correspondan; los campos desconocidos deben ser null.",
         "Diferenciá consultar, crear, reprogramar, cancelar y confirmar; no conviertas una consulta o un ejemplo hipotético en una orden.",
         "Reconocé una reprogramación como pedido de mover o cambiar un turno existente; una reserva nueva es booking solo si es explícita.",

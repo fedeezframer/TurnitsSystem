@@ -16,6 +16,12 @@ function readSmallTalk(message) {
   return null;
 }
 
+function señaQuery(message) {
+  const q = normalizeMessage(String(message || "")).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  return /\b(?:sena|senia|anticipo|adelanto|porcentaje)\b/.test(q) &&
+    /\b(?:cuanto|cuanta|que|cual|decime|dime|consultar|consulta|tengo|es|cobro|pido|configurad[ao]|cobrar|pedir)\b/.test(q);
+}
+
 function clarificationFor(message) {
   const text = normalizeMessage(message);
   if (/\b(?:precio|valor|duracion|minutos|cuesta|dura)\b/.test(text))
@@ -157,6 +163,61 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
       service:short(raw.service),date:short(raw.date),time:short(raw.time)};
     const smallTalk = !context.active && !context.awaiting && readSmallTalk(message);
     if (smallTalk) return res.json({ success: true, understanding: smallTalk });
+    if (señaQuery(message)) {
+      try {
+        const services = await read(req.auth.slug);
+        const q = normalizeMessage(message);
+        const matching = services.filter(service => q.includes(normalizeMessage(service.nombre).trim()));
+        const service = matching.length === 1 ? matching[0] : services.length === 1 ? services[0] : null;
+        if (!service) return res.json({ success: true, understanding: {
+          intent: "deposit", client: null, service: null, date: null, time: null, payment: null,
+          reply: services.length ? "¿De qué servicio querés consultar la seña?" : "Todavía no hay servicios para consultar la seña."
+        } });
+        const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(service.id);
+        if (!validId) return res.json({ success: true, understanding: {
+          intent: "deposit", client: null, service: service.nombre, date: null, time: null, payment: null,
+          reply: `Encontré ${service.nombre}, pero no pude consultar su configuración de seña.`
+        } });
+        const {data:user,error:ue}=await db.from("usuarios").select("metodo_pago,porcentaje_sena").eq("slug",req.auth.slug).maybeSingle();
+        if (ue) throw ue;
+        let mode=user?.metodo_pago, percent=user?.porcentaje_sena, price=Number(service.precio);
+        const teamName=message.match(/\b(?:con|para)\s+([\p{L}][\p{L} '\u2019-]{1,60})/u)?.[1]?.trim();
+        let team=null;
+        if(teamName){
+          const {data:members,error:te}=await db.from("equipo").select("id,nombre,apellido,es_dueño,puede_recibir_pagos_personales,metodo_pago,porcentaje_sena").eq("slug",req.auth.slug);
+          if(te)throw te;
+          const normalized=normalizeMessage(teamName);
+          const matchingMembers=(members||[]).filter(m=>normalizeMessage(`${m.nombre||""} ${m.apellido||""}`).trim()===normalized);
+          if(matchingMembers.length===1)team=matchingMembers[0];
+        }
+        if(team){
+          if(team.puede_recibir_pagos_personales){if(team.porcentaje_sena!=null)percent=team.porcentaje_sena;if(team.metodo_pago!=null)mode=team.metodo_pago;}
+          if(!team.es_dueño){
+            const {data:variant,error:ve}=await db.from("servicio_equipo").select("precio_override").eq("servicio_id",service.id).eq("equipo_id",team.id).maybeSingle();
+            if(ve)throw ve;
+            if(!variant)return res.json({success:true,understanding:{intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,reply:`${service.nombre} no está disponible con ese profesional.`}});
+            price=Number(variant.precio_override??price);
+          }
+        }
+        percent=mode==="sena" ? Math.max(20,Math.min(100,Math.round(Number(percent)||30))) : Number(percent)||30;
+        const totalCents=Math.round(price*100);
+        if (!Number.isFinite(totalCents) || totalCents<=0) return res.json({ success: true, understanding: {
+          intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,
+          reply:`Encontré ${service.nombre}, pero no tiene un precio configurado para calcular la seña.`
+        } });
+        const depositCents=Math.round(totalCents*percent/100);
+        const money=cents=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(cents/100);
+        const label=team?`Para ${service.nombre} con ${team.nombre}${team.apellido?` ${team.apellido}`:""}`:`Para ${service.nombre}`;
+        const reply=mode==="sena"
+          ? `${label}, tenés configurada una seña del ${percent}%: ${money(depositCents)} sobre un total de ${money(totalCents)}.`
+          : mode==="total"
+            ? `${label}, está configurado el cobro del total: ${money(totalCents)}. No hay una seña parcial configurada.`
+            : `${label}, no hay seña configurada; el modo de pago actual es ${mode||"sin pago"}.`;
+        return res.json({success:true,understanding:{intent:"deposit",client:null,service:service.nombre,date:null,time:null,payment:null,reply}});
+      } catch {
+        return res.json({success:true,understanding:{intent:"clarify",client:null,service:null,date:null,time:null,payment:null,reply:"No pude consultar la seña ahora. Probá de nuevo en un momento."}});
+      }
+    }
     const clarification = clarificationFor(message);
     try {
       const understanding=await understandRemote(message.replace(/\d{7,15}/g,"[teléfono]"),context);
