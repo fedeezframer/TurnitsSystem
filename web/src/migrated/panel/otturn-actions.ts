@@ -4,6 +4,7 @@ import {
   dateFromText,
   matchOtturnServices,
   normalizeOtturn,
+  everydayOtturn,
   timeFromText,
 } from "./otturn-language.ts"
 
@@ -52,7 +53,7 @@ export function quickReply(text: string) {
 const cannotAttend = /\bno\s+(?:va\s+a\s+(?:poder\s+)?|(?:puede|podra|pueden)\s+)(?:venir|venr|asistir|llegar|ir)\b/
 
 export function actionKind(text: string): Kind | undefined {
-  const q = normalizeOtturn(text)
+  const q = everydayOtturn(text)
   if (
     /\b(no quiero|no cancel|no cambi|no trabaj|no atiendo|no laburo|no me cancel|no se ausent|no falto|no voy a trabajar)/.test(
       q
@@ -74,7 +75,7 @@ export function actionKind(text: string): Kind | undefined {
   if (/\b(?:turno|reservar|agendar|agendame|reserva|reprogramar)\b/.test(q)) return
   if (hours(q) && dateFromText(q) && /\b(de|desde) \d/.test(q)) return "hours"
   if (
-    /\b(trabaj[ao]r?|trabjo|labur[ao]r?|atiendo|atender|abro|abrir|jornada|mi horario|horario de trabajo)\b/.test(
+    /\b(trabaj[ao]r?|trabajamos|trabjo|labur[ao]r?|atiendo|atender|abro|abrir|abrimos|jornada|mi horario|horario de trabajo)\b/.test(
       q
     )
   )
@@ -125,7 +126,7 @@ export async function prepareAction(
   request: Request,
   now = new Date()
 ) {
-  const q = normalizeOtturn(text).trim()
+  const q = everydayOtturn(text).trim()
   const next = { ...action }
   delete next.review
   const ask = (question: string, example: string) => {
