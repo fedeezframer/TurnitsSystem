@@ -3,7 +3,7 @@ import { inferPanelRequest, findPanelGuidance } from "./otturn-language.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const INTENTS = new Set(["greeting", "booking", "cancel", "confirm", "deposit", "help", "other", "clarify", "unsupported"]);
-const PANEL_AREAS = new Set(["agenda", "turnos", "servicios", "extras", "equipo", "promociones", "productos", "finanzas", "pagos", "membresias", "perfil", "ajustes", "analisis", "notificaciones", "cuenta", "general"]);
+const PANEL_AREAS = new Set(["agenda", "turnos", "servicios", "extras", "equipo", "clientes", "promociones", "productos", "finanzas", "pagos", "membresias", "perfil", "ajustes", "analisis", "notificaciones", "cuenta", "general"]);
 const PANEL_ACTIONS = new Set(["consultar", "listar", "crear", "editar", "eliminar", "activar", "pausar", "reservar", "reprogramar", "cancelar", "confirmar", "configurar", "resumir", "ayuda"]);
 
 function cloudflareConfig() {
