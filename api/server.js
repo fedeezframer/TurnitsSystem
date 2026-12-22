@@ -4672,6 +4672,43 @@ app.get("/admin/turnos/:id/comprobante", requireAuth, async (req, res) => {
   }
 });
 
+// PUT /admin/turnos/:slug/:id/asistencia
+// Completa un turno, registra una ausencia o quita la marca de ausencia.
+app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
+  try {
+    const slug = cleanSlug(req.params.slug);
+    const id = String(req.params.id || "");
+    if (!slug || slug !== cleanSlug(req.auth?.slug || "")) {
+      return res.status(403).json({ success: false, error: "No tenés acceso a este negocio." });
+    }
+    if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
+      return res.status(403).json({ success: false, error: "El titular administra la asistencia de los turnos." });
+    }
+    const { ausente, completado } = req.body || {};
+    if (typeof ausente !== "boolean" || typeof completado !== "boolean" || (ausente && completado)) {
+      return res.status(400).json({ success: false, error: "Indicá si el turno fue completo o ausente." });
+    }
+    const { data: turno, error: turnoError } = await branchPanel.from(req, "turnos")
+      .select("id, estado").eq("id", id).eq("slug", slug).maybeSingle();
+    if (turnoError) throw turnoError;
+    if (!turno) return res.status(404).json({ success: false, error: "Turno no encontrado." });
+    if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
+      return res.status(409).json({ success: false, error: "Solo podés actualizar la asistencia de un turno confirmado." });
+    }
+    const estado = ausente ? "no_asistio" : completado ? "completado" : "confirmado";
+    const { data: actualizado, error: updateError } = await branchPanel.from(req, "turnos")
+      .update({ estado, ausente }).eq("id", id).eq("slug", slug)
+      .in("estado", ["confirmado", "completado", "no_asistio"]).select("id, estado, pago_estado, monto_pagado, ausente").maybeSingle();
+    if (updateError) throw updateError;
+    if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió mientras se actualizaba. Volvé a abrirlo." });
+    invalidateCache(slug);
+    res.json({ success: true, turno: actualizado });
+  } catch (e) {
+    console.error("Error en PUT /admin/turnos/:slug/:id/asistencia:", e.message);
+    res.status(500).json({ success: false, error: "No se pudo actualizar la asistencia." });
+  }
+});
+
 // ══════════════════════════════════════════════════════════════
 // TURNOS — ACTUALIZAR ESTADO (admin)
 // PUT /turnos/:id
@@ -5163,6 +5200,33 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const slug     = cleanSlug(req.params.slug);
     const ahoraArg = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
     const hoyISO   = ahoraArg.toISOString().split("T")[0];
+    // Cuando termina un turno confirmado, lo damos por completado. El
+    // negocio puede cambiarlo después a ausencia o cancelación si corresponde.
+    if (req.auth?.rol !== "empleado" || req.sucursalAdmin) {
+      const horaAhora = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      }).format(new Date());
+      const { error: vencidosError } = await branchPanel.from(req, "turnos")
+        .update({ estado: "completado" })
+        .eq("slug", slug).eq("estado", "confirmado").lt("fecha", hoyISO);
+      if (vencidosError) throw vencidosError;
+      const { data: turnosHoy, error: turnosHoyError } = await branchPanel.from(req, "turnos")
+        .select("id, hora, duracion_reservada")
+        .eq("slug", slug).eq("fecha", hoyISO).eq("estado", "confirmado");
+      if (turnosHoyError) throw turnosHoyError;
+      const [ahoraHora, ahoraMinuto] = horaAhora.split(":").map(Number);
+      const minutosActuales = ahoraHora * 60 + ahoraMinuto;
+      const idsTerminados = (turnosHoy || []).filter((turno) => {
+        const [hora, minuto] = String(turno.hora || "00:00").slice(0, 5).split(":").map(Number);
+        return hora * 60 + minuto + (Number(turno.duracion_reservada) || 30) <= minutosActuales;
+      }).map((turno) => turno.id);
+      if (idsTerminados.length) {
+        const { error: completarError } = await branchPanel.from(req, "turnos")
+          .update({ estado: "completado" })
+          .eq("slug", slug).eq("estado", "confirmado").in("id", idsTerminados);
+        if (completarError) throw completarError;
+      }
+    }
     const hasta    = new Date(ahoraArg); hasta.setDate(hasta.getDate() + 30);
     const hastaISO = hasta.toISOString().split("T")[0];
 
