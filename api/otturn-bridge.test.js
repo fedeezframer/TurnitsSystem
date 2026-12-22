@@ -23,7 +23,7 @@ test("Workers AI se usa sin depender de la URL del túnel para interpretar", asy
   const originalFetch = globalThis.fetch;
   process.env.CLOUDFLARE_ACCOUNT_ID = "a".repeat(32);
   process.env.CLOUDFLARE_API_TOKEN = "test-token";
-  process.env.OTTURN_AI_MODEL = DEFAULT_MODEL;
+  process.env.OTTURN_AI_MODEL = "@cf/example/another-model";
   delete process.env.OTTURN_BRIDGE_URL;
   let request;
   globalThis.fetch = async (url, options) => {
