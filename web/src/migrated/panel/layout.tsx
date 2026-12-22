@@ -888,7 +888,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 {seccionActiva === "perfil" && <PerfilNegocio publicaciones={publicaciones} baseUrl={baseUrl} isMobile={isMobile}/>}
             </div>
 
-            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} /></React.Suspense>
+            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={irA} /></React.Suspense>
 
             <OwnerOnly><TurnitsDashboardSidePanel
                 baseUrl={baseUrl}

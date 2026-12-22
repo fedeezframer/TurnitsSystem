@@ -3,7 +3,7 @@ import { actionKind, prepareAction, quickReply, type Action } from "./otturn-act
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
+import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
 import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
@@ -34,12 +34,25 @@ async function getJson(url:string,token:string) {
   if(!response.ok||data.success===false)throw Error(data.error||"No pude consultar los datos del negocio.")
   return data
 }
-export function PanelAssistant(props: {baseUrl:string}) {
-  if (!import.meta.env.DEV && import.meta.env.VITE_OTTURN_ENABLED !== "true") return null
+function panelSection(value: string): SeccionId | undefined {
+ const q=normalize(value)
+ if(/\b(?:pago|pagos|sena|anticipo|mercado pago|cobro|transferencia|efectivo)\b/.test(q))return "pagos"
+ if(/\b(?:finanza|gasto|ingreso|balance|caja|cierre)\b/.test(q))return "finanzas"
+ if(/\b(?:equipo|empleado|profesional|colaborador|sucursal)\b/.test(q))return "equipo"
+ if(/\b(?:turno|reserva|agenda|reprogram|cancelar)\b/.test(q))return "agenda"
+ if(/\b(?:servicio|servicios|extra|extras|producto|stock|promo|promocion|membresia)\b/.test(q))return "servicios"
+ if(/\b(?:horario|jornada|disponibilidad)\b/.test(q))return "horarios"
+ if(/\b(?:logo|perfil|pagina publica|tema|color|apariencia)\b/.test(q))return /\b(?:tema|color|apariencia)\b/.test(q)?"temas":"perfil"
+ if(/\b(?:reporte|analisis|rendimiento|estadistica)\b/.test(q))return "inicio"
+ if(/\b(?:cliente|clientes)\b/.test(q))return "clientes"
+ return undefined
+}
+
+export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:SeccionId)=>void}) {
   return <OtturnChat {...props} />
 }
 
-function OtturnChat({baseUrl}:{baseUrl:string}) {
+function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId)=>void}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
  const [showAll,setShowAll]=useState(false)
@@ -209,7 +222,7 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
     return
   }
   const phoneOnlyInput=/^[+\d\s().-]+$/.test(prompt)&&prompt.replace(/\D/g,"").length>=7
-  let understanding: {intent:string;client?:string|null;service?:string|null;date?:string|null;time?:string|null;payment?:string|null;reply?:string|null}|null=null
+  let understanding: {intent:string;area?:string|null;action?:string|null;client?:string|null;service?:string|null;date?:string|null;time?:string|null;payment?:string|null;reply?:string|null}|null=null
   const localMoveName=moveClientName(prompt)
   if(!phoneOnlyInput && !(move.name || (wantsMove && localMoveName))){
    setBusy(true)
@@ -219,11 +232,15 @@ function OtturnChat({baseUrl}:{baseUrl:string}) {
         client:draft.client?.nombre,service:draft.service?.nombre,date:draft.date,time:draft.time}})})
     if(!response.ok)throw Error("IA no disponible")
     const data=await response.json();understanding=data.understanding||null
+    const serverSection=understanding?.area ? ({agenda:"agenda",turnos:"agenda",servicios:"servicios",extras:"servicios",equipo:"equipo",promociones:"servicios",productos:"servicios",finanzas:"finanzas",pagos:"pagos",membresias:"servicios",perfil:"perfil",ajustes:"horarios",analisis:"inicio",notificaciones:"inicio",cuenta:"perfil",general:"inicio"} as Record<string,SeccionId>)[understanding.area] : undefined
+    const section=serverSection||panelSection(prompt)
+    if(section)onNavigate?.(section)
    }catch{assistantOffline=true}
    finally{setBusy(false)}
   }
   if (understanding?.intent === "unsupported" && !wantsMove && !move.active) {
-    say(unclearRequestReply("unsupported"))
+    const section=understanding?.area ? panelSection(understanding.area) : panelSection(prompt)
+    say(section ? `Te abrí ${section === "temas" ? "Temas" : section === "pagos" ? "Pagos" : section === "finanzas" ? "Finanzas" : section === "equipo" ? "Equipo" : section === "agenda" ? "Agenda" : section === "servicios" ? "Servicios" : section === "horarios" ? "Horarios" : section === "perfil" ? "Perfil" : section === "clientes" ? "Clientes" : "Inicio"}. Desde ahí podés completar esa gestión.` : unclearRequestReply("unsupported"))
     return
   }
   if(wantsMove||move.active||move.name||move.selected){
