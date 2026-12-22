@@ -1,4 +1,4 @@
-import { dateFromText, normalizeOtturn } from "./otturn-language.ts"
+import { dateFromText, everydayOtturn } from "./otturn-language.ts"
 
 type Read = (path: string) => Promise<any>
 type Review = { path: string; body: object; title: string; done: string }
@@ -36,6 +36,19 @@ function period(q: string, today: string) {
   if (/mes (pasado|anterior)/.test(q))
     return new Date(Date.parse(today.slice(0, 7) + "-01") - 86400000).toISOString().slice(0, 7)
   return q.match(/\b20\d\d-(?:0[1-9]|1[012])\b/)?.[0] || today.slice(0, 7)
+}
+
+export function businessAdvice(s: { ingresosBrutos:number; gastosTotales:number; balance:number; saldoPendiente:number; turnosAtendidos:number }):string[] {
+  const advice:string[] = []
+  if (s.saldoPendiente > 0)
+    advice.push("Revisá los saldos pendientes (" + money(s.saldoPendiente) + ") y verificá qué turnos ya se atendieron.")
+  if (s.balance < 0)
+    advice.push("Los gastos registrados superan los cobros por " + money(-s.balance) + ". Revisá los gastos antes de asumir nuevos costos.")
+  if (s.turnosAtendidos > 0)
+    advice.push("Usá los " + s.turnosAtendidos + " turnos atendidos y sus cobros para evaluar precios y costos por servicio.")
+  if (!advice.length)
+    advice.push("Registrá cobros y gastos de forma consistente para obtener consejos más útiles.")
+  return advice
 }
 
 async function report(q: string, slug: string, today: string, read: Read): Promise<Response> {
@@ -103,13 +116,8 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
   }
   if (s.mayorGasto)
     lines.push("Mayor gasto por categoría · " + s.mayorGasto.label + " " + money(s.mayorGasto.total))
-  if (/recom|consejo|mejorar|ahorr|sugeri|conviene|reducir/.test(q)) {
-    if (s.saldoPendiente > 0)
-      lines.push(
-        "Revisá primero los " +
-          money(s.saldoPendiente) +
-          " pendientes y distinguí los turnos ya atendidos de los próximos."
-      )
+  if (/recom|consejo|mejorar|ahorr|sugeri|conviene|reducir|que hago|que tal va el negocio/.test(q)) {
+    lines.push("Consejos según los datos registrados", ...businessAdvice(s))
     if (/compar|respecto|vs |versus/.test(q)) {
       const before = period("mes anterior", mes + "-01")
       const previous = await read("/finanzas/" + encodeURIComponent(slug) + "?mes=" + before)
@@ -277,7 +285,9 @@ export async function financeReply(
   pending?: FinanceAction,
   now = new Date()
 ): Promise<Response | undefined> {
-  const q = normalizeOtturn(text).trim()
+  const q = everydayOtturn(text).trim()
+  if (/\b(?:como (?:va|anda|viene) (?:el|mi) negocio|que tal va (?:el|mi) negocio|que hago para mejorar)\b/.test(q))
+    return report(q + " consejos", slug, dateFromText("hoy", now)!, read)
   const today = dateFromText("hoy", now)!
   const query =
     /[?¿]|\b(?:no|cuanto|cuanta|cuantos|como|que|cual|recom\w*|conviene|compar\w*|resumen|listado|detalle|ultimos|si|mostra\w*|consulta\w*|ver|puedo|deberia|podria|consejo|sugeri\w*|reducir|ahorrar|mejorar)\b/.test(
