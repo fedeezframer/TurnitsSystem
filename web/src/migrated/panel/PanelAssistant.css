@@ -102,3 +102,31 @@
 .otturn-inline-editor label { display:grid; gap:5px; color:#31583b; font-size:14px; }
 .panel-assistant-window .otturn-inline-editor input, .otturn-inline-editor select { box-sizing:border-box; width:100%; max-width:none; min-height:42px; border:1px solid #b9cebc; border-radius:10px; padding:8px 12px; background:white; color:#17352c; font:inherit; }
 .panel-assistant-window .otturn-inline-editor button { justify-self:start; min-height:40px; border-radius:12px; }
+
+.panel-assistant-confirm.otturn-review-card,
+.panel-assistant-confirm.otturn-destination {
+ width:min(100%,520px);
+ gap:15px;
+ padding:18px;
+ border:1px solid #cfe3d0;
+ border-radius:20px;
+ background:linear-gradient(145deg,#fff 20%,#f2f9f1);
+ box-shadow:0 8px 24px #25472c14;
+}
+.otturn-card-heading { display:flex; align-items:center; gap:12px; min-width:0; }
+.otturn-card-heading > div { display:grid; gap:3px; min-width:0; }
+.otturn-card-heading small { color:#526b56; font-size:12px; font-weight:600; }
+.otturn-card-heading strong { color:#193a22; font-size:17px; line-height:1.35; overflow-wrap:anywhere; }
+.otturn-card-icon { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:14px; color:#176b25; background:#e3f2e2; }
+.otturn-card-details { display:grid; gap:6px; padding:12px 14px; border:1px solid #e1ebe0; border-radius:13px; background:#fff; line-height:1.45; }
+.otturn-card-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+.otturn-card-buttons .otturn-secondary { background:#fff; color:#31583a; border:1px solid #c9dcca; }
+.otturn-destination > button { justify-self:start; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:94px; }
+.panel-assistant-options button:focus-visible,
+.panel-assistant-confirm button:focus-visible { outline:3px solid #428b4a; outline-offset:3px; }
+.otturn-interactive { max-height:260px; overflow:auto; }
+.otturn-interactive button { text-align:left; }
+@media (hover:hover) {
+ .panel-assistant-options button:hover { border-color:#438448; background:#edf7ed; }
+ .panel-assistant-confirm button:hover { filter:brightness(.96); }
+}
