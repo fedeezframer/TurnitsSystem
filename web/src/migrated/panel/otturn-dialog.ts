@@ -6,6 +6,18 @@ export type DialogueContext = {
 }
 export type DialogueHelp = { text:string; options?:{label:string;message:string}[] }
 
+export function nextBookingDays(date:string):{label:string;message:string}[] {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return []
+  const start=new Date(date+"T12:00:00Z")
+  if(!Number.isFinite(start.getTime())||start.toISOString().slice(0,10)!==date)return []
+  return [1,2,3].map(offset=>{
+    const next=new Date(start.getTime()+offset*86400000)
+    const iso=next.toISOString().slice(0,10)
+    const label=new Intl.DateTimeFormat("es-AR",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(next)
+    return {label,message:iso}
+  })
+}
+
 export function dialogueHelp(text:string, context:DialogueContext):DialogueHelp|undefined {
   const q=everydayOtturn(text).replace(/[¿?¡!.,]/g," ").replace(/\s+/g," ").trim()
   const repair=/^(?:no entendi|no entiendo|no te entendi|repeti|repetime|podes repetir|me lo repetis|y ahora|que hago|que sigue|como sigo)$/.test(q)
