@@ -12,6 +12,9 @@
 .panel-assistant-options button { min-height:38px; padding:6px 12px; border:1px solid #bed9be; border-radius:11px; color:#1d6126; background:white; font:inherit; cursor:pointer; }
 .panel-assistant-confirm { display:grid; gap:8px; padding:13px; border:1px solid #d4e6d1; border-radius:15px; background:#f0f8ee; font-size:14px; }
 .panel-assistant-confirm span { color:#536653; }
+.otturn-destination-preview { display:grid; gap:5px; padding:11px 13px; border:1px solid #dce9d9; border-radius:12px; background:rgba(255,255,255,.78); }
+.otturn-destination-preview span { color:#718071; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+.otturn-destination-preview b { color:#31583a; font-size:13px; font-weight:650; line-height:1.45; }
 .panel-assistant-confirm button,.panel-assistant-window form button { min-height:42px; padding:8px 12px; border:0; border-radius:11px; background:#176b25; color:white; font:inherit; font-weight:650; cursor:pointer; }
 .panel-assistant-window form { display:flex; gap:8px; padding:12px; padding-bottom:max(12px,env(safe-area-inset-bottom)); border-top:1px solid #e3ece2; background:white; }
 .panel-assistant-window form input { flex:1; min-width:0; min-height:42px; padding:8px 12px; border:1px solid #dce7dc; border-radius:11px; font:inherit; }

@@ -9,7 +9,7 @@ import "./PanelAssistant.css"
 import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
-type PanelDestination = { section:SeccionId; view?:string; create?:boolean; label:string }
+type PanelDestination = { section:SeccionId; view?:string; create?:boolean; label:string; path:string }
 type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
@@ -52,11 +52,12 @@ function panelSection(value: string): SeccionId | undefined {
 function panelDestination(value:string, area?:string|null, action?:string|null):PanelDestination|undefined {
  const q=normalize(value), a=normalize(`${area||""} ${action||""}`)
  const create=/\b(?:crear|agregar|anadir|sumar|cargar|nueva|nuevo|armar|publicar)\b/.test(q)||/\b(?:crear|nuevo|alta)\b/.test(a)
- if(/\b(?:promocion|promociones|promo|descuento|combo)\b/.test(q)||/\bpromocion/.test(a)) return {section:"servicios",view:"promociones",create,label:create?"Crear promoción":"Abrir Promociones"}
- if(/\b(?:producto|productos|stock|extra|extras)\b/.test(q)||/\b(?:producto|extras)\b/.test(a)) return {section:"servicios",view:"extras",create,label:create?"Crear producto":"Abrir Productos"}
- if(/\b(?:servicio|servicios)\b/.test(q)||/\bservicio/.test(a)) return {section:"servicios",view:"servicios",create,label:create?"Crear servicio":"Abrir Servicios"}
+ if(/\b(?:promocion|promociones|promo|descuento|combo)\b/.test(q)||/\bpromocion/.test(a)) return {section:"servicios",view:"promociones",create,label:create?"Crear promoción":"Abrir Promociones",path:`Panel › Servicios › Promociones${create?" › Nueva promoción":""}`}
+ if(/\b(?:producto|productos|stock|extra|extras)\b/.test(q)||/\b(?:producto|extras)\b/.test(a)) return {section:"servicios",view:"extras",create,label:create?"Crear producto":"Abrir Productos",path:`Panel › Servicios › Productos${create?" › Nuevo producto":""}`}
+ if(/\b(?:servicio|servicios)\b/.test(q)||/\bservicio/.test(a)) return {section:"servicios",view:"servicios",create,label:create?"Crear servicio":"Abrir Servicios",path:`Panel › Servicios${create?" › Nuevo servicio":""}`}
  const section=panelSection(value)||((area?panelSection(area):undefined))
- return section?{section,label:`Ir a ${section=== "agenda"?"Agenda":section==="equipo"?"Equipo":section==="pagos"?"Pagos":section==="finanzas"?"Finanzas":section==="horarios"?"Horarios":section==="perfil"?"Perfil":section==="clientes"?"Clientes":section==="temas"?"Temas":"Inicio"}`}:undefined
+ const sectionName=section=== "agenda"?"Agenda":section==="equipo"?"Equipo":section==="pagos"?"Pagos":section==="finanzas"?"Finanzas":section==="horarios"?"Horarios":section==="perfil"?"Perfil":section==="clientes"?"Clientes":section==="temas"?"Temas":"Inicio"
+ return section?{section,label:`Ir a ${sectionName}`,path:`Panel › ${sectionName}`}:undefined
 }
 
 export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
@@ -484,7 +485,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     {messages.map((m,i)=><React.Fragment key={i}><p className={"panel-assistant-message "+m.role}>{m.text}</p>
       {m.proposal&&<div className="panel-assistant-confirm"><strong>{m.proposal.name}</strong><span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
        <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button></div>}
-      {m.destination&&<div className="panel-assistant-confirm"><strong>{m.destination.label}</strong><span>Se abrirá la sección indicada{m.destination.create?" y el formulario listo para completar":""}.</span><button onClick={()=>onNavigate?.(m.destination!.section,m.destination!.view,m.destination!.create)}>Ir</button></div>}
+      {m.destination&&<div className="panel-assistant-confirm otturn-destination"><strong>{m.destination.label}</strong><div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Vas a ir a</span><b>{m.destination.path}</b></div><button onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir</button></div>}
      </React.Fragment>)}
     <AnimatePresence>
      {busy&&<motion.div key="thinking" className="otturn-thinking" role="status" aria-label="Otturn está pensando" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}}><OtturnMark thinking/><span>Otturn está pensando</span><span className="otturn-thinking-dots">…</span></motion.div>}
