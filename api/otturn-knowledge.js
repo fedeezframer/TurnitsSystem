@@ -1,3 +1,5 @@
+import { normalizeOtturnQuestion } from "./otturn-language.js";
+
 const supported = [
   ["como comparto mi agenda", "Tu agenda se comparte con el enlace público del negocio. Abrí el enlace de agenda desde el panel y compartilo con tus clientes."],
   ["como publico mi pagina", "Turnits tiene una página pública del negocio. Revisá Perfil y Publicaciones en el panel para completar lo que quieras mostrar."],
@@ -82,19 +84,22 @@ function normalize(text) {
 }
 
 export function findOtturnFaq(message) {
-  const query = normalize(message);
+  const query = normalizeOtturnQuestion(message);
   if (!query || query.length > 500) return null;
-  const exact = OTturnKnowledge.find(item => query === normalize(item.question));
+  const exact = OTturnKnowledge.find(item => normalize(message) === normalize(item.question) || query === normalize(item.question));
   if (exact) return exact;
   const alias = faqAliases.find(([, pattern]) => pattern.test(query));
   if (alias) return OTturnKnowledge.find(item => item.question === alias[0]) || null;
+  // Approximate matches are for help questions. Commands must reach the action flow.
+  if (!/^(?:como|donde|que|cual|cuales|cuanto|cuantos|cuantas|por que|puedo|en que)\b/.test(query) ||
+      /\b(?:no quiero|no necesito|si yo|si quisiera|por ejemplo)\b/.test(query)) return null;
   const tokens = new Set(query.split(" ").filter(token => token.length > 3));
   let best = null;
   let score = 0;
   for (const item of OTturnKnowledge) {
     const terms = item.question.split(" ").filter(token => token.length > 3);
     const overlap = terms.filter(token => tokens.has(token)).length;
-    const ratio = overlap / Math.max(terms.length, 1);
+    const ratio = overlap / Math.max(terms.length, tokens.size, 1);
     if (overlap >= 3 && ratio > score) {
       best = item;
       score = ratio;
