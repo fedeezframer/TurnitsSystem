@@ -153,7 +153,7 @@ export function shiftBookingTime(date:string,time:string,minutes:number):{date:s
 }
 
 
-const unclearMessage = "No entendí bien qué querés hacer. ¿Me lo podés decir de otra forma? Por ejemplo, «mové el turno de Pipi a las 19»."
+const unclearMessage = "No entendí bien qué querés hacer. ¿Me lo podés explicar de otra forma?"
 const unsupportedMessage = "Esa acción todavía no la puedo hacer desde el chat. Puedo ayudarte con turnos, precios, horarios y consultas del negocio."
 
 export function asksForExplanation(value: string) {
@@ -169,7 +169,7 @@ export function cannotExecuteFromChat(value: string) {
 
 export function unclearRequestReply(intent?: string, assistantOffline = false) {
   if (intent === "unsupported") return unsupportedMessage
-  if (assistantOffline) return "La IA local no está disponible ahora. Probá con un pedido directo, como «agendá un turno para Pipi mañana a las 15»."
+  if (assistantOffline) return "No pude procesar el pedido ahora. ¿Me lo podés explicar de otra forma?"
   return unclearMessage
 }
 

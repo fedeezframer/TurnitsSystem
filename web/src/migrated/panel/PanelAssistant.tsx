@@ -253,6 +253,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     else say(unclearRequestReply("unsupported"))
     return
   }
+  const localDestination=panelDestination(prompt)
+  if(localDestination?.create && !wantsMove && !move.active){
+    setMessages(items=>[...items,{role:"assistant",text:"Puedo llevarte directo a esa parte del panel.",destination:localDestination}])
+    return
+  }
   if(wantsMove||move.active||move.name||move.selected){
     if(/\b(no lo hagas|descarta\w*|cancelar cambio|dejalo asi|no lo reprogrames)\b/.test(q)){
       setMove({});say("Listo, descarté el cambio. El turno original sigue igual.");return
