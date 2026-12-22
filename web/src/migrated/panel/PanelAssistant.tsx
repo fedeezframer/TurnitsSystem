@@ -279,7 +279,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     const result = await financeReply(prompt,slug,path=>getJson(api+path,token),pending)
     if (result) {
      setAction(result.next)
-     say(result.reply)
+     if(result.reply.includes("Consejos según los datos registrados")) {
+      setMessages(items=>[...items,{role:"assistant",text:result.reply,interactive:{type:"suggestions",label:"Profundizar",options:[
+       {label:"Comparar meses",message:"Compará mis finanzas con el mes anterior"},
+       {label:"Ver gastos",message:"Mostrame el detalle de gastos"},
+       {label:"Ver pendientes",message:"Cuánto tengo pendiente de cobrar"}
+      ]}}])
+     } else say(result.reply)
      return
     }
    } catch(error) {
