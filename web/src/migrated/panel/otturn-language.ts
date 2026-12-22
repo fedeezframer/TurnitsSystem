@@ -175,9 +175,9 @@ export function unclearRequestReply(intent?: string, assistantOffline = false) {
 
 export function wantsNewBooking(value: string) {
   const text = normalizeOtturn(value)
-  return !asksForExplanation(text) && (
+  return !asksForExplanation(text) && !/\bno (?:quiero|necesito|me (?:agendes|reserves)|agendes|reserves)\b/.test(text) && (
     /\b(?:agend[aá](?:me|le|lo)?|agendar|reserv[aá](?:me|le|lo)?|reservar)\b/.test(text) ||
-    /\b(?:crea(?:me|r)?|carga(?:me|r)?|anota(?:me|r)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
+    /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
   )
 }
 
