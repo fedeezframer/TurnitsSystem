@@ -1,6 +1,6 @@
 import { panelDestination, navigationRequest, explainDestination, type PanelDestination } from "./otturn-navigation"
 import { financeReply, type FinanceAction } from "./otturn-finance"
-import { dialogueHelp } from "./otturn-dialog"
+import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -494,8 +494,9 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      if(payment.kind==="total"){delete next.payment.cents;delete next.payment.configured}
    }
    if(/\b(ultimo|ultima|mas tarde|final del dia)\b/.test(q)&&/horario|hora|turno|disponible|tarde/.test(q))next.preferLatest=true
-   const day=dateFromText(prompt)|| (understanding?.date?dateFromText(understanding.date):undefined);if(day){if(day!==next.date)next.time=undefined;next.date=day;next.options=undefined}
-   const clock=timeFromText(prompt)|| (understanding?.time?timeFromText(understanding.time):undefined)
+   const detail=correctedBookingDetail(prompt)
+   const day=dateFromText(detail)|| (detail===prompt&&understanding?.date?dateFromText(understanding.date):undefined);if(day){if(day!==next.date)next.time=undefined;next.date=day;next.options=undefined}
+   const clock=timeFromText(detail)|| (detail===prompt&&understanding?.time?timeFromText(understanding.time):undefined)
    const [serviceData,clientData]=await Promise.all([
     getJson(api+"/servicios/"+encodeURIComponent(slug),token),
     getJson(api+"/admin/clientes/"+encodeURIComponent(slug),token)
@@ -557,6 +558,9 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    }
    if(!next.time){
      next.showOptions=!!next.options?.length;setDraft(next)
+     if(!next.options?.length){
+      setMessages(items=>[...items,{role:"assistant",text:"No hay horarios libres para esa fecha. Puedo consultar otro día. Estas fechas todavía no tienen disponibilidad verificada.",interactive:{type:"select",label:"Consultar otra fecha",options:nextBookingDays(next.date!)}}]);return
+     }
      say(next.options?.length?"Te sugiero estos horarios para "+next.service.nombre+" el "+next.date+(next.options.some(s=>s.demanda_historica!==null)?", según la demanda reciente.":", según la disponibilidad actual."):"No hay horarios libres para esa fecha. ¿Probamos otro día?");return
    }
    if(next.payment?.kind==="sena" && next.time){
