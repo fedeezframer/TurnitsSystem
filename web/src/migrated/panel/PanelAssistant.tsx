@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -22,7 +22,22 @@ type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:stri
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null;equipo_nombre?:string|null}
 type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
-type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
+type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
+
+function CardIcon({kind}:{kind:"review"|"navigate"}) {
+ return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  {kind==="navigate"?<><path d="M5 12h14M13 6l6 6-6 6"/></>:<><rect x="5" y="4" width="14" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></>}
+ </svg>
+}
+
+function ReviewCard({title,children,button,onConfirm,onCancel,busy}:{title:string;children?:React.ReactNode;button:string;onConfirm:()=>void;onCancel?:()=>void;busy:boolean}) {
+ return <section className="panel-assistant-confirm otturn-review-card" aria-label={title}>
+  <div className="otturn-card-heading"><span className="otturn-card-icon"><CardIcon kind="review"/></span><div><small>Revisá antes de continuar</small><strong>{title}</strong></div></div>
+  {children&&<div className="otturn-card-details">{children}</div>}
+  <div className="otturn-card-buttons"><button type="button" disabled={busy} onClick={onConfirm}>{busy?"Procesando…":button}</button>
+   {onCancel&&<button type="button" className="otturn-secondary" disabled={busy} onClick={onCancel}>Descartar</button>}</div>
+ </section>
+}
 
 function OtturnInteractive({item, onMessage, onPrepare, busy}: {
  item:Interactive; onMessage:(message:string)=>void;
@@ -190,7 +205,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const prompt=(override??text).trim()
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
-  const q=normalize(prompt)
+  const q=everydayOtturn(prompt)
   const reply = quickReply(q)
   if (reply) {
    setMessages(items=>[...items,{role:"assistant",text:reply,interactive:{type:"suggestions",options:[
@@ -287,7 +302,14 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     const result = await prepareAction(current,prompt,slug,requestAction)
     if (kind === "cancel") setDraft({})
     setAction(result.next)
-    say(result.reply)
+    const choices=result.next.visits?.length
+     ? result.next.visits.map((visit,index)=>({label:[visit.nombre,visit.apellido,visit.fecha,visit.hora,visit.servicio,visit.equipo_nombre].filter(Boolean).join(" · "),message:String(index+1)}))
+     : result.next.services?.length
+      ? result.next.services.slice(0,8).map((service,index)=>({label:service.nombre+" · $"+Number(service.precio).toLocaleString("es-AR"),message:String(index+1)}))
+      : undefined
+    if(choices&&!result.next.review) {
+     setMessages(items=>[...items,{role:"assistant",text:result.reply.split("\n")[0],interactive:{type:"select",label:"Elegí la opción correcta",options:choices}}])
+    } else say(result.reply)
    } catch (error) {
     setAction(undefined)
     say(error instanceof Error ? error.message : "No pude consultar el panel.")
@@ -463,12 +485,16 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    const services:Service[]=(serviceData.servicios||[]).filter((s:Service)=>s.activo!==false&&s.activo!=="false")
    const clients:Client[]=clientData.clientes||[]
    next.services=services
-   let serviceMatches=matchOtturnServices(prompt,services)
+   const selectedService=next.serviceChoices?.[bookingChoice(prompt)??-1]
+   let serviceMatches=selectedService?[selectedService]:matchOtturnServices(prompt,services)
    if(!serviceMatches.length&&understanding?.service)serviceMatches=matchOtturnServices(understanding.service,services)
    if(!serviceMatches.length&&!next.awaitingClient&&!bookingIntent&&q.split(/\s+/).length<=4)
      serviceMatches=matchOtturnServices(q,services)
-   if(serviceMatches.length===1){if(next.service?.id!==serviceMatches[0].id)next.time=undefined;next.service=serviceMatches[0];next.options=undefined}
-   else if(serviceMatches.length>1){setDraft(next);say("Encontré varios servicios: "+serviceMatches.map(s=>s.nombre).join(", ")+". ¿Cuál elegís?");return}
+   if(serviceMatches.length===1){if(next.service?.id!==serviceMatches[0].id)next.time=undefined;next.service=serviceMatches[0];next.options=undefined;next.serviceChoices=undefined}
+   else if(serviceMatches.length>1){
+    next.serviceChoices=serviceMatches;setDraft(next)
+    setMessages(items=>[...items,{role:"assistant",text:"Encontré varios servicios. Elegí el correcto.",interactive:{type:"select",label:"Servicios encontrados",options:serviceMatches.map((service,index)=>({label:service.nombre+" · "+service.duracion+" min · $"+Number(service.precio).toLocaleString("es-AR"),message:String(index+1)}))}}]);return
+   }
    const digits=prompt.replace(/\D/g,"")
    const phoneOnly=/^[+\d\s().-]+$/.test(prompt)&&digits.length>=7
    if(phoneOnly&&next.candidates?.length){
@@ -575,9 +601,15 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       {label:"Ver finanzas",message:"¿Cómo vienen mis finanzas?"}
      ]}} busy={busy} onMessage={message=>void send(message)} onPrepare={prepareInteractive}/></>}
     {messages.map((m,i)=><React.Fragment key={i}><p className={"panel-assistant-message "+m.role}>{m.text}</p>
-      {m.proposal&&<div className="panel-assistant-confirm"><strong>{m.proposal.name}</strong><span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
-       <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button></div>}
-      {m.destination&&<div className="panel-assistant-confirm otturn-destination"><strong>{m.destination.label}</strong><div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Vas a ir a</span><b>{m.destination.path}</b></div><button type="button" aria-label={m.destination.label+" · Ir"} onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir</button></div>}
+      {m.proposal&&<ReviewCard title={m.proposal.name} button="Confirmar cambio" busy={busy} onConfirm={()=>void confirmService(m.proposal!)}
+       onCancel={()=>{setMessages(items=>items.map((item,index)=>index===i?{...item,proposal:undefined}:item));say("Descarté la propuesta.")}}>
+       <span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
+      </ReviewCard>}
+      {m.destination&&<section className="panel-assistant-confirm otturn-destination" aria-label={m.destination.label}>
+       <div className="otturn-card-heading"><span className="otturn-card-icon"><CardIcon kind="navigate"/></span><div><small>Destino del panel</small><strong>{m.destination.label}</strong></div></div>
+       <div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Ruta</span><b>{m.destination.path}</b></div>
+       <button type="button" aria-label={m.destination.label+" · Ir"} onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir <CardIcon kind="navigate"/></button>
+      </section>}
       {m.clientOptions&&i===messages.length-1&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{
        const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ")
        return <button type="button" disabled={busy} key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{
@@ -606,16 +638,12 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
-    {action?.review && <div className="panel-assistant-confirm">
-      <strong>{action.review.title}</strong>
-      <button disabled={busy} onClick={()=>void applyAction()}>Confirmar cambio</button>
-    </div>}
-    {move.token&&<div className="panel-assistant-confirm"><strong>Reprogramar turno</strong><span>{move.summary}</span><button disabled={busy} onClick={()=>void confirmMove()}>Confirmar reprogramación</button></div>}
-    {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<div className="panel-assistant-confirm">
-      <strong>{draft.client.nombre} {draft.client.apellido||""}</strong><span>{draft.service.nombre} · {draft.date} · {draft.time}</span>
+    {action?.review && <ReviewCard title={action.review.title} button="Confirmar cambio" busy={busy} onConfirm={()=>void applyAction()} onCancel={()=>{setAction(undefined);say("Descarté la propuesta.")}}/>}
+    {move.token&&<ReviewCard title="Reprogramar turno" button="Confirmar reprogramación" busy={busy} onConfirm={()=>void confirmMove()} onCancel={()=>{setMove({});say("Descarté la reprogramación.")}}><span>{move.summary}</span></ReviewCard>}
+    {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<ReviewCard title={[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")} button="Confirmar y agendar" busy={busy} onConfirm={()=>void confirm()} onCancel={()=>{setDraft({});say("Descarté la preparación del turno.")}}>
+      <span>{draft.service.nombre} · {draft.date} · {draft.time}</span>
       <span>{draft.payment?.method&&draft.payment.method!=="none"?`${draft.payment.kind==="sena"?"Seña":draft.payment.kind==="otro"?"Pago parcial":"Pago total"} · ${draft.payment.method} ${draft.payment.cents?"· $"+(draft.payment.cents/100).toLocaleString("es-AR"):""}`:"Sin cobro registrado"}</span>
-      <button disabled={busy} onClick={confirm}>{busy?"Agendando…":"Confirmar y agendar"}</button>
-    </div>}
+    </ReviewCard>}
    </div>
    <form onSubmit={e=>{e.preventDefault();void submit()}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Hablá con Otturn" aria-label="Hablá con Otturn"/><button className="panel-assistant-send" type="submit" disabled={busy||!text.trim()} aria-label="Enviar mensaje"><img src="/assets/boxicons_arrow-down-right-stroke-filled.svg" alt="" width="20" height="20" /></button></form>
   </section>}
