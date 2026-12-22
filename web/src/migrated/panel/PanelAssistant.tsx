@@ -1,3 +1,4 @@
+import { panelDestination, navigationRequest, explainDestination, type PanelDestination } from "./otturn-navigation"
 import { financeReply, type FinanceAction } from "./otturn-finance"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
@@ -9,7 +10,7 @@ import "./PanelAssistant.css"
 import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
-type PanelDestination = { section:SeccionId; view?:string; create?:boolean; label:string; path:string }
+
 type Interactive = {
  type:"suggestions"|"select"|"service_edit";
  field?:"service"|"precio"|"duracion"; purpose?:"deposit"|"booking";
@@ -73,39 +74,6 @@ async function getJson(url:string,token:string) {
   if(!response.ok||data.success===false)throw Error(data.error||"No pude consultar los datos del negocio.")
   return data
 }
-function panelSection(value: string): SeccionId | undefined {
- const q=normalize(value)
- if(/\b(?:pago|pagos|sena|anticipo|mercado pago|cobro|transferencia|efectivo)\b/.test(q))return "pagos"
- if(/\b(?:finanza|gasto|ingreso|balance|caja|cierre)\b/.test(q))return "finanzas"
- if(/\b(?:equipo|empleado|profesional|colaborador|sucursal)\b/.test(q))return "equipo"
- if(/\b(?:turno|reserva|agenda|reprogram|cancelar)\b/.test(q))return "agenda"
- if(/\b(?:servicio|servicios|extra|extras|producto|stock|promo|promocion|membresia)\b/.test(q))return "servicios"
- if(/\b(?:horario|jornada|disponibilidad)\b/.test(q))return "horarios"
- if(/\b(?:logo|perfil|pagina publica|tema|color|apariencia)\b/.test(q))return /\b(?:tema|color|apariencia)\b/.test(q)?"temas":"perfil"
- if(/\b(?:reporte|analisis|rendimiento|estadistica)\b/.test(q))return "inicio"
- if(/\b(?:cliente|clientes)\b/.test(q))return "clientes"
- return undefined
-}
-
-function panelDestination(value:string, area?:string|null, action?:string|null):PanelDestination|undefined {
- const q=normalize(value), a=normalize(`${area||""} ${action||""}`)
- const create=/\b(?:crear|agregar|anadir|sumar|cargar|nueva|nuevo|armar|publicar)\b/.test(q)||/\b(?:crear|nuevo|alta)\b/.test(a)
- if(/\b(?:promocion|promociones|promo|descuento|combo)\b/.test(q)||/\bpromocion/.test(a)) return {section:"servicios",view:"promociones",create,label:create?"Crear promoción":"Abrir Promociones",path:`Panel › Servicios › Promociones${create?" › Nueva promoción":""}`}
- if(/\b(?:producto|productos|stock|extra|extras)\b/.test(q)||/\b(?:producto|extras)\b/.test(a)) return {section:"servicios",view:"extras",create,label:create?"Crear producto":"Abrir Productos",path:`Panel › Servicios › Productos${create?" › Nuevo producto":""}`}
- if(/\b(?:servicio|servicios)\b/.test(q)||/\bservicio/.test(a)) return {section:"servicios",view:"servicios",create,label:create?"Crear servicio":"Abrir Servicios",path:`Panel › Servicios${create?" › Nuevo servicio":""}`}
- if(/\b(?:membresia|membresias|suscripcion|suscripciones|plan mensual)\b/.test(q)||/\b(?:membresia|suscripcion)\b/.test(a)) return {section:"servicios",view:"suscripciones",create,label:create?"Crear suscripción":"Abrir Suscripciones",path:`Panel › Servicios › Suscripciones${create?" › Nuevo plan":""}`}
- if(/\b(?:oferta de ultimo momento|ofertas de ultimo momento|hueco disponible|huecos disponibles)\b/.test(q)) return {section:"servicios",view:"offers",create,label:create?"Crear oferta":"Abrir ofertas",path:`Panel › Servicios › Ofertas de último momento`}
- if(/\b(?:sucursal|sucursales|locales)\b/.test(q)||/\bsucursal/.test(a)) return {section:"equipo",view:"sucursales",create,label:create?"Agregar sucursal":"Abrir Sucursales",path:`Panel › Equipo › Sucursales${create?" › Nueva sucursal":""}`}
- if(/\b(?:equipo|empleado|empleados|profesional|profesionales|colaborador|colaboradores|miembro)\b/.test(q)||/\b(?:equipo|empleado|profesional|miembro)\b/.test(a)) return {section:"equipo",view:"miembros",create,label:create?"Agregar integrante":"Abrir Equipo",path:`Panel › Equipo › Integrantes${create?" › Nuevo integrante":""}`}
- if(/\b(?:horario|horarios|jornada|disponibilidad|excepcion|feriado|dia no laborable)\b/.test(q)||/\b(?:horario|ajustes)\b/.test(a)){const exceptions=/\b(?:excepcion|feriado|dia no laborable|fecha puntual)\b/.test(q);return {section:"horarios",view:exceptions?"exceptions":"weekly",label:exceptions?"Abrir excepciones laborales":"Abrir horario semanal",path:`Panel › Horarios › ${exceptions?"Excepciones laborales":"Horario semanal"}`}}
- if(/\b(?:medio de pago|metodo de pago|cobro|cobros|transferencia|mercado pago|efectivo)\b/.test(q)){const view=/\b(?:costo|comision|recibir|calcular)\b/.test(q)?"costos":/\b(?:tipo|confirmacion|confirmar)\b/.test(q)?"tipo":"metodos";return {section:"pagos",view,label:"Abrir configuración de cobros",path:`Panel › Cobros › ${view==="costos"?"Calcular costos":view==="tipo"?"Tipo de cobro":"Medios de pago"}`}}
- const section=panelSection(value)||((area?panelSection(area):undefined))
- const sectionName=section=== "agenda"?"Agenda":section==="equipo"?"Equipo":section==="pagos"?"Pagos":section==="finanzas"?"Finanzas":section==="horarios"?"Horarios":section==="perfil"?"Perfil":section==="clientes"?"Clientes":section==="temas"?"Temas":"Inicio"
- const view=section==="agenda"?( /\b(?:turnos|reservas)\b/.test(q)?"turnos":"calendario"):section==="pagos"?"metodos":section==="perfil"?( /\b(?:publicacion|pagina publica|redes|instagram|facebook)\b/.test(q)?"publicaciones":"negocio"):undefined
- const sub=section==="agenda"?(view==="turnos"?"Turnos":"Calendario"):section==="pagos"?"Medios de pago":section==="perfil"?(view==="publicaciones"?"Publicaciones":"Mi negocio"):undefined
- return section?{section,view,label:`Ir a ${sectionName}`,path:`Panel › ${sectionName}${sub?` › ${sub}`:""}`}:undefined
-}
-
 export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
   return <OtturnChat {...props} />
 }
@@ -246,6 +214,15 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     }
   }
   if (cannotExecuteFromChat(prompt)) { say(unclearRequestReply("unsupported")); return }
+  const navigation = navigationRequest(prompt)
+  const destination = navigation && !draft.active && !move.active && !action ? panelDestination(prompt) : undefined
+  if (destination) {
+    setMessages(items=>[...items,{role:"assistant",
+      text:navigation==="open" ? "Podés abrir esta sección desde acá." : explainDestination(destination,prompt),
+      destination:{...destination,create:false}
+    }])
+    return
+  }
   if (needsMessageRepeated(prompt)) {
     const last = [...messages].reverse().find(message => message.role === "assistant")
     say(last?.text || unclearRequestReply())
@@ -341,7 +318,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   }
   if (understanding?.intent === "unsupported" && !wantsMove && !move.active) {
     const destination=panelDestination(prompt,understanding?.area,understanding?.action)
-    if(destination) setMessages(items=>[...items,{role:"assistant",text:"Puedo llevarte directo a esa parte del panel.",destination}])
+    if(destination) setMessages(items=>[...items,{role:"assistant",text:explainDestination(destination),destination}])
     else say(unclearRequestReply("unsupported"))
     return
   }
@@ -591,7 +568,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     {messages.map((m,i)=><React.Fragment key={i}><p className={"panel-assistant-message "+m.role}>{m.text}</p>
       {m.proposal&&<div className="panel-assistant-confirm"><strong>{m.proposal.name}</strong><span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
        <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button></div>}
-      {m.destination&&<div className="panel-assistant-confirm otturn-destination"><strong>{m.destination.label}</strong><div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Vas a ir a</span><b>{m.destination.path}</b></div><button onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir</button></div>}
+      {m.destination&&<div className="panel-assistant-confirm otturn-destination"><strong>{m.destination.label}</strong><div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Vas a ir a</span><b>{m.destination.path}</b></div><button type="button" aria-label={m.destination.label+" · Ir"} onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir</button></div>}
       {m.clientOptions&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ");return <button type="button" key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{const chosen={...client};const name=[chosen.nombre,chosen.apellido].filter(Boolean).join(" ");setDraft(current=>({...current,client:chosen,candidates:undefined,awaitingClient:false}));setMessages(items=>[...items,{role:"user",text:name},{role:"assistant",text:`Perfecto, seleccioné a ${name}. ¿Qué servicio necesita?`}])}}><strong>{index+1}. {fullName}</strong>{(client.telefono||client.email)&&<small>{client.telefono||client.email}</small>}</button>})}</div>}
       {m.interactive&&i===messages.length-1&&<OtturnInteractive item={m.interactive} busy={busy}
        onMessage={message=>void send(message)} onPrepare={prepareInteractive}/>}
