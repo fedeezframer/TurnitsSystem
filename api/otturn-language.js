@@ -9,7 +9,8 @@ export function normalizeOtturnLanguage(value) {
 export function normalizeOtturnQuestion(value) {
   let q = normalizeOtturnLanguage(value);
   q = q.replace(/^(?:(?:che|hola|por favor) )+/, "");
-  q = q.replace(/^(?:me (?:podes|podrias|podrias vos) (?:decir|explicar|mostrar)|decime|explicame|me decis|me explicas|necesito saber|quiero saber|quisiera saber) /, "");
+  q = q.replace(/^(?:me (?:podes|podrias|podrias vos) (?:decir|explicar|mostrar)|decime|explicame|me decis|me explicas|me mostras|necesito saber|quiero saber|quisiera saber) /, "");
+  q = q.replace(/^(?:necesito|quiero) (?:encontrar|ubicar) /, "donde esta ");
   return q.replace(/^que (?:tengo|hay) que hacer para /, "como ");
 }
 
@@ -19,6 +20,7 @@ const areas = [
   ["extras", /\b(?:extras?|adicional(?:es)?|complementos?)\b/],
   ["servicios", /\b(?:servicios?|catalogo|prestacion(?:es)?)\b/],
   ["equipo", /\b(?:equipo|empleados?|profesional(?:es)?|colaboradores?|integrantes?|sucursal(?:es)?|personal)\b/],
+  ["clientes", /\b(?:clientes?|ficha del cliente|contactos?)\b/],
   ["promociones", /\b(?:promos?|promocion(?:es)?|descuentos?|ofertas?)\b/],
   ["productos", /\b(?:productos?|stock|inventario|existencias?)\b/],
   ["finanzas", /\b(?:finanzas?|gastos?|ingresos?|balance|caja|egresos?|rentabilidad)\b/],
@@ -66,6 +68,7 @@ const panelGuides = {
   servicios: "Entrá a Servicios en el panel para revisar el catálogo, los precios y las duraciones.",
   extras: "Revisá los adicionales desde la sección de servicios del panel.",
   equipo: "La gestión de integrantes y sucursales está en Equipo en el panel.",
+  clientes: "Desde Clientes podés revisar las fichas y los datos de tus clientes.",
   promociones: "Revisá Promociones en el panel para gestionar la vigencia y el estado de cada promoción.",
   productos: "Revisá Productos en el panel para administrar el catálogo y el stock.",
   finanzas: "Desde Finanzas podés revisar ingresos, gastos y cierres de caja.",
@@ -124,7 +127,7 @@ const actionGuides = {
 export function findPanelGuidance(message) {
   const q = normalizeOtturnQuestion(message);
   // Only answer navigation questions locally. Direct requests stay in the normal flow.
-  if (!/^(?:como (?:hago para|puedo|se hace para|se|funciona|gestiono|administro|cambio|actualizo|edito|agrego|creo|pauso|activo|cancelo|registro|consulto|veo|listo|muevo|reprogramo|configuro|crear|agregar|cambiar|editar|pausar|activar|cancelar|registrar|consultar|reprogramar|configurar)|donde (?:puedo|se|esta|estan|encuentro|veo)|en que (?:parte|seccion))\b/.test(q)) return null;
+  if (!/^(?:como (?:hago para|puedo|se hace para|se|funciona|gestiono|administro|cambio|actualizo|edito|agrego|creo|pauso|activo|cancelo|registro|consulto|veo|listo|muevo|reprogramo|configuro|busco|encuentro|ubico|entro|accedo|crear|agregar|cambiar|editar|pausar|activar|cancelar|registrar|consultar|reprogramar|configurar)|donde (?:puedo|se|esta|estan|encuentro|veo)|en que (?:parte|seccion))\b/.test(q)) return null;
   const { area, action } = inferPanelRequest(q);
   if (action === "ayuda" || !panelGuides[area]) return null;
   if (/\b(?:cuanto|cuantos|cuantas|hoy|manana|ayer|ahora|este mes|esta semana)\b/.test(q)) return null;
