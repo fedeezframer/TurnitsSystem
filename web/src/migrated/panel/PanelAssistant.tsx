@@ -1,5 +1,6 @@
 import { panelDestination, navigationRequest, explainDestination, type PanelDestination } from "./otturn-navigation"
 import { financeReply, type FinanceAction } from "./otturn-finance"
+import { dialogueHelp } from "./otturn-dialog"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -206,6 +207,17 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
+  const help=dialogueHelp(prompt,{booking:draft.active,client:!!draft.client,service:!!draft.service,date:!!draft.date,time:!!draft.time,
+   moving:!!move.active,reviewing:!!(action?.review||move.token||(draft.client&&draft.service&&draft.date&&draft.time)),pending:!!action})
+  if(help){
+   const services=draft.serviceChoices||draft.services
+   const options=help.options || (draft.active&&draft.client&&!draft.service&&services?.length
+    ? services.map((service,index)=>({label:service.nombre,message:draft.serviceChoices?String(index+1):service.nombre})) : undefined)
+   setMessages(items=>[...items,{role:"assistant",text:help.text,
+    clientOptions:draft.active&&!draft.client?draft.candidates:undefined,
+    interactive:options?{type:"suggestions",options}:undefined}])
+   return
+  }
   const reply = quickReply(q)
   if (reply) {
    setMessages(items=>[...items,{role:"assistant",text:reply,interactive:{type:"suggestions",options:[
