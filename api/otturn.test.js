@@ -65,6 +65,23 @@ test("precio por id valida servicio e importe antes de firmar", async () => {
   }
 });
 
+test("duración por id valida minutos antes de preparar la propuesta", async () => {
+  const { call } = fixture();
+  const previous = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = "test-only";
+  try {
+    const propose = value => call("mensaje", { mensaje: "Preparar cambio", duracionServicio: { id: "s1", value } });
+    assert.equal((await propose(0)).code, 400);
+    assert.equal((await propose(1441)).code, 400);
+    const result = await propose(45);
+    assert.equal(verifyProposal(result.token, process.env.JWT_SECRET).field, "duracion");
+    assert.equal(verifyProposal(result.token, process.env.JWT_SECRET).value, 45);
+  } finally {
+    if (previous === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previous;
+  }
+});
+
 test("la aclaración genérica es profesional y no da ejemplos", async () => {
   const {call} = fixture();
   const previousAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
