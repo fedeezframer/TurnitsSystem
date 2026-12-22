@@ -10,7 +10,7 @@ import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, c
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 type PanelDestination = { section:SeccionId; view?:string; create?:boolean; label:string; path:string }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[] }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
@@ -176,6 +176,20 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const q=normalize(prompt)
   const reply = quickReply(q)
   if (reply) { say(reply); return }
+  if(draft.awaitingClient&&draft.candidates?.length&&/\b(?:lista|sugerencias?|opciones?|seleccionar|seleccion|mostra|verlos|verlas)\b/.test(q)){
+    setMessages(items=>[...items,{role:"assistant",text:"Elegí el cliente correcto para continuar con el turno:",clientOptions:draft.candidates}])
+    return
+  }
+  if(draft.awaitingClient&&draft.candidates?.length){
+    const number=q.match(/^(?:(?:el|la|opcion|numero)\s+)?(\d{1,2})$/)
+    const selected=number?draft.candidates[Number(number[1])-1]:draft.candidates.find(client=>containsName(prompt,[client.nombre,client.apellido].filter(Boolean).join(" ")))
+    if(selected){
+      const fullName=[selected.nombre,selected.apellido].filter(Boolean).join(" ")
+      setDraft(current=>({...current,client:selected,candidates:undefined,awaitingClient:false}))
+      setMessages(items=>[...items,{role:"user",text:fullName},{role:"assistant",text:`Perfecto, seleccioné a ${fullName}. ¿Qué servicio necesita?`}])
+      return
+    }
+  }
   if (cannotExecuteFromChat(prompt)) { say(unclearRequestReply("unsupported")); return }
   if (needsMessageRepeated(prompt)) {
     const last = [...messages].reverse().find(message => message.role === "assistant")
@@ -409,7 +423,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
        return containsName(prompt,full) || (!!replyName && (normalize(full)===normalize(replyName) || normalize(c.nombre)===normalize(replyName)))
      })
      if(matches.length===1){next.client=matches[0];next.candidates=undefined;next.awaitingClient=false}
-     else if(matches.length>1){next.client=undefined;next.candidates=matches;next.awaitingClient=true;setDraft(next);say("Hay más de un cliente con ese nombre. Indicá el nombre completo o el teléfono.");return}
+     else if(matches.length>1){next.client=undefined;next.candidates=matches;next.awaitingClient=true;setDraft(next);setMessages(items=>[...items,{role:"assistant",text:"Encontré más de un cliente con ese nombre. Elegí uno de la lista o indicá su teléfono:",clientOptions:matches}]);return}
      else if(replyName){
        next.client={nombre:replyName,nuevo:true};next.candidates=undefined;next.awaitingClient=false
      }
@@ -493,6 +507,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       {m.proposal&&<div className="panel-assistant-confirm"><strong>{m.proposal.name}</strong><span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
        <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button></div>}
       {m.destination&&<div className="panel-assistant-confirm otturn-destination"><strong>{m.destination.label}</strong><div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Vas a ir a</span><b>{m.destination.path}</b></div><button onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir</button></div>}
+      {m.clientOptions&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ");return <button type="button" key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{const chosen={...client};const name=[chosen.nombre,chosen.apellido].filter(Boolean).join(" ");setDraft(current=>({...current,client:chosen,candidates:undefined,awaitingClient:false}));setMessages(items=>[...items,{role:"user",text:name},{role:"assistant",text:`Perfecto, seleccioné a ${name}. ¿Qué servicio necesita?`}])}}><strong>{index+1}. {fullName}</strong>{(client.telefono||client.email)&&<small>{client.telefono||client.email}</small>}</button>})}</div>}
      </React.Fragment>)}
     <AnimatePresence>
      {busy&&<motion.div key="thinking" className="otturn-thinking" role="status" aria-label="Otturn está pensando" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}}><OtturnMark thinking/><span>Otturn está pensando</span><span className="otturn-thinking-dots">…</span></motion.div>}
