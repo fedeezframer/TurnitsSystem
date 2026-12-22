@@ -2864,6 +2864,16 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
     const [busy,setBusy]=React.useState(false)
     const [mostrar,setMostrar]=React.useState(false)
     const [editando,setEditando]=React.useState<string|null>(null)
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{
+            const detail=(event as CustomEvent).detail
+            if(detail?.section!=="servicios"||detail?.view!=="promociones")return
+            originalDraft.current="";setUploadingCover(false);setForm(initial());setAssigned([]);setEditando(null);setMostrar(true);setError("")
+        }
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[])
     const slug=ServiciosManager_getSlug(),token=ServiciosManager_getToken()
     const [revision,setRevision]=React.useState(0)
     React.useEffect(()=>{

@@ -888,7 +888,11 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 {seccionActiva === "perfil" && <PerfilNegocio publicaciones={publicaciones} baseUrl={baseUrl} isMobile={isMobile}/>}
             </div>
 
-            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={irA} /></React.Suspense>
+            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={(section,view,create)=>{
+                if(section==="servicios"&&view&&["servicios","extras","promociones","suscripciones","offers"].includes(view)) abrirCatalogo(view as "servicios"|"extras"|"promociones"|"suscripciones"|"offers")
+                else irA(section)
+                if(create) window.setTimeout(()=>window.dispatchEvent(new CustomEvent("turnits:otturn:create",{detail:{section,view}})),250)
+            }} /></React.Suspense>
 
             <OwnerOnly><TurnitsDashboardSidePanel
                 baseUrl={baseUrl}

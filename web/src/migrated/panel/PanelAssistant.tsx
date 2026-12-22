@@ -9,7 +9,8 @@ import "./PanelAssistant.css"
 import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal }
+type PanelDestination = { section:SeccionId; view?:string; create?:boolean; label:string }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
@@ -48,11 +49,21 @@ function panelSection(value: string): SeccionId | undefined {
  return undefined
 }
 
-export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:SeccionId)=>void}) {
+function panelDestination(value:string, area?:string|null, action?:string|null):PanelDestination|undefined {
+ const q=normalize(value), a=normalize(`${area||""} ${action||""}`)
+ const create=/\b(?:crear|agregar|anadir|sumar|cargar|nueva|nuevo|armar|publicar)\b/.test(q)||/\b(?:crear|nuevo|alta)\b/.test(a)
+ if(/\b(?:promocion|promociones|promo|descuento|combo)\b/.test(q)||/\bpromocion/.test(a)) return {section:"servicios",view:"promociones",create,label:create?"Crear promoción":"Abrir Promociones"}
+ if(/\b(?:producto|productos|stock|extra|extras)\b/.test(q)||/\b(?:producto|extras)\b/.test(a)) return {section:"servicios",view:"extras",create,label:create?"Crear producto":"Abrir Productos"}
+ if(/\b(?:servicio|servicios)\b/.test(q)||/\bservicio/.test(a)) return {section:"servicios",view:"servicios",create,label:create?"Crear servicio":"Abrir Servicios"}
+ const section=panelSection(value)||((area?panelSection(area):undefined))
+ return section?{section,label:`Ir a ${section=== "agenda"?"Agenda":section==="equipo"?"Equipo":section==="pagos"?"Pagos":section==="finanzas"?"Finanzas":section==="horarios"?"Horarios":section==="perfil"?"Perfil":section==="clientes"?"Clientes":section==="temas"?"Temas":"Inicio"}`}:undefined
+}
+
+export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
   return <OtturnChat {...props} />
 }
 
-function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId)=>void}) {
+function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
  const [showAll,setShowAll]=useState(false)
@@ -232,15 +243,14 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
         client:draft.client?.nombre,service:draft.service?.nombre,date:draft.date,time:draft.time}})})
     if(!response.ok)throw Error("IA no disponible")
     const data=await response.json();understanding=data.understanding||null
-    const serverSection=understanding?.area ? ({agenda:"agenda",turnos:"agenda",servicios:"servicios",extras:"servicios",equipo:"equipo",promociones:"servicios",productos:"servicios",finanzas:"finanzas",pagos:"pagos",membresias:"servicios",perfil:"perfil",ajustes:"horarios",analisis:"inicio",notificaciones:"inicio",cuenta:"perfil",general:"inicio"} as Record<string,SeccionId>)[understanding.area] : undefined
-    const section=serverSection||panelSection(prompt)
-    if(section)onNavigate?.(section)
+    const destination=panelDestination(prompt,understanding?.area,understanding?.action)
    }catch{assistantOffline=true}
    finally{setBusy(false)}
   }
   if (understanding?.intent === "unsupported" && !wantsMove && !move.active) {
-    const section=understanding?.area ? panelSection(understanding.area) : panelSection(prompt)
-    say(section ? `Te abrí ${section === "temas" ? "Temas" : section === "pagos" ? "Pagos" : section === "finanzas" ? "Finanzas" : section === "equipo" ? "Equipo" : section === "agenda" ? "Agenda" : section === "servicios" ? "Servicios" : section === "horarios" ? "Horarios" : section === "perfil" ? "Perfil" : section === "clientes" ? "Clientes" : "Inicio"}. Desde ahí podés completar esa gestión.` : unclearRequestReply("unsupported"))
+    const destination=panelDestination(prompt,understanding?.area,understanding?.action)
+    if(destination) setMessages(items=>[...items,{role:"assistant",text:"Puedo llevarte directo a esa parte del panel.",destination}])
+    else say(unclearRequestReply("unsupported"))
     return
   }
   if(wantsMove||move.active||move.name||move.selected){
@@ -469,6 +479,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     {messages.map((m,i)=><React.Fragment key={i}><p className={"panel-assistant-message "+m.role}>{m.text}</p>
       {m.proposal&&<div className="panel-assistant-confirm"><strong>{m.proposal.name}</strong><span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
        <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button></div>}
+      {m.destination&&<div className="panel-assistant-confirm"><strong>{m.destination.label}</strong><span>Se abrirá la sección indicada{m.destination.create?" y el formulario listo para completar":""}.</span><button onClick={()=>onNavigate?.(m.destination!.section,m.destination!.view,m.destination!.create)}>Ir</button></div>}
      </React.Fragment>)}
     <AnimatePresence>
      {busy&&<motion.div key="thinking" className="otturn-thinking" role="status" aria-label="Otturn está pensando" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}}><OtturnMark thinking/><span>Otturn está pensando</span><span className="otturn-thinking-dots">…</span></motion.div>}
