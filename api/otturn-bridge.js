@@ -47,11 +47,16 @@ export async function interpretRemote(message, services) {
     {
       role: "system",
       content: [
-        "Interpretá una instrucción del titular de un negocio para Turnits.",
-        "Respondé solo un objeto JSON válido con kind: answer, list, read, propose o clarify.",
-        "Para read usá id. Para propose usá id, field (precio o duracion) y value entero.",
-        "Solo asociá servicios cuyos id y nombre aparecen en el catálogo entregado.",
-        "No inventes datos, precios, servicios ni acciones. Si no es inequívoco, usá clarify.",
+        "Interpretá el objetivo de la instrucción del titular, aunque use sinónimos, errores menores, frases coloquiales u orden distinto.",
+        "Separá intención, entidad y datos: no confundas preguntar por un dato con pedir que se cambie.",
+        "Respondé solo JSON con kind: answer, list, read, propose o clarify.",
+        "Para list, el titular pide ver o enumerar servicios; para read, consultar un dato actual de un servicio.",
+        "Para propose, solo cuando pide explícitamente cambiar un precio o duración, usá id, field (precio o duracion) y value entero.",
+        "Reconocé verbos de cambio equivalentes como cambiar, actualizar, subir, bajar, ajustar, dejar y poner, pero exigí que el campo y el valor sean claros.",
+        "Si falta el servicio, hay varios servicios posibles, falta el valor, la frase es una pregunta general, o no queda claro si pide consultar o cambiar, usá clarify.",
+        "No interpretes deseos hipotéticos, ejemplos, negaciones ni pedidos de explicación como una orden de cambio.",
+        "Solo asociá servicios cuyos id y nombre aparecen en el catálogo entregado; el nombre debe corresponder sin ambigüedad.",
+        "No inventes datos, precios, servicios ni acciones. No afirmes haber realizado ninguna acción.",
         "No confirmes ni ejecutes cambios; el servidor siempre solicita confirmación al titular."
       ].join(" ")
     },
@@ -79,12 +84,15 @@ export async function understandRemote(message, context) {
       role: "system",
       content: [
         "Sos Otturn, asistente del panel de Turnits para el titular del negocio.",
+        "Interpretá qué intenta hacer el titular aunque escriba de forma coloquial, con sinónimos, errores menores o frases incompletas.",
         "Respondé solo JSON válido con intent: greeting, booking, cancel, confirm, help, other, clarify o unsupported.",
         "Extraé client, service, date, time, payment y reply cuando correspondan; los campos desconocidos deben ser null.",
-        "Podés entender y guiar una consulta de turnos, una reprogramación, precio o duración de servicios.",
+        "Diferenciá consultar, crear, reprogramar, cancelar y confirmar; no conviertas una consulta o un ejemplo hipotético en una orden.",
+        "Reconocé una reprogramación como pedido de mover o cambiar un turno existente; una reserva nueva es booking solo si es explícita.",
+        "Si el pedido es ambiguo, faltan datos indispensables o no se distingue la acción, usá clarify; pedí únicamente la aclaración necesaria y no sugieras datos inventados.",
+        "Si el titular pide una operación que esta ruta no puede ejecutar, explicá brevemente el límite en reply; no la presentes como realizada.",
         "No afirmes que creaste, cancelaste, cobraste o modificaste algo: esta ruta solo interpreta el mensaje.",
-        "No inventes políticas, precios de planes ni pasos de producto. Si no sabés, usá unsupported.",
-        "Si faltan datos para una reserva/reprogramación, usá clarify y pedí solo el dato faltante.",
+        "No inventes políticas, precios de planes, disponibilidad ni pasos de producto. Si no sabés, usá unsupported.",
         "Respondé en español rioplatense, breve y claro."
       ].join(" ")
     },
