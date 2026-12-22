@@ -78,6 +78,49 @@ const panelGuides = {
   cuenta: "Revisá Cuenta o Planes en el panel para consultar las opciones disponibles."
 };
 
+const actionGuides = {
+  turnos: {
+    reprogramar: "Desde Agenda, buscá el turno y revisá la opción de reprogramación. Elegí la nueva fecha y hora según la disponibilidad.",
+    cancelar: "Abrí el turno en Agenda y revisá la opción de cancelación antes de confirmar.",
+    listar: "Abrí Agenda y elegí la fecha para ver los turnos correspondientes."
+  },
+  servicios: {
+    crear: "En Servicios, agregá el nombre, el precio y la duración del nuevo servicio.",
+    editar: "En Servicios, abrí el servicio que querés editar y revisá su precio y duración antes de guardar."
+  },
+  extras: {
+    crear: "Revisá los adicionales del servicio en el panel para agregar un extra.",
+    editar: "Abrí el servicio y revisá sus adicionales para editar el extra correspondiente."
+  },
+  equipo: {
+    crear: "Desde Equipo, revisá las opciones para incorporar integrantes o sucursales según tu plan.",
+    editar: "En Equipo, abrí el integrante o la sucursal que querés revisar y comprobá los cambios antes de guardar."
+  },
+  promociones: {
+    pausar: "En Promociones, buscá la promoción y revisá la opción para pausarla.",
+    activar: "En Promociones, revisá la vigencia de la promoción antes de activarla.",
+    crear: "Desde Promociones, revisá las opciones para crear una promoción y definir su vigencia."
+  },
+  productos: {
+    crear: "Desde Productos, revisá las opciones para agregar un producto y configurar su stock.",
+    editar: "En Productos, abrí el producto y revisá el stock o los datos que querés modificar."
+  },
+  finanzas: {
+    crear: "Desde Finanzas podés registrar gastos. Revisá el importe y la fecha antes de guardar.",
+    resumir: "En Finanzas, revisá los ingresos, gastos y cierres del período que te interesa."
+  },
+  pagos: {
+    configurar: "Revisá Pagos en el panel para consultar las opciones de cobro y vinculación disponibles.",
+    resumir: "En Pagos podés revisar la configuración de cobros y señas del negocio."
+  },
+  membresias: {
+    listar: "Desde Membresías, revisá las membresías y los canjes disponibles."
+  },
+  notificaciones: {
+    configurar: "Revisá Notificaciones en el panel y los permisos de notificaciones del dispositivo."
+  }
+};
+
 export function findPanelGuidance(message) {
   const q = normalizeOtturnQuestion(message);
   // Only answer navigation questions locally. Direct requests stay in the normal flow.
@@ -85,5 +128,5 @@ export function findPanelGuidance(message) {
   const { area, action } = inferPanelRequest(q);
   if (action === "ayuda" || !panelGuides[area]) return null;
   if (/\b(?:cuanto|cuantos|cuantas|hoy|manana|ayer|ahora|este mes|esta semana)\b/.test(q)) return null;
-  return { area, action, reply: panelGuides[area] };
+  return { area, action, reply: actionGuides[area]?.[action] || panelGuides[area] };
 }
