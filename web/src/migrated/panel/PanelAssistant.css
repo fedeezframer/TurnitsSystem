@@ -95,3 +95,10 @@
 .otturn-suggestions > span { width:100%; font-size:12px; color:#52745b; }
 .otturn-suggestions .otturn-show-all { background:transparent; color:#27623a; box-shadow:none; font-size:13px; }
 @media(prefers-reduced-motion:reduce) { .otturn-mark.is-thinking .otturn-head,.otturn-mark.is-thinking .otturn-pupil,.otturn-thinking-dots { animation:none; } }
+
+.otturn-interactive { align-items:center; }
+.otturn-interactive > span { width:100%; color:#52745b; font-size:13px; }
+.panel-assistant-window .otturn-inline-editor { width:min(100%,520px); display:grid; justify-content:stretch; gap:12px; padding:16px; border:1px solid #dcebd9; border-radius:18px; background:#fff; }
+.otturn-inline-editor label { display:grid; gap:5px; color:#31583b; font-size:14px; }
+.panel-assistant-window .otturn-inline-editor input, .otturn-inline-editor select { box-sizing:border-box; width:100%; max-width:none; min-height:42px; border:1px solid #b9cebc; border-radius:10px; padding:8px 12px; background:white; color:#17352c; font:inherit; }
+.panel-assistant-window .otturn-inline-editor button { justify-self:start; min-height:40px; border-radius:12px; }
