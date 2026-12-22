@@ -129,4 +129,12 @@ test("las respuestas de ayuda indican la sección correspondiente", async () => 
     assert.match(result.reply, section, message);
     assert.doesNotMatch(result.reply, /ya (?:cambi[eé]|cre[eé]|paus[eé])/i);
   }
+  for (const [message, detail] of [
+    ["Cómo pauso una promo", /pausarla/i],
+    ["Cómo puedo activar una promoción", /vigencia/i],
+    ["Cómo reprogramo un turno", /fecha y hora/i]
+  ]) {
+    const result = await understandRemote(message, {});
+    assert.match(result.reply, detail, message);
+  }
 });
