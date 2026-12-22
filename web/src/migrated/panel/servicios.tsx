@@ -2649,6 +2649,12 @@ function ServiciosManager_ServiciosSection(props: any) {
         setFormError("")
         setMostrarForm(true)
     }
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.section==="servicios"&&detail?.view==="servicios")abrirCreacion()}
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[])
     const uploadPath = employeeMode
         ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/servicios/upload-imagen`
         : undefined
@@ -2737,6 +2743,11 @@ function ServiciosManager_ProductosSection(props: any) {
         {id:"precio-asc",label:"Menor precio"},
     ] as const
     const {branch,api,isMobile,accentColor,iconoPlaceholderUrl,iconoFormUrl,iconoVacioUrl,iconoCheck,iconoEditar,iconoEliminar,employeeMode,employeeCanCreate,handleCrearExtra,handleEditarExtra,handleToggleExtra,handleDeleteExtra,initialEditarExtra,extrasActivos,extrasInactivos,mostrarFormExtra,setMostrarFormExtra,editandoExtra,setEditandoExtra,extrasVisibles,extras,errorExtras,formErrorExtra,setFormErrorExtra,guardandoExtra,filtroProductos,setFiltroProductos,ordenProductos,setOrdenProductos,busquedaProducto,setBusquedaProducto}=props
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.section==="servicios"&&detail?.view==="extras"&&!branch&&(!employeeMode||employeeCanCreate)){setEditandoExtra(null);setFormErrorExtra("");setMostrarFormExtra(true)}}
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+    },[branch,employeeMode,employeeCanCreate,setEditandoExtra,setFormErrorExtra,setMostrarFormExtra])
     return (<>
 <CatalogToolbar filters={catalogFilters} label="productos" filterValue={filtroProductos} onFilter={setFiltroProductos} sort={ordenProductos} onSort={setOrdenProductos} opcionesOrden={opcionesOrden} search={busquedaProducto} onSearch={setBusquedaProducto} onCreate={!branch && (!employeeMode || employeeCanCreate) && !mostrarFormExtra && !editandoExtra ? () => setMostrarFormExtra(true) : undefined} />
                     {errorExtras && (

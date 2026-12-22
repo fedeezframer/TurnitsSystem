@@ -55,9 +55,17 @@ function panelDestination(value:string, area?:string|null, action?:string|null):
  if(/\b(?:promocion|promociones|promo|descuento|combo)\b/.test(q)||/\bpromocion/.test(a)) return {section:"servicios",view:"promociones",create,label:create?"Crear promoción":"Abrir Promociones",path:`Panel › Servicios › Promociones${create?" › Nueva promoción":""}`}
  if(/\b(?:producto|productos|stock|extra|extras)\b/.test(q)||/\b(?:producto|extras)\b/.test(a)) return {section:"servicios",view:"extras",create,label:create?"Crear producto":"Abrir Productos",path:`Panel › Servicios › Productos${create?" › Nuevo producto":""}`}
  if(/\b(?:servicio|servicios)\b/.test(q)||/\bservicio/.test(a)) return {section:"servicios",view:"servicios",create,label:create?"Crear servicio":"Abrir Servicios",path:`Panel › Servicios${create?" › Nuevo servicio":""}`}
+ if(/\b(?:membresia|membresias|suscripcion|suscripciones|plan mensual)\b/.test(q)||/\b(?:membresia|suscripcion)\b/.test(a)) return {section:"servicios",view:"suscripciones",create,label:create?"Crear suscripción":"Abrir Suscripciones",path:`Panel › Servicios › Suscripciones${create?" › Nuevo plan":""}`}
+ if(/\b(?:oferta de ultimo momento|ofertas de ultimo momento|hueco disponible|huecos disponibles)\b/.test(q)) return {section:"servicios",view:"offers",create,label:create?"Crear oferta":"Abrir ofertas",path:`Panel › Servicios › Ofertas de último momento`}
+ if(/\b(?:sucursal|sucursales|locales)\b/.test(q)||/\bsucursal/.test(a)) return {section:"equipo",view:"sucursales",create,label:create?"Agregar sucursal":"Abrir Sucursales",path:`Panel › Equipo › Sucursales${create?" › Nueva sucursal":""}`}
+ if(/\b(?:equipo|empleado|empleados|profesional|profesionales|colaborador|colaboradores|miembro)\b/.test(q)||/\b(?:equipo|empleado|profesional|miembro)\b/.test(a)) return {section:"equipo",view:"miembros",create,label:create?"Agregar integrante":"Abrir Equipo",path:`Panel › Equipo › Integrantes${create?" › Nuevo integrante":""}`}
+ if(/\b(?:horario|horarios|jornada|disponibilidad|excepcion|feriado|dia no laborable)\b/.test(q)||/\b(?:horario|ajustes)\b/.test(a)){const exceptions=/\b(?:excepcion|feriado|dia no laborable|fecha puntual)\b/.test(q);return {section:"horarios",view:exceptions?"exceptions":"weekly",label:exceptions?"Abrir excepciones laborales":"Abrir horario semanal",path:`Panel › Horarios › ${exceptions?"Excepciones laborales":"Horario semanal"}`}}
+ if(/\b(?:medio de pago|metodo de pago|cobro|cobros|transferencia|mercado pago|efectivo)\b/.test(q)){const view=/\b(?:costo|comision|recibir|calcular)\b/.test(q)?"costos":/\b(?:tipo|confirmacion|confirmar)\b/.test(q)?"tipo":"metodos";return {section:"pagos",view,label:"Abrir configuración de cobros",path:`Panel › Cobros › ${view==="costos"?"Calcular costos":view==="tipo"?"Tipo de cobro":"Medios de pago"}`}}
  const section=panelSection(value)||((area?panelSection(area):undefined))
  const sectionName=section=== "agenda"?"Agenda":section==="equipo"?"Equipo":section==="pagos"?"Pagos":section==="finanzas"?"Finanzas":section==="horarios"?"Horarios":section==="perfil"?"Perfil":section==="clientes"?"Clientes":section==="temas"?"Temas":"Inicio"
- return section?{section,label:`Ir a ${sectionName}`,path:`Panel › ${sectionName}`}:undefined
+ const view=section==="agenda"?( /\b(?:turnos|reservas)\b/.test(q)?"turnos":"calendario"):section==="pagos"?"metodos":section==="perfil"?( /\b(?:publicacion|pagina publica|redes|instagram|facebook)\b/.test(q)?"publicaciones":"negocio"):undefined
+ const sub=section==="agenda"?(view==="turnos"?"Turnos":"Calendario"):section==="pagos"?"Medios de pago":section==="perfil"?(view==="publicaciones"?"Publicaciones":"Mi negocio"):undefined
+ return section?{section,view,label:`Ir a ${sectionName}`,path:`Panel › ${sectionName}${sub?` › ${sub}`:""}`}:undefined
 }
 
 export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
@@ -244,7 +252,6 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
         client:draft.client?.nombre,service:draft.service?.nombre,date:draft.date,time:draft.time}})})
     if(!response.ok)throw Error("IA no disponible")
     const data=await response.json();understanding=data.understanding||null
-    const destination=panelDestination(prompt,understanding?.area,understanding?.action)
    }catch{assistantOffline=true}
    finally{setBusy(false)}
   }
@@ -255,7 +262,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     return
   }
   const localDestination=panelDestination(prompt)
-  if(localDestination?.create && !wantsMove && !move.active){
+  if(localDestination?.create && !wantsMove && !move.active && !wantsNewBooking(prompt) && !/\b(?:turno|reserva|reservacion)\b/.test(q)){
     setMessages(items=>[...items,{role:"assistant",text:"Puedo llevarte directo a esa parte del panel.",destination:localDestination}])
     return
   }

@@ -890,7 +890,11 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
 
             <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={(section,view,create)=>{
                 if(section==="servicios"&&view&&["servicios","extras","promociones","suscripciones","offers"].includes(view)) abrirCatalogo(view as "servicios"|"extras"|"promociones"|"suscripciones"|"offers")
-                else irA(section)
+                else {
+                    if(section==="horarios"&&view==="exceptions")setScheduleView("exceptions")
+                    else if(section==="horarios"&&view==="weekly")setScheduleView("weekly")
+                    irA(section,view as VistaPagos|VistaAgenda|"negocio"|"publicaciones"|"miembros"|"sucursales"|undefined,undefined,!!create&&section==="equipo"&&view==="miembros")
+                }
                 if(create) window.setTimeout(()=>window.dispatchEvent(new CustomEvent("turnits:otturn:create",{detail:{section,view}})),250)
             }} /></React.Suspense>
 
