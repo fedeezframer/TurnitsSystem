@@ -16,13 +16,13 @@ type Interactive = {
  field?:"service"|"precio"|"duracion"; purpose?:"deposit"|"booking";
  label?:string; selected?:string|null; options?:{label:string;value?:string;message?:string}[]
 }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; interactive?:Interactive }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null;equipo_nombre?:string|null}
 type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
-type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
+type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
 
 function OtturnInteractive({item, onMessage, onPrepare, busy}: {
  item:Interactive; onMessage:(message:string)=>void;
@@ -214,6 +214,14 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     }
   }
   if (cannotExecuteFromChat(prompt)) { say(unclearRequestReply("unsupported")); return }
+  if (asksForExplanation(prompt) && /\b(?:turnos?|agendar|agendo|reservar|reservo|agenda)\b/.test(q) && !draft.active && !move.active && !action) {
+    setMessages(items=>[...items,{role:"assistant",text:"Podés agendar manualmente cuando alguien te llama, escribe o llega al local. Elegís cliente, servicio, fecha y horario, y confirmás. Para reservas online, tus clientes eligen un horario disponible desde la página pública del negocio. ¿Cómo querés seguir?",
+     interactive:{type:"suggestions",options:[
+      {label:"Agendar manualmente",message:"Quiero agendar un turno manual"},
+      {label:"Abrir agenda",message:"Abrir agenda"}
+     ]}}])
+    return
+  }
   const navigation = navigationRequest(prompt)
   const destination = navigation && !draft.active && !move.active && !action ? panelDestination(prompt) : undefined
   if (destination) {
@@ -454,6 +462,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    ])
    const services:Service[]=(serviceData.servicios||[]).filter((s:Service)=>s.activo!==false&&s.activo!=="false")
    const clients:Client[]=clientData.clientes||[]
+   next.services=services
    let serviceMatches=matchOtturnServices(prompt,services)
    if(!serviceMatches.length&&understanding?.service)serviceMatches=matchOtturnServices(understanding.service,services)
    if(!serviceMatches.length&&!next.awaitingClient&&!bookingIntent&&q.split(/\s+/).length<=4)
@@ -481,15 +490,15 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    if(clock){next.time=clock;next.preferLatest=false}
    if(!next.client){
      next.awaitingClient=true;setDraft(next)
-     say("¿A nombre de quién agendo el turno? Podés escribir el nombre, aunque sea un cliente nuevo.");return
+     setMessages(items=>[...items,{role:"assistant",text:"Paso 1 · Cliente. Elegí uno de la lista o escribí el nombre completo de un cliente nuevo.",clientOptions:clients.slice(0,5),newClientAllowed:true}]);return
    }
    if(!next.service){
     setDraft(next)
-    setMessages(items=>[...items,{role:"assistant",text:"¿Qué servicio necesita "+next.client!.nombre+"?",
+    setMessages(items=>[...items,{role:"assistant",text:"Paso 2 · ¿Qué servicio necesita "+next.client!.nombre+"?",
      interactive:{type:"select",options:services.map(s=>({label:s.nombre,message:s.nombre}))}}])
     return
    }
-   if(!next.date){setDraft(next);say(draft.active && draft.service && !draft.date ? "No pude identificar el día. Probá con «mañana», un día de la semana o una fecha como «24/12»." : "¿Qué día le queda bien? Podés decir domingo, mañana o una fecha.");return}
+   if(!next.date){setDraft(next);say(draft.active && draft.service && !draft.date ? "No pude identificar el día. Probá con «mañana», un día de la semana o una fecha como «24/12»." : "Paso 3 · ¿Qué día le queda bien? Elegí una fecha o escribí mañana o un día de la semana.");return}
    const params=new URLSearchParams({fecha:next.date,servicio_id:next.service.id})
    const availability=await getJson(api+"/otturn/horarios/"+encodeURIComponent(slug)+"?"+params,token)
    next.options=(availability.slots||[]).filter((s:any)=>!s.lleno&&s.disponibles>0).map((s:any)=>({
@@ -569,7 +578,21 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       {m.proposal&&<div className="panel-assistant-confirm"><strong>{m.proposal.name}</strong><span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
        <button disabled={busy} onClick={()=>void confirmService(m.proposal!)}>Confirmar cambio</button></div>}
       {m.destination&&<div className="panel-assistant-confirm otturn-destination"><strong>{m.destination.label}</strong><div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Vas a ir a</span><b>{m.destination.path}</b></div><button type="button" aria-label={m.destination.label+" · Ir"} onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir</button></div>}
-      {m.clientOptions&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ");return <button type="button" key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{const chosen={...client};const name=[chosen.nombre,chosen.apellido].filter(Boolean).join(" ");setDraft(current=>({...current,client:chosen,candidates:undefined,awaitingClient:false}));setMessages(items=>[...items,{role:"user",text:name},{role:"assistant",text:`Perfecto, seleccioné a ${name}. ¿Qué servicio necesita?`}])}}><strong>{index+1}. {fullName}</strong>{(client.telefono||client.email)&&<small>{client.telefono||client.email}</small>}</button>})}</div>}
+      {m.clientOptions&&i===messages.length-1&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{
+       const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ")
+       return <button type="button" disabled={busy} key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{
+        const next={...draft,client,candidates:undefined,awaitingClient:false}
+        setDraft(next)
+        const response:Message=next.service
+         ? {role:"assistant",text:next.date?"Cliente seleccionado. Consultemos los horarios disponibles.":"Paso 3 · Elegí la fecha del turno."}
+         : {role:"assistant",text:"Paso 2 · ¿Qué servicio necesita "+client.nombre+"?",interactive:{type:"select",options:(next.services||[]).map(service=>({label:service.nombre,message:service.nombre}))}}
+        if(next.service&&next.date)response.interactive={type:"suggestions",options:[{label:"Consultar horarios",message:"continuar"}]}
+        setMessages(items=>[...items,{role:"user",text:fullName},response])
+       }}><strong>{fullName}</strong>{!m.newClientAllowed&&(client.telefono||client.email)&&<small>{client.telefono||client.email}</small>}</button>
+      })}{m.newClientAllowed&&<button type="button" disabled={busy} onClick={()=>{
+       setDraft(current=>({...current,awaitingClient:true,candidates:undefined}))
+       setMessages(items=>[...items,{role:"user",text:"Cliente nuevo"},{role:"assistant",text:"Escribí el nombre completo del cliente nuevo."}])
+      }}>Cliente nuevo</button>}</div>}
       {m.interactive&&i===messages.length-1&&<OtturnInteractive item={m.interactive} busy={busy}
        onMessage={message=>void send(message)} onPrepare={prepareInteractive}/>}
      </React.Fragment>)}
