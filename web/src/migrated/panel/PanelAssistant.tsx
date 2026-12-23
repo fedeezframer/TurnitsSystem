@@ -18,7 +18,7 @@ type Interactive = {
  field?:"service"|"precio"|"duracion"; purpose?:"deposit"|"booking";
  label?:string; selected?:string|null; options?:{label:string;value?:string;message?:string;image?:string;icon?:HintIconName}[]
 }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[]; visual?:FinanceVisual }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[]; visual?:FinanceVisual; advice?:string[] }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string; imagen_url?:string|null; descripcion?:string|null }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
@@ -72,7 +72,32 @@ function FinanceChart({visual}:{visual:FinanceVisual}) {
    </svg>}
   </div>)}</div>
   {visual.items.length>1&&<small>Escala relativa a los importes del período.</small>}
+  {visual.activity&&<DailyFinanceChart activity={visual.activity}/>}
  </section>
+}
+
+function DailyFinanceChart({activity}:{activity:NonNullable<FinanceVisual["activity"]>}) {
+ const rows=activity.filter(row=>Number.isFinite(row.facturado)&&Number.isFinite(row.minutosReservados))
+ if(!rows.length)return <p className="otturn-chart-note">Sin turnos atendidos para graficar.</p>
+ const width=Math.max(360,rows.length*24), step=width/rows.length
+ const money=(v:number)=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:2}).format(v)
+ const panels=[
+  {label:"Facturado por día",values:rows.map(r=>Math.max(0,r.facturado)),format:money,tone:"billed"},
+  {label:"Horas reservadas de turnos atendidos",values:rows.map(r=>r.minutosReservados/60),format:(v:number)=>v.toLocaleString("es-AR",{maximumFractionDigits:2})+" h",tone:"hours"}
+ ]
+ return <div className="otturn-daily-charts">{panels.map(panel=>{
+  const max=Math.max(0,...panel.values)
+  return <section key={panel.tone} className={"otturn-daily-panel "+panel.tone}>
+   <strong>{panel.label}</strong><small>Máximo diario · {panel.format(max)}</small>
+   <div className="otturn-daily-scroll"><svg viewBox={`0 0 ${width} 110`} style={{minWidth:width}} role="img" aria-label={panel.label}>
+    {rows.map((row,index)=>{
+     const value=panel.values[index], height=max?value/max*78:0
+     return <g key={row.fecha}><rect x={index*step+3} y={84-height} width={step-6} height={height} rx="2" className="otturn-daily-bar"><title>{row.fecha+" · "+panel.format(value)}</title></rect>
+      <text x={index*step+step/2} y="101" textAnchor="middle">{row.fecha.slice(8)}</text></g>
+    })}
+   </svg></div>
+  </section>
+ })}{rows.some(r=>r.sinDuracion>0)&&<small>Algunos turnos no tienen duración registrada y no suman horas.</small>}</div>
 }
 
 function CardIcon({kind}:{kind:"review"|"navigate"}) {
@@ -375,13 +400,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     const result = await financeReply(prompt,slug,path=>getJson(api+path,token),pending)
     if (result) {
      setAction(result.next)
-     if(result.reply.includes("Consejos según los datos registrados")) {
-      setMessages(items=>[...items,{role:"assistant",text:result.reply,visual:result.visual,interactive:{type:"suggestions",label:"Profundizar",options:[
-       {label:"Comparar meses",message:"Compará mis finanzas con el mes anterior"},
-       {label:"Ver gastos",message:"Mostrame el detalle de gastos"},
-       {label:"Ver pendientes",message:"Cuánto tengo pendiente de cobrar"}
-      ]}}])
-     } else if(result.visual) setMessages(items=>[...items,{role:"assistant",text:result.reply,visual:result.visual}])
+     if(result.visual) setMessages(items=>[...items,{role:"assistant",text:result.reply,visual:result.visual,advice:result.advice}])
      else say(result.reply)
      return
     }
@@ -723,8 +742,9 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       {label:"Consultar negocio",message:"¿Cómo va mi negocio?"}
      ]}} busy={busy} onMessage={message=>void send(message)} onPrepare={prepareInteractive}/></>}
     {messages.map((m,i)=><React.Fragment key={i}>{m.visual
-     ? <><p className="panel-assistant-message assistant">{m.visual.items.length===1?m.text:m.visual.title+" · "+m.visual.period}</p><FinanceChart visual={m.visual}/>
-       <details className="otturn-finance-detail"><summary>Ver detalle y recomendaciones</summary><p>{m.text}</p></details></>
+     ? <><FinanceChart visual={m.visual}/>
+       {m.visual.title==="Comparación mensual"&&<div className="otturn-finance-notes"><strong>Variación</strong>{m.text.split("\n").slice(1).map(line=><span key={line}>{line}</span>)}</div>}
+       {!!m.advice?.length&&<div className="otturn-finance-notes"><strong>{m.visual.title==="Comparación mensual"?"Cambios":"Recomendaciones"}</strong><ul>{m.advice.map(note=><li key={note}>{note}</li>)}</ul></div>}</>
      : <p className={"panel-assistant-message "+m.role}>{m.text}</p>}
       {m.proposal&&<ReviewCard title={m.proposal.name} button="Confirmar cambio" busy={busy} onConfirm={()=>void confirmService(m.proposal!)}
        onCancel={()=>{setMessages(items=>items.map((item,index)=>index===i?{...item,proposal:undefined}:item));say("Descarté la propuesta.")}}>
