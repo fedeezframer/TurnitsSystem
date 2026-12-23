@@ -11,8 +11,9 @@ export type FinanceAction = {
   fixed?: boolean
   review?: Review
 }
-export type FinanceVisual = { title:string; period:string; items:{label:string;value:number;tone:"income"|"expense"|"balance"|"pending"}[] }
-type Response = { reply: string; next?: FinanceAction; visual?:FinanceVisual }
+export type DailyActivity = {fecha:string;facturado:number;minutosReservados:number;sinDuracion:number;turnos:number}
+export type FinanceVisual = { title:string; period:string; items:{label:string;value:number;tone:"income"|"expense"|"balance"|"pending"}[]; activity?:DailyActivity[] }
+type Response = { reply: string; next?: FinanceAction; visual?:FinanceVisual; advice?:string[] }
 
 export function financeVisual(period:string,s:{ingresosBrutos:number;gastosTotales:number;balance:number;saldoPendiente:number}):FinanceVisual {
   const items:FinanceVisual["items"]=[
@@ -142,6 +143,18 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
   if (!data.summary || data.periodo !== mes) throw Error("No pude verificar el período de Finanzas.")
   const s = data.summary
   const focused=focusedReport(q,mes,s)
+  if(/compar|respecto|versus|\bvs\b/.test(q)){
+    const before=period("mes anterior",mes+"-01")
+    const previous=await read("/finanzas/"+encodeURIComponent(slug)+"?mes="+before)
+    if(previous.periodo!==before||!previous.summary)throw Error("No pude verificar el mes anterior.")
+    const p=previous.summary
+    const metrics=[["Cobros",s.ingresosBrutos,p.ingresosBrutos,"income"],["Gastos",s.gastosTotales,p.gastosTotales,"expense"],["Balance",s.balance,p.balance,"balance"]] as const
+    const delta=(v:number)=> (v>0?"+":"")+money(v)
+    return {reply:"Comparación de "+mes+" con "+before+".\n"+metrics.map(([label,current,prior])=>label+" · "+delta(current-prior)).join("\n"),
+      visual:{title:"Comparación mensual",period:before+" → "+mes,items:metrics.flatMap(([label,current,prior,tone])=>[
+        {label:label+" · "+before,value:prior,tone},{label:label+" · "+mes,value:current,tone}
+      ])},advice:metrics.filter(([,current,prior])=>current!==prior).map(([label,current,prior])=>label+" cambió "+delta(current-prior)+" respecto del mes anterior.")}
+  }
   if(focused&&!day)return focused
   const lines = [months[Number(mes.slice(5)) - 1] + " " + mes.slice(0, 4)]
   const requested = categories.find(([, , pattern]) => pattern.test(q))
@@ -239,7 +252,9 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
         "Faltan " + money(-s.balance) + " para cubrir los gastos registrados con los cobros actuales."
       )
   }
-  return { reply: lines.join("\n"), visual:financeVisual(mes,s) }
+  const visual=financeVisual(mes,s)
+  if(Array.isArray(s.actividadDiaria))visual.activity=s.actividadDiaria
+  return { reply: lines.join("\n"), visual, advice:/como va|como viene|recom|consejo|mejorar|que hago/.test(q)?businessAdvice(s):undefined }
 }
 
 async function payments(q: string, slug: string, read: Read, query: boolean): Promise<Response> {
