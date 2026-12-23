@@ -153,7 +153,7 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
     return {reply:"Comparación de "+mes+" con "+before+".\n"+metrics.map(([label,current,prior])=>label+" · "+delta(current-prior)).join("\n"),
       visual:{title:"Comparación mensual",period:before+" → "+mes,items:metrics.flatMap(([label,current,prior,tone])=>[
         {label:label+" · "+before,value:prior,tone},{label:label+" · "+mes,value:current,tone}
-      ])},advice:metrics.filter(([,current,prior])=>current!==prior).map(([label,current,prior])=>label+" cambió "+delta(current-prior)+" respecto del mes anterior.")}
+      ])}}
   }
   if(focused&&!day)return focused
   const lines = [months[Number(mes.slice(5)) - 1] + " " + mes.slice(0, 4)]
