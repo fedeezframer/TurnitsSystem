@@ -1,0 +1,74 @@
+name: Turnits Negocios - Android Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_internal:
+        description: Upload the signed bundle to the internal testing track
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-play
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/android-parity
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build and synchronize the native web app
+        working-directory: web
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run native:sync
+
+      - name: Build Android App Bundle
+        working-directory: web/android
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease
+
+      - name: Upload unsigned App Bundle for Play App Signing
+        if: ${{ !inputs.upload_internal }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: turnits-negocios-android-aab
+          path: web/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed bundle to Play internal testing
+        if: ${{ inputs.upload_internal }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.turnits.business
+          releaseFiles: web/android/app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed

@@ -18,7 +18,13 @@ type Props = {
 }
 const GOOGLE_CLIENT_ID =
     "506021794027-nvit4q70o2t0a97024f5cfdcdh70crn0.apps.googleusercontent.com"
+const GOOGLE_NATIVE_CLIENT_ID =
+    "506021794027-qdrsihspgejv5kbgo8mptmun08bu2ir8.apps.googleusercontent.com"
 type GoogleIdentity = {
+    prompt: (callback: (notification: {
+        isNotDisplayed(): boolean
+        isSkippedMoment(): boolean
+    }) => void) => void
     initialize: (options: {
         client_id: string
         nonce: string
@@ -74,6 +80,9 @@ function loadGoogleScript(): Promise<void> {
         }
     })
     return googleScriptPromise
+}
+function googleScriptUrl() {
+    return "https://accounts.google.com/gsi/client?hl=es"
 }
 export { GOOGLE_CLIENT_ID, googleIdentity, loadGoogleScript }
 const keys = [
@@ -280,7 +289,15 @@ export default function LoginApp(props: Props) {
     const [googleError, setGoogleError] = React.useState("")
     const [googleAttempt, setGoogleAttempt] = React.useState(0)
     React.useEffect(() => {
-        if (canvas || recover || appConfig.nativeBusinessApp) return
+        if (
+            canvas ||
+            recover ||
+            (appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios")
+        ) return
+        if (appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android") {
+            setGoogleReady(false)
+            setGoogleError("")
+        }
         let active = true
         const controller = new AbortController()
         const setupTimeout = window.setTimeout(() => controller.abort(), 25000)
@@ -310,7 +327,10 @@ export default function LoginApp(props: Props) {
                 const identity = googleIdentity()
                 if (!identity) throw new Error("Google no está disponible.")
                 identity.initialize({
-                    client_id: GOOGLE_CLIENT_ID,
+                    client_id:
+                        appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
+                            ? GOOGLE_NATIVE_CLIENT_ID
+                            : GOOGLE_CLIENT_ID,
                     nonce: result.nonce,
                     auto_select: false,
                     callback: (value) => {
@@ -495,6 +515,88 @@ export default function LoginApp(props: Props) {
         request.current = controller
         const timeout = window.setTimeout(() => controller.abort(), 60000)
         try {
+            if (
+                (!credential || !nonce) &&
+                appConfig.nativeBusinessApp &&
+                Capacitor.getPlatform() === "android"
+            ) {
+                const response = await fetch(
+                    `${apiUrl.replace(/\/+$/, "")}/auth/google/challenge`,
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: "{}",
+                        signal: controller.signal,
+                        cache: "no-store",
+                    }
+                )
+                const challenge = await response.json().catch(() => null)
+                if (
+                    !response.ok ||
+                    typeof challenge?.nonce !== "string"
+                ) {
+                    throw new Error(challenge?.error || "No pudimos iniciar sesión con Google.")
+                }
+                const identity = googleIdentity()
+                if (!identity) throw new Error("Google todavía no está disponible.")
+                const nonce = challenge.nonce
+                let result: any
+                const loginResponse = new Promise<void>((resolve, reject) => {
+                    const timeoutId = window.setTimeout(() => reject(new Error("Google tardó demasiado en responder.")), 60000)
+                    identity.initialize({
+                        client_id: GOOGLE_NATIVE_CLIENT_ID,
+                        auto_select: false,
+                        nonce,
+                        callback: async value => {
+                            window.clearTimeout(timeoutId)
+                            if (!value.credential) {
+                                reject(new Error("Google no devolvió una credencial."))
+                                return
+                            }
+                            try {
+                                const response = await fetch(`${apiUrl.replace(/\/+$/, "")}/auth/google`, {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                        credential: value.credential,
+                                        nonce,
+                                        tipo_cuenta: accountType,
+                                    }),
+                                    signal: controller.signal,
+                                    cache: "no-store",
+                                })
+                                result = await response.json().catch(() => null)
+                                if (!response.ok || !result?.success) throw new Error(result?.error || "No pudimos iniciar sesión con Google.")
+                                resolve()
+                            } catch (error) {
+                                reject(error)
+                            }
+                        },
+                    })
+                    const script = document.createElement("script")
+                    script.src = googleScriptUrl()
+                    script.async = true
+                    script.onload = () => identity.prompt(notification => {
+                        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+                            window.clearTimeout(timeoutId)
+                            reject(new Error("No pudimos abrir el acceso con Google."))
+                        }
+                    })
+                    script.onerror = () => {
+                        window.clearTimeout(timeoutId)
+                        reject(new Error("No pudimos cargar Google. Revisá tu conexión."))
+                    }
+                    document.head.appendChild(script)
+                })
+                await loginResponse
+                if (result?.code === "google_registration_required") {
+                    startSocialRegistration(registrationHref, "google", result)
+                    leaving.current = true
+                    return
+                }
+                await finishLogin(result)
+                return
+            }
             if (!credential || !nonce) {
                 const { signInWithGoogleOnIOS } = await import("../shared/native-google-sign-in")
                 const result = await signInWithGoogleOnIOS(apiUrl)
@@ -883,6 +985,16 @@ export default function LoginApp(props: Props) {
                             </a>
                         )}
                     </div>
+                    {!recover &&
+                        appConfig.nativeBusinessApp &&
+                        Capacitor.getPlatform() === "android" && (
+                            <div className="tt-login-v2-google-area tt-login-v2-native-social">
+                                <div className="tt-login-v2-google-divider"><span>o</span></div>
+                                <div className="tt-login-v2-google-host" ref={googleHost} style={{ pointerEvents: loading ? "none" : "auto", opacity: loading ? 0.6 : 1 }} />
+                                {!googleReady && !googleError && <InlineLoading label="Cargando Google…" size="small" />}
+                                {googleError && <p className="tt-login-v2-google-status" role="status">{googleError}</p>}
+                            </div>
+                        )}
                     {!recover && accesoNativo && <div className="tt-login-v2-google-area tt-login-v2-native-social">
                         <div className="tt-login-v2-google-divider"><span>o</span></div>
                         <button type="button" className="tt-login-v2-secondary" disabled={loading}
@@ -894,7 +1006,7 @@ export default function LoginApp(props: Props) {
                             <span aria-hidden="true">&#xF8FF;</span> Continuar con Apple
                         </button>
                     </div>}
-                    {!recover && !appConfig.nativeBusinessApp && (
+                    {!recover && (!appConfig.nativeBusinessApp || Capacitor.getPlatform() === "android") && (
                         <div className="tt-login-v2-google-area tt-login-v2-native-social">
                             <>
                                 <div className="tt-login-v2-google-divider">
