@@ -13,6 +13,32 @@ export type FinanceAction = {
 }
 type Response = { reply: string; next?: FinanceAction }
 
+export function depositPercentRequest(text:string):{value?:number;invalid?:boolean}|undefined {
+  const q=everydayOtturn(text)
+  if(!/\bsena\b/.test(q))return
+  const change=/\b(?:cambia\w*|cambie\w*|pone\w*|ponga\w*|dej\w*|subi\w*|baja\w*|ajust\w*|modific\w*|fij\w*|establec\w*|quiero)\b/.test(q)
+  const target=q.match(/\b(?:a|al|en|sea|de)\s+(-?\d+(?:[.,]\d+)?)\s*(%|por ciento|pesos|\$)?/)
+  if(!change&&(!target||/[¿?]|\b(?:cuanto|cual|como|que porcentaje)\b/.test(q)))return
+  if(!target)return {invalid:true}
+  const value=Number(target[1].replace(",","."))
+  if(target[2]==="pesos"||target[2]==="$"||!Number.isInteger(value)||value<20||value>100)return {invalid:true}
+  return {value}
+}
+
+async function depositPercent(q:string,slug:string,read:Read):Promise<Response|undefined> {
+  const request=depositPercentRequest(q)
+  if(!request)return
+  if(request.invalid)return {reply:"Para cambiar el porcentaje de seña, indicame un número entero entre 20 y 100. Por ejemplo, «cambiá la seña a 50%»."}
+  const path="/settings/"+encodeURIComponent(slug)+"?vista=cobros"
+  const {settings:s}=await read(path)
+  if(!s?.planes?.[s.plan])throw Error("No pude verificar la configuración de Cobros.")
+  if(s.metodo_pago!=="sena")return {reply:"El negocio no tiene configurado el cobro por seña. Elegí Seña en Cobros antes de cambiar el porcentaje."}
+  const value=request.value!
+  if(Number(s.porcentaje_sena)===value)return {reply:"La seña ya está configurada en "+value+"%."}
+  return {reply:"¿Confirmás cambiar el porcentaje de seña para las próximas reservas?",
+   next:{kind:"payment",slug,review:{path,body:{porcentaje_sena:value},title:"Seña · "+(s.porcentaje_sena??"Actual")+"% → "+value+"%",done:"Guardé la seña en "+value+"%."}}}
+}
+
 const categories: [string, string, RegExp][] = [
   [
     "productos",
@@ -286,6 +312,8 @@ export async function financeReply(
   now = new Date()
 ): Promise<Response | undefined> {
   const q = everydayOtturn(text).trim()
+  const deposit=await depositPercent(q,slug,read)
+  if(deposit)return deposit
   if (/\b(?:como (?:va|anda|viene) (?:el|mi) negocio|que tal va (?:el|mi) negocio|que hago para mejorar)\b/.test(q))
     return report(q + " consejos", slug, dateFromText("hoy", now)!, read)
   const today = dateFromText("hoy", now)!
