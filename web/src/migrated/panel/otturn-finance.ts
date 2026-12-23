@@ -355,7 +355,7 @@ export async function financeReply(
   if (/\b(pagos?|cobros?|efectivo|transferencias?)\b/.test(q) && /recom|conviene|consejo/.test(q))
     return payments(q, slug, read, true)
   if (
-    /\b(finanzas|balance|gastos?|gaste|gano|gane|ahorro|ahorrar|facturacion|recaudacion|facture|ingresos|cobre|cobrado|recaude|comisiones|rentabilidad|ganancias?|ticket|margen|recomend\w*|consejos?|ahorrar|saldo pendiente)\b/.test(
+    /\b(finanzas|balance|gastos?|gaste|gano|gane|ahorro|ahorrar|facturacion|recaudacion|facture|ingresos|cobre|cobrado|recaude|comisiones|rentabilidad|ganancias?|ticket|margen|recomend\w*|consejos?|saldo pendiente|pendientes? de cobrar|por cobrar|me deben)\b/.test(
       q
     )
   )
