@@ -2,6 +2,7 @@ import { panelDestination, navigationRequest, explainDestination, type PanelDest
 import { financeReply, barGeometry, type FinanceAction, type FinanceVisual } from "./otturn-finance"
 import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
 import { asksAvailability, availabilitySummary } from "./otturn-availability"
+import { serviceQueryIntent } from "./otturn-service-queries"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -284,6 +285,32 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
+  const serviceIntent=serviceQueryIntent(prompt)
+  if(serviceIntent&&!draft.active&&!move.active){
+   setBusy(true)
+   try{
+    const catalog=await getJson(api+"/servicios/"+encodeURIComponent(slug),token)
+    const services:Service[]=(catalog.servicios||[]).filter((s:Service)=>s.activo!==false&&s.activo!=="false")
+    if(serviceIntent==="catalog"){
+     setMessages(items=>[...items,{role:"assistant",text:services.length?"Estos son tus servicios.":"No hay servicios activos.",serviceList:services}]);return
+    }
+    const matches=matchOtturnServices(prompt,services)
+    if(matches.length!==1){
+     const choices=matches.length?matches:services
+     setMessages(items=>[...items,{role:"assistant",text:choices.length?"Elegí un servicio para consultar su seña.":"No hay servicios activos.",
+      interactive:choices.length?{type:"select",purpose:"deposit",options:choices.map(service=>({
+       label:service.nombre,image:serviceImage(service),icon:"service",message:"¿Cuánto es la seña de "+service.nombre+"?"
+      }))}:undefined}]);return
+    }
+    const service=matches[0]
+    const deposit=await getJson(api+"/otturn/sena?"+new URLSearchParams({servicio_id:service.id}),token)
+    const amount=new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"}).format(deposit.cents/100)
+    setMessages(items=>[...items,{role:"assistant",text:"Seña de "+service.nombre+" · "+deposit.percent+"% · "+amount,
+     serviceList:[service]}]);return
+   }catch(error){say(error instanceof Error?error.message:"No pude consultar los servicios.")}
+   finally{setBusy(false)}
+   return
+  }
   const availabilityRequest=asksAvailability(prompt)
   const availabilityDay=dateFromText(prompt)
   if(availabilityRequest||(availability && !wantsNewBooking(prompt) && !wantsBookingMove(prompt) && (availabilityDay||availability.service===prompt))) {
