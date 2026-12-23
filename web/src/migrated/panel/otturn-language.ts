@@ -106,6 +106,14 @@ export function nameFromReply(value: string): string | undefined {
   return cleaned
 }
 
+export function bookingClientFromText(value:string):string|undefined {
+  const match=value.match(/\b(?:a nombre de|para)\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:un|una|el|la|a las?|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\b|[,.;!?]|$)/iu)
+  if(!match)return
+  const name=match[1].trim()
+  if(/^(?:hoy|ma[ñn]ana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|las?\b)/iu.test(name))return
+  return nameFromReply(name)
+}
+
 export function matchOtturnServices<T extends {nombre:string}>(message:string, services:T[]):T[] {
   const ignored = new Set(["de","del","con","para","por","una","uno","un","el","la","los","las","que","quiero","servicio","servicios","corte-y"])
   const words = (s:string) => normalizeOtturn(s).match(/[a-z0-9]+/g)?.filter(w=>w.length>2&&!ignored.has(w)) || []
