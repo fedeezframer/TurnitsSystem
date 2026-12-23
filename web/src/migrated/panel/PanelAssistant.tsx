@@ -3,6 +3,7 @@ import { financeReply, barGeometry, type FinanceAction, type FinanceVisual } fro
 import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
 import { asksAvailability, availabilitySummary } from "./otturn-availability"
 import { serviceQueryIntent } from "./otturn-service-queries"
+import { serviceStatusIntent } from "./otturn-service-status"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -19,7 +20,7 @@ type Interactive = {
  field?:"service"|"precio"|"duracion"; purpose?:"deposit"|"booking";
  label?:string; selected?:string|null; options?:{label:string;value?:string;message?:string;image?:string;icon?:HintIconName}[]
 }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[]; visual?:FinanceVisual; advice?:string[] }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[]; visual?:FinanceVisual; advice?:string[]; statusOptions?:{services:Service[];active:boolean} }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string; imagen_url?:string|null; descripcion?:string|null }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
@@ -174,6 +175,25 @@ export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:Secci
 function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
+ const [serviceStatus,setServiceStatus]=useState<{service:Service;active:boolean;slug:string}|null>(null)
+ const proposeServiceStatus=(service:Service,active:boolean)=>{
+  const current=service.activo===true||service.activo==="true"
+  if(current===active){setServiceStatus(null);say(service.nombre+" ya está "+(active?"activo":"pausado")+".");return}
+  setServiceStatus({service,active,slug})
+  say("Revisá el cambio para "+service.nombre+".")
+ }
+ const confirmServiceStatus=async()=>{
+  if(!serviceStatus||busy)return
+  const {service,active,slug:target}=serviceStatus
+  setServiceStatus(null);setBusy(true)
+  try{
+   if(target!==MenuFooter_getSlug())throw Error("Cambió el negocio. Volvé a preparar el cambio.")
+   await requestAction("/admin/servicios/"+encodeURIComponent(service.id),{slug:target,activo:active},"PUT")
+   say(service.nombre+" quedó "+(active?"activo":"pausado")+".")
+   window.dispatchEvent(new Event("otturn_servicios_actualizados"))
+  }catch(error){say(error instanceof Error?error.message:"No pude guardar el servicio.")}
+  finally{setBusy(false)}
+ }
  const [availability,setAvailability]=useState<{service?:string;date?:string}|null>(null)
  const [showAll,setShowAll]=useState(false)
  const [move,setMove]=useState<MoveDraft>({})
@@ -285,12 +305,34 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
+  if(serviceStatus&&/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)){await confirmServiceStatus();return}
+  if(serviceStatus&&/^(?:descartar|cancelar|no|dejalo)[.!]*$/.test(q)){setServiceStatus(null);say("Descarté el cambio.");return}
+  const active=serviceStatusIntent(prompt)
+  if(active!==undefined&&!draft.active&&!move.active){
+   setServiceStatus(null);setBusy(true)
+   try{
+    const data=await getJson(api+"/admin/servicios/"+encodeURIComponent(slug),token)
+    const services:Service[]=data.servicios||[]
+    const matches=matchOtturnServices(prompt,services)
+    if(matches.length===1){proposeServiceStatus(matches[0],active);return}
+    else if(matches.length>1||/\bservicios?\b/.test(q)){
+     const choices=matches.length?matches:services
+     setMessages(items=>[...items,{role:"assistant",text:choices.length?"¿Qué servicio querés "+(active?"activar":"pausar")+"?":"No encontré servicios.",
+      statusOptions:{services:choices,active}}])
+     return
+    }
+   }catch(error){say(error instanceof Error?error.message:"No pude consultar los servicios.");return}
+   finally{setBusy(false)}
+  }
+  if(serviceStatus)setServiceStatus(null)
   const serviceIntent=serviceQueryIntent(prompt)
   if(serviceIntent&&!draft.active&&!move.active){
    setBusy(true)
    try{
-    const catalog=await getJson(api+"/servicios/"+encodeURIComponent(slug),token)
-    const services:Service[]=(catalog.servicios||[]).filter((s:Service)=>s.activo!==false&&s.activo!=="false")
+    const statusFilter=serviceIntent==="catalog"&&/\b(?:pausados|inactivos|desactivados)\b/.test(q)
+    const catalog=await getJson(api+(statusFilter?"/admin/servicios/":"/servicios/")+encodeURIComponent(slug),token)
+    const services:Service[]=(catalog.servicios||[]).filter((s:Service)=>statusFilter
+     ? s.activo===false||s.activo==="false" : s.activo!==false&&s.activo!=="false")
     if(serviceIntent==="catalog"){
      setMessages(items=>[...items,{role:"assistant",text:services.length?"Estos son tus servicios.":"No hay servicios activos.",serviceList:services}]);return
     }
@@ -786,8 +828,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
        <article key={service.id} className="otturn-service-card">
         <OptionVisual image={serviceImage(service)} icon="service"/>
         <div><strong>{service.nombre}</strong><small>${Number(service.precio).toLocaleString("es-AR")} · {service.duracion} min</small></div>
-        <button type="button" disabled={busy} onClick={()=>void send("Quiero agendar un turno de "+service.nombre)}>Agendar <HintIcon name="arrow"/></button>
+        {service.activo===false||service.activo==="false"?<small>Pausado</small>
+         :<button type="button" disabled={busy} onClick={()=>void send("Quiero agendar un turno de "+service.nombre)}>Agendar <HintIcon name="arrow"/></button>}
        </article>)}</div>}
+      {m.statusOptions&&i===messages.length-1&&<div className="otturn-service-list">{m.statusOptions.services.map(service=>
+       <button type="button" className="otturn-service-card" key={service.id} disabled={busy} onClick={()=>{
+        setMessages(items=>[...items,{role:"user",text:service.nombre}]);proposeServiceStatus(service,m.statusOptions!.active)
+       }}><OptionVisual image={serviceImage(service)} icon="service"/><strong>{service.nombre}</strong></button>)}</div>}
       {m.clientOptions&&i===messages.length-1&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{
        const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ")
        return <button type="button" disabled={busy} key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{
@@ -819,6 +866,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
+    {serviceStatus&&<ReviewCard title={(serviceStatus.active?"Activar ":"Pausar ")+serviceStatus.service.nombre} button="Confirmar cambio" busy={busy}
+     onConfirm={()=>void confirmServiceStatus()} onCancel={()=>{setServiceStatus(null);say("Descarté el cambio.")}}>
+      <span>{serviceStatus.active?"Volverá a estar disponible para nuevas reservas.":"Dejará de ofrecerse para nuevas reservas."}</span>
+    </ReviewCard>}
     {action?.review && <ReviewCard title={action.review.title} button="Confirmar cambio" busy={busy} onConfirm={()=>void applyAction()} onCancel={()=>{setAction(undefined);say("Descarté la propuesta.")}}/>}
     {move.token&&<ReviewCard title="Reprogramar turno" button="Confirmar reprogramación" busy={busy} onConfirm={()=>void confirmMove()} onCancel={()=>{setMove({});say("Descarté la reprogramación.")}}><span>{move.summary}</span></ReviewCard>}
     {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<ReviewCard title={[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")} button="Confirmar y agendar" busy={busy} onConfirm={()=>void confirm()} onCancel={()=>{setDraft({});say("Descarté la preparación del turno.")}}>
