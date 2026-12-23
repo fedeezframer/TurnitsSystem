@@ -139,6 +139,24 @@
 .otturn-service-card small { color:#526b56; }
 .otturn-service-card button { display:flex; align-items:center; gap:5px; padding:8px 10px; border:1px solid #c9dcca; border-radius:10px; background:#f0f8ee; color:#245d32; cursor:pointer; }
 .otturn-service-card .otturn-option-image,.otturn-service-card > .otturn-option-icon { width:48px; height:48px; }
+.otturn-finance-chart { width:min(100%,560px); padding:20px; border:1px solid #cfe3d0; border-radius:20px; background:#fff; box-shadow:0 8px 24px #25472c14; box-sizing:border-box; }
+.otturn-finance-chart header { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+.otturn-finance-chart header div { display:grid; gap:3px; }
+.otturn-finance-chart small { color:#526b56; font-size:12px; }
+.otturn-finance-chart header strong { font-size:18px; color:#193a22; }
+.otturn-chart-rows { display:grid; gap:14px; margin-bottom:12px; }
+.otturn-chart-row > div { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:14px; color:#34523a; }
+.otturn-chart-row svg { display:block; width:100%; height:10px; margin-top:6px; overflow:visible; }
+.otturn-chart-track { fill:#e9f0e9; }
+.otturn-chart-row.income { --bar:#248144; }
+.otturn-chart-row.expense { --bar:#cb7037; }
+.otturn-chart-row.balance { --bar:#3975b5; }
+.otturn-chart-row.pending { --bar:#8765b0; }
+.otturn-chart-bar { fill:var(--bar); }
+.otturn-chart-zero { stroke:#526b56; stroke-width:.5; }
+.otturn-finance-detail { width:min(100%,560px); padding:12px 15px; background:#fff; border:1px solid #d7e7d6; border-radius:14px; color:#34523a; }
+.otturn-finance-detail summary { cursor:pointer; font-weight:600; }
+.otturn-finance-detail p { white-space:pre-wrap; line-height:1.5; font-size:14px; }
 @media (hover:hover) {
  .panel-assistant-options button:hover { border-color:#438448; background:#edf7ed; }
  .panel-assistant-confirm button:hover { filter:brightness(.96); }
