@@ -30,6 +30,43 @@ export function barGeometry(values:number[]) {
   return {zero,bars:values.map(value=>({x:value<0?zero+value/span*100:zero,width:Math.abs(value)/span*100}))}
 }
 
+export function financeFocus(q:string):"pending"|"income"|"expense"|"balance"|"ticket"|undefined {
+  if(/compar|respecto|versus|\bvs\b|recom|consejo|mejorar|ahorr|sugeri|conviene|resumen|como va|como viene|finanzas/.test(q))return
+  const hits=[
+    /pendiente|por cobrar|me deben/.test(q)?"pending":undefined,
+    /\b(?:ingresos|factur\w*|recaud\w*|cobre|cobrado|cobros brutos)\b/.test(q)?"income":undefined,
+    /\b(?:gastos?|gaste|comisiones)\b/.test(q)?"expense":undefined,
+    /\b(?:balance|ganancia|ganancias|gan[eó]|margen|rentabilidad)\b/.test(q)?"balance":undefined,
+    /\b(?:ticket|promedio)\b/.test(q)?"ticket":undefined
+  ].filter(Boolean)
+  return hits.length===1?hits[0] as ReturnType<typeof financeFocus>:undefined
+}
+
+function focusedReport(q:string,period:string,s:any):Response|undefined {
+  const focus=financeFocus(q)
+  if(!focus)return
+  const fields={
+    pending:{title:"Saldo pendiente",value:s.saldoPendiente,tone:"pending"},
+    income:{title:"Cobros brutos",value:s.ingresosBrutos,tone:"income"},
+    expense:{title:"Gastos totales",value:s.gastosTotales,tone:"expense"},
+    balance:{title:"Balance operativo estimado",value:s.balance,tone:"balance"},
+    ticket:{title:"Ticket promedio",value:s.ticket,tone:"income"}
+  } as const
+  const field=fields[focus]
+  if(focus==="expense"){
+    const category=categories.find(([, , pattern])=>pattern.test(q))
+    if(/comisiones/.test(q))return metricResponse("Comisiones",s.comisionesTotales,"expense",period)
+    if(category)return metricResponse(category[1],s.categorias?.find((c:any)=>c.categoria===category[0])?.total??0,"expense",period)
+  }
+  return metricResponse(field.title,field.value,field.tone,period)
+}
+
+function metricResponse(title:string,value:number,tone:FinanceVisual["items"][number]["tone"],period:string):Response {
+  if(!Number.isFinite(value))return {reply:"No hay datos suficientes para calcular "+title.toLowerCase()+" en "+period+"."}
+  return {reply:title+" en "+period+" · "+money(value)+".",
+    visual:{title,period,items:[{label:title,value,tone}]}}
+}
+
 export function depositPercentRequest(text:string):{value?:number;invalid?:boolean}|undefined {
   const q=everydayOtturn(text)
   if(!/\bsena\b/.test(q))return
@@ -104,6 +141,8 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
   const data = await read("/finanzas/" + encodeURIComponent(slug) + "?mes=" + mes)
   if (!data.summary || data.periodo !== mes) throw Error("No pude verificar el período de Finanzas.")
   const s = data.summary
+  const focused=focusedReport(q,mes,s)
+  if(focused&&!day)return focused
   const lines = [months[Number(mes.slice(5)) - 1] + " " + mes.slice(0, 4)]
   const requested = categories.find(([, , pattern]) => pattern.test(q))
   if (day && /gasto|gaste/.test(q)) {
@@ -123,6 +162,9 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
         ...items.slice(0, 5).map((g: any) => g.descripcion + " · " + money(g.monto)),
       ].join("\n"),
     }
+  }
+  if(day){
+    return {reply:"No pude verificar "+(focused?.visual?.title?.toLowerCase()||"ese indicador")+" específicamente para "+day+". Podés consultar el resumen mensual o la caja de hoy."}
   }
   if (requested && !/comision/.test(q)) {
     const item = s.categorias?.find((c: any) => c.categoria === requested[0])
