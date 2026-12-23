@@ -157,6 +157,16 @@
 .otturn-finance-detail { width:min(100%,560px); padding:12px 15px; background:#fff; border:1px solid #d7e7d6; border-radius:14px; color:#34523a; }
 .otturn-finance-detail summary { cursor:pointer; font-weight:600; }
 .otturn-finance-detail p { white-space:pre-wrap; line-height:1.5; font-size:14px; }
+.otturn-daily-charts { display:grid; gap:14px; margin-top:18px; }
+.otturn-daily-panel { display:grid; gap:5px; padding:12px; border:1px solid #dce9dc; border-radius:14px; }
+.otturn-daily-scroll { overflow-x:auto; }
+.otturn-daily-scroll svg { display:block; width:100%; height:auto; }
+.otturn-daily-scroll text { font-size:9px; fill:#526b56; }
+.otturn-daily-panel.billed .otturn-daily-bar { fill:#248144; }
+.otturn-daily-panel.hours .otturn-daily-bar { fill:#3975b5; }
+.otturn-chart-note,.otturn-daily-charts > small { color:#526b56; font-size:12px; }
+.otturn-finance-notes { display:grid; gap:7px; width:min(100%,560px); padding:15px; border:1px solid #d7e7d6; border-radius:14px; background:white; color:#34523a; box-sizing:border-box; }
+.otturn-finance-notes ul { margin:0; padding-left:19px; display:grid; gap:6px; }
 @media (hover:hover) {
  .panel-assistant-options button:hover { border-color:#438448; background:#edf7ed; }
  .panel-assistant-confirm button:hover { filter:brightness(.96); }
