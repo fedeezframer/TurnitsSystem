@@ -1,6 +1,7 @@
 import { panelDestination, navigationRequest, explainDestination, type PanelDestination } from "./otturn-navigation"
 import { financeReply, type FinanceAction } from "./otturn-finance"
 import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
+import { asksAvailability, availabilitySummary } from "./otturn-availability"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -97,6 +98,7 @@ export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:Secci
 function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
+ const [availability,setAvailability]=useState<{service?:string;date?:string}|null>(null)
  const [showAll,setShowAll]=useState(false)
  const [move,setMove]=useState<MoveDraft>({})
  const list=useRef<HTMLDivElement>(null)
@@ -207,6 +209,38 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
+  const availabilityRequest=asksAvailability(prompt)
+  const availabilityDay=dateFromText(prompt)
+  if(availabilityRequest||(availability && !wantsNewBooking(prompt) && !wantsBookingMove(prompt) && (availabilityDay||availability.service===prompt))) {
+   setBusy(true)
+   try {
+    const data=await getJson(api+"/servicios/"+encodeURIComponent(slug),token)
+    const services:Service[]=(data.servicios||[]).filter((s:Service)=>s.activo!==false&&s.activo!=="false")
+    const matches=matchOtturnServices(prompt,services)
+    const service=matches.length===1?matches[0]:!matches.length?services.find(s=>s.id===availability?.service):undefined
+    const date=availabilityDay||availability?.date
+    if(!service){
+     setAvailability({date})
+     const choices=matches.length?matches:services
+     setMessages(items=>[...items,{role:"assistant",text:choices.length?"¿Para qué servicio consultamos los horarios?":"No encontré servicios activos.",
+      interactive:choices.length?{type:"select",options:choices.map(s=>({label:s.nombre,message:"Consultar disponibilidad de "+s.nombre+(date?" el "+date:"")}))}:undefined}]);return
+    }
+    if(!date){
+     setAvailability({service:service.id})
+     setMessages(items=>[...items,{role:"assistant",text:"¿Qué día querés consultar para "+service.nombre+"?",
+      interactive:{type:"suggestions",options:["hoy","mañana"].map(day=>({label:day,message:"Consultar disponibilidad de "+service.nombre+" "+day}))}}]);return
+    }
+    const params=new URLSearchParams({fecha:date,servicio_id:service.id})
+    const slots=await getJson(api+"/otturn/horarios/"+encodeURIComponent(slug)+"?"+params,token)
+    const summary=availabilitySummary(slots.slots||[],date,service.nombre)
+    setAvailability(null)
+    setMessages(items=>[...items,{role:"assistant",text:summary.text,
+     interactive:summary.times.length?{type:"suggestions",options:[{label:"Agendar turno",message:"Quiero agendar un turno de "+service.nombre+" el "+date}]}:undefined}])
+   }catch(error){say(error instanceof Error?error.message:"No pude consultar la disponibilidad.")}
+   finally{setBusy(false)}
+   return
+  }
+  if(availability)setAvailability(null)
   const help=dialogueHelp(prompt,{booking:draft.active,client:!!draft.client,service:!!draft.service,date:!!draft.date,time:!!draft.time,
    moving:!!move.active,reviewing:!!(action?.review||move.token||(draft.client&&draft.service&&draft.date&&draft.time)),pending:!!action})
   if(help){
