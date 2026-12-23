@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -268,6 +268,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const slug=MenuFooter_getSlug(),token=MenuFooter_getToken(),api=baseUrl.replace(/\/+$/,"")
  useEffect(()=>{if(open)list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"})},[messages,open])
  const say=(value:string)=>setMessages(items=>[...items,{role:"assistant",text:value}])
+ const askPaymentMethod=()=>setMessages(items=>[...items,{role:"assistant",text:"¿Cómo pagó el cliente?",
+  interactive:{type:"suggestions",options:[{label:"Efectivo",message:"En efectivo"},{label:"Transferencia",message:"Por transferencia"}]}}])
  const resolveDeposit=async(payment:OtturnPayment,service:Service,team?:string|null):Promise<OtturnPayment>=>{
   if(payment.kind!=="sena" || (payment.cents && !payment.configured))return payment
   const params=new URLSearchParams({servicio_id:service.id})
@@ -747,7 +749,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    const payment=paymentFromText(prompt) || (understanding?.payment?paymentFromText(understanding.payment):undefined) || (next.payment && /^(?:\$\s*)?\d[\d.,]*(?:\s*pesos)?$/.test(q)?paymentFromText("otro importe "+prompt+" pesos"):undefined)
    if(payment){
      next.payment=payment.method==="none"?payment:{...next.payment,...payment}
-     if(!next.payment.kind && payment.method && /\b(pago|pago en|cobro|cobre)\b/.test(q))next.payment.kind="total"
+     if(payment.method!=="none"&&next.payment.method==="none")delete next.payment.method
      if(payment.cents)next.payment.configured=false
      if(payment.kind==="total"){delete next.payment.cents;delete next.payment.configured}
    }
@@ -825,8 +827,16 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      const team=next.options?.find(s=>s.hora===next.time)?.equipo_id
      next.payment=await resolveDeposit(next.payment,next.service,team)
    }
+   if(next.payment&&next.service){
+    const checked=bookingPaymentAmount(next.payment,Number(next.service.precio))
+    next.payment=checked.payment
+    if(checked.error){setDraft(next);say(checked.error);return}
+   }
    if(next.payment && next.payment.method!=="none" && (!next.payment.method || !next.payment.kind || ((next.payment.kind==="sena"||next.payment.kind==="otro")&&!next.payment.cents))){
-     setDraft(next);say(!next.payment.method?"¿Fue en efectivo o por transferencia?":!next.payment.kind?"¿Pagó el total, una seña o un importe parcial?":"¿Qué importe pagó?");return
+     setDraft(next)
+     if(!next.payment.method)askPaymentMethod()
+     else say(!next.payment.kind?"¿Pagó el total, una seña o un importe parcial?":"¿Qué importe pagó?")
+     return
    }
    setDraft(next)
    say("Revisá la propuesta y confirmala cuando esté correcta.")
@@ -852,10 +862,20 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    catch(error){say(error instanceof Error?error.message:"No pude consultar la seña.");return}
    finally{setBusy(false)}
   }
-  setDraft(next);say(next.payment && next.payment.method!=="none" && !next.payment.method?"Elegiste las "+time+". ¿La seña fue en efectivo o por transferencia?":"Elegiste las "+time+". Escribí «confirmar» para crear el turno, o corregí algún dato.")
+  if(next.payment&&next.service){
+   const checked=bookingPaymentAmount(next.payment,Number(next.service.precio))
+   next.payment=checked.payment
+   if(checked.error){setDraft(next);say(checked.error);return}
+  }
+  setDraft(next)
+  if(next.payment&&next.payment.method!=="none"&&!next.payment.method){askPaymentMethod();return}
+  if(next.payment&&next.payment.method!=="none"&&(!next.payment.kind||(next.payment.kind!=="total"&&!next.payment.cents))){say("¿Qué importe pagó el cliente?");return}
+  say("Elegiste las "+time+". Escribí «confirmar» para crear el turno, o corregí algún dato.")
  }
  const confirm=async()=>{
   if(!draft.client||!draft.service||!draft.date||!draft.time||busy)return
+  if(draft.payment&&draft.payment.method!=="none"&&(!draft.payment.method||!draft.payment.kind||(draft.payment.kind!=="total"&&!draft.payment.cents))){say("Completá el importe y el medio de pago antes de confirmar.");return}
+  if(draft.payment&&bookingPaymentAmount(draft.payment,Number(draft.service.precio)).error){say("Revisá el importe pagado antes de confirmar.");return}
   setBusy(true)
   try {
    const choice=draft.options?.find(s=>s.hora===draft.time)
