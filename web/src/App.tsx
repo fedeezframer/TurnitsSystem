@@ -19,6 +19,7 @@ const Booking = lazy(() => import("./migrated/Booking"))
 const Panel = lazy(loadPanel)
 const Home = lazy(() => import("./pages/MarketingLab"))
 const Legal = lazy(() => import("./pages/Legal"))
+const AccountDeletion = lazy(() => import("./pages/AccountDeletion"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
 const Store = lazy(() => import("./pages/Store"))
 const ExpiredPlan = lazy(() => import("./pages/ExpiredPlan"))
@@ -198,6 +199,7 @@ export default function App() {
     <Route path="/terminos-y-condiciones" element={<Legal document="terms" />} />
     <Route path="/privacidad" element={<Legal document="privacy" />} />
     <Route path="/politica-de-privacidad" element={<Legal document="privacy" />} />
+    <Route path="/eliminar-cuenta" element={<AccountDeletion />} />
     <Route path="/cambiar-contraseña" element={<ResetPassword />} />
     <Route path="/cambiar-contrasena" element={<ResetPassword />} />
     {/* turnits.com/{slug}: las rutas fijas de arriba tienen prioridad sobre este comodín. */}
