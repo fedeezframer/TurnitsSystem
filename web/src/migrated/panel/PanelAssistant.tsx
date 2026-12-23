@@ -533,6 +533,18 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const bookingIntent=explicitBooking||(!asksForExplanation(prompt) && !/^[¿¡]?(?:que|cuando|cual|cuantos?|quien|tengo|hay|mostrame|consulta)\b/.test(q) &&
     understanding?.intent==="booking" && !!understanding.client && !!understanding.service &&
     !!(understanding.date || understanding.time))
+  if(!bookingIntent&&!draft.active&&!move.active&&/\b(?:cuanto (?:sale|vale|cobran?|est[aá])|que precio tiene)\b/.test(q)){
+   setBusy(true)
+   try{
+    const data=await getJson(api+"/servicios/"+encodeURIComponent(slug),token)
+    const services:Service[]=(data.servicios||[]).filter((s:Service)=>s.activo!==false&&s.activo!=="false")
+    const matches=matchOtturnServices(prompt,services)
+    if(matches.length){
+     setMessages(items=>[...items,{role:"assistant",text:matches.length>1?"Encontré estos servicios parecidos.":"Este es el servicio encontrado.",serviceList:matches}]);return
+    }
+   }catch(error){say(error instanceof Error?error.message:"No pude consultar los servicios.");return}
+   finally{setBusy(false)}
+  }
   if(!bookingIntent && /\b(servicios|servicio|precio|precios|duracion|cuesta|catalogo)\b/.test(q) && (!draft.active || /\b(precio|precios|duracion|cuesta)\b/.test(q))){
    setBusy(true)
    try{

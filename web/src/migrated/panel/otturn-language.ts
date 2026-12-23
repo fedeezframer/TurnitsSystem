@@ -30,7 +30,14 @@ function todayInArgentina(now: Date) {
 export function dateFromText(value: string, now = new Date()): string | undefined {
   const text = normalizeOtturn(value), today = todayInArgentina(now)
   const result = new Date(today)
-  if (/\bpasado manana\b/.test(text)) result.setUTCDate(result.getUTCDate()+2)
+  const relative=text.match(/\b(?:dentro de|en)\s+(un|uno|dos|tres|cuatro|cinco|\d{1,2})\s+dias?\b/)
+  if(relative){
+    const numbers:Record<string,number>={un:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5}
+    const daysAhead=numbers[relative[1]]??Number(relative[1])
+    if(daysAhead<1||daysAhead>90)return
+    result.setUTCDate(result.getUTCDate()+daysAhead)
+  }
+  else if (/\bpasado manana\b/.test(text)) result.setUTCDate(result.getUTCDate()+2)
   else if (/\bmanana\b/.test(text)) result.setUTCDate(result.getUTCDate()+1)
   else if (/\bhoy\b/.test(text)) {}
   else {
@@ -74,7 +81,15 @@ export function isBookingDismissal(value: string): boolean {
     /^(?:bueno |mejor )?no(?: (?:al final|gracias|mejor no|dejalo asi))?$/.test(text)
 }
 export function timeFromText(value: string): string | undefined {
-  const text = normalizeOtturn(value)
+  const words:Record<string,number>={una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20}
+  const text = normalizeOtturn(value).replace(/\b(a las?|para las?)\s+(una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte)\b/g,
+    (_all, prefix:string, word:string)=>prefix+" "+words[word])
+  const fraction=text.match(/\b(?:a|para) las?\s+(\d{1,2})\s+y\s+(media|cuarto)\b/)
+  if(fraction){
+    let hour=Number(fraction[1])
+    if(/de la (tarde|noche)/.test(text)&&hour<12)hour+=12
+    if(hour<24)return String(hour).padStart(2,"0")+":"+(fraction[2]==="media"?"30":"15")
+  }
   const minutePhrase = text.match(/\b(?:a las?\s+)?(\d{1,2})\s+y\s+(\d{1,2})\s+minutos?\b/)
   if (minutePhrase) {
     let hour=Number(minutePhrase[1]), minute=Number(minutePhrase[2])
