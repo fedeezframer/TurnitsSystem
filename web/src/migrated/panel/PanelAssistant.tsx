@@ -9,7 +9,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -93,7 +93,7 @@ function OtturnInteractive({item, onMessage, onPrepare, busy}: {
  }
  return <div className="panel-assistant-options otturn-interactive" role="group" aria-label={item.label||"Sugerencias"}>
   {item.label&&<span>{item.label}</span>}
-  {item.options?.map((option,index)=><button type="button" key={option.value||option.message||index} disabled={busy}
+  {(item.type==="suggestions"?item.options?.slice(0,3):item.options)?.map((option,index)=><button type="button" key={option.value||option.message||index} disabled={busy}
    onClick={()=>onMessage(option.message||(item.purpose==="deposit"?"¿Cuánto es la seña de "+option.value+"?":option.value||option.label))}>
     <OptionVisual key={option.image||option.label} image={option.image} icon={option.icon||hintIcon(option.label)}/><span>{option.label}</span></button>)}
  </div>
@@ -422,7 +422,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    }catch{assistantOffline=true}
    finally{setBusy(false)}
   }
-  if(interactive && !draft.active && !move.active && !wantsMove &&
+  if(interactive && !wantsNewBooking(prompt) && !draft.active && !move.active && !wantsMove &&
      (interactive.type==="service_edit" || interactive.type==="suggestions" ||
        (interactive.type==="select" && interactive.purpose==="deposit"))){
    setMessages(items=>[...items,{role:"assistant",text:understanding?.reply||"Elegí una opción para continuar.",interactive}])
@@ -592,7 +592,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      if(found.length===1){next.client=found[0];next.candidates=undefined;next.awaitingClient=false}
      else {setDraft(next);say("Ese teléfono no identifica a un cliente de la lista. Podés indicar su nombre completo.");return}
    } else if(!phoneOnly) {
-     const replyName=understanding?.client?nameFromReply(understanding.client):next.awaitingClient?nameFromReply(prompt):undefined
+     const replyName=bookingClientFromText(prompt)||(understanding?.client?nameFromReply(understanding.client):next.awaitingClient?nameFromReply(prompt):undefined)
      const matches=clients.filter(c=>{
        const full=[c.nombre,c.apellido].filter(Boolean).join(" ")
        return containsName(prompt,full) || (!!replyName && (normalize(full)===normalize(replyName) || normalize(c.nombre)===normalize(replyName)))
@@ -689,9 +689,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     {!messages.length&&<><p className="panel-assistant-message assistant">¡Hola! ¿En qué te ayudo hoy?</p>
      <OtturnInteractive item={{type:"suggestions",options:[
       {label:"Agendar turno",message:"Quiero agendar un turno"},
-      {label:"Consultar seña",message:"¿Cuánto es la seña de un servicio?"},
       {label:"Ver servicios",message:"Mostrame los servicios"},
-      {label:"Ver finanzas",message:"¿Cómo vienen mis finanzas?"}
+      {label:"Consultar negocio",message:"¿Cómo va mi negocio?"}
      ]}} busy={busy} onMessage={message=>void send(message)} onPrepare={prepareInteractive}/></>}
     {messages.map((m,i)=><React.Fragment key={i}><p className={"panel-assistant-message "+m.role}>{m.text}</p>
       {m.proposal&&<ReviewCard title={m.proposal.name} button="Confirmar cambio" busy={busy} onConfirm={()=>void confirmService(m.proposal!)}
