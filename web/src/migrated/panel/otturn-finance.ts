@@ -142,11 +142,16 @@ function period(q: string, today: string) {
 
 async function dailyBreakdown(q:string,slug:string,today:string,read:Read):Promise<Response|undefined> {
   if(/\b(?:compar\w*|carga\w*|registra\w*|cambia\w*)\b/.test(q))return
-  if(!/\b(?:cuant[oa]s?|que dia|cual dia|por dia|cada dia|dias)\b/.test(q))return
+  const best=/\b(?:mejor|peor) dia\b|\bdia (?:fue |es |ha sido )?(?:el )?(?:mejor|peor)\b/.test(q)
+  if(best&&/\b(?:gastos?|balance|ganancias?|rentabilidad|semana)\b/.test(q))
+    return {reply:"Puedo identificar el mejor día por cobros, turnos atendidos u horas reservadas. ¿Cuál querés usar?"}
+  if(!best&&!/\b(?:cuant[oa]s?|que dia|cual dia|por dia|cada dia|dias)\b/.test(q))return
   const measure=/\b(?:horas?|trabaje|trabajadas)\b/.test(q)?"hours":
     /\bturnos?\b.*\batendidos?\b|\batendi\b/.test(q)?"visits":
-    /\b(?:facture|facturado|facturacion)\b/.test(q)?"billed":undefined
+    /\b(?:facture|facturado|facturacion|cobre|cobros|ingresos)\b/.test(q)||best?"billed":undefined
   if(!measure)return
+  if(!best&&!/\b(?:hoy|ayer|dia|dias|semana)\b/.test(q))return
+  if(measure==="billed"&&!best&&!/\b(?:facture|facturado|facturacion|por dia|cada dia|que dia|cual dia|dias)\b/.test(q))return
   const date=/\b(?:hoy|ayer)\b/.test(q)?dateFromText(q,new Date(today+"T15:00:00Z")):undefined
   let start=date,end=date
   if(!start){
@@ -154,6 +159,10 @@ async function dailyBreakdown(q:string,slug:string,today:string,read:Read):Promi
     start=month+"-01"
     const next=new Date(start+"T12:00:00Z");next.setUTCMonth(next.getUTCMonth()+1)
     end=new Date(next.getTime()-86400000).toISOString().slice(0,10)
+    const year=q.match(/\b(20\d{2})\b/)?.[1]||(/\bano pasado\b/.test(q)?String(Number(today.slice(0,4))-1):/\b(?:este ano|ano actual)\b/.test(q)?today.slice(0,4):undefined)
+    if(year&&!/\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/.test(q)){
+      start=year+"-01-01";end=year+"-12-31"
+    }
     if(/\b(?:esta semana|semana pasada|ultimos 7 dias)\b/.test(q)){
       const anchor=new Date(today+"T12:00:00Z")
       const offset=(anchor.getUTCDay()+6)%7
@@ -163,17 +172,29 @@ async function dailyBreakdown(q:string,slug:string,today:string,read:Read):Promi
     }
   }
   if(!start||!end)return
-  const months=[...new Set([start.slice(0,7),end.slice(0,7)])]
-  const data=await Promise.all(months.map(m=>read("/finanzas/"+encodeURIComponent(slug)+"?mes="+m)))
-  if(data.some((d,i)=>d.periodo!==months[i]||!Array.isArray(d.summary?.actividadDiaria)))
+  const requestedMonths:string[]=[]
+  const cursor=new Date(start.slice(0,7)+"-01T12:00:00Z")
+  while(cursor.toISOString().slice(0,7)<=end.slice(0,7)&&requestedMonths.length<12){
+    requestedMonths.push(cursor.toISOString().slice(0,7));cursor.setUTCMonth(cursor.getUTCMonth()+1)
+  }
+  const data=await Promise.all(requestedMonths.map(m=>read("/finanzas/"+encodeURIComponent(slug)+"?mes="+m)))
+  if(data.some((d,i)=>d.periodo!==requestedMonths[i]||!Array.isArray(d.summary?.actividadDiaria)))
     return {reply:"No hay datos diarios verificables para ese período."}
   const rows:DailyActivity[]=data.flatMap(d=>d.summary.actividadDiaria).filter((r:DailyActivity)=>r.fecha>=start!&&r.fecha<=end!)
   const value=(r:DailyActivity)=>measure==="hours"?r.minutosReservados/60:measure==="visits"?r.turnos:r.facturado
   const title=measure==="hours"?"Horas reservadas de turnos atendidos":measure==="visits"?"Turnos atendidos":"Cobros de turnos atendidos"
   const total=rows.reduce((sum,r)=>sum+value(r),0)
   const format=(n:number)=>measure==="billed"?money(n):n.toLocaleString("es-AR",{maximumFractionDigits:2})+(measure==="hours"?" h":"")
-  const ranked=[...rows].sort((a,b)=>value(b)-value(a)).slice(0,5)
+  const worst=best&&/\bpeor\b/.test(q)
+  const ranked=[...rows].sort((a,b)=>(worst?value(a)-value(b):value(b)-value(a))||a.fecha.localeCompare(b.fecha)).slice(0,5)
   const scope=start===end?start:start+" a "+end
+  if(best){
+    if(!ranked.length)return {reply:"No hay turnos atendidos con datos diarios para "+scope+"."}
+    const top=ranked[0]
+    return {reply:(worst?"Peor":"Mejor")+" día por "+title.toLowerCase()+" · "+top.fecha+" · "+format(value(top))+
+      ". Período "+scope+". Solo se consideran días con turnos atendidos.",
+      visual:measure==="billed"?{title:worst?"Menores cobros diarios":"Mayores cobros diarios",period:scope,items:ranked.map(r=>({label:r.fecha,value:r.facturado,tone:"income"}))}:undefined}
+  }
   return {reply:title+" · "+scope+" · "+format(total)+
     (measure==="hours"&&rows.some(r=>r.sinDuracion>0)?"\nHay turnos sin duración registrada.":"")+
     (start!==end&&ranked.length?"\n"+ranked.map(r=>r.fecha+" · "+format(value(r))).join("\n"):""),
