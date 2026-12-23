@@ -167,6 +167,56 @@
 .otturn-chart-note,.otturn-daily-charts > small { color:#526b56; font-size:12px; }
 .otturn-finance-notes { display:grid; gap:7px; width:min(100%,560px); padding:15px; border:1px solid #d7e7d6; border-radius:14px; background:white; color:#34523a; box-sizing:border-box; }
 .otturn-finance-notes ul { margin:0; padding-left:19px; display:grid; gap:6px; }
+
+/* The conversation scrolls at the viewport edge. Cards remain in the flow. */
+.panel-assistant-window {
+ display:flex;
+ flex-direction:column;
+ overflow-x:hidden;
+ overflow-y:auto;
+ overscroll-behavior-y:contain;
+ min-width:0;
+ scroll-padding-block:80px 88px;
+}
+.panel-assistant-window > header {
+ position:sticky;
+ top:0;
+ z-index:3;
+ flex-shrink:0;
+}
+.panel-assistant-window > form {
+ position:sticky;
+ bottom:0;
+ z-index:3;
+ flex-shrink:0;
+}
+.panel-assistant-messages {
+ flex:1 0 auto;
+ min-width:0;
+ max-width:100%;
+ overflow:visible;
+ overflow-wrap:anywhere;
+}
+.panel-assistant-messages > * {
+ min-width:0;
+ max-width:100%;
+ flex-shrink:0;
+}
+.panel-assistant-message {
+ overflow-wrap:anywhere;
+ word-break:normal;
+}
+.panel-assistant-messages :is(button,span,strong,small,b) {
+ min-width:0;
+ overflow-wrap:anywhere;
+}
+.panel-assistant-messages :is(.otturn-client-options,.otturn-interactive) {
+ max-height:none;
+ overflow:visible;
+}
+.otturn-service-card { flex-wrap:wrap; }
+.otturn-daily-scroll { overflow:visible; min-width:0; }
+.panel-assistant-window:focus-visible { outline:2px solid #428b4a; outline-offset:-2px; }
 @media (hover:hover) {
  .panel-assistant-options button:hover { border-color:#438448; background:#edf7ed; }
  .panel-assistant-confirm button:hover { filter:brightness(.96); }
