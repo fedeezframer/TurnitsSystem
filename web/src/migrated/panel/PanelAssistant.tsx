@@ -4,7 +4,8 @@ import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
 import { asksAvailability, availabilitySummary } from "./otturn-availability"
 import { serviceQueryIntent } from "./otturn-service-queries"
 import { serviceStatusIntent } from "./otturn-service-status"
-import { productIntent, soldQuantity, stockAfterSale, type Product, type ProductIntent } from "./otturn-products"
+import { productIntent, productSalesQuery, soldQuantity, stockAfterSale, type Product, type ProductIntent } from "./otturn-products"
+import { financeFollowup } from "./otturn-followup"
 import { insightIntent, insightReply } from "./otturn-insights"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
@@ -177,6 +178,7 @@ export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:Secci
 function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
+ const lastFinanceQuery=useRef<string|undefined>(undefined)
  const [productFlow,setProductFlow]=useState<{product:Product;intent:ProductIntent;quantity?:number;slug:string;review:boolean}|null>(null)
  const prepareProduct=(product:Product,intent:ProductIntent,quantity?:number)=>{
   if(intent==="sell"&&!quantity){
@@ -363,11 +365,16 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   nearBottom.current=true
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
+  const contextualFinance=financeFollowup(prompt,lastFinanceQuery.current)
+  lastFinanceQuery.current=undefined
   if(productFlow?.review&&/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)){await confirmProduct();return}
   if(productFlow&&/^(?:descartar|cancelar|no|dejalo)[.!]*$/.test(q)){setProductFlow(null);say("Descarté el cambio.");return}
   if(productFlow&&!productFlow.review){
    const quantity=soldQuantity(prompt)
    if(quantity){prepareProduct(productFlow.product,productFlow.intent,quantity);return}
+  }
+  if(productSalesQuery(prompt)&&!draft.active&&!move.active){
+   say("Hoy puedo consultar el stock actual. Todavía no hay un historial independiente de ventas de productos para calcular ese total.");return
   }
   const productRequest=productIntent(prompt)
   if(productRequest&&!draft.active&&!move.active){
@@ -375,8 +382,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    try{
     const data=await getJson(api+"/admin/extras/"+encodeURIComponent(slug),token)
     const products:Product[]=data.extras||[]
-    if(productRequest==="list"){
-     setMessages(items=>[...items,{role:"assistant",text:products.length?"Estos son tus productos.":"No hay productos cargados.",products}]);return
+    if(productRequest==="list"||productRequest==="stock"){
+     const matches=productRequest==="stock"?matchOtturnServices(prompt,products):[]
+     const shown=matches.length?matches:products
+     setMessages(items=>[...items,{role:"assistant",text:shown.length?(productRequest==="stock"?"Este es el stock registrado.":"Estos son tus productos."):"No hay productos cargados.",products:shown}]);return
     }
     const matches=matchOtturnServices(prompt,products)
     const quantity=productRequest==="sell"?soldQuantity(prompt):undefined
@@ -559,8 +568,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      if(insight){say(insight.reply);return}
     }
     const pending = action && "slug" in action && action.slug===slug ? action : undefined
-    const result = await financeReply(prompt,slug,path=>getJson(api+path,token),pending)
+    const financePrompt=contextualFinance||prompt
+    const result = await financeReply(financePrompt,slug,path=>getJson(api+path,token),pending)
     if (result) {
+     if(!result.next&&!pending&&/\b(?:finanzas|balance|gastos?|gaste|gano|gane|facturacion|facture|ingresos|cobre|cobrado|cobros|rentabilidad|ganancias?|ticket|margen|pendiente|negocio|mejor dia|peor dia)\b/.test(everydayOtturn(financePrompt)))
+      lastFinanceQuery.current=financePrompt
      setAction(result.next)
      if(result.visual) setMessages(items=>[...items,{role:"assistant",text:result.reply,visual:result.visual,advice:result.advice}])
      else say(result.reply)
