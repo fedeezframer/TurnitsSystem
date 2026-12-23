@@ -1,10 +1,20 @@
 import { everydayOtturn } from "./otturn-language.ts"
 
 export type Product = {id:string;nombre:string;precio:number;stock:number|null;activo:boolean|string;imagen_url?:string|null}
-export type ProductIntent = "list"|"sell"|"pause"|"activate"
+export type ProductIntent = "list"|"stock"|"sell"|"pause"|"activate"
+export function productSalesQuery(text:string):boolean {
+  const q=everydayOtturn(text)
+  return (/\b(?:productos?|extras?|inventario)\b/.test(q)||/\b(?:vendi|vendimos|vendieron|vendio)\b/.test(q))&&
+    /\b(?:que|cuales|cuant[oa]s?|quien|mostra\w*|lista\w*|historial|resumen|estadisticas)\b/.test(q)&&
+    /\b(?:vendi\w*|vendimos|vendieron|vendid\w*|ventas?)\b/.test(q)&&
+    !/\b(?:registra\w*|carga\w*|anota\w*)\b/.test(q)
+}
 export function productIntent(text:string):ProductIntent|undefined {
   const q=everydayOtturn(text)
   if(/\b(?:no|nunca)\s+(?:quiero\s+)?(?:vend\w*|vendi\w*|paus\w*|activ\w*)\b/.test(q))return
+  if(productSalesQuery(q))return
+  if(/\b(?:stock|inventario|unidades disponibles|unidades quedan|cuantas quedan)\b/.test(q)&&
+     !/\b(?:cambia\w*|ajust\w*|modifica\w*|carga\w*|suma\w*|resta\w*|pone\w*|pon\w*)\b/.test(q))return "stock"
   if(/\b(?:vendi|vendimos|vendimos|vendid[oa]s?|registr\w* (?:una )?venta|carg\w* (?:una )?venta|se vendi\w*)\b/.test(q))return "sell"
   if(/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:mostra\w*|ver|lista\w*|que|cuales)\b/.test(q))return "list"
   if(/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:desactiv\w*|paus\w*)\b/.test(q))return "pause"
