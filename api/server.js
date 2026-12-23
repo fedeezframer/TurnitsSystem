@@ -1,4 +1,5 @@
 import { registerOtturn } from "./otturn.js";
+import { financeDailyActivity } from "./finance-daily-activity.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration } from "./plan-checkout.js";
 import { loadInternalMetrics } from "./internal-metrics.js";
@@ -7372,7 +7373,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     res.json({ success: true, periodo: mes, desde, hasta, summary: {
       importeEstimado, saldoPendiente, ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: (cobrado - mp - turnitsOnline) / 100, retencionesMercadoPago, comisionesTurnitsOnline, comisionesTurnitsOffline, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
-      ticket, turnosAtendidos: atendidos.length,
+      ticket, turnosAtendidos: atendidos.length, actividadDiaria: financeDailyActivity(atendidos, cobroTurno),
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
       categorias: categorias.map(c => ({ ...c, porcentajeIngresos: ingresosBrutos > 0 ? Number(c.total) / ingresosBrutos * 100 : null, label: etiquetas[c.categoria] || c.categoria })),
     }, gastos: gastos.sort((a, b) => b.fecha.localeCompare(a.fecha)) });
