@@ -1,0 +1,101 @@
+name: Turnits Negocios - Android Play
+
+on:
+  push:
+    branches:
+      - codex/android-parity
+  workflow_dispatch:
+    inputs:
+      upload_internal:
+        description: Upload the signed bundle to the internal testing track
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-play
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/android-parity
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android 16 SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and synchronize the native web app
+        working-directory: web
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run native:sync
+
+      - name: Build Android App Bundle
+        working-directory: web/android
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/turnits-upload-key.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/turnits-upload-key.jks" >> "$GITHUB_ENV"
+          fi
+          ./gradlew --no-daemon --stacktrace bundleRelease
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Verify App Bundle signing
+        working-directory: web/android
+        run: |
+          set -euo pipefail
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            "$JAVA_HOME/bin/jarsigner" -verify app/build/outputs/bundle/release/app-release.aab
+          else
+            echo "Built an unsigned AAB for build inspection. Configure the Play upload key before uploading to Google Play."
+          fi
+
+      - name: Upload signed App Bundle artifact
+        if: ${{ !inputs.upload_internal }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: turnits-negocios-android-aab
+          path: web/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed bundle to Play internal testing
+        if: ${{ inputs.upload_internal }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.turnits.business
+          releaseFiles: web/android/app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
