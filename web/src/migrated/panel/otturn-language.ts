@@ -154,12 +154,17 @@ export function paymentFromText(value:string): OtturnPayment | undefined {
   else if(/\b(efectivo|en mano)\b/.test(q))payment.method="efectivo"
   if(/\b(sena|seno|senia|adelanto|anticipo)\b/.test(q))payment.kind="sena"
   else if(/\b(pago parcial|otro importe|otro monto|a cuenta|parte del total)\b/.test(q))payment.kind="otro"
-  else if(/\b(pago completo|pago total|pago todo|pago entero|cobro total|totalmente pagado)\b/.test(q))payment.kind="total"
+  else if(/\b(pago completo|pago total|pago todo|pago entero|cobro total|totalmente pagado)\b/.test(q)||/^(?:el )?(?:total|completo)[.!]?$/.test(q.trim()))payment.kind="total"
+  else if(/^(?:un )?parcial[.!]?$/.test(q.trim()))payment.kind="otro"
+  if(/(?:\$\s*-\s*\d|\b(?:pago|pagaron|cobre|cobro|abono)\s+-\s*\d)/.test(q))
+    return {...payment,kind:"otro",cents:0}
   const amount=q.match(/\$\s*(\d[\d.,]*)(?:\s*(mil))?/) ||
     q.match(/\b(\d[\d.,]*)\s*(mil)?\s*pesos\b/) ||
+    q.match(/\b(?:pago|pagaron|pague|cobre|cobro|abono|abonaron|abon[oó])\s+(?:(?:unos|aproximadamente)\s+)?(\d[\d.,]*)(?:\s*(mil|lucas))?(?![\w:])/) ||
     (payment.kind==="sena"||payment.kind==="otro"?q.match(/\b(\d[\d.,]*)\s*(mil)\b/) : null)
-  if(amount && !payment.kind && payment.method && /\b(pago|pagaron|cobre|cobro)\b/.test(q))payment.kind="otro"
+  if(amount && (!payment.kind||payment.kind==="total"))payment.kind="otro"
   if(amount && payment.kind && payment.kind!=="total"){
+    payment.cents=0
     let raw=amount[1].replace(/[.,]+$/,"")
     if(/[,\.]\d{2}$/.test(raw)&&!/[.,]\d{3}$/.test(raw)){
       const split=raw.match(/^(.*)[,.](\d{2})$/)
@@ -167,6 +172,15 @@ export function paymentFromText(value:string): OtturnPayment | undefined {
     }else{const n=Number(raw.replace(/[.,]/g,""))*100*(amount[2]?1000:1);if(Number.isSafeInteger(n)&&n>0)payment.cents=n}
   }
   return Object.keys(payment).length?payment:undefined
+}
+
+export function bookingPaymentAmount(payment:OtturnPayment,price:number):{payment:OtturnPayment;error?:string} {
+  if(payment.method==="none"||!payment.cents)return {payment}
+  const total=Math.round(price*100)
+  if(!Number.isSafeInteger(total)||total<=0||payment.cents>total)
+    return {payment,error:"El importe pagado supera el precio del servicio. Revisá el monto antes de confirmar."}
+  if(payment.cents===total)return {payment:{...payment,kind:"total",cents:undefined,configured:false}}
+  return {payment:{...payment,kind:payment.kind==="sena"?"sena":"otro"}}
 }
 
 export function bookingChoice(value:string):number|undefined {
