@@ -93,11 +93,11 @@ function DailyFinanceChart({activity}:{activity:NonNullable<FinanceVisual["activ
   const max=Math.max(0,...panel.values)
   return <section key={panel.tone} className={"otturn-daily-panel "+panel.tone}>
    <strong>{panel.label}</strong><small>Máximo diario · {panel.format(max)}</small>
-   <div className="otturn-daily-scroll"><svg viewBox={`0 0 ${width} 110`} style={{minWidth:width}} role="img" aria-label={panel.label}>
+   <div className="otturn-daily-scroll"><svg viewBox={`0 0 ${width} 110`} role="img" aria-label={panel.label}>
     {rows.map((row,index)=>{
      const value=panel.values[index], height=max?value/max*78:0
      return <g key={row.fecha}><rect x={index*step+3} y={84-height} width={step-6} height={height} rx="2" className="otturn-daily-bar"><title>{row.fecha+" · "+panel.format(value)}</title></rect>
-      <text x={index*step+step/2} y="101" textAnchor="middle">{row.fecha.slice(8)}</text></g>
+      {(rows.length<=10||index%5===0||index===rows.length-1)&&<text x={index*step+step/2} y="101" textAnchor="middle">{row.fecha.slice(8)}</text>}</g>
     })}
    </svg></div>
   </section>
@@ -231,7 +231,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const [availability,setAvailability]=useState<{service?:string;date?:string}|null>(null)
  const [showAll,setShowAll]=useState(false)
  const [move,setMove]=useState<MoveDraft>({})
- const list=useRef<HTMLDivElement>(null)
+ const list=useRef<HTMLElement>(null)
+ const nearBottom=useRef(true)
  const launcher=useRef<HTMLButtonElement>(null)
  const dragStart=useRef<{x:number;y:number;left:number;top:number;moved:boolean}|null>(null)
  const wasDragged=useRef(false)
@@ -266,7 +267,27 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",close)}
  },[open])
  const slug=MenuFooter_getSlug(),token=MenuFooter_getToken(),api=baseUrl.replace(/\/+$/,"")
- useEffect(()=>{if(open)list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"})},[messages,open])
+ useEffect(()=>{
+  if(!open)return
+  nearBottom.current=true
+  const viewport=list.current
+  if(!viewport)return
+  const content=viewport.querySelector(".panel-assistant-messages")
+  const observer=new ResizeObserver(()=>{
+   if(nearBottom.current)viewport.scrollTo({top:viewport.scrollHeight,behavior:"instant"})
+  })
+  if(content)observer.observe(content)
+  observer.observe(viewport)
+  return()=>observer.disconnect()
+ },[open,mounted])
+ useEffect(()=>{
+  if(!open||!nearBottom.current)return
+  const frame=requestAnimationFrame(()=>{
+   const viewport=list.current
+   if(viewport)viewport.scrollTo({top:viewport.scrollHeight,behavior:"instant"})
+  })
+  return()=>cancelAnimationFrame(frame)
+ },[messages,open])
  const say=(value:string)=>setMessages(items=>[...items,{role:"assistant",text:value}])
  const askPaymentMethod=()=>setMessages(items=>[...items,{role:"assistant",text:"¿Cómo pagó el cliente?",
   interactive:{type:"suggestions",options:[{label:"Efectivo",message:"En efectivo"},{label:"Transferencia",message:"Por transferencia"}]}}])
@@ -339,6 +360,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const send=async(override?:string)=>{
   const prompt=(override??text).trim()
   if(!prompt||busy)return
+  nearBottom.current=true
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
   if(productFlow?.review&&/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)){await confirmProduct();return}
@@ -890,9 +912,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const submit=async()=>{const value=normalize(text);if(value==="confirmar"&&draft.client&&draft.service&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method&&(draft.payment.kind==="total"||!!draft.payment.cents)))){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
  return <div className={"panel-assistant"+(open?" is-open":"")+(closing?" is-closing":"")}>
   {mounted&&<div className={"panel-assistant-expansion"+(closing?" is-closing":"")} aria-hidden="true" />}
-  {mounted&&<section className={"panel-assistant-window"+(closing?" is-closing":"")} aria-label="Asistente de Turnits">
+  {mounted&&<section ref={list} tabIndex={0} className={"panel-assistant-window"+(closing?" is-closing":"")} aria-label="Asistente de Turnits"
+   onScroll={event=>{const el=event.currentTarget;nearBottom.current=el.scrollHeight-el.clientHeight-el.scrollTop<100}}>
    <header><div><strong>Otturn</strong><small>Tu asistente para el negocio</small></div><BackButton className="panel-assistant-back" onClick={closeChat} aria-label="Volver" /></header>
-   <div className="panel-assistant-messages" ref={list} aria-live="polite">
+   <div className="panel-assistant-messages" aria-live="polite">
     {!messages.length&&<><p className="panel-assistant-message assistant">¡Hola! ¿En qué te ayudo hoy?</p>
      <OtturnInteractive item={{type:"suggestions",options:[
       {label:"Agendar turno",message:"Quiero agendar un turno"},
