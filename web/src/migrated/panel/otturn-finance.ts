@@ -68,6 +68,27 @@ function metricResponse(title:string,value:number,tone:FinanceVisual["items"][nu
     visual:{title,period,items:[{label:title,value,tone}]}}
 }
 
+export function breakdownIntent(q:string):"expenses"|"team"|undefined {
+  if(/\b(?:compar\w*|respecto|versus|vs)\b/.test(q)||/\b(?:carga\w*|registra\w*|agrega\w*|cambia\w*)\b/.test(q))return
+  if(/\b(?:gastos?|gaste)\b/.test(q)&&/\b(?:mayor|mas|categorias?|desglose|distribucion)\b/.test(q))return "expenses"
+  if(/\b(?:equipo|empleados?|colaboradores?|profesionales?|quien)\b/.test(q)&&
+     /\b(?:cobr\w*|factur\w*|ingresos|neto|netos)\b/.test(q))return "team"
+}
+
+function breakdown(kind:"expenses"|"team",s:any,period:string,q:string):Response {
+  const team=kind==="team", net=team&&/neto/.test(q)
+  const raw=team?s.colaboradores:s.categorias
+  if(!Array.isArray(raw))return {reply:"No hay un desglose disponible para "+period+"."}
+  const rows=raw.map((r:any)=>({label:String(r.label||r.nombre||r.categoria||""),value:Number(team?(net?r.neto:r.cobrado):r.total)}))
+    .filter((r:{label:string;value:number})=>r.label&&Number.isFinite(r.value)&&r.value>0)
+    .sort((a:{value:number},b:{value:number})=>b.value-a.value)
+  if(!rows.length)return {reply:"No hay importes registrados en ese desglose para "+period+"."}
+  const title=team?(net?"Cobros netos por colaborador":"Cobros por colaborador"):"Gastos por categoría"
+  const tone:"income"|"expense"=team?"income":"expense"
+  return {reply:title+" · "+period+"\n"+rows.slice(0,5).map((r:{label:string;value:number})=>r.label+" · "+money(r.value)).join("\n")+
+    (team?"\nIncluye colaboradores con cobros atribuidos.":""),visual:{title,period,items:rows.slice(0,5).map((r:{label:string;value:number})=>({...r,tone}))}}
+}
+
 export function depositPercentRequest(text:string):{value?:number;invalid?:boolean}|undefined {
   const q=everydayOtturn(text)
   if(!/\bsena\b/.test(q))return
@@ -119,6 +140,57 @@ function period(q: string, today: string) {
   return q.match(/\b20\d\d-(?:0[1-9]|1[012])\b/)?.[0] || today.slice(0, 7)
 }
 
+async function dailyBreakdown(q:string,slug:string,today:string,read:Read):Promise<Response|undefined> {
+  if(/\b(?:compar\w*|carga\w*|registra\w*|cambia\w*)\b/.test(q))return
+  if(!/\b(?:cuant[oa]s?|que dia|cual dia|por dia|cada dia|dias)\b/.test(q))return
+  const measure=/\b(?:horas?|trabaje|trabajadas)\b/.test(q)?"hours":
+    /\bturnos?\b.*\batendidos?\b|\batendi\b/.test(q)?"visits":
+    /\b(?:facture|facturado|facturacion)\b/.test(q)?"billed":undefined
+  if(!measure)return
+  const date=/\b(?:hoy|ayer)\b/.test(q)?dateFromText(q,new Date(today+"T15:00:00Z")):undefined
+  let start=date,end=date
+  if(!start){
+    const month=period(q,today)
+    start=month+"-01"
+    const next=new Date(start+"T12:00:00Z");next.setUTCMonth(next.getUTCMonth()+1)
+    end=new Date(next.getTime()-86400000).toISOString().slice(0,10)
+    if(/\b(?:esta semana|semana pasada|ultimos 7 dias)\b/.test(q)){
+      const anchor=new Date(today+"T12:00:00Z")
+      const offset=(anchor.getUTCDay()+6)%7
+      const first=anchor.getTime()-( /ultimos 7 dias/.test(q)?6:offset+(/semana pasada/.test(q)?7:0))*86400000
+      start=new Date(first).toISOString().slice(0,10)
+      end=new Date(first+6*86400000).toISOString().slice(0,10)
+    }
+  }
+  if(!start||!end)return
+  const months=[...new Set([start.slice(0,7),end.slice(0,7)])]
+  const data=await Promise.all(months.map(m=>read("/finanzas/"+encodeURIComponent(slug)+"?mes="+m)))
+  if(data.some((d,i)=>d.periodo!==months[i]||!Array.isArray(d.summary?.actividadDiaria)))
+    return {reply:"No hay datos diarios verificables para ese período."}
+  const rows:DailyActivity[]=data.flatMap(d=>d.summary.actividadDiaria).filter((r:DailyActivity)=>r.fecha>=start!&&r.fecha<=end!)
+  const value=(r:DailyActivity)=>measure==="hours"?r.minutosReservados/60:measure==="visits"?r.turnos:r.facturado
+  const title=measure==="hours"?"Horas reservadas de turnos atendidos":measure==="visits"?"Turnos atendidos":"Cobros de turnos atendidos"
+  const total=rows.reduce((sum,r)=>sum+value(r),0)
+  const format=(n:number)=>measure==="billed"?money(n):n.toLocaleString("es-AR",{maximumFractionDigits:2})+(measure==="hours"?" h":"")
+  const ranked=[...rows].sort((a,b)=>value(b)-value(a)).slice(0,5)
+  const scope=start===end?start:start+" a "+end
+  return {reply:title+" · "+scope+" · "+format(total)+
+    (measure==="hours"&&rows.some(r=>r.sinDuracion>0)?"\nHay turnos sin duración registrada.":"")+
+    (start!==end&&ranked.length?"\n"+ranked.map(r=>r.fecha+" · "+format(value(r))).join("\n"):""),
+    visual:measure==="billed"&&ranked.length?{title,period:scope,items:ranked.map(r=>({label:r.fecha,value:r.facturado,tone:"income"}))}:undefined}
+}
+
+export function comparisonPeriods(q:string,today:string):[string,string] {
+  const named=[...q.matchAll(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(?:\s+(?:de\s+)?(20\d{2}))?\b/g)]
+  const iso=[...q.matchAll(/\b(20\d\d-(?:0[1-9]|1[012]))\b/g)].map(m=>m[1])
+  const periods=[...named.map(m=>(m[2]||today.slice(0,4))+"-"+String(months.indexOf(m[1])+1).padStart(2,"0")),...iso]
+  if(periods.length>=2)return [periods[0],periods[1]]
+  if(periods.length===1&&/\b(?:con|vs|versus|respecto a)\s+(?:el mes de\s+)?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/.test(q))
+    return [today.slice(0,7),periods[0]]
+  const current=periods[0]||today.slice(0,7)
+  return [current,period("mes anterior",current+"-01")]
+}
+
 export function businessAdvice(s: { ingresosBrutos:number; gastosTotales:number; balance:number; saldoPendiente:number; turnosAtendidos:number }):string[] {
   const advice:string[] = []
   if (s.saldoPendiente > 0)
@@ -138,17 +210,24 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
     : /\bhoy\b/.test(q)
     ? today
     : undefined
-  const mes = day?.slice(0, 7) ?? period(q.replace(/(con|vs|versus) (el )?mes (pasado|anterior)/, ""), today)
+  const comparing=/compar|respecto|versus|\bvs\b/.test(q)
+  const comparison=comparing?comparisonPeriods(q,today):undefined
+  const mes = comparison?.[0] ?? day?.slice(0, 7) ?? period(q.replace(/(con|vs|versus) (el )?mes (pasado|anterior)/, ""), today)
   const data = await read("/finanzas/" + encodeURIComponent(slug) + "?mes=" + mes)
   if (!data.summary || data.periodo !== mes) throw Error("No pude verificar el período de Finanzas.")
   const s = data.summary
+  const breakdownKind=breakdownIntent(q)
+  if(breakdownKind&&!day&&!comparing)return breakdown(breakdownKind,s,mes,q)
   const focused=focusedReport(q,mes,s)
-  if(/compar|respecto|versus|\bvs\b/.test(q)){
-    const before=period("mes anterior",mes+"-01")
+  if(comparing){
+    const before=comparison![1]
+    if(before===mes)return {reply:"Los dos períodos indicados son iguales. Decime qué otro mes querés comparar."}
     const previous=await read("/finanzas/"+encodeURIComponent(slug)+"?mes="+before)
     if(previous.periodo!==before||!previous.summary)throw Error("No pude verificar el mes anterior.")
     const p=previous.summary
-    const metrics=[["Cobros",s.ingresosBrutos,p.ingresosBrutos,"income"],["Gastos",s.gastosTotales,p.gastosTotales,"expense"],["Balance",s.balance,p.balance,"balance"]] as const
+    const all:[string,number,number,FinanceVisual["items"][number]["tone"]][]=[["Cobros",s.ingresosBrutos,p.ingresosBrutos,"income"],["Gastos",s.gastosTotales,p.gastosTotales,"expense"],["Balance",s.balance,p.balance,"balance"]]
+    const focus=financeFocus(q.replace(/compar\w*|respecto|versus|\bvs\b/g,""))
+    const metrics=focus==="income"?all.filter(m=>m[0]==="Cobros"):focus==="expense"?all.filter(m=>m[0]==="Gastos"):focus==="balance"?all.filter(m=>m[0]==="Balance"):all
     const delta=(v:number)=> (v>0?"+":"")+money(v)
     return {reply:"Comparación de "+mes+" con "+before+".\n"+metrics.map(([label,current,prior])=>label+" · "+delta(current-prior)).join("\n"),
       visual:{title:"Comparación mensual",period:before+" → "+mes,items:metrics.flatMap(([label,current,prior,tone])=>[
@@ -394,6 +473,8 @@ export async function financeReply(
   now = new Date()
 ): Promise<Response | undefined> {
   const q = everydayOtturn(text).trim()
+  const daily=await dailyBreakdown(q,slug,dateFromText("hoy",now)!,read)
+  if(daily)return daily
   const deposit=await depositPercent(q,slug,read)
   if(deposit)return deposit
   if (/\b(?:como (?:va|anda|viene) (?:el|mi) negocio|que tal va (?:el|mi) negocio|que hago para mejorar)\b/.test(q))
@@ -440,6 +521,7 @@ export async function financeReply(
     return expense(q, slug, today, pending)
   if (/\b(pagos?|cobros?|efectivo|transferencias?)\b/.test(q) && /recom|conviene|consejo/.test(q))
     return payments(q, slug, read, true)
+  if (breakdownIntent(q))return report(q,slug,today,read)
   if (
     /\b(finanzas|balance|gastos?|gaste|gano|gane|ahorro|ahorrar|facturacion|recaudacion|facture|ingresos|cobre|cobrado|recaude|comisiones|rentabilidad|ganancias?|ticket|margen|recomend\w*|consejos?|saldo pendiente|pendientes? de cobrar|por cobrar|me deben)\b/.test(
       q

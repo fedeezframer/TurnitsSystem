@@ -5,6 +5,7 @@ import { asksAvailability, availabilitySummary } from "./otturn-availability"
 import { serviceQueryIntent } from "./otturn-service-queries"
 import { serviceStatusIntent } from "./otturn-service-status"
 import { productIntent, soldQuantity, stockAfterSale, type Product, type ProductIntent } from "./otturn-products"
+import { insightIntent, insightReply } from "./otturn-insights"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -529,6 +530,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if (!draft.active && !move.active && !move.name && !move.selected) {
    setBusy(true)
    try {
+    if(insightIntent(prompt)){
+     const insight=await insightReply(prompt,slug,path=>getJson(api+path,token))
+     if(insight){say(insight.reply);return}
+    }
     const pending = action && "slug" in action && action.slug===slug ? action : undefined
     const result = await financeReply(prompt,slug,path=>getJson(api+path,token),pending)
     if (result) {
