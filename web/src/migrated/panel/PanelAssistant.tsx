@@ -16,15 +16,47 @@ type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number
 type Interactive = {
  type:"suggestions"|"select"|"service_edit";
  field?:"service"|"precio"|"duracion"; purpose?:"deposit"|"booking";
- label?:string; selected?:string|null; options?:{label:string;value?:string;message?:string}[]
+ label?:string; selected?:string|null; options?:{label:string;value?:string;message?:string;image?:string;icon?:HintIconName}[]
 }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive }
-type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[] }
+type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string; imagen_url?:string|null; descripcion?:string|null }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null;equipo_nombre?:string|null}
 type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
 type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[] }
+
+type HintIconName = "calendar"|"service"|"phone"|"mail"|"money"|"person"|"spark"|"arrow"
+function HintIcon({name}:{name:HintIconName}) {
+ const paths:Record<HintIconName,React.ReactNode>={
+  calendar:<><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3"/></>,
+  service:<><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></>,
+  phone:<path d="M7 3 4 5c-1 5 7 14 13 16l3-3-4-4-3 2c-3-2-5-4-6-7l2-2z"/>,
+  mail:<><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></>,
+  money:<><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3"/></>,
+  person:<><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
+  spark:<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>,
+  arrow:<path d="M4 12h15m-6-6 6 6-6 6"/>
+ }
+ return <svg className="otturn-hint-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+}
+function hintIcon(label:string):HintIconName {
+ const q=normalize(label)
+ if(/turno|agenda|fecha|horario|reprogram/.test(q))return "calendar"
+ if(/servicio|corte|catalogo/.test(q))return "service"
+ if(/pago|sena|cobro|gasto|finanza|balance|precio/.test(q))return "money"
+ if(/cliente/.test(q))return "person"
+ return "spark"
+}
+function serviceImage(service:Service):string|undefined {
+ return service.imagen_url || service.descripcion?.match(/^\[img:(.*?)\]/s)?.[1]
+}
+function OptionVisual({image,icon}:{image?:string;icon:HintIconName}) {
+ const [failed,setFailed]=useState(false)
+ return image&&!failed
+  ? <img className="otturn-option-image" src={image} alt="" loading="lazy" onError={()=>setFailed(true)}/>
+  : <span className="otturn-option-icon"><HintIcon name={icon}/></span>
+}
 
 function CardIcon({kind}:{kind:"review"|"navigate"}) {
  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -62,7 +94,8 @@ function OtturnInteractive({item, onMessage, onPrepare, busy}: {
  return <div className="panel-assistant-options otturn-interactive" role="group" aria-label={item.label||"Sugerencias"}>
   {item.label&&<span>{item.label}</span>}
   {item.options?.map((option,index)=><button type="button" key={option.value||option.message||index} disabled={busy}
-   onClick={()=>onMessage(option.message||(item.purpose==="deposit"?"¿Cuánto es la seña de "+option.value+"?":option.value||option.label))}>{option.label}</button>)}
+   onClick={()=>onMessage(option.message||(item.purpose==="deposit"?"¿Cuánto es la seña de "+option.value+"?":option.value||option.label))}>
+    <OptionVisual key={option.image||option.label} image={option.image} icon={option.icon||hintIcon(option.label)}/><span>{option.label}</span></button>)}
  </div>
 }
 
@@ -223,7 +256,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      setAvailability({date})
      const choices=matches.length?matches:services
      setMessages(items=>[...items,{role:"assistant",text:choices.length?"¿Para qué servicio consultamos los horarios?":"No encontré servicios activos.",
-      interactive:choices.length?{type:"select",options:choices.map(s=>({label:s.nombre,message:"Consultar disponibilidad de "+s.nombre+(date?" el "+date:"")}))}:undefined}]);return
+      interactive:choices.length?{type:"select",options:choices.map(s=>({label:s.nombre,image:serviceImage(s),icon:"service",message:"Consultar disponibilidad de "+s.nombre+(date?" el "+date:"")}))}:undefined}]);return
     }
     if(!date){
      setAvailability({service:service.id})
@@ -246,7 +279,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(help){
    const services=draft.serviceChoices||draft.services
    const options=help.options || (draft.active&&draft.client&&!draft.service&&services?.length
-    ? services.map((service,index)=>({label:service.nombre,message:draft.serviceChoices?String(index+1):service.nombre})) : undefined)
+    ? services.map((service,index)=>({label:service.nombre,image:serviceImage(service),icon:"service" as const,message:draft.serviceChoices?String(index+1):service.nombre})) : undefined)
    setMessages(items=>[...items,{role:"assistant",text:help.text,
     clientOptions:draft.active&&!draft.client?draft.candidates:undefined,
     interactive:options?{type:"suggestions",options}:undefined}])
@@ -507,7 +540,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     const data=await response.json()
     if(!response.ok||!data.success)throw Error(data.error||"No pude consultar los servicios.")
     if(data.kind==="proposal"){setMessages(ms=>[...ms,{role:"assistant",text:"Revisá el cambio antes de confirmarlo.",proposal:data}]);return}
-    if(data.kind==="list"){say((data.services||[]).map((s:Service)=>s.nombre+" · $"+Number(s.precio).toLocaleString("es-AR")+" · "+s.duracion+" min").join("\n")||"No hay servicios.");return}
+    if(data.kind==="list"){
+     const catalog=await getJson(api+"/servicios/"+encodeURIComponent(slug),token)
+     const services:Service[]=catalog.servicios||data.services||[]
+     setMessages(items=>[...items,{role:"assistant",text:services.length?"Estos son tus servicios.":"No hay servicios.",serviceList:services}]);return
+    }
     if(data.kind==="read"){say(data.service.nombre+" · $"+Number(data.service.precio).toLocaleString("es-AR")+" · "+data.service.duracion+" min");return}
     say(data.answer||"Indicame el servicio y el precio o duración que querés revisar.");return
    }catch(error){say(error instanceof Error?error.message:"No pude consultar los servicios.");return}
@@ -546,7 +583,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    if(serviceMatches.length===1){if(next.service?.id!==serviceMatches[0].id)next.time=undefined;next.service=serviceMatches[0];next.options=undefined;next.serviceChoices=undefined}
    else if(serviceMatches.length>1){
     next.serviceChoices=serviceMatches;setDraft(next)
-    setMessages(items=>[...items,{role:"assistant",text:"Encontré varios servicios. Elegí el correcto.",interactive:{type:"select",label:"Servicios encontrados",options:serviceMatches.map((service,index)=>({label:service.nombre+" · "+service.duracion+" min · $"+Number(service.precio).toLocaleString("es-AR"),message:String(index+1)}))}}]);return
+    setMessages(items=>[...items,{role:"assistant",text:"Encontré varios servicios. Elegí el correcto.",interactive:{type:"select",label:"Servicios encontrados",options:serviceMatches.map((service,index)=>({label:service.nombre+" · "+service.duracion+" min · $"+Number(service.precio).toLocaleString("es-AR"),image:serviceImage(service),icon:"service",message:String(index+1)}))}}]);return
    }
    const digits=prompt.replace(/\D/g,"")
    const phoneOnly=/^[+\d\s().-]+$/.test(prompt)&&digits.length>=7
@@ -574,7 +611,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    if(!next.service){
     setDraft(next)
     setMessages(items=>[...items,{role:"assistant",text:"Paso 2 · ¿Qué servicio necesita "+next.client!.nombre+"?",
-     interactive:{type:"select",options:services.map(s=>({label:s.nombre,message:s.nombre}))}}])
+     interactive:{type:"select",options:services.map(s=>({label:s.nombre,image:serviceImage(s),icon:"service",message:s.nombre}))}}])
     return
    }
    if(!next.date){setDraft(next);say(draft.active && draft.service && !draft.date ? "No pude identificar el día. Probá con «mañana», un día de la semana o una fecha como «24/12»." : "Paso 3 · ¿Qué día le queda bien? Elegí una fecha o escribí mañana o un día de la semana.");return}
@@ -666,6 +703,12 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
        <div className="otturn-destination-preview" aria-label={`Vista previa del destino: ${m.destination.path}`}><span>Ruta</span><b>{m.destination.path}</b></div>
        <button type="button" aria-label={m.destination.label+" · Ir"} onClick={()=>{const destination=m.destination!;closeChat();window.setTimeout(()=>onNavigate?.(destination.section,destination.view,destination.create),460)}}>Ir <CardIcon kind="navigate"/></button>
       </section>}
+      {m.serviceList&&<div className="otturn-service-list">{m.serviceList.map(service=>
+       <article key={service.id} className="otturn-service-card">
+        <OptionVisual image={serviceImage(service)} icon="service"/>
+        <div><strong>{service.nombre}</strong><small>${Number(service.precio).toLocaleString("es-AR")} · {service.duracion} min</small></div>
+        <button type="button" disabled={busy} onClick={()=>void send("Quiero agendar un turno de "+service.nombre)}>Agendar <HintIcon name="arrow"/></button>
+       </article>)}</div>}
       {m.clientOptions&&i===messages.length-1&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{
        const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ")
        return <button type="button" disabled={busy} key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{
@@ -673,10 +716,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
         setDraft(next)
         const response:Message=next.service
          ? {role:"assistant",text:next.date?"Cliente seleccionado. Consultemos los horarios disponibles.":"Paso 3 · Elegí la fecha del turno."}
-         : {role:"assistant",text:"Paso 2 · ¿Qué servicio necesita "+client.nombre+"?",interactive:{type:"select",options:(next.services||[]).map(service=>({label:service.nombre,message:service.nombre}))}}
+         : {role:"assistant",text:"Paso 2 · ¿Qué servicio necesita "+client.nombre+"?",interactive:{type:"select",options:(next.services||[]).map(service=>({label:service.nombre,image:serviceImage(service),icon:"service",message:service.nombre}))}}
         if(next.service&&next.date)response.interactive={type:"suggestions",options:[{label:"Consultar horarios",message:"continuar"}]}
         setMessages(items=>[...items,{role:"user",text:fullName},response])
-       }}><strong>{fullName}</strong>{!m.newClientAllowed&&(client.telefono||client.email)&&<small>{client.telefono||client.email}</small>}</button>
+       }}><strong>{fullName}</strong>{!m.newClientAllowed&&<span className="otturn-contact-details">
+        <small><HintIcon name="phone"/><span>Teléfono · {client.telefono||"Sin teléfono"}</span></small>
+        <small><HintIcon name="mail"/><span>Correo · {client.email||"Sin correo"}</span></small>
+       </span>}</button>
       })}{m.newClientAllowed&&<button type="button" disabled={busy} onClick={()=>{
        setDraft(current=>({...current,awaitingClient:true,candidates:undefined}))
        setMessages(items=>[...items,{role:"user",text:"Cliente nuevo"},{role:"assistant",text:"Escribí el nombre completo del cliente nuevo."}])
