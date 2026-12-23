@@ -64,7 +64,7 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/turnits-upload-key.jks"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/turnits-upload-key.jks" >> "$GITHUB_ENV"
           fi
-          ./gradlew --no-daemon bundleRelease
+          ./gradlew --no-daemon --stacktrace bundleRelease
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
