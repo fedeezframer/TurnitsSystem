@@ -11,7 +11,24 @@ export type FinanceAction = {
   fixed?: boolean
   review?: Review
 }
-type Response = { reply: string; next?: FinanceAction }
+export type FinanceVisual = { title:string; period:string; items:{label:string;value:number;tone:"income"|"expense"|"balance"|"pending"}[] }
+type Response = { reply: string; next?: FinanceAction; visual?:FinanceVisual }
+
+export function financeVisual(period:string,s:{ingresosBrutos:number;gastosTotales:number;balance:number;saldoPendiente:number}):FinanceVisual {
+  const items:FinanceVisual["items"]=[
+    {label:"Cobros brutos",value:s.ingresosBrutos,tone:"income"},
+    {label:"Gastos",value:s.gastosTotales,tone:"expense"},
+    {label:"Balance estimado",value:s.balance,tone:"balance"},
+    {label:"Saldo pendiente",value:s.saldoPendiente,tone:"pending"}
+  ]
+  return {title:"Resumen financiero",period,items:items.filter(item=>Number.isFinite(item.value))}
+}
+
+export function barGeometry(values:number[]) {
+  const low=Math.min(0,...values), high=Math.max(0,...values), span=high-low||1
+  const zero=low<0?(-low/span)*100:0
+  return {zero,bars:values.map(value=>({x:value<0?zero+value/span*100:zero,width:Math.abs(value)/span*100}))}
+}
 
 export function depositPercentRequest(text:string):{value?:number;invalid?:boolean}|undefined {
   const q=everydayOtturn(text)
@@ -95,6 +112,12 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
     )
     const total = items.reduce((sum: number, g: any) => sum + Number(g.monto), 0)
     return {
+      visual:{title:"Gastos manuales por categoría",period:day,items:
+        [...new Set<string>(items.map((g:any)=>String(g.categoria||"Otros")))].map(category=>({
+          label:categories.find(([id])=>id===category)?.[1]||category,
+          value:items.filter((g:any)=>String(g.categoria||"Otros")===category).reduce((sum:number,g:any)=>sum+Number(g.monto),0),
+          tone:"expense" as const
+        }))},
       reply: [
         "Gastos manuales del " + day + " · " + money(total),
         ...items.slice(0, 5).map((g: any) => g.descripcion + " · " + money(g.monto)),
@@ -174,7 +197,7 @@ async function report(q: string, slug: string, today: string, read: Read): Promi
         "Faltan " + money(-s.balance) + " para cubrir los gastos registrados con los cobros actuales."
       )
   }
-  return { reply: lines.join("\n") }
+  return { reply: lines.join("\n"), visual:financeVisual(mes,s) }
 }
 
 async function payments(q: string, slug: string, read: Read, query: boolean): Promise<Response> {
@@ -334,6 +357,12 @@ export async function financeReply(
     const { efectivo, transferencia, mercadopago, otros } = data.cobros
     const total = efectivo + transferencia + mercadopago + otros
     return {
+      visual:{title:"Caja de hoy por medio",period:today,items:[
+        {label:"Efectivo",value:efectivo/100,tone:"income"},
+        {label:"Transferencias",value:transferencia/100,tone:"balance"},
+        {label:"Mercado Pago",value:mercadopago/100,tone:"pending"},
+        {label:"Otros",value:otros/100,tone:"expense"}
+      ]},
       reply: [
         "Caja de hoy · " + money(total / 100),
         "Efectivo " + money(efectivo / 100),
