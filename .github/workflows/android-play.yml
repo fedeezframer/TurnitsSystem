@@ -1,6 +1,9 @@
 name: Turnits Negocios - Android Play
 
 on:
+  push:
+    branches:
+      - codex/android-parity
   workflow_dispatch:
     inputs:
       upload_internal:
