@@ -126,6 +126,19 @@
 .panel-assistant-confirm button:focus-visible { outline:3px solid #428b4a; outline-offset:3px; }
 .otturn-interactive { max-height:260px; overflow:auto; }
 .otturn-interactive button { text-align:left; }
+.otturn-interactive button { display:inline-flex; align-items:center; gap:9px; }
+.otturn-option-icon { display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:9px; color:#27683a; background:#e7f3e7; }
+.otturn-option-image { width:42px; height:42px; flex:none; border-radius:9px; object-fit:cover; background:#e7f3e7; }
+.otturn-hint-icon { display:block; flex:none; }
+.otturn-contact-details { display:grid; gap:5px; min-width:0; }
+.otturn-contact-details small { display:flex; align-items:center; gap:7px; color:#49634e; overflow-wrap:anywhere; }
+.otturn-contact-details svg { width:16px; height:16px; color:#28733b; }
+.otturn-service-list { display:grid; gap:9px; width:min(100%,560px); }
+.otturn-service-card { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid #d7e7d6; border-radius:15px; background:white; }
+.otturn-service-card > div { display:grid; gap:4px; flex:1; min-width:0; }
+.otturn-service-card small { color:#526b56; }
+.otturn-service-card button { display:flex; align-items:center; gap:5px; padding:8px 10px; border:1px solid #c9dcca; border-radius:10px; background:#f0f8ee; color:#245d32; cursor:pointer; }
+.otturn-service-card .otturn-option-image,.otturn-service-card > .otturn-option-icon { width:48px; height:48px; }
 @media (hover:hover) {
  .panel-assistant-options button:hover { border-color:#438448; background:#edf7ed; }
  .panel-assistant-confirm button:hover { filter:brightness(.96); }

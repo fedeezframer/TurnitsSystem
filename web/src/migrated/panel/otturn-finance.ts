@@ -189,6 +189,8 @@ async function payments(q: string, slug: string, read: Read, query: boolean): Pr
   const required = available && !s.agenda_sin_pagos && ["sena", "total"].includes(s.metodo_pago)
   const status = [
     required ? "Se requiere pago previo." : "La agenda permite reservar sin pago previo.",
+    s.metodo_pago==="sena" && Number.isFinite(Number(s.porcentaje_sena))
+      ? "Seña configurada · "+Number(s.porcentaje_sena)+"%" : "Cobro por "+(s.metodo_pago==="total"?"total":"configurar"),
     "Efectivo " + (s.acepta_efectivo ? "activo" : "inactivo"),
     "Transferencia " + (s.acepta_transferencia ? "activa" : "inactiva"),
     "Mercado Pago " + (s.mp_conectado ? "conectado" : "sin conectar"),
