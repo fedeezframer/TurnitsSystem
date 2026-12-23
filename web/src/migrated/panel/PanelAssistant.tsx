@@ -4,6 +4,7 @@ import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
 import { asksAvailability, availabilitySummary } from "./otturn-availability"
 import { serviceQueryIntent } from "./otturn-service-queries"
 import { serviceStatusIntent } from "./otturn-service-status"
+import { productIntent, soldQuantity, stockAfterSale, type Product, type ProductIntent } from "./otturn-products"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
@@ -20,7 +21,7 @@ type Interactive = {
  field?:"service"|"precio"|"duracion"; purpose?:"deposit"|"booking";
  label?:string; selected?:string|null; options?:{label:string;value?:string;message?:string;image?:string;icon?:HintIconName}[]
 }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[]; visual?:FinanceVisual; advice?:string[]; statusOptions?:{services:Service[];active:boolean} }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[]; visual?:FinanceVisual; advice?:string[]; statusOptions?:{services:Service[];active:boolean}; products?:Product[]; productChoices?:{items:Product[];intent:ProductIntent;quantity?:number} }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string; imagen_url?:string|null; descripcion?:string|null }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
@@ -175,6 +176,38 @@ export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:Secci
 function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
  const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({})
  const [messages,setMessages]=useState<Message[]>([])
+ const [productFlow,setProductFlow]=useState<{product:Product;intent:ProductIntent;quantity?:number;slug:string;review:boolean}|null>(null)
+ const prepareProduct=(product:Product,intent:ProductIntent,quantity?:number)=>{
+  if(intent==="sell"&&!quantity){
+   setProductFlow({product,intent,slug,review:false})
+   say("¿Cuántas unidades de "+product.nombre+" se vendieron?");return
+  }
+  if(intent==="sell"&&stockAfterSale(product.stock,quantity!)===undefined){
+   setProductFlow(null);say(product.stock===null?"Este producto no tiene stock controlado. Configurá su stock para descontar unidades.":"No hay suficientes unidades en stock.");return
+  }
+  if((intent==="pause"||intent==="activate")&&
+    (product.activo===true||product.activo==="true")===(intent==="activate")){
+   setProductFlow(null);say(product.nombre+" ya tiene ese estado.");return
+  }
+  setProductFlow({product,intent,quantity,slug,review:true})
+  say("Revisá el cambio de "+product.nombre+".")
+ }
+ const confirmProduct=async()=>{
+  if(!productFlow?.review||busy||applying.current)return
+  applying.current=true
+  const {product,intent,quantity,slug:target}=productFlow
+  setProductFlow(null);setBusy(true)
+  try{
+   if(target!==MenuFooter_getSlug())throw Error("Cambió el negocio. Volvé a preparar el cambio.")
+   const stock=intent==="sell"?stockAfterSale(product.stock,quantity!):undefined
+   if(intent==="sell"&&stock===undefined)throw Error("Revisá las unidades disponibles.")
+   const body=intent==="sell"?{slug:target,stock,stock_anterior:product.stock}:{slug:target,activo:intent==="activate"}
+   await requestAction("/admin/extras/"+encodeURIComponent(product.id),body,"PUT")
+   say(intent==="sell"?"Desconté "+quantity+" unidad(es) de "+product.nombre+" del stock. Esta acción no registra un cobro en Finanzas."
+    :product.nombre+" quedó "+(intent==="activate"?"activo":"pausado")+".")
+  }catch(error){say(error instanceof Error?error.message:"No pude actualizar el producto.")}
+  finally{applying.current=false;setBusy(false)}
+ }
  const [serviceStatus,setServiceStatus]=useState<{service:Service;active:boolean;slug:string}|null>(null)
  const proposeServiceStatus=(service:Service,active:boolean)=>{
   const current=service.activo===true||service.activo==="true"
@@ -305,6 +338,30 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!prompt||busy)return
   setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
+  if(productFlow?.review&&/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)){await confirmProduct();return}
+  if(productFlow&&/^(?:descartar|cancelar|no|dejalo)[.!]*$/.test(q)){setProductFlow(null);say("Descarté el cambio.");return}
+  if(productFlow&&!productFlow.review){
+   const quantity=soldQuantity(prompt)
+   if(quantity){prepareProduct(productFlow.product,productFlow.intent,quantity);return}
+  }
+  const productRequest=productIntent(prompt)
+  if(productRequest&&!draft.active&&!move.active){
+   setProductFlow(null);setBusy(true)
+   try{
+    const data=await getJson(api+"/admin/extras/"+encodeURIComponent(slug),token)
+    const products:Product[]=data.extras||[]
+    if(productRequest==="list"){
+     setMessages(items=>[...items,{role:"assistant",text:products.length?"Estos son tus productos.":"No hay productos cargados.",products}]);return
+    }
+    const matches=matchOtturnServices(prompt,products)
+    const quantity=productRequest==="sell"?soldQuantity(prompt):undefined
+    if(matches.length===1){prepareProduct(matches[0],productRequest,quantity);return}
+    setMessages(items=>[...items,{role:"assistant",text:"Elegí el producto.",productChoices:{items:matches.length?matches:products,intent:productRequest,quantity}}]);return
+   }catch(error){say(error instanceof Error?error.message:"No pude consultar los productos.")}
+   finally{setBusy(false)}
+   return
+  }
+  if(productFlow?.review)setProductFlow(null)
   if(serviceStatus&&/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)){await confirmServiceStatus();return}
   if(serviceStatus&&/^(?:descartar|cancelar|no|dejalo)[.!]*$/.test(q)){setServiceStatus(null);say("Descarté el cambio.");return}
   const active=serviceStatusIntent(prompt)
@@ -320,6 +377,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      setMessages(items=>[...items,{role:"assistant",text:choices.length?"¿Qué servicio querés "+(active?"activar":"pausar")+"?":"No encontré servicios.",
       statusOptions:{services:choices,active}}])
      return
+    }
+    const productData=await getJson(api+"/admin/extras/"+encodeURIComponent(slug),token)
+    const products:Product[]=productData.extras||[]
+    const productMatches=matchOtturnServices(prompt,products)
+    if(productMatches.length===1){prepareProduct(productMatches[0],active?"activate":"pause");return}
+    if(productMatches.length>1){
+     setMessages(items=>[...items,{role:"assistant",text:"Elegí el producto.",productChoices:{items:productMatches,intent:active?"activate":"pause"}}]);return
     }
    }catch(error){say(error instanceof Error?error.message:"No pude consultar los servicios.");return}
    finally{setBusy(false)}
@@ -835,6 +899,19 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
        <button type="button" className="otturn-service-card" key={service.id} disabled={busy} onClick={()=>{
         setMessages(items=>[...items,{role:"user",text:service.nombre}]);proposeServiceStatus(service,m.statusOptions!.active)
        }}><OptionVisual image={serviceImage(service)} icon="service"/><strong>{service.nombre}</strong></button>)}</div>}
+      {m.products&&<div className="otturn-service-list">{m.products.map(product=>
+       <article key={product.id} className="otturn-service-card">
+        <OptionVisual image={product.imagen_url||undefined} icon="service"/>
+        <div><strong>{product.nombre}</strong><small>${Number(product.precio).toLocaleString("es-AR")} · {product.stock==null?"Sin stock controlado":product.stock+" unidades"} · {product.activo===true||product.activo==="true"?"Activo":"Pausado"}</small></div>
+        {i===messages.length-1&&<button type="button" disabled={busy} onClick={()=>{
+         setMessages(items=>[...items,{role:"user",text:"Vendí "+product.nombre}]);prepareProduct(product,"sell")
+        }}>Vendí unidades</button>}
+       </article>)}</div>}
+      {m.productChoices&&i===messages.length-1&&<div className="otturn-service-list">{m.productChoices.items.map(product=>
+       <button type="button" className="otturn-service-card" key={product.id} disabled={busy} onClick={()=>{
+        setMessages(items=>[...items,{role:"user",text:product.nombre}]);prepareProduct(product,m.productChoices!.intent,m.productChoices!.quantity)
+       }}><OptionVisual image={product.imagen_url||undefined} icon="service"/><strong>{product.nombre}</strong>
+       <small>{product.stock==null?"Sin stock controlado":product.stock+" unidades"}</small></button>)}</div>}
       {m.clientOptions&&i===messages.length-1&&<div className="panel-assistant-options otturn-client-options" role="group" aria-label="Clientes encontrados">{m.clientOptions.map((client,index)=>{
        const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ")
        return <button type="button" disabled={busy} key={(client.bookingId||client.telefono||client.email||fullName)+index} onClick={()=>{
@@ -866,6 +943,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
+    {productFlow?.review&&<ReviewCard title={(productFlow.intent==="sell"?"Descontar venta · ":productFlow.intent==="activate"?"Activar ":"Pausar ")+productFlow.product.nombre} button="Confirmar cambio" busy={busy}
+     onConfirm={()=>void confirmProduct()} onCancel={()=>{setProductFlow(null);say("Descarté el cambio.")}}>
+      {productFlow.intent==="sell"?<><span>{productFlow.quantity} unidad(es) · Stock {productFlow.product.stock} → {stockAfterSale(productFlow.product.stock,productFlow.quantity!)}</span>
+       <span>Solo se descuenta stock. No se registra un cobro en Finanzas.</span></>:<span>{productFlow.intent==="activate"?"El producto volverá a estar disponible.":"El producto quedará pausado."}</span>}
+    </ReviewCard>}
     {serviceStatus&&<ReviewCard title={(serviceStatus.active?"Activar ":"Pausar ")+serviceStatus.service.nombre} button="Confirmar cambio" busy={busy}
      onConfirm={()=>void confirmServiceStatus()} onCancel={()=>{setServiceStatus(null);say("Descarté el cambio.")}}>
       <span>{serviceStatus.active?"Volverá a estar disponible para nuevas reservas.":"Dejará de ofrecerse para nuevas reservas."}</span>
