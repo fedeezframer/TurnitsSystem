@@ -65,13 +65,13 @@ function FinanceChart({visual}:{visual:FinanceVisual}) {
   <header><span className="otturn-option-icon"><HintIcon name="money"/></span><div><small>Finanzas · {visual.period}</small><strong>{visual.title}</strong></div></header>
   <div className="otturn-chart-rows">{visual.items.map((item,index)=><div className={"otturn-chart-row "+item.tone} key={item.label}>
    <div><span>{item.label}</span><b>{format(item.value)}</b></div>
-   <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+   {visual.items.length>1&&<svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
     <rect x="0" y="0" width="100" height="8" rx="3" className="otturn-chart-track"/>
     <rect x={bars[index].x} y="0" width={bars[index].width} height="8" rx="2" className="otturn-chart-bar"/>
     {zero>0&&<line x1={zero} x2={zero} y1="0" y2="8" className="otturn-chart-zero"/>}
-   </svg>
+   </svg>}
   </div>)}</div>
-  <small>Escala relativa al mayor importe del período.</small>
+  {visual.items.length>1&&<small>Escala relativa a los importes del período.</small>}
  </section>
 }
 
@@ -723,7 +723,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       {label:"Consultar negocio",message:"¿Cómo va mi negocio?"}
      ]}} busy={busy} onMessage={message=>void send(message)} onPrepare={prepareInteractive}/></>}
     {messages.map((m,i)=><React.Fragment key={i}>{m.visual
-     ? <><p className="panel-assistant-message assistant">Acá tenés el resumen de Finanzas.</p><FinanceChart visual={m.visual}/>
+     ? <><p className="panel-assistant-message assistant">{m.visual.items.length===1?m.text:m.visual.title+" · "+m.visual.period}</p><FinanceChart visual={m.visual}/>
        <details className="otturn-finance-detail"><summary>Ver detalle y recomendaciones</summary><p>{m.text}</p></details></>
      : <p className={"panel-assistant-message "+m.role}>{m.text}</p>}
       {m.proposal&&<ReviewCard title={m.proposal.name} button="Confirmar cambio" busy={busy} onConfirm={()=>void confirmService(m.proposal!)}
