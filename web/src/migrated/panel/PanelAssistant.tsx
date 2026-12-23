@@ -1,5 +1,5 @@
 import { panelDestination, navigationRequest, explainDestination, type PanelDestination } from "./otturn-navigation"
-import { financeReply, type FinanceAction } from "./otturn-finance"
+import { financeReply, barGeometry, type FinanceAction, type FinanceVisual } from "./otturn-finance"
 import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
 import { asksAvailability, availabilitySummary } from "./otturn-availability"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
@@ -18,7 +18,7 @@ type Interactive = {
  field?:"service"|"precio"|"duracion"; purpose?:"deposit"|"booking";
  label?:string; selected?:string|null; options?:{label:string;value?:string;message?:string;image?:string;icon?:HintIconName}[]
 }
-type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[] }
+type Message = { role:"assistant"|"user"; text:string; proposal?:ServiceProposal; destination?:PanelDestination; clientOptions?:Client[]; newClientAllowed?:boolean; interactive?:Interactive; serviceList?:Service[]; visual?:FinanceVisual }
 type Service = { id:string; nombre:string; precio:number; duracion:number; activo?:boolean|string; imagen_url?:string|null; descripcion?:string|null }
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
@@ -56,6 +56,23 @@ function OptionVisual({image,icon}:{image?:string;icon:HintIconName}) {
  return image&&!failed
   ? <img className="otturn-option-image" src={image} alt="" loading="lazy" onError={()=>setFailed(true)}/>
   : <span className="otturn-option-icon"><HintIcon name={icon}/></span>
+}
+
+function FinanceChart({visual}:{visual:FinanceVisual}) {
+ const {zero,bars}=barGeometry(visual.items.map(item=>item.value))
+ const format=(value:number)=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:2}).format(value)
+ return <section className="otturn-finance-chart" aria-label={visual.title+" · "+visual.period}>
+  <header><span className="otturn-option-icon"><HintIcon name="money"/></span><div><small>Finanzas · {visual.period}</small><strong>{visual.title}</strong></div></header>
+  <div className="otturn-chart-rows">{visual.items.map((item,index)=><div className={"otturn-chart-row "+item.tone} key={item.label}>
+   <div><span>{item.label}</span><b>{format(item.value)}</b></div>
+   <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+    <rect x="0" y="0" width="100" height="8" rx="3" className="otturn-chart-track"/>
+    <rect x={bars[index].x} y="0" width={bars[index].width} height="8" rx="2" className="otturn-chart-bar"/>
+    {zero>0&&<line x1={zero} x2={zero} y1="0" y2="8" className="otturn-chart-zero"/>}
+   </svg>
+  </div>)}</div>
+  <small>Escala relativa al mayor importe del período.</small>
+ </section>
 }
 
 function CardIcon({kind}:{kind:"review"|"navigate"}) {
@@ -359,12 +376,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     if (result) {
      setAction(result.next)
      if(result.reply.includes("Consejos según los datos registrados")) {
-      setMessages(items=>[...items,{role:"assistant",text:result.reply,interactive:{type:"suggestions",label:"Profundizar",options:[
+      setMessages(items=>[...items,{role:"assistant",text:result.reply,visual:result.visual,interactive:{type:"suggestions",label:"Profundizar",options:[
        {label:"Comparar meses",message:"Compará mis finanzas con el mes anterior"},
        {label:"Ver gastos",message:"Mostrame el detalle de gastos"},
        {label:"Ver pendientes",message:"Cuánto tengo pendiente de cobrar"}
       ]}}])
-     } else say(result.reply)
+     } else if(result.visual) setMessages(items=>[...items,{role:"assistant",text:result.reply,visual:result.visual}])
+     else say(result.reply)
      return
     }
    } catch(error) {
@@ -704,7 +722,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       {label:"Ver servicios",message:"Mostrame los servicios"},
       {label:"Consultar negocio",message:"¿Cómo va mi negocio?"}
      ]}} busy={busy} onMessage={message=>void send(message)} onPrepare={prepareInteractive}/></>}
-    {messages.map((m,i)=><React.Fragment key={i}><p className={"panel-assistant-message "+m.role}>{m.text}</p>
+    {messages.map((m,i)=><React.Fragment key={i}>{m.visual
+     ? <><p className="panel-assistant-message assistant">Acá tenés el resumen de Finanzas.</p><FinanceChart visual={m.visual}/>
+       <details className="otturn-finance-detail"><summary>Ver detalle y recomendaciones</summary><p>{m.text}</p></details></>
+     : <p className={"panel-assistant-message "+m.role}>{m.text}</p>}
       {m.proposal&&<ReviewCard title={m.proposal.name} button="Confirmar cambio" busy={busy} onConfirm={()=>void confirmService(m.proposal!)}
        onCancel={()=>{setMessages(items=>items.map((item,index)=>index===i?{...item,proposal:undefined}:item));say("Descarté la propuesta.")}}>
        <span>{m.proposal.field==="precio"?"Precio":"Duración"} · {m.proposal.previous??"Variable"} → {m.proposal.value} {m.proposal.field==="precio"?"ARS":"min"}</span>
