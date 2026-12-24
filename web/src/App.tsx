@@ -10,6 +10,9 @@ import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
 import { selectStoredSession } from "./shared/session-startup"
+import { Capacitor } from "@capacitor/core"
+
+const androidNativeApp = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
 
 const Login = lazy(() => import("./migrated/Login"))
 const Receipt = lazy(() => import("./pages/Receipt"))
@@ -53,6 +56,7 @@ function PanelRoute() {
 }
 function LegacyConsultationsRoute() {
   const location = useLocation()
+  if (appConfig.nativeBusinessApp) return <Navigate to="/app" replace />
   if (!appConfig.consumerAccountsEnabled && !isBusinessSession()) return <Navigate to="/" replace />
   if (!appConfig.quoteBookingEnabled) return <Navigate to="/browse" replace />
   const business = isBusinessSession()
@@ -111,7 +115,7 @@ function BookingRoute() {
     if (business.suspendido) return <AgendaClosed />
     if (new URLSearchParams(location.search).has("suscripcion")) return <MembershipCheckout key={slug} slug={slug} business={business} />
     if (business.modo_agenda === "presupuesto") {
-      if (appConfig.quoteBookingEnabled) return <QuoteAvailability slug={slug} business={business} />
+      if (appConfig.quoteBookingEnabled && !androidNativeApp) return <QuoteAvailability slug={slug} business={business} />
       return <main className="app-page"><section className="app-card"><h1>Agenda no disponible por ahora</h1><p>Este tipo de agenda está pausado temporalmente.</p><Link className="app-button" to="/browse">Volver a Browse</Link></section></main>
     }
   }
@@ -168,8 +172,8 @@ export default function App() {
     <Route path="/registro/negocio" element={<RegisterPage accountType="negocio" />} />
     <Route path="/registro/negocios" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
     <Route path="/register" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
-    <Route path="/browse" element={appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
-    <Route path="/consultas" element={<LegacyConsultationsRoute />} />
+    <Route path="/browse" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
+    <Route path="/consultas" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/app/cuenta" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />

@@ -176,6 +176,9 @@ const css = `
 .tt-login-v2-native-social .tt-login-v2-google-divider{margin:0 0 4px}
 .tt-login-v2-native-social img{width:18px;height:18px}
 .tt-login-v2-native-social button span{font-family:-apple-system,sans-serif;font-size:20px}
+.tt-login-native .tt-login-v2-side{overflow-y:auto;justify-content:flex-start}
+.tt-login-native .tt-login-v2-side form{flex:none;margin:auto 0;min-width:0}
+.tt-login-native .tt-login-v2-google-area,.tt-login-native .tt-login-v2-native-social{min-width:0;max-width:100%;overflow:hidden}
 .tt-login-v2-google-area{margin-top:18px;min-height:40px}
 .tt-login-v2-google-divider{display:flex;align-items:center;gap:12px;color:#929892;font-size:12px;margin-bottom:16px}
 .tt-login-v2-google-divider::before,.tt-login-v2-google-divider::after{content:"";height:1px;flex:1;background:#eaede9}
@@ -276,6 +279,7 @@ export default function LoginApp(props: Props) {
     const request = React.useRef<AbortController | null>(null)
     const accesoNativo = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" &&
         import.meta.env.VITE_IOS_SOCIAL_LOGIN_ENABLED === "true"
+    const accesoNativoAndroid = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
     const googleHost = React.useRef<HTMLDivElement | null>(null)
     const googleCallback = React.useRef<
         (credential: string, nonce: string) => void
@@ -287,7 +291,7 @@ export default function LoginApp(props: Props) {
         if (
             canvas ||
             recover ||
-            (appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios")
+            appConfig.nativeBusinessApp
         ) return
         let active = true
         const controller = new AbortController()
@@ -504,8 +508,10 @@ export default function LoginApp(props: Props) {
         const timeout = window.setTimeout(() => controller.abort(), 60000)
         try {
             if (!credential || !nonce) {
-                const { signInWithGoogleOnIOS } = await import("../shared/native-google-sign-in")
-                const result = await signInWithGoogleOnIOS(apiUrl)
+                const { signInWithGoogleOnAndroid, signInWithGoogleOnIOS } = await import("../shared/native-google-sign-in")
+                const result = Capacitor.getPlatform() === "android"
+                    ? await signInWithGoogleOnAndroid(apiUrl, GOOGLE_CLIENT_ID)
+                    : await signInWithGoogleOnIOS(apiUrl)
                 if (!result) return
                 if (result.code === "google_registration_required") {
                     startSocialRegistration(registrationHref, "google", result)
@@ -670,7 +676,7 @@ export default function LoginApp(props: Props) {
         "--accent": accentColor,
     })
     return (
-        <main className="tt-login-v2" style={themedStyle}>
+        <main className={`tt-login-v2${appConfig.nativeBusinessApp ? " tt-login-native" : ""}`} style={themedStyle}>
             <style style={{ display: "none" }}>{css}</style>
             <section
                 className="tt-login-v2-side"
@@ -891,16 +897,13 @@ export default function LoginApp(props: Props) {
                             </a>
                         )}
                     </div>
-                    {!recover &&
-                        appConfig.nativeBusinessApp &&
-                        Capacitor.getPlatform() === "android" && (
-                            <div className="tt-login-v2-google-area tt-login-v2-native-social">
-                                <div className="tt-login-v2-google-divider"><span>o</span></div>
-                                <div className="tt-login-v2-google-host" ref={googleHost} style={{ pointerEvents: loading ? "none" : "auto", opacity: loading ? 0.6 : 1 }} />
-                                {!googleReady && !googleError && <InlineLoading label="Cargando Google…" size="small" />}
-                                {googleError && <p className="tt-login-v2-google-status" role="status">{googleError}</p>}
-                            </div>
-                        )}
+                    {!recover && accesoNativoAndroid && <div className="tt-login-v2-google-area tt-login-v2-native-social">
+                        <div className="tt-login-v2-google-divider"><span>o</span></div>
+                        <button type="button" className="tt-login-v2-secondary" disabled={loading}
+                            onClick={() => void authenticateGoogle()}>
+                            <img src="/assets/account/akar-icons_google-fill.svg" alt="" /> Continuar con Google
+                        </button>
+                    </div>}
                     {!recover && accesoNativo && <div className="tt-login-v2-google-area tt-login-v2-native-social">
                         <div className="tt-login-v2-google-divider"><span>o</span></div>
                         <button type="button" className="tt-login-v2-secondary" disabled={loading}
@@ -912,7 +915,7 @@ export default function LoginApp(props: Props) {
                             <span aria-hidden="true">&#xF8FF;</span> Continuar con Apple
                         </button>
                     </div>}
-                    {!recover && (!appConfig.nativeBusinessApp || Capacitor.getPlatform() === "android") && (
+                    {!recover && !appConfig.nativeBusinessApp && (
                         <div className="tt-login-v2-google-area tt-login-v2-native-social">
                             <>
                                 <div className="tt-login-v2-google-divider">

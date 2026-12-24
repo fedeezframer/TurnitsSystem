@@ -5,6 +5,7 @@ import { fetchPanelRead } from "../../shared/panel-requests"
 import LoadingRunner, { SectionLoadingBoundary } from "../../components/LoadingRunner"
 import { BranchAccountFooter, BranchSchedule, OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
 import { appConfig } from "../../config"
+import { Capacitor } from "@capacitor/core"
 import { loadQuoteMode, useQuoteMode } from "../../shared/agenda-mode"
 import { messagePreview } from "../../shared/consultations.js"
 import { useGlobalDiscardRevision } from "./common"
@@ -39,6 +40,8 @@ const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
 const OnboardingNube = React.lazy(() => import("./onboarding").then(module => ({ default: module.OnboardingNube })))
 const BrowseBusiness = React.lazy(() => import("./browse-config"))
 const SuscripcionesPanel = React.lazy(() => import("./suscripciones").then(module => ({ default: module.SuscripcionesPanel })))
+const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
+const androidNativeApp = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
 
 function MenuFooter(props: any) { const branch = useBranchAdmin(); return branch ? <BranchAccountFooter {...props}/> : <OwnerMenuFooter {...props}/> }
 
@@ -96,7 +99,7 @@ function TurnitsPanel_Inner(props: any) {
         if (searchParams.get("seccion") === "horarios") return "horarios"
         if (!branchAdmin && searchParams.get("seccion") === "perfil") return "perfil"
         if (searchParams.get("seccion") === "equipo") return "equipo"
-        return searchParams.get("seccion") === "consultas" ? "consultas" : "inicio"
+        return !androidNativeApp && searchParams.get("seccion") === "consultas" ? "consultas" : "inicio"
     })
     const [agendaConsultaPermitida, setAgendaConsultaPermitida] = React.useState(false)
     const [mensajesSinLeer, setMensajesSinLeer] = React.useState(0)
@@ -159,7 +162,7 @@ function TurnitsPanel_Inner(props: any) {
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
     const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
-        if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
+        if (id === "consultas" && (androidNativeApp || !appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
         setSeccionActiva(id)
         if (id === "agenda") setMenuExpandido("agenda")
         setSearchParams(previous => {
@@ -309,7 +312,7 @@ function TurnitsPanel_Inner(props: any) {
     React.useEffect(() => {
         const slug = MenuFooter_getSlug()
         const token = MenuFooter_getToken()
-        if (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida || branchAdmin || !slug || !token) return
+        if (androidNativeApp || !appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida || branchAdmin || !slug || !token) return
         const controller = new AbortController()
         let active = true, pending = false
         const refresh = async () => {
@@ -562,7 +565,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 onClose={() => setMostrarNotificaciones(false)}
                 iconosNotif={iconosNotificaciones}
                 onNavigate={seccion => irA(seccion as SeccionId, seccion === "agenda" ? "turnos" : undefined)}
-                messageSlot={appConfig.quoteBookingEnabled && quoteMode && agendaConsultaPermitida && !branchAdmin && seccionActiva !== "consultas" ? (
+                messageSlot={!androidNativeApp && appConfig.quoteBookingEnabled && quoteMode && agendaConsultaPermitida && !branchAdmin && seccionActiva !== "consultas" ? (
                     <button className="panel-message-fab" type="button" onClick={() => irA("consultas")} aria-label={mensajesSinLeer ? `Mensajes, ${mensajesSinLeer} sin leer` : "Abrir mensajes"} title="Mensajes">
                         <ChatIcon name="chat" size={21} />
                         {mensajesSinLeer > 0 && <b aria-hidden="true">{mensajesSinLeer > 99 ? "99+" : mensajesSinLeer}</b>}
@@ -644,7 +647,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 </div>}
 
                 {branchAdmin && seccionActiva !== "consultas" && <div style={{padding:"10px 14px",marginBottom:18,borderRadius:12,background:"#edf5ef",color:"#24492b",fontSize:13}}><strong>{branchAdmin.nombre}</strong> · Administración de sucursal</div>}
-                {seccionActiva === "consultas" && quoteMode && agendaConsultaPermitida && !branchAdmin && <SectionLoadingBoundary><Consultations embedded="panel" onInboxChange={actualizarBandejaMensajes} onExit={() => irA("inicio")} /></SectionLoadingBoundary>}
+                {!androidNativeApp && seccionActiva === "consultas" && quoteMode && agendaConsultaPermitida && !branchAdmin && <SectionLoadingBoundary><Consultations embedded="panel" onInboxChange={actualizarBandejaMensajes} onExit={() => irA("inicio")} /></SectionLoadingBoundary>}
                 {seccionActiva === "inicio" && (
                     <>
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
@@ -968,7 +971,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     </div>
                 </nav>
             )}
-            {appConfig.quoteBookingEnabled && quoteMode && agendaConsultaPermitida && !branchAdmin && seccionActiva !== "consultas" && <>
+            {!androidNativeApp && appConfig.quoteBookingEnabled && quoteMode && agendaConsultaPermitida && !branchAdmin && seccionActiva !== "consultas" && <>
                 {avisoMensaje && <div className="panel-message-notice" role="status">
                     <button type="button" onClick={() => abrirMensajeNotificado(avisoMensaje.id)}>
                         <ChatIcon name="chat" size={18} />
@@ -977,6 +980,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     <button type="button" className="panel-message-notice-close" aria-label="Cerrar notificación" onClick={() => setAvisoMensaje(null)}><ChatIcon name="close" size={16} /></button>
                 </div>}
             </>}
+            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} /></React.Suspense>
         </div>
     )
 }
