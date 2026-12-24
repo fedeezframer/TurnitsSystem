@@ -19,6 +19,10 @@ type Props = {
 const GOOGLE_CLIENT_ID =
     "506021794027-nvit4q70o2t0a97024f5cfdcdh70crn0.apps.googleusercontent.com"
 type GoogleIdentity = {
+    prompt: (callback: (notification: {
+        isNotDisplayed(): boolean
+        isSkippedMoment(): boolean
+    }) => void) => void
     initialize: (options: {
         client_id: string
         nonce: string
@@ -172,6 +176,9 @@ const css = `
 .tt-login-v2-native-social .tt-login-v2-google-divider{margin:0 0 4px}
 .tt-login-v2-native-social img{width:18px;height:18px}
 .tt-login-v2-native-social button span{font-family:-apple-system,sans-serif;font-size:20px}
+.tt-login-native .tt-login-v2-side{overflow-y:auto;justify-content:flex-start}
+.tt-login-native .tt-login-v2-side form{flex:none;margin:auto 0;min-width:0}
+.tt-login-native .tt-login-v2-google-area,.tt-login-native .tt-login-v2-native-social{min-width:0;max-width:100%;overflow:hidden}
 .tt-login-v2-google-area{margin-top:18px;min-height:40px}
 .tt-login-v2-google-divider{display:flex;align-items:center;gap:12px;color:#929892;font-size:12px;margin-bottom:16px}
 .tt-login-v2-google-divider::before,.tt-login-v2-google-divider::after{content:"";height:1px;flex:1;background:#eaede9}
@@ -253,12 +260,12 @@ export default function LoginApp(props: Props) {
     const [appleError, setAppleError] = React.useState("")
     const [appleAttempt, setAppleAttempt] = React.useState(0)
     React.useEffect(() => {
-        if (appConfig.nativeBusinessApp || recover || accountType !== "negocio") return
+        if ((appConfig.nativeBusinessApp && Capacitor.getPlatform() !== "android") || recover || accountType !== "negocio") return
         let active = true
         setAppleLogin(null)
         setAppleError("")
         const timer = window.setTimeout(() => {
-            prepareApple(apiUrl).then(login => {
+            prepareApple(apiUrl, appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android").then(login => {
                 if (active) setAppleLogin(() => login)
             }).catch(error => {
                 if (active) setAppleError(error instanceof Error ? error.message : "No pudimos cargar Apple.")
@@ -272,6 +279,8 @@ export default function LoginApp(props: Props) {
     const request = React.useRef<AbortController | null>(null)
     const accesoNativo = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" &&
         import.meta.env.VITE_IOS_SOCIAL_LOGIN_ENABLED === "true"
+    const accesoNativoAndroid = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
+    const accesoNativoSocial = accesoNativo || accesoNativoAndroid
     const googleHost = React.useRef<HTMLDivElement | null>(null)
     const googleCallback = React.useRef<
         (credential: string, nonce: string) => void
@@ -280,7 +289,11 @@ export default function LoginApp(props: Props) {
     const [googleError, setGoogleError] = React.useState("")
     const [googleAttempt, setGoogleAttempt] = React.useState(0)
     React.useEffect(() => {
-        if (canvas || recover || appConfig.nativeBusinessApp) return
+        if (
+            canvas ||
+            recover ||
+            appConfig.nativeBusinessApp
+        ) return
         let active = true
         const controller = new AbortController()
         const setupTimeout = window.setTimeout(() => controller.abort(), 25000)
@@ -496,8 +509,10 @@ export default function LoginApp(props: Props) {
         const timeout = window.setTimeout(() => controller.abort(), 60000)
         try {
             if (!credential || !nonce) {
-                const { signInWithGoogleOnIOS } = await import("../shared/native-google-sign-in")
-                const result = await signInWithGoogleOnIOS(apiUrl)
+                const { signInWithGoogleOnAndroid, signInWithGoogleOnIOS } = await import("../shared/native-google-sign-in")
+                const result = Capacitor.getPlatform() === "android"
+                    ? await signInWithGoogleOnAndroid(apiUrl, GOOGLE_CLIENT_ID)
+                    : await signInWithGoogleOnIOS(apiUrl)
                 if (!result) return
                 if (result.code === "google_registration_required") {
                     startSocialRegistration(registrationHref, "google", result)
@@ -618,7 +633,7 @@ export default function LoginApp(props: Props) {
             }
             if (registroSocial?.provider === "apple") {
                 if (accesoNativo) await (await import("../shared/native-apple-sign-in")).linkAppleOnIOS(apiUrl, registroSocial.ticket, result.token)
-                else await linkAppleWeb(apiUrl, registroSocial.ticket, result.token)
+                else await linkAppleWeb(apiUrl, registroSocial.ticket, result.token, accesoNativoAndroid)
                 clearSocialRegistration()
             }
             await finishLogin(result)
@@ -662,7 +677,7 @@ export default function LoginApp(props: Props) {
         "--accent": accentColor,
     })
     return (
-        <main className="tt-login-v2" style={themedStyle}>
+        <main className={`tt-login-v2${appConfig.nativeBusinessApp ? " tt-login-native" : ""}`} style={themedStyle}>
             <style style={{ display: "none" }}>{css}</style>
             <section
                 className="tt-login-v2-side"
@@ -883,7 +898,7 @@ export default function LoginApp(props: Props) {
                             </a>
                         )}
                     </div>
-                    {!recover && accesoNativo && <div className="tt-login-v2-google-area tt-login-v2-native-social">
+                    {!recover && accesoNativoSocial && <div className="tt-login-v2-google-area tt-login-v2-native-social">
                         <div className="tt-login-v2-google-divider"><span>o</span></div>
                         <button type="button" className="tt-login-v2-secondary" disabled={loading}
                             onClick={() => void authenticateGoogle()}>
