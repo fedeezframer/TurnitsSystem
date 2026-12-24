@@ -2001,8 +2001,10 @@ async function datosSesionSocial(user, member, consumer) {
 function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto, JWT_EXPIRY, isActivo, diasHastaVencer, planTieneFuncionesPremium, verificarPassword, chequearBloqueoLogin, registrarIntentoFallidoLogin, limpiarIntentosLogin, verifyGoogle, env = process.env }) {
   const challenges = new Map();
   const iosGoogleClientId = '506021794027-qdrsihspgejv5kbgo8mptmun08bu2ir8.apps.googleusercontent.com';
-  const isNative = req => req.path.toLowerCase().startsWith('/auth/ios/google');
-  const clientFor = req => isNative(req) ? iosGoogleClientId : env.GOOGLE_CLIENT_ID;
+  const isIOS = req => req.path.toLowerCase().startsWith('/auth/ios/google');
+  const isAndroid = req => req.path.toLowerCase().startsWith('/auth/android/google');
+  const isNative = req => isIOS(req) || isAndroid(req);
+  const clientFor = req => isIOS(req) ? iosGoogleClientId : env.GOOGLE_CLIENT_ID;
   const origins = new Set((env.GOOGLE_ALLOWED_ORIGINS || 'https://turnits.com,https://www.turnits.com').split(',').map(v => v.trim()).filter(Boolean));
   function onlyOrigin(req, res, next) {
     const origin = req.headers.origin;
@@ -2012,7 +2014,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
     return next();
   }
   function cleanup() { for (const [key, challenge] of challenges) if (challenge.expiry < Date.now()) challenges.delete(key); }
-  app.post(['/auth/google/challenge', '/auth/ios/google/challenge'], limiterAuth, onlyOrigin, (req, res) => {
+  app.post(['/auth/google/challenge', '/auth/ios/google/challenge', '/auth/android/google/challenge'], limiterAuth, onlyOrigin, (req, res) => {
     const audience = clientFor(req);
     if (!audience) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
     cleanup();
@@ -2021,7 +2023,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
     challenges.set(nonce, { audience, expiry: Date.now() + 5 * 60 * 1000 });
     return res.json({success:true,nonce});
   });
-  app.post(['/auth/google', '/auth/ios/google'], limiterAuth, onlyOrigin, async (req, res) => {
+  app.post(['/auth/google', '/auth/ios/google', '/auth/android/google'], limiterAuth, onlyOrigin, async (req, res) => {
     try {
       const audience = clientFor(req);
       if (!audience || !env.JWT_SECRET) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
