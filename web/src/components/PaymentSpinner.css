@@ -1,0 +1,18 @@
+.turnits-payment-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.turnits-payment-spinner img {
+  animation: turnits-payment-spin .8s linear infinite;
+}
+button .turnits-payment-spinner img {
+  filter: invert(1);
+}
+@keyframes turnits-payment-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turnits-payment-spinner img { animation: none; }
+}

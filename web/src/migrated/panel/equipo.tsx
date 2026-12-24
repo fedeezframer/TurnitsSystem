@@ -1,3 +1,6 @@
+import PanelEmptyState from "../../components/PanelEmptyState"
+import { BackButton } from "../../components/BackButton"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
 import { appConfig } from "../../config"
@@ -12,10 +15,18 @@ import {
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
-import { TeamManager_getSlug, TeamManager_getToken, TeamManager_COLORES, TeamManager_ServicioAsignable, TeamManager_NetoData, TeamManager_PERIODOS_NETO, TeamManager_fmtPesos, TeamManager_FORM_EMPTY, TeamManager_FormData, TeamManager_ROLES, TeamManager_OwnerFallback, TeamManager_Miembro, TeamManager_cardBase, TeamManager_shimmerCSS, TeamManager_useContainerWidth, TurnitsLockedStyle, SeccionId } from "./common"
-import { Turnits_ImageAdjustDialog } from "./servicios"
+import { ServiciosManager_parseDesc, TeamManager_getSlug, TeamManager_getToken, TeamManager_COLORES, TeamManager_ServicioAsignable, TeamManager_NetoData, TeamManager_PERIODOS_NETO, TeamManager_fmtPesos, TeamManager_FORM_EMPTY, TeamManager_FormData, TeamManager_ROLES, TeamManager_OwnerFallback, TeamManager_Miembro, TeamManager_cardBase, TeamManager_shimmerCSS, TeamManager_useContainerWidth, TurnitsLockedStyle, SeccionId, TurnitsGlobalSaveManager_get } from "./common"
+import { ServiciosManager_RowMenu, Turnits_ImageAdjustDialog } from "./servicios"
 import { TurnitsPlanRequirement } from "./shared"
-import { TeamManager_PlaceholderIcon } from "./temas"
+
+function TeamManager_formatPhone(value?: string) {
+    const digits = String(value || "").replace(/\D/g, "")
+    const number = digits.startsWith("54") ? digits.slice(2) : digits
+    const mobile = number.startsWith("9") && number.length === 11
+    const national = mobile ? number.slice(1) : number
+    if (national.length !== 10) return value || ""
+    return `+54 ${mobile ? "9 " : ""}${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`
+}
 
 function TeamManager_Avatar({
     nombre,
@@ -36,7 +47,7 @@ function TeamManager_Avatar({
             style={{
                 width: size,
                 height: size,
-                borderRadius: "50%",
+                borderRadius: 6,
                 background: showImg ? "#f1f5f9" : color,
                 display: "flex",
                 alignItems: "center",
@@ -62,7 +73,7 @@ function TeamManager_Avatar({
                     }}
                 />
             ) : (
-                nombre.charAt(0).toUpperCase()
+                nombre.trim().split(/\s+/).slice(0, 2).map(parte => parte.charAt(0).toUpperCase()).join("")
             )}
         </div>
     )
@@ -84,6 +95,7 @@ function TeamManager_FotoUploader({
     const [uploading, setUploading] = React.useState(false)
     const [imgError, setImgError] = React.useState(false)
     const [cropFile, setCropFile] = React.useState<File | null>(null)
+    const [menuFotoAbierto, setMenuFotoAbierto] = React.useState(false)
     const inputRef = React.useRef<HTMLInputElement>(null)
 
     const uploadFile = async (file: File) => {
@@ -108,7 +120,7 @@ function TeamManager_FotoUploader({
                 headers: { Authorization: `Bearer ${token}` },
                 body: formData,
             })
-            const data = await res.json()
+            const data = await respuestaEquipo(res)
             if (!res.ok || !data.success)
                 throw new Error(data.error || "Error al subir la foto")
             onChange(data.url)
@@ -148,86 +160,36 @@ function TeamManager_FotoUploader({
                     }}
                 />
             )}
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div
-                    onClick={() => !uploading && inputRef.current?.click()}
-                    style={{
-                        width: 56,
-                        height: 56,
-                        borderRadius: "50%",
-                        background: showImg ? "#f1f5f9" : color,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        color: "#fff",
-                        fontWeight: 800,
-                        fontSize: 20,
-                        cursor: uploading ? "not-allowed" : "pointer",
-                        overflow: "hidden",
-                        flexShrink: 0,
-                        boxShadow: showImg ? "none" : `0 2px 8px ${color}44`,
-                    }}
+            <div className="equipo-foto-control">
+                <button
+                    type="button"
+                    className="equipo-foto-avatar"
+                    aria-label="Acciones de foto de perfil"
+                    aria-expanded={menuFotoAbierto}
+                    aria-haspopup="menu"
+                    disabled={uploading}
+                    onClick={() => setMenuFotoAbierto((abierto) => !abierto)}
+                    style={{ "--equipo-foto-color": color } as React.CSSProperties}
                 >
-                    {uploading ? (
-                        <div
-                            style={{
-                                width: 18,
-                                height: 18,
-                                border: "2px solid #ffffff66",
-                                borderTop: "2px solid #fff",
-                                borderRadius: "50%",
-                                animation: "tm-spin 0.7s linear infinite",
-                            }}
-                        />
-                    ) : showImg ? (
-                        <img
-                            src={value}
-                            alt=""
-                            onError={() => setImgError(true)}
-                            style={{
-                                width: "100%",
-                                height: "100%",
-                                objectFit: "cover",
-                            }}
-                        />
-                    ) : (
-                        (nombre || "?").charAt(0).toUpperCase()
-                    )}
-                </div>
-
-                <div
-                    style={{ display: "flex", flexDirection: "column", gap: 6 }}
-                >
-                    <span
-                        style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: "#64748b",
-                            textTransform: "uppercase",
-                            letterSpacing: "0.06em",
-                        }}
-                    >
-                        Foto de perfil
+                    <span className="equipo-foto-image">
+                        {uploading ? (
+                            <span className="equipo-foto-spinner" />
+                        ) : showImg ? (
+                            <img src={value} alt="" onError={() => setImgError(true)} />
+                        ) : (
+                            (nombre || "?").charAt(0).toUpperCase()
+                        )}
                     </span>
-                    <div style={{ display: "flex", gap: 6 }}>
+                    <span className="equipo-foto-dots" aria-hidden="true">···</span>
+                </button>
+
+                {menuFotoAbierto && <div className="equipo-foto-menu" role="menu" aria-label="Acciones de foto">
                         <button
+                            type="button"
+                            role="menuitem"
                             className="turnits-image-action"
-                            onClick={() =>
-                                !uploading && inputRef.current?.click()
-                            }
+                            onClick={() => { setMenuFotoAbierto(false); inputRef.current?.click() }}
                             disabled={uploading}
-                            style={{
-                                padding: "6px 12px",
-                                borderRadius: 8,
-                                border: "1.5px solid #e2e8f0",
-                                background: "#f8fafc",
-                                color: "#64748b",
-                                fontSize: 11.5,
-                                fontWeight: 700,
-                                cursor: uploading ? "not-allowed" : "pointer",
-                                fontFamily:
-                                    "'Inter Display', -apple-system, sans-serif",
-                            }}
                         >
                             {uploading
                                 ? "Subiendo…"
@@ -237,28 +199,18 @@ function TeamManager_FotoUploader({
                         </button>
                         {showImg && (
                             <button
+                                type="button"
+                                role="menuitem"
                                 onClick={() => {
                                     onChange("")
                                     setImgError(false)
-                                }}
-                                style={{
-                                    padding: "6px 10px",
-                                    borderRadius: 8,
-                                    border: "1.5px solid #fee2e2",
-                                    background: "#fff5f5",
-                                    color: "#ef4444",
-                                    fontSize: 11.5,
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
+                                    setMenuFotoAbierto(false)
                                 }}
                             >
                                 Quitar
                             </button>
                         )}
-                    </div>
-                </div>
+                </div>}
 
                 <input
                     ref={inputRef}
@@ -398,6 +350,16 @@ function TeamManager_TmInput({
     )
 }
 
+async function respuestaEquipo(res: Response) {
+    const esJson = res.headers.get("content-type")?.includes("application/json")
+    const data = esJson ? await res.json().catch(() => null) : null
+    const detalle = typeof data?.error === "string" ? data.error.trim() : ""
+    if (!res.ok) throw new Error(detalle || "No se pudo completar el cambio (" + res.status + ").")
+    if (!data) throw new Error("Respuesta inesperada del servidor.")
+    if (!data.success) throw new Error(detalle || "No se pudo completar la solicitud.")
+    return data
+}
+
 function TeamManager_ServiciosVinculados({
     equipoId,
     accentColor,
@@ -412,6 +374,9 @@ function TeamManager_ServiciosVinculados({
     routePrefix?: string
 }) {
     const [loading, setLoading] = React.useState(true)
+    const branch = useBranchAdmin()
+    const [savingOrder, setSavingOrder] = React.useState(false)
+    const [changeError, setChangeError] = React.useState("")
     const quoteMode = useQuoteMode(apiUrl)
     const [servicios, setServicios] = React.useState<
         TeamManager_ServicioAsignable[]
@@ -429,7 +394,7 @@ function TeamManager_ServiciosVinculados({
             `${apiUrl}${routePrefix}/${equipoId}/servicios-disponibles?slug=${slug}`,
             { headers: { Authorization: `Bearer ${token}` } }
         )
-            .then((r) => r.json())
+            .then(respuestaEquipo)
             .then((data) => {
                 if (!activo) return
                 if (data.success) setServicios(data.servicios || [])
@@ -454,6 +419,7 @@ function TeamManager_ServiciosVinculados({
         const token = TeamManager_getToken()
         const nuevoEstado = !servicio.vinculado
 
+        setChangeError("")
         setPendingIds((p) => new Set(p).add(servicio.id))
         setServicios((prev) =>
             prev.map((s) =>
@@ -478,8 +444,9 @@ function TeamManager_ServiciosVinculados({
                           headers: { Authorization: `Bearer ${token}` },
                       }
                   )
-            if (!res.ok) throw new Error()
+            await respuestaEquipo(res)
         } catch {
+            setChangeError("No se pudo guardar la asignación. Volvé a intentarlo.")
             setServicios((prev) =>
                 prev.map((s) =>
                     s.id === servicio.id
@@ -511,51 +478,50 @@ function TeamManager_ServiciosVinculados({
         )
     }
 
-    return (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-            {servicios.map((s) => {
-                const sel = s.vinculado
-                const pending = pendingIds.has(s.id)
-                return (
-                    <div
-                        key={s.id}
-                        style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 5,
-                        }}
-                    >
-                        <button
-                            onClick={() => !pending && toggle(s)}
-                            disabled={pending}
-                            title={
-                                !s.activo
-                                    ? "Este servicio está inactivo"
-                                    : undefined
-                            }
-                            style={{
-                                padding: isMobile ? "7px 12px" : "6px 13px",
-                                borderRadius: 9,
-                                border: `1.5px solid ${sel ? accentColor : "#e2e8f0"}`,
-                                background: sel ? accentColor : "#fff",
-                                color: sel ? "#fff" : "#475569",
-                                fontSize: isMobile ? 13 : 12,
-                                fontWeight: 700,
-                                cursor: pending ? "wait" : "pointer",
-                                fontFamily:
-                                    "'Inter Display', -apple-system, sans-serif",
-                                transition: "all 0.12s",
-                                opacity: pending ? 0.6 : s.activo ? 1 : 0.55,
-                            }}
-                        >
-                            {s.nombre} · {quoteMode ? "A presupuestar" : `$${s.precio.toLocaleString("es-AR")}`}
-                            {!s.activo ? " (inactivo)" : ""}
-                        </button>
+    const sorted = [...servicios].sort((a,b) => Number(b.vinculado) - Number(a.vinculado) ||
+        (a.orden_override ?? a.orden ?? 0) - (b.orden_override ?? b.orden ?? 0))
+    const assigned = sorted.filter(s => s.vinculado)
+    const move = async (i: number, delta: number) => {
+        const ids = assigned.map(s => s.id)
+        const id = ids[i]
+        const dest = i + delta
+        if (dest < 0 || dest >= ids.length || savingOrder) return
+        ;[ids[i], ids[dest]] = [ids[dest], ids[i]]
+        setSavingOrder(true)
+        setChangeError("")
+        try {
+            await respuestaEquipo(await fetch(`${apiUrl}/admin/equipo/${equipoId}/servicios/${id}`, {
+                method: "PUT", headers: {"Content-Type":"application/json", Authorization: `Bearer ${TeamManager_getToken()}`},
+                body: JSON.stringify({slug:TeamManager_getSlug(), orden_servicios:ids})
+            }))
+            const ranks = new Map(ids.map((key,index) => [key,index]))
+            setServicios(prev => prev.map(s => ranks.has(s.id) ? {...s, orden_override:ranks.get(s.id)} : s))
+        } catch (e: any) { setChangeError(e.message) }
+        finally { setSavingOrder(false) }
+    }
+    return <div className="equipo-ofertas">
+        {changeError && <p role="alert">{changeError}</p>}
+        {sorted.map((s) => {
+            const assignedIndex = assigned.findIndex((item) => item.id === s.id)
+            const {imagen, descripcion} = ServiciosManager_parseDesc(s.descripcion || "")
+            const photo = s.imagen_url_override || imagen
+            return <div key={s.id} className="equipo-oferta">
+                <button type="button" aria-pressed={s.vinculado} disabled={savingOrder || pendingIds.has(s.id)} onClick={() => toggle(s)}>
+                    <span aria-hidden="true" className="equipo-check">{s.vinculado && <img src="/assets/panel-nav/akar-icons_check.svg" alt="" />}</span>
+                    {photo && <img src={photo} alt="" loading="lazy"/>}
+                    <span><strong>{s.nombre}</strong><small>{descripcion || "Sin descripción"}{s.activo ? "" : " · Inactivo"}</small></span>
+                    <b>{quoteMode ? "A presupuestar" : TeamManager_fmtPesos(s.precio_override ?? s.precio)}</b>
+                </button>
+                {s.vinculado && !branch && routePrefix === "/admin/equipo" && assigned.length > 1 && <details className="equipo-orden">
+                    <summary aria-label={`Ordenar ${s.nombre}`} title="Ordenar servicio">···</summary>
+                    <div role="menu">
+                        <button type="button" role="menuitem" disabled={assignedIndex===0 || savingOrder || pendingIds.size>0} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); move(assignedIndex,-1) }}>Subir</button>
+                        <button type="button" role="menuitem" disabled={assignedIndex===assigned.length-1 || savingOrder || pendingIds.size>0} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); move(assignedIndex,1) }}>Bajar</button>
                     </div>
-                )
-            })}
-        </div>
-    )
+                </details>}
+            </div>
+        })}
+    </div>
 }
 
 function TeamManager_PromocionesVinculadas({
@@ -586,7 +552,7 @@ function TeamManager_PromocionesVinculadas({
             `${apiUrl}/admin/equipo/${equipoId}/promociones-disponibles?slug=${slug}`,
             { headers: { Authorization: `Bearer ${token}` } }
         )
-            .then((r) => r.json())
+            .then(respuestaEquipo)
             .then((data) => {
                 if (!activo) return
                 if (data.success) setPromociones(data.promociones || [])
@@ -637,7 +603,7 @@ function TeamManager_PromocionesVinculadas({
                           headers: { Authorization: `Bearer ${token}` },
                       }
                   )
-            const data=await res.json().catch(()=>({}));if (!res.ok || !data.success) throw new Error(data.error || "No se pudo cambiar la asignación.")
+            await respuestaEquipo(res)
         } catch (e: any) {
             setError(e.message || "No se pudo cambiar la asignación.")
             setPromociones((prev) =>
@@ -669,22 +635,16 @@ function TeamManager_PromocionesVinculadas({
     }
 
     return (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
+        <div className="equipo-ofertas equipo-promociones">
             {error && <span role="alert" style={{width:"100%",fontSize:12,color:"#ef4444"}}>{error}</span>}
             {promociones.map((s) => {
                 const sel = s.vinculado
                 const pending = pendingIds.has(s.id)
                 return (
-                    <div
-                        key={s.id}
-                        style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 5,
-                        }}
-                    >
+                    <div key={s.id} className="equipo-oferta equipo-promocion">
                         <button
                             type="button"
+                            className="equipo-promocion-card"
                             aria-pressed={sel}
                             onClick={() => !pending && toggle(s)}
                             disabled={pending}
@@ -693,23 +653,12 @@ function TeamManager_PromocionesVinculadas({
                                     ? "Este promocion está inactivo"
                                     : undefined
                             }
-                            style={{
-                                padding: isMobile ? "7px 12px" : "6px 13px",
-                                borderRadius: 9,
-                                border: `1.5px solid ${sel ? accentColor : "#e2e8f0"}`,
-                                background: sel ? accentColor : "#fff",
-                                color: sel ? "#fff" : "#475569",
-                                fontSize: isMobile ? 13 : 12,
-                                fontWeight: 700,
-                                cursor: pending ? "wait" : "pointer",
-                                fontFamily:
-                                    "'Inter Display', -apple-system, sans-serif",
-                                transition: "all 0.12s",
-                                opacity: pending ? 0.6 : s.activo ? 1 : 0.55,
-                            }}
+                            style={{ "--equipo-accent": accentColor, opacity: pending ? 0.6 : s.activo ? 1 : 0.65 } as React.CSSProperties}
                         >
-                            {s.nombre} · ${s.precio.toLocaleString("es-AR")}
-                            {!s.activo ? " (inactivo)" : ""}
+                            <span className="equipo-check" aria-hidden="true">{sel && <img src="/assets/panel-nav/akar-icons_check.svg" alt="" />}</span>
+                            <span className="equipo-promo-icon" aria-hidden="true">%</span>
+                            <span className="equipo-promo-copy"><strong>{s.nombre}</strong><small>{Array.isArray(s.items) && s.items.length ? `Incluye ${s.items.length} ${s.items.length === 1 ? "servicio" : "servicios"}` : "Promoción del negocio"}{!s.activo ? " · Inactiva" : ""}</small></span>
+                            <b className="equipo-promo-price">${Number(s.precio || 0).toLocaleString("es-AR")}</b>
                         </button>
                     </div>
                 )
@@ -744,7 +693,7 @@ function TeamManager_MetricaNeto({
             `${apiUrl}/admin/equipo/${equipoId}/neto?periodo=${periodo}&slug=${slug}`,
             { headers: { Authorization: `Bearer ${token}` }, cache: "no-cache" }
         )
-            .then((r) => r.json())
+            .then(respuestaEquipo)
             .then((d) => {
                 if (!activo) return
                 if (d.success) setData(d)
@@ -816,10 +765,7 @@ function TeamManager_MetricaNeto({
             {error ? (
                 <span style={{ fontSize: 12, color: "#ef4444" }}>{error}</span>
             ) : loading && !data ? (
-                <div
-                    className="tm-shimmer"
-                    style={{ height: 96, borderRadius: 12 }}
-                />
+                <InlineLoading label="Cargando rendimiento del profesional…" />
             ) : data ? (
                 <div
                     style={{
@@ -914,7 +860,9 @@ function TeamManager_MiembroForm({
     modoEdicion,
     isMobile,
     esDueño = false,
+    contacto,
 }: {
+    contacto?: {email?:string; telefono?:string}
     initial?: TeamManager_FormData
     accentColor: string
     apiUrl: string
@@ -929,19 +877,45 @@ function TeamManager_MiembroForm({
 }) {
     const branch = useBranchAdmin()
     const [form, setForm] = React.useState<TeamManager_FormData>(initial)
+    const onSubmitRef = React.useRef(onSubmit)
+    onSubmitRef.current = onSubmit
     const set = (key: keyof TeamManager_FormData) => (val: string) =>
         setForm((p) => ({ ...p, [key]: val }))
 
+    React.useEffect(() => {
+        if (!modoEdicion || !miembroId) return
+        const manager = TurnitsGlobalSaveManager_get()
+        manager?.setBaseline("equipo", initial)
+        const unregister = manager?.registerSaveHandler("equipo", async (draft: TeamManager_FormData) => onSubmitRef.current(draft))
+        const discarded = () => setForm(initial)
+        window.addEventListener("turnits_global_discarded", discarded)
+        return () => {
+            unregister?.()
+            window.removeEventListener("turnits_global_discarded", discarded)
+        }
+    }, [modoEdicion, miembroId])
+
+    React.useEffect(() => {
+        if (modoEdicion && miembroId)
+            TurnitsGlobalSaveManager_get()?.markDirty("equipo", form)
+    }, [form, modoEdicion, miembroId])
+
+    const cancelar = () => {
+        if (modoEdicion && miembroId) TurnitsGlobalSaveManager_get()?.clear("equipo")
+        onCancel()
+    }
+
     return (
         <motion.div
+            className="equipo-member-editor"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 4 }}
             transition={{ duration: 0.2 }}
             style={{
                 ["--tm-accent" as any]: accentColor,
-                background: "#f8fafc",
-                borderRadius: 14,
+                background: "#fff",
+                borderRadius: 22,
                 border: "1px solid #e2e8f0",
                 padding: isMobile ? "14px" : "18px",
                 display: "flex",
@@ -971,22 +945,10 @@ function TeamManager_MiembroForm({
                           ? "Editar miembro"
                           : "Nuevo miembro"}
                 </span>
-                <button
-                    onClick={onCancel}
-                    style={{
-                        background: "none",
-                        border: "none",
-                        cursor: "pointer",
-                        color: "#94a3b8",
-                        fontSize: 20,
-                        lineHeight: 1,
-                        padding: "0 2px",
-                    }}
-                >
-                    ×
-                </button>
+                <BackButton onClick={cancelar} aria-label="Cerrar" />
             </div>
 
+            <div className="equipo-identidad">
             {/* Foto de perfil */}
             <TeamManager_FotoUploader
                 value={form.foto_url}
@@ -1013,8 +975,12 @@ function TeamManager_MiembroForm({
                     rol={esDueño ? "dueño" : form.rol}
                     accentColor={accentColor}
                 />
+                {(contacto?.email || form.login_email) && <p className="negocio-muted">{(contacto?.email || form.login_email).replace(/^(.{1,3})[^@]*(@.*)$/, "$1••••$2")}</p>}
+                {contacto?.telefono && <p className="negocio-muted">{TeamManager_formatPhone(contacto.telefono)}</p>}
             </div>
 
+            </div>
+            <div className="equipo-detalle"><section>
             {/* Nombre + Apellido */}
             <div
                 style={{
@@ -1109,7 +1075,7 @@ function TeamManager_MiembroForm({
             )}
 
             </OwnerOnly>{/* Color */}
-            <TeamManager_Field label="Color identificador">
+            <TeamManager_Field label="Color de perfil">
                 <TeamManager_ColorPicker
                     value={form.color}
                     onChange={(c) => setForm((p) => ({ ...p, color: c }))}
@@ -1147,6 +1113,11 @@ function TeamManager_MiembroForm({
                         {(
                             [
                                 [
+                                    "puede_registrar_turnos_manuales",
+                                    "Permitir que registre turnos manualmente",
+                                    "Puede agendar en su propia agenda. Cada turno usa un crédito del negocio.",
+                                ],
+                                [
                                     "puede_configurar_horarios",
                                     "Puede configurar sus horarios",
                                     "Su disponibilidad y excepciones solo afectan su agenda.",
@@ -1182,7 +1153,7 @@ function TeamManager_MiembroForm({
                                             [key]: e.target.checked,
                                         }))
                                     }
-                                    style={{ marginTop: 2, accentColor }}
+                                    style={{ width: 16, height: 16, flex: "0 0 16px", margin: "2px 0 0", accentColor }}
                                 />
                                 <span>
                                     <span
@@ -1209,14 +1180,45 @@ function TeamManager_MiembroForm({
                             </label>
                         ))}
                     </div>
+                    <TeamManager_Field
+                        label="% por servicio"
+                        hint="Es un valor administrativo para calcular la comisión sobre los cobros netos. Con medios de pago propios habilitados, al integrante le corresponde el 100% del servicio y los cargos del medio de pago se descuentan del cobro."
+                    >
+                        <div style={{ position: "relative", width: 152 }}>
+                        <input
+                            className="tm-input"
+                            aria-label="% por servicio"
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            placeholder="Sin definir"
+                            disabled={form.puede_recibir_pagos_personales}
+                            value={form.puede_recibir_pagos_personales ? "100" : form.comision_por_servicio}
+                            style={{ width: "100%", height: 42, padding: "0 34px 0 12px", borderRadius: 10, border: "1px solid var(--turnits-line, #e2e8f0)", background: "var(--turnits-surface, #fff)", color: "var(--turnits-ink, #172033)", fontVariantNumeric: "tabular-nums" }}
+                            onChange={event => {
+                                const value = event.target.value
+                                if (value === "" || (Number(value) >= 0 && Number(value) <= 100)) {
+                                    setForm(current => ({ ...current, comision_por_servicio: value }))
+                                }
+                            }}
+                        />
+                        <span aria-hidden="true" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", borderRadius: 6, background: "var(--turnits-soft, #edf4e9)", color: "var(--turnits-green, #196b1f)", padding: "3px 6px", fontSize: 12, fontWeight: 700, pointerEvents: "none" }}>%</span>
+                        </div>
+                    </TeamManager_Field>
                 </>
             )}
 
+            {esDueño && <TeamManager_Field label="Horarios" hint="El titular usa los horarios generales del negocio.">
+                <a className="negocio-button secondary" target="_blank" rel="noreferrer" href={window.location.pathname + "?" + new URLSearchParams({...Object.fromEntries(new URLSearchParams(window.location.search)), seccion:"horarios",vista:"weekly"})}>Horarios establecidos</a>
+            </TeamManager_Field>}
+            </section><section className="equipo-asignaciones">
             {/* Servicios que ofrece — solo disponible editando (dueño o miembro) */}
             {modoEdicion && miembroId && (
                 <>
-                    <div style={{ borderTop: "1px solid #e2e8f0" }} />
-                    <TeamManager_Field
+                    <div className="equipo-asignaciones-divider" aria-hidden="true" />
+                    <div className="equipo-asignacion-columna"><TeamManager_Field
                         label="Servicios que ofrece"
                         hint="Solo estos servicios se le van a mostrar al cliente cuando elija a este profesional"
                     >
@@ -1226,10 +1228,10 @@ function TeamManager_MiembroForm({
                             apiUrl={apiUrl}
                             isMobile={isMobile}
                         />
-                    </TeamManager_Field>
-                    <TeamManager_Field label="Promociones que ofrece" hint="Asigná primero los servicios del combo. Estas promociones solo aparecen en los perfiles seleccionados; las privadas del empleado siguen siendo suyas.">
+                    </TeamManager_Field></div>
+                    <div className="equipo-asignacion-columna"><TeamManager_Field label="Promociones que ofrece" hint="Asigná primero los servicios del combo. Estas promociones solo aparecen en los perfiles seleccionados; las privadas del empleado siguen siendo suyas.">
                         <TeamManager_PromocionesVinculadas equipoId={miembroId} accentColor={accentColor} apiUrl={apiUrl} isMobile={isMobile} />
-                    </TeamManager_Field>
+                    </TeamManager_Field></div>
 
                 </>
             )}
@@ -1240,6 +1242,7 @@ function TeamManager_MiembroForm({
                 </span>
             )}
 
+            </section></div>
             {error && (
                 <span
                     style={{ fontSize: 12, color: "#ef4444", fontWeight: 500 }}
@@ -1249,7 +1252,7 @@ function TeamManager_MiembroForm({
             )}
 
             {/* Botones */}
-            <div
+            {!modoEdicion && <div
                 style={{
                     display: "flex",
                     gap: 8,
@@ -1258,23 +1261,7 @@ function TeamManager_MiembroForm({
                     paddingTop: 4,
                 }}
             >
-                <button
-                    onClick={onCancel}
-                    style={{
-                        padding: isMobile ? "11px 16px" : "8px 16px",
-                        borderRadius: 10,
-                        border: "1px solid #e2e8f0",
-                        background: "none",
-                        fontSize: 13,
-                        cursor: "pointer",
-                        color: "#64748b",
-                        fontFamily:
-                            "'Inter Display', -apple-system, sans-serif",
-                        width: isMobile ? "100%" : "auto",
-                    }}
-                >
-                    Cancelar
-                </button>
+
                 <motion.button
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.97 }}
@@ -1308,7 +1295,7 @@ function TeamManager_MiembroForm({
                           ? "Guardar cambios"
                           : "Agregar miembro"}
                 </motion.button>
-            </div>
+            </div>}
         </motion.div>
     )
 }
@@ -1332,11 +1319,13 @@ function TeamManager_OwnerFallbackCard({
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18 }}
+            className="tm-card"
             style={{
                 display: "flex",
                 alignItems: "center",
                 gap: isMobile ? 10 : 12,
-                padding: isMobile ? "10px" : "12px",
+                padding: isMobile ? "6px 8px" : "6px 9px",
+                minHeight: 88,
                 borderRadius: 12,
                 background: accentColor + "0A",
                 border: `1.5px solid ${accentColor}33`,
@@ -1346,7 +1335,7 @@ function TeamManager_OwnerFallbackCard({
             <TeamManager_Avatar
                 nombre={nombreCompleto}
                 color={accentColor}
-                size={isMobile ? 38 : 44}
+                size={isMobile ? 30 : 40}
             />
 
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -1416,7 +1405,17 @@ function TeamManager_MiembroCard({
     onDelete: () => void
     isMobile: boolean
 }) {
-    const [confirmDelete, setConfirmDelete] = React.useState(false)
+    const [actionsOpen, setActionsOpen] = React.useState(false)
+    const actionsAnchor = React.useRef<HTMLButtonElement>(null)
+    React.useEffect(() => {
+        if (!actionsOpen) return
+        const close = (event: PointerEvent) => {
+            const target = event.target as Element
+            if (!actionsAnchor.current?.contains(target) && !target.closest(".svc-row-menu")) setActionsOpen(false)
+        }
+        document.addEventListener("pointerdown", close)
+        return () => document.removeEventListener("pointerdown", close)
+    }, [actionsOpen])
     const branch = useBranchAdmin()
     const locked = !!branch && miembro.es_dueño
     const ownBranchAccess = !!branch && miembro.id === branch.equipo_id
@@ -1434,25 +1433,19 @@ function TeamManager_MiembroCard({
                 display: "flex",
                 alignItems: "center",
                 gap: isMobile ? 10 : 12,
-                padding: isMobile ? "10px" : "12px",
-                borderRadius: 12,
-                background: esDueño
-                    ? accentColor + "0A"
-                    : miembro.activo
-                      ? "#fff"
-                      : "#f8fafc",
-                border: esDueño
-                    ? `1.5px solid ${accentColor}33`
-                    : "1px solid #f1f5f9",
+                padding: isMobile ? "6px 8px" : "6px 9px",
+                borderRadius: 18,
+                background: miembro.activo ? "#fff" : "#f8fafc",
+                border: "1px solid #aaa",
                 opacity: miembro.activo ? 1 : 0.55,
                 transition: "background 0.15s, opacity 0.2s",
             }}
         >
             <TeamManager_Avatar
-                nombre={miembro.nombre}
+                nombre={[miembro.nombre, miembro.apellido].filter(Boolean).join(" ")}
                 color={miembro.color}
                 fotoUrl={miembro.foto_url}
-                size={isMobile ? 38 : 44}
+                size={isMobile ? 30 : 40}
             />
 
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -1478,15 +1471,9 @@ function TeamManager_MiembroCard({
                         alignItems: "center",
                     }}
                 >
-                    <TeamManager_RolBadge
-                        rol={esDueño ? "dueño" : miembro.rol}
-                        accentColor={accentColor}
-                    />
-                    {esDueño && (
-                        <span style={{ fontSize: 10, color: "#94a3b8" }}>
-                            Titular de la cuenta
-                        </span>
-                    )}
+                    <span style={{fontSize: 14, color: "#525252"}}>
+                        {esDueño ? "Dueño" : miembro.login_activado ? "Empleado con acceso" : "Colaborador"}
+                    </span>
                     {!esDueño && !miembro.activo && (
                         <span style={{ fontSize: 10, color: "#cbd5e1" }}>
                             inactivo
@@ -1497,7 +1484,7 @@ function TeamManager_MiembroCard({
                     <div
                         style={{ fontSize: 10, color: "#64748b", marginTop: 3 }}
                     >
-                        {miembro.login_email} ·{" "}
+                        {miembro.login_email.replace(/^(.{1,3})[^@]*(@.*)$/, "$1••••$2")} ·{" "}
                         {miembro.login_activado
                             ? "acceso activo"
                             : "invitación pendiente"}
@@ -1513,158 +1500,28 @@ function TeamManager_MiembroCard({
                     flexShrink: 0,
                 }}
             >
-                {/* Toggle activo / disponible — el dueño no se puede desactivar */}
-                {!esDueño && !ownBranchAccess && (
-                    <button
-                        className="tm-btn-icon"
-                        title={miembro.activo ? "Desactivar" : "Activar"}
-                        onClick={onToggle}
-                        style={{
-                            width: isMobile ? 28 : 30,
-                            height: isMobile ? 28 : 30,
-                            borderRadius: 8,
-                            border: "1px solid #e2e8f0",
-                            background: miembro.activo
-                                ? accentColor + "12"
-                                : "#f1f5f9",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: isMobile ? 12 : 13,
-                            color: miembro.activo ? accentColor : "#94a3b8",
-                            transition: "opacity 0.15s",
-                        }}
-                    >
-                        {iconoCheck ? (
-                            <img
-                                src={iconoCheck}
-                                alt=""
-                                style={{
-                                    width: isMobile ? 14 : 16,
-                                    height: isMobile ? 14 : 16,
-                                    objectFit: "contain",
-                                    opacity: miembro.activo ? 1 : 0.4,
-                                }}
-                            />
-                        ) : miembro.activo ? (
-                            "●"
-                        ) : (
-                            "○"
-                        )}
-                    </button>
-                )}
-
                 {/* Editar — siempre disponible, incluso para el dueño */}
                 <button
-                    className="tm-btn-icon"
-                    title="Editar"
+                    className="svc-edit-button"
+                    title="Editar" aria-label={`Editar a ${miembro.nombre}`}
                     onClick={onEdit}
-                    style={{
-                        width: isMobile ? 28 : 30,
-                        height: isMobile ? 28 : 30,
-                        borderRadius: 8,
-                        border: "1px solid #e2e8f0",
-                        background: "#f8fafc",
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: isMobile ? 12 : 13,
-                        color: "#64748b",
-                        transition: "opacity 0.15s",
-                    }}
                 >
                     {iconoEditar ? (
                         <img
                             src={iconoEditar}
                             alt=""
-                            style={{
-                                width: isMobile ? 14 : 16,
-                                height: isMobile ? 14 : 16,
-                                objectFit: "contain",
-                            }}
                         />
                     ) : (
                         "✎"
                     )}
+                    Editar
                 </button>
 
-                {/* Eliminar — el dueño no se puede eliminar */}
-                {!esDueño && !ownBranchAccess &&
-                    (confirmDelete ? (
-                        <div style={{ display: "flex", gap: 3 }}>
-                            <button
-                                onClick={() => {
-                                    onDelete()
-                                    setConfirmDelete(false)
-                                }}
-                                style={{
-                                    padding: isMobile ? "4px 6px" : "4px 8px",
-                                    borderRadius: 6,
-                                    border: "none",
-                                    background: "#ef4444",
-                                    color: "#fff",
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                Sí
-                            </button>
-                            <button
-                                onClick={() => setConfirmDelete(false)}
-                                style={{
-                                    padding: isMobile ? "4px 6px" : "4px 8px",
-                                    borderRadius: 6,
-                                    border: "1px solid #e2e8f0",
-                                    background: "none",
-                                    fontSize: 11,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                No
-                            </button>
-                        </div>
-                    ) : (
-                        <button
-                            className="tm-btn-icon"
-                            title="Eliminar"
-                            onClick={() => setConfirmDelete(true)}
-                            style={{
-                                width: isMobile ? 28 : 30,
-                                height: isMobile ? 28 : 30,
-                                borderRadius: 8,
-                                border: "1px solid #fee2e2",
-                                background: "#fff5f5",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontSize: isMobile ? 12 : 13,
-                                color: "#ef4444",
-                                transition: "opacity 0.15s",
-                            }}
-                        >
-                            {iconoEliminar ? (
-                                <img
-                                    src={iconoEliminar}
-                                    alt=""
-                                    style={{
-                                        width: isMobile ? 14 : 16,
-                                        height: isMobile ? 14 : 16,
-                                        objectFit: "contain",
-                                    }}
-                                />
-                            ) : (
-                                "×"
-                            )}
-                        </button>
-                    ))}
+                {!esDueño && !ownBranchAccess && <button type="button" ref={actionsAnchor} className="svc-more-button" aria-label={`Opciones de ${miembro.nombre}`} aria-expanded={actionsOpen} onClick={() => setActionsOpen(!actionsOpen)}>•••</button>}
+                <AnimatePresence>{actionsOpen && !esDueño && !ownBranchAccess && <ServiciosManager_RowMenu anchor={actionsAnchor}>
+                    <button type="button" onClick={() => { setActionsOpen(false); onToggle() }}>{miembro.activo ? "Pausar" : "Activar"}</button>
+                    <button type="button" className="is-danger" onClick={async () => { setActionsOpen(false); if (await confirmDeletion(`Se eliminará a ${miembro.nombre} del equipo.`, "Eliminar", "¿Eliminar a este miembro del equipo?")) onDelete() }}>Eliminar</button>
+                </ServiciosManager_RowMenu>}</AnimatePresence>
             </div>
         </motion.div>
     )
@@ -1743,8 +1600,7 @@ function TeamManager_CanvasPreview({
                         gap: 6,
                     }}
                 >
-                    <span style={{ fontSize: 16, lineHeight: 1 }}>+</span>
-                    {!isMobile && " Nuevo"}
+                    Crear <span style={{ fontSize: 16, lineHeight: 1 }} aria-hidden="true">+</span>
                 </div>
             </div>
             <div
@@ -1902,6 +1758,8 @@ function TeamManager(props: any) {
 
     const [loading, setLoading] = React.useState(true)
     const [esPremium, setEsPremium] = React.useState(false)
+    const [ownerContact,setOwnerContact] = React.useState<{email?:string;telefono?:string}>({})
+    const [businessName, setBusinessName] = React.useState("")
     const [planEquipo,setPlanEquipo]=React.useState("gratis")
     const [equipo, setEquipo] = React.useState<TeamManager_Miembro[]>([])
     const [ownerFallback, setOwnerFallback] =
@@ -1910,7 +1768,7 @@ function TeamManager(props: any) {
     const [formError, setFormError] = React.useState("")
     const [aviso, setAviso] = React.useState("")
     const [guardando, setGuardando] = React.useState(false)
-    const [mostrarForm, setMostrarForm] = React.useState(false)
+    const [mostrarForm, setMostrarForm] = React.useState(() => !branch && new URLSearchParams(window.location.search).get("nuevo") === "1")
     const [editando, setEditando] = React.useState<TeamManager_Miembro | null>(
         null
     )
@@ -1973,12 +1831,14 @@ function TeamManager(props: any) {
                     return
                 }
 
-                const settingsData = await settingsRes.json().catch(() => ({}))
+                const settingsData = await respuestaEquipo(settingsRes)
                 const cfg = settingsData?.settings || {}
+                if (!branch) setOwnerContact({email:cfg.email,telefono:cfg.telefono})
+                setBusinessName(cfg.business_name || "")
                 setPlanEquipo(cfg.plan || "gratis")
                 setEsPremium(cfg.plan === "basico" || cfg.plan === "premium")
 
-                const equipoData = await equipoRes.json()
+                const equipoData = await respuestaEquipo(equipoRes)
                 const listaEquipo: TeamManager_Miembro[] =
                     equipoData.equipo || []
                 setEquipo(listaEquipo)
@@ -2027,6 +1887,7 @@ function TeamManager(props: any) {
                     nombre: form.nombre.trim(),
                     apellido: form.apellido.trim() || null,
                     login_email: form.login_email.trim() || null,
+                    sucursal_id: !branch ? new URLSearchParams(window.location.search).get("sucursal_nueva") : null,
                     color: form.color,
                     rol: form.rol,
                     foto_url: form.foto_url.trim() || null,
@@ -2034,11 +1895,10 @@ function TeamManager(props: any) {
                     puede_recibir_pagos_personales:
                         form.puede_recibir_pagos_personales,
                     puede_crear_servicios: form.puede_crear_servicios,
+                    ...(branch ? {} : { puede_registrar_turnos_manuales: !!form.puede_registrar_turnos_manuales, comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio) }),
                 }),
             })
-            const data = await res.json()
-            if (!res.ok || !data.success)
-                throw new Error(data.error || `Error ${res.status}`)
+            const data = await respuestaEquipo(res)
             setEquipo((p) => [...p, data.miembro])
             setAviso(
                 form.login_email.trim()
@@ -2080,17 +1940,17 @@ function TeamManager(props: any) {
                     ...(editando.es_dueño || branch
                         ? {}
                         : {
+                              puede_registrar_turnos_manuales: !!form.puede_registrar_turnos_manuales,
                               puede_configurar_horarios:
                                   form.puede_configurar_horarios,
                               puede_recibir_pagos_personales:
                                   form.puede_recibir_pagos_personales,
                               puede_crear_servicios: form.puede_crear_servicios,
+                              comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio),
                           }),
                 }),
             })
-            const data = await res.json()
-            if (!res.ok || !data.success)
-                throw new Error(data.error || `Error ${res.status}`)
+            const data = await respuestaEquipo(res)
             setEquipo((p) =>
                 p.map((m) => (m.id === editando.id ? data.miembro : m))
             )
@@ -2098,6 +1958,7 @@ function TeamManager(props: any) {
             setFormError("")
         } catch (e: any) {
             setFormError(e.message || "Error al guardar")
+            throw e
         }
         setGuardando(false)
     }
@@ -2120,8 +1981,9 @@ function TeamManager(props: any) {
                 },
                 body: JSON.stringify({ slug, activo: nuevo }),
             })
-            if (!res.ok) throw new Error()
+            await respuestaEquipo(res)
         } catch {
+            setError("No se pudo actualizar el integrante. Volvé a intentarlo.")
             // Revertir si falla
             setEquipo((p) =>
                 p.map((m) =>
@@ -2145,8 +2007,9 @@ function TeamManager(props: any) {
                     headers: { Authorization: `Bearer ${token}` },
                 }
             )
-            if (!res.ok) throw new Error()
+            await respuestaEquipo(res)
         } catch {
+            setError("No se pudo actualizar el integrante. Volvé a intentarlo.")
             // Revertir
             setEquipo((p) =>
                 [...p, miembro].sort((a, b) =>
@@ -2220,10 +2083,12 @@ function TeamManager(props: any) {
               rol: editando.rol,
               foto_url: editando.foto_url || "",
               login_email: editando.login_email || "",
+              puede_registrar_turnos_manuales: !!editando.puede_registrar_turnos_manuales,
               puede_configurar_horarios: !!editando.puede_configurar_horarios,
               puede_recibir_pagos_personales:
                   !!editando.puede_recibir_pagos_personales,
               puede_crear_servicios: !!editando.puede_crear_servicios,
+              comision_por_servicio: editando.comision_por_servicio == null ? "" : String(editando.comision_por_servicio),
           }
         : undefined
 
@@ -2238,7 +2103,7 @@ function TeamManager(props: any) {
 
     return (
         <div
-            ref={containerRef}
+            className="equipo-listado" ref={containerRef}
             style={{
                 ...TeamManager_cardBase,
                 padding: isMobile ? "16px" : "22px",
@@ -2265,7 +2130,7 @@ function TeamManager(props: any) {
                             letterSpacing: "-0.3px",
                         }}
                     >
-                        Equipo
+                        {businessName || "Miembros"}
                     </div>
                     <div
                         style={{
@@ -2305,8 +2170,7 @@ function TeamManager(props: any) {
                             flexShrink: 0,
                         }}
                     >
-                        {limiteEquipoBasico && miembros.length >= 2 ? <TurnitsPlanRequirement premiumOnly color="#ffffff" /> : <span style={{ fontSize: 16, lineHeight: 1 }}>+</span>}
-                        {isMobile ? "" : " Nuevo"}
+                        {limiteEquipoBasico && miembros.length >= 2 ? <TurnitsPlanRequirement premiumOnly color="#ffffff" /> : <>Crear <span style={{ fontSize: 16, lineHeight: 1 }} aria-hidden="true">+</span></>}
                     </motion.button>
                 )}
             </div>
@@ -2352,15 +2216,14 @@ function TeamManager(props: any) {
             <div
                 style={{
                     flex: 1,
-                    overflowY: "auto",
-                    display: "flex",
+                    display: mostrarForm ? "none" : "flex",
                     flexDirection: "column",
                     gap: isMobile ? 5 : 6,
                 }}
             >
                 {/* Tarjeta del dueño: real y editable si ya existe la fila
                     en `equipo`; si no, fallback no editable desde /settings. */}
-                {dueño ? (
+                {dueño && (!editando || editando.id === dueño.id) ? (
                     editando?.id === dueño.id ? (
                         <motion.div
                             key={dueño.id + "-edit"}
@@ -2373,6 +2236,7 @@ function TeamManager(props: any) {
                                 initial={initialEditar}
                                 accentColor={accentColor}
                                 apiUrl={api}
+                                contacto={ownerContact}
                                 miembroId={dueño.id}
                                 esDueño
                                 onSubmit={handleEditar}
@@ -2404,7 +2268,7 @@ function TeamManager(props: any) {
                         />
                     )
                 ) : (
-                    ownerFallback && (
+                    !editando && ownerFallback && (
                         <TeamManager_OwnerFallbackCard
                             owner={ownerFallback}
                             accentColor={accentColor}
@@ -2413,31 +2277,12 @@ function TeamManager(props: any) {
                     )
                 )}
 
-                {miembros.length === 0 && !mostrarForm && (
-                    <div
-                        style={{
-                            flex: 1,
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 10,
-                            opacity: 0.5,
-                            paddingTop: 24,
-                        }}
-                    >
-                        <TeamManager_PlaceholderIcon
-                            src={iconoVacioUrl || undefined}
-                            size={36}
-                        />
-                        <span style={{ fontSize: 13, color: "#94a3b8" }}>
-                            Todavía no sumaste colaboradores
-                        </span>
-                    </div>
+                {!error && miembros.length === 0 && !mostrarForm && !editando && (
+                    <PanelEmptyState fullPage illustrated>Todavía no sumaste colaboradores.</PanelEmptyState>
                 )}
 
                 <AnimatePresence mode="popLayout">
-                    {miembros.map((miembro) =>
+                    {miembros.filter(m => !editando || m.id === editando.id).map((miembro) =>
                         editando?.id === miembro.id ? (
                             <motion.div
                                 key={miembro.id + "-edit"}

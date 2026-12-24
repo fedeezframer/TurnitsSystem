@@ -1,0 +1,89 @@
+.booking-account-menu {
+    position: fixed; inset: 64px max(16px, calc((100vw - 1160px)/2)) auto auto;
+    width: min(420px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 80px);
+    margin: 0; padding: 0; color: #151515; background: #fff; border: 1px solid #e0e3df;
+    border-radius: 20px; box-shadow: 0 20px 72px #16241436; overscroll-behavior: contain;
+    font: 14px/1.35 Inter, system-ui, sans-serif;
+}
+.booking-account-menu::backdrop { background: #10191135; }
+html:has(.booking-account-menu[open]) { overflow: hidden; scrollbar-gutter: stable; }
+.booking-account-menu * { box-sizing: border-box; }
+.booking-account-menu :is(button,input) { font: inherit; }
+.booking-account-menu :is(button,a,input):focus-visible { outline: 2px solid var(--bam-accent); outline-offset: 2px; }
+.booking-account-menu :is(h2,h3,p) { margin: 0; }
+.booking-account-menu h2,.booking-account-menu h3 { font-size: 18px; line-height: 1.2; font-weight: 750; }
+.bam-header { display:flex; align-items:center; gap:9px; padding: 16px 12px 15px; }
+.bam-header .turnits-back-button { align-self:flex-start; }
+.bam-avatar { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--bam-accent); color:#fff; font-size:20px; font-weight:650; }
+.bam-identity { min-width:0; flex:1; overflow-wrap:anywhere; }
+.bam-identity p { color:#505550; }
+.bam-body { margin:0 24px; padding:10px 0 24px; display:grid; gap:28px; border-top:1px solid #d1d5d1; }
+.bam-subscriptions { display:grid; gap:14px; }
+.bam-tickets { margin-top:16px; border-radius:15px; background:var(--bam-accent); color:white; padding:6px 12px; width:min(150px,100%); font-size:16px; font-weight:650; }
+.bam-tickets strong { display:block; font-size:24px; }
+.bam-ticket-icon { display:inline-block; vertical-align:middle; width:1em; height:auto; }
+.bam-title { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
+.bam-text-button { border:0; padding:3px 0; background:none; color:#4b504b; font-weight:700!important; cursor:pointer; }
+.bam-reservations { display:grid; gap:7px; margin:0; padding:0; list-style:none; }
+.bam-reservations li { display:flex; align-items:center; gap:7px; min-height:62px; border:1px solid #222; border-radius:11px; padding:4px; }
+.bam-reservations li > :is(img,.bam-thumb) { width:46px; height:46px; flex:none; object-fit:cover; border-radius:8px; }
+.bam-thumb { display:grid; place-items:center; background:#edf3ed; color:var(--bam-accent); font-weight:750; }
+.bam-reservation-name { flex:1; min-width:0; overflow-wrap:anywhere; }
+.bam-reservation-name > * { display:block; }
+.bam-reservation-name strong { font-size:15px; }
+.bam-data-title { margin-bottom:12px!important; }
+.bam-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px clamp(12px,8vw,54px); }
+.bam-fields > div { display:grid; gap:7px; min-width:0; }
+.bam-field { min-width:0; width:100%; display:flex; justify-content:space-between; gap:6px; align-items:center; color:inherit; background:white; border:1px solid #222; border-radius:10px; min-height:31px; padding:4px 6px; }
+.bam-field[title],.bam-field span:first-child { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.bam-field { cursor:pointer; text-align:left; }
+.bam-edit { display:grid; gap:8px; padding:12px; margin-top:12px; background:#f3f6f2; border-radius:12px; }
+.bam-edit label { display:grid; gap:4px; }
+.bam-edit input { width:100%; padding:7px; border:1px solid #767b76; border-radius:7px; }
+.bam-edit > div { display:flex; gap:8px; justify-content:flex-end; }
+.bam-edit button { padding:5px 9px; border:1px solid #767b76; border-radius:8px; cursor:pointer; }
+.bam-edit button[type=submit] { color:white; background:var(--bam-accent); border-color:transparent; }
+.bam-footer { margin: auto 24px 0; padding: 16px 0 max(18px, env(safe-area-inset-bottom)); border-top:1px solid #e3e9e3; }
+.bam-logout { width:100%; min-height:42px; border:1px solid #d9e5d9; border-radius:10px; background:#f5f8f5; color:var(--bam-accent); font-weight:700!important; cursor:pointer; }
+.bam-logout:hover { background:#eaf2ea; }
+.booking-account-menu[open] { display:flex; flex-direction:column; animation:bam-enter .18s ease-out both; }
+.booking-account-menu[data-closing=true] { animation:bam-exit .18s ease-in both; pointer-events:none; }
+.booking-account-menu[open]::backdrop { animation:bam-backdrop .18s ease-out both; }
+.booking-account-menu[data-closing=true]::backdrop { animation:bam-backdrop .18s ease-in reverse both; }
+@keyframes bam-enter { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes bam-exit { from { opacity:1; transform:translateY(0); } to { opacity:0; transform:translateY(-8px); } }
+@keyframes bam-backdrop { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+    .booking-account-menu[open], .booking-account-menu[open]::backdrop { animation-duration:1ms; }
+}
+@media (max-width: 600px) {
+    .booking-account-menu { inset:0; width:100%; height:100dvh; max-height:none; border:0; border-radius:0; }
+    .bam-body { margin:0 clamp(14px,6vw,26px); }
+}
+
+.bam-reservation-name time { color:#565c56; font-size:11px; margin-top:3px; }
+.bam-reservation-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px; }
+.bam-reservation-actions a {
+    display:inline-flex; align-items:center; gap:4px; padding:5px 8px;
+    border-radius:8px; background:var(--bam-accent); color:#fff; text-decoration:none; font-size:12px;
+}
+.booking-account-menu .bam-reservation-actions .bam-reschedule { color:#fff !important; }
+.bam-reservation-actions .bam-cancel { background:#fff6f6; color:#952d2d; border:1px solid #e7bfbf; }
+.bam-editor { padding:20px 24px; }
+.bam-editor h3 { margin-top:16px; }
+.bam-editor input { min-height:42px; }
+@media (min-width: 601px) {
+    .booking-account-menu {
+        inset:0 0 0 auto; width:min(490px,100vw); height:100dvh;
+        max-height:none; border-radius:0; border-block:0; border-right:0;
+        overflow-x:hidden;
+    }
+    .booking-account-menu[open] { animation-name:bam-drawer-enter; }
+    .booking-account-menu[data-closing=true] { animation-name:bam-drawer-exit; }
+}
+@media (max-width: 470px) {
+    .bam-reservations li { flex-wrap:wrap; }
+    .bam-reservation-actions { flex-basis:100%; }
+}
+@keyframes bam-drawer-enter { from { transform:translateX(100%); } to { transform:translateX(0); } }
+@keyframes bam-drawer-exit { from { transform:translateX(0); } to { transform:translateX(100%); } }

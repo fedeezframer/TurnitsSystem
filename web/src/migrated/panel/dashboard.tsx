@@ -1,3 +1,6 @@
+import { useOverlayScrollLock } from "../../components/useOverlayScrollLock"
+import PanelEmptyState from "../../components/PanelEmptyState"
+import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
 import { OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
@@ -9,13 +12,13 @@ import {
     useCallback,
     useLayoutEffect,
 } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, animate as animateValue, useReducedMotion } from "framer-motion"
 import { createPortal } from "react-dom"
 import { Turnits_useElementWidth, TurnitsDashboard_shortMoney, TurnitsDashboard_dateLabel, TurnitsDashboard_money, TurnitsDashboard_COLOR_SUBE, TurnitsDashboard_COLOR_BAJA, TurnitsDashboard_COLOR_IGUAL, TurnitsDashboard_rangoLabel, TurnitsDashboard_variacion, TurnitsDashboard_getSlug, TurnitsDashboard_getToken, QrPanel_slug, TurnitsDashboard_percent } from "./common"
 import { PlanEstado, RendimientoEquipo } from "./inicio"
 import { MercadoPagoConexion_LinkIcon } from "./link-icon"
 
-function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle }: any) {
+function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle, valueSize = 40 }: any) {
     const trendColor =
         trend?.tono === "sube"
             ? "#1B6B1A"
@@ -23,11 +26,11 @@ function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle }: any) {
               ? "#dc2626"
               : "#64748b"
     return (
-        <motion.div
+        <motion.div className="turnits-dashboard-metric"
             whileHover={{ y: -2 }}
             transition={{ duration: 0.16 }}
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "18px 18px 16px",
@@ -38,7 +41,7 @@ function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle }: any) {
                 ...cardStyle,
             }}
         >
-            <div style={{ fontSize: 12.5, color: "#64748b", fontWeight: 600 }}>
+            <div style={{ fontSize: 10.5, color: "#68736a", fontWeight: 500, letterSpacing: ".1em", textTransform: "uppercase" }}>
                 {label}
             </div>
             <div
@@ -62,11 +65,11 @@ function TurnitsDashboard_MetricCard({ label, value, trend, cardStyle }: any) {
                     >
                         <div
                             style={{
-                                fontSize: 30,
+                                fontSize: valueSize,
                                 lineHeight: 1.05,
-                                fontWeight: 760,
-                                letterSpacing: "-1.2px",
-                                color: "#111827",
+                                fontWeight: 350,
+                                letterSpacing: "-1.5px",
+                                color: "var(--turnits-ink)",
                                 fontVariantNumeric: "tabular-nums",
                                 whiteSpace: "nowrap",
                                 overflow: "hidden",
@@ -130,67 +133,104 @@ function TurnitsDashboard_Sparkline({ values, accentColor }: any) {
     )
 }
 
-function TurnitsDashboard_Chart({
-    stats,
-    accentColor,
-    monthMode = false,
-}: any) {
-    const [metric, setMetric] = React.useState<"turnos" | "ingresos">("turnos")
-    const [range, setRange] = React.useState("30d")
+function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = "month", onRangeChange, revenueLabel = "Ingresos" }: any) {
+    const [hoveredPoint, setHoveredPoint] = React.useState<number | null>(null)
     // Ancho real de la tarjeta: el SVG se dibuja a ese ancho (1 unidad = 1px)
     // para que llene todo el espacio y los textos se vean a tamaño real.
     const wrapRef = React.useRef<HTMLDivElement>(null)
     const wrapW = Turnits_useElementWidth(wrapRef, 760)
+    const hoy = stats?.fecha_ingresos || new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
     const data = React.useMemo(() => {
-        if (metric === "turnos") {
-            return (stats?.chartData || []).map((d: any) => ({
-                label: d.label,
-                value: Number(d.turnos || 0),
-            }))
-        }
-        if (monthMode) {
-            return (stats?.chartData || []).map((d: any) => ({
-                label: d.label,
-                value: Number(d.ingresos || 0),
-            }))
+        const now = new Date(hoy + "T12:00:00Z")
+        if (range === "year") {
+            const byMonth = new Map<string, number>(
+                (Array.isArray(stats?.ventasPorMesAnio) ? stats.ventasPorMesAnio : Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : []).map((item: any) => [
+                    String(item.label), Number(item.volumen || 0),
+                ])
+            )
+            return Array.from({ length: 12 }, (_, month) => {
+                const date = new Date(Date.UTC(now.getUTCFullYear(), month, 1, 12))
+                const key = `${now.getUTCFullYear()}-${String(month + 1).padStart(2, "0")}`
+                return {
+                    label: date.toLocaleDateString("es-AR", { timeZone: "UTC", month: "short" }).replace(".", ""),
+                    detailLabel: date.toLocaleDateString("es-AR", { timeZone: "UTC", month: "long", year: "numeric" }),
+                    value: byMonth.get(key) || 0,
+                }
+            })
         }
         const map = stats?.ventasPorDia || {}
-        const now = new Date()
-        const days = range === "7d" ? 7 : 30
+        const days = range === "week" ? 7 : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
+        const weekStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7), 12))
         return Array.from({ length: days }, (_, i) => {
-            const d = new Date(now)
-            d.setDate(now.getDate() - (days - 1 - i))
+            const d = range === "week"
+                ? new Date(Date.UTC(weekStart.getUTCFullYear(), weekStart.getUTCMonth(), weekStart.getUTCDate() + i, 12))
+                : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), i + 1, 12))
             const iso = d.toISOString().slice(0, 10)
             return {
-                label: d
-                    .toLocaleDateString("es-AR", {
-                        day: "2-digit",
-                        month: "short",
-                    })
-                    .replace(".", ""),
+                label: range === "week"
+                    ? d.toLocaleDateString("es-AR", { timeZone: "UTC", weekday: "short" }).replace(".", "")
+                    : i === 0
+                      ? `${d.getUTCDate()} ${d.toLocaleDateString("es-AR", { timeZone: "UTC", month: "short" }).replace(".", "")}`
+                      : String(d.getUTCDate()),
+                detailLabel: d.toLocaleDateString("es-AR", { timeZone: "UTC", day: "numeric", month: "short" }).replace(".", ""),
                 value: Number(map?.[iso]?.volumen || 0),
             }
         })
-    }, [stats, metric, range, monthMode])
+    }, [stats, range, hoy])
 
-    const fmtValue = (n: number) =>
-        metric === "ingresos"
-            ? TurnitsDashboard_shortMoney(n)
-            : Math.round(n).toLocaleString("es-AR")
+    const fmtValue = (n: number) => TurnitsDashboard_shortMoney(n)
 
     const values = data.map((d: any) => d.value)
-    const total = values.reduce((a: number, b: number) => a + b, 0)
+    const hasActivity = values.some((value: number) => value > 0)
+    const totalSeries = values.reduce((sum: number, value: number) => sum + value, 0)
+    const year = Number(hoy.slice(0, 4))
+    const previousYearTotal = (Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : [])
+        .filter((item: any) => String(item.label).startsWith(`${year - 1}-`))
+        .reduce((sum: number, item: any) => sum + Number(item.volumen || 0), 0)
+    const periodComparison = range === "week"
+        ? stats?.comparativas?.semana
+        : range === "month"
+          ? stats?.comparativas?.mes
+          : stats?.comparativas?.anio
+    const periodRevenue = range === "month"
+        ? Number(monthRevenue || 0)
+        : range === "week"
+          ? Number(periodComparison?.actual?.ingresos ?? totalSeries)
+        : Number(periodComparison?.actual?.ingresos ?? totalSeries)
+    const [animatedRevenue, setAnimatedRevenue] = React.useState(0)
+    const animatedRevenueRef = React.useRef(0)
+    const prefersReducedMotion = useReducedMotion()
+    React.useEffect(() => {
+        const controls = animateValue(animatedRevenueRef.current, periodRevenue, {
+            duration: prefersReducedMotion ? 0 : 0.42,
+            ease: [0.22, 1, 0.36, 1],
+            onUpdate: (value) => {
+                animatedRevenueRef.current = value
+                setAnimatedRevenue(Math.round(value * 100) / 100)
+            },
+        })
+        return () => controls.stop()
+    }, [periodRevenue, prefersReducedMotion])
+    const previousRevenue = range === "year"
+        ? Number(periodComparison?.anterior?.ingresos ?? previousYearTotal)
+        : periodComparison?.anterior?.ingresos == null
+          ? null
+          : Number(periodComparison.anterior.ingresos)
+    const revenueTrend = previousRevenue == null
+        ? null
+        : TurnitsDashboard_percent(periodRevenue, previousRevenue)
+    const showRevenueTrend = revenueTrend && (periodRevenue > 0 || Number(previousRevenue) > 0)
     const max = Math.max(...values, 1)
     const min = 0 // los ejes arrancan siempre en 0, más fácil de leer
 
     const w = Math.max(Math.round(wrapW), 240)
     const isNarrow = w < 520
-    const h = isNarrow ? 230 : 270
+    const h = isNarrow ? 200 : 220
     const fontSize = isNarrow ? 11 : 11.5
     // márgenes: a la izquierda para los valores del eje Y, abajo para las
     // etiquetas de fecha del eje X.
-    const marginLeft = isNarrow ? 46 : 54
-    const marginRight = isNarrow ? 12 : 16
+    const marginLeft = isNarrow ? 12 : 18
+    const marginRight = isNarrow ? 12 : 18
     const marginTop = 16
     const marginBottom = 30
     const usableW = w - marginLeft - marginRight
@@ -203,137 +243,80 @@ function TurnitsDashboard_Chart({
             ((d.value - min) / Math.max(max - min, 1)) * usableH
         return { x, y, ...d }
     })
-    const line = pts.map((p: any) => `${p.x},${p.y}`).join(" ")
-    const area = pts.length
-        ? `${marginLeft},${marginTop + usableH} ${line} ${w - marginRight},${marginTop + usableH}`
-        : ""
-
-    // Cuántas etiquetas del eje X mostrar sin amontonarlas según el ancho
-    // disponible (todas si son pocas —ej. 4 semanas—, si no una cada tantos
-    // puntos contando desde la última, así la más reciente siempre se ve).
-    const maxLabels = Math.max(2, Math.floor(usableW / 62))
-    const labelStep = Math.max(1, Math.ceil(data.length / maxLabels))
+    // La línea debe atravesar las mismas coordenadas que usan los puntos.
+    const linePath = pts.map((point: any, index: number) =>
+        `${index ? "L" : "M"} ${point.x} ${point.y}`
+    ).join(" ")
+    // Mantiene pocas marcas regulares, como un calendario mensual.
+    const labelStep = range === "week" ? 1 : range === "month" ? 7 : isNarrow ? 3 : 2
     const xLabelIdx = new Set<number>()
-    for (let i = data.length - 1; i >= 0; i -= labelStep) xLabelIdx.add(i)
+    for (let i = 0; i < data.length; i += labelStep) xLabelIdx.add(i)
+    if (data.length > 0) {
+        const last = data.length - 1
+        const previous = Math.floor(last / labelStep) * labelStep
+        if (range === "month" && last - previous < 3) xLabelIdx.delete(previous)
+        xLabelIdx.add(last)
+    }
 
-    const yTicks = [0, 0.25, 0.5, 0.75, 1]
+    const hovered = hoveredPoint == null ? null : pts[hoveredPoint]
+    const plotBottom = marginTop + usableH
+    const selectPointAt = (clientX: number, bounds: DOMRect) => {
+        if (!pts.length) return
+        const chartX = ((clientX - bounds.left) / Math.max(bounds.width, 1)) * w
+        const progress = Math.min(1, Math.max(0, (chartX - marginLeft) / Math.max(usableW, 1)))
+        setHoveredPoint(Math.round(progress * Math.max(pts.length - 1, 0)))
+    }
+    const handleChartKeyDown = (event: React.KeyboardEvent<SVGSVGElement>) => {
+        if (event.key === "Escape") {
+            setHoveredPoint(null)
+            return
+        }
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
+        event.preventDefault()
+        setHoveredPoint((current) => {
+            if (event.key === "Home") return 0
+            if (event.key === "End") return Math.max(pts.length - 1, 0)
+            const start = current ?? (event.key === "ArrowRight" ? -1 : pts.length)
+            return Math.min(Math.max(start + (event.key === "ArrowRight" ? 1 : -1), 0), pts.length - 1)
+        })
+    }
 
     return (
-        <div
-            style={{
-                background: "#fff",
-                border: "1px solid #e8edf2",
-                borderRadius: 16,
-                padding: "18px 18px 14px",
-                boxShadow: "0 1px 2px rgba(15,23,42,.02)",
-                boxSizing: "border-box",
-                width: "100%",
-                minWidth: 0,
-                maxWidth: "100%",
-            }}
-        >
-            <div
-                style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    alignItems: "flex-start",
-                    flexWrap: "wrap",
-                }}
-            >
-                <div>
-                    <div
-                        style={{
-                            fontSize: 16,
-                            fontWeight: 750,
-                            color: "#111827",
-                        }}
-                    >
-                        Rendimiento
-                    </div>
-                    <div
-                        style={{
-                            fontSize: 12.5,
-                            color: "#94a3b8",
-                            marginTop: 3,
-                        }}
-                    >
-                        {data.length > 0
-                            ? `${metric === "ingresos" ? "Facturaste" : "Hiciste"} ${fmtValue(total)}${metric === "ingresos" ? "" : " turnos"} en este período`
-                            : "Evolución reciente de tu negocio"}
-                    </div>
+        <div className="turnits-dashboard-chart">
+            <div className="turnits-dashboard-chart-toolbar">
+                <div className="turnits-dashboard-chart-toolbar-start">
+                    <TurnitsDashboard_CopyAgendaLink accentColor={accentColor} />
                 </div>
-                <div
-                    style={{
-                        display: "flex",
-                        gap: 4,
-                        background: "#f6f8fa",
-                        padding: 3,
-                        borderRadius: 9,
-                    }}
-                >
-                    {[
-                        ["turnos", "Turnos"],
-                        ["ingresos", "Ingresos"],
-                    ].map(([id, label]) => (
+                <div className="turnits-dashboard-chart-range" role="tablist" aria-label="Período de ingresos">
+                    {[["week", "Semana"], ["month", "Mes"], ["year", "Año"]].filter(([id]) => onRangeChange || id === range).map(([id, label]) => (
                         <button
                             key={id}
                             type="button"
-                            onClick={() => setMetric(id as any)}
-                            style={{
-                                border: "none",
-                                borderRadius: 7,
-                                padding: "6px 10px",
-                                background:
-                                    metric === id ? "#fff" : "transparent",
-                                color: metric === id ? accentColor : "#64748b",
-                                fontWeight: 700,
-                                fontSize: 11.5,
-                                boxShadow:
-                                    metric === id
-                                        ? "0 1px 2px rgba(15,23,42,.06)"
-                                        : "none",
-                                cursor: "pointer",
-                            }}
+                            role="tab"
+                            aria-selected={range === id}
+                            onClick={() => { onRangeChange?.(id); setHoveredPoint(null) }}
+                            className={range === id ? "is-active" : ""}
                         >
                             {label}
                         </button>
                     ))}
                 </div>
             </div>
-            {metric === "ingresos" && (
-                <div
-                    style={{
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        marginTop: 8,
-                        gap: 4,
-                    }}
-                >
-                    {["7d", "30d"].map((id) => (
-                        <button
-                            key={id}
-                            type="button"
-                            onClick={() => setRange(id)}
-                            style={{
-                                border: "none",
-                                background:
-                                    range === id
-                                        ? `${accentColor}10`
-                                        : "transparent",
-                                color: range === id ? accentColor : "#94a3b8",
-                                borderRadius: 7,
-                                padding: "5px 8px",
-                                fontSize: 10.5,
-                                fontWeight: 700,
-                                cursor: "pointer",
-                            }}
-                        >
-                            {id === "7d" ? "7 días" : "30 días"}
-                        </button>
-                    ))}
+
+            <section className="turnits-dashboard-revenue-hero" aria-label="Resumen de ingresos">
+                <span className="turnits-dashboard-revenue-label">{revenueLabel}</span>
+                <div className="turnits-dashboard-revenue-hero-value">
+                    <strong className="turnits-dashboard-revenue-value">
+                        {animatedRevenue.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                    </strong>
                 </div>
-            )}
+                {showRevenueTrend && (
+                    <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${revenueTrend.tono}`}>
+                        {revenueTrend.texto}
+                    </span>
+                )}
+            </section>
+
             <div
                 ref={wrapRef}
                 style={{
@@ -341,14 +324,16 @@ function TurnitsDashboard_Chart({
                     width: "100%",
                     minWidth: 0,
                     maxWidth: "100%",
-                    height: data.length > 0 ? h : undefined,
+                    height: hasActivity ? h : undefined,
+                    minHeight: h,
                     overflow: "hidden",
-                    marginTop: 4,
+                    marginTop: 0,
                 }}
             >
-                {data.length > 0 ? (
+                {hasActivity ? (
                     <svg
                         viewBox={`0 0 ${w} ${h}`}
+                        className="turnits-dashboard-chart-plot"
                         preserveAspectRatio="none"
                         width="100%"
                         height={h}
@@ -363,60 +348,99 @@ function TurnitsDashboard_Chart({
                             width: "100%",
                             height: h,
                             maxWidth: "100%",
+                            touchAction: "pan-y",
+                            cursor: hasActivity ? "crosshair" : "default",
                         }}
-                        role="img"
-                        aria-label={`Gráfico de ${metric === "ingresos" ? "ingresos" : "turnos"} por ${metric === "ingresos" ? "día" : "semana"}`}
+                        role="group"
+                        aria-roledescription="gráfico interactivo"
+                        aria-label={hovered
+                            ? `${hovered.detailLabel}: ${fmtValue(hovered.value)}. Usa las flechas para recorrer las fechas.`
+                            : `Ingresos por ${range === "year" ? "mes" : "día"}. Toca o desliza para consultar cada fecha.`}
+                        tabIndex={data.length ? 0 : -1}
+                        onKeyDown={handleChartKeyDown}
+                        onPointerDown={(event) => {
+                            selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())
+                            if (event.pointerType === "touch") event.currentTarget.setPointerCapture(event.pointerId)
+                        }}
+                        onPointerMove={(event) => {
+                            if (event.pointerType !== "mouse" || event.buttons > 0) {
+                                selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())
+                            }
+                        }}
+                        onPointerLeave={(event) => {
+                            if (event.pointerType === "mouse") setHoveredPoint(null)
+                        }}
+                        onClick={(event) => selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())}
                     >
-                        {yTicks.map((p) => {
-                            const y = marginTop + usableH * p
-                            const value = max - p * (max - min)
-                            return (
-                                <g key={p}>
-                                    <line
-                                        x1={marginLeft}
-                                        x2={w - marginRight}
-                                        y1={y}
-                                        y2={y}
-                                        stroke="#eef2f5"
-                                        strokeWidth="1"
-                                    />
-                                    <text
-                                        x={marginLeft - 8}
-                                        y={y + fontSize / 3}
-                                        textAnchor="end"
-                                        fontSize={fontSize}
-                                        fill="#94a3b8"
-                                    >
-                                        {fmtValue(value)}
-                                    </text>
-                                </g>
-                            )
-                        })}
-                        <polygon
-                            points={area}
-                            fill={accentColor || "#22c55e"}
-                            fillOpacity={0.08}
+                        <rect
+                            x={marginLeft}
+                            y={marginTop}
+                            width={usableW}
+                            height={usableH}
+                            fill="transparent"
+                            pointerEvents="all"
                         />
-                        <polyline
-                            points={line}
-                            fill="none"
-                            stroke={accentColor}
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
+                        <line
+                            x1={marginLeft}
+                            x2={w - marginRight}
+                            y1={plotBottom}
+                            y2={plotBottom}
+                            stroke="#cfd7cf"
+                            strokeWidth="1"
                         />
+                        {hasActivity && (
+                            [0.25, 0.5, 0.75].map((step) => {
+                                const y = marginTop + usableH * (1 - step)
+                                return <line
+                                    key={`guide-${step}`}
+                                    x1={marginLeft}
+                                    x2={w - marginRight}
+                                    y1={y}
+                                    y2={y}
+                                    stroke="#e7ece7"
+                                    strokeWidth="1"
+                                />
+                            })
+                        )}
+                        {hovered && (
+                            <line
+                                x1={hovered.x}
+                                x2={hovered.x}
+                                y1={marginTop}
+                                y2={plotBottom}
+                                stroke={accentColor || "#1b6b1a"}
+                                strokeWidth="1"
+                                strokeDasharray="3 4"
+                                opacity=".42"
+                                pointerEvents="none"
+                            />
+                        )}
+                        {hasActivity && (
+                            <motion.path
+                                initial={false}
+                                animate={{ d: linePath }}
+                                transition={{ duration: prefersReducedMotion ? 0 : .42, ease: [.22, 1, .36, 1] }}
+                                fill="none"
+                                stroke={accentColor || "#1b6b1a"}
+                                strokeWidth="2.6"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                pointerEvents="none"
+                            />
+                        )}
                         {pts.map((p: any, i: number) => (
                             <g key={i}>
-                                {!isNarrow && (
+                                {hasActivity && (!isNarrow || hoveredPoint === i) && (
                                     <circle
                                         cx={p.x}
                                         cy={p.y}
-                                        r={data.length > 20 ? 2.5 : 3.5}
-                                        fill="#fff"
-                                        stroke={accentColor}
-                                        strokeWidth="1.6"
+                                        r={hoveredPoint === i ? 4.5 : data.length > 20 ? 1.7 : 2.7}
+                                        fill={hoveredPoint === i ? accentColor : "#fff"}
+                                        stroke={accentColor || "#1b6b1a"}
+                                        strokeWidth="1.5"
+                                        pointerEvents="none"
                                     >
-                                        <title>{`${p.label}: ${fmtValue(p.value)}${metric === "ingresos" ? "" : " turnos"}`}</title>
+                                        <title>{`${p.label}: ${fmtValue(p.value)}`}</title>
                                     </circle>
                                 )}
                                 {xLabelIdx.has(i) && (
@@ -434,18 +458,24 @@ function TurnitsDashboard_Chart({
                         ))}
                     </svg>
                 ) : (
+                    <PanelEmptyState>Todavía no hay suficiente actividad para mostrar el gráfico.</PanelEmptyState>
+                )}
+                {hasActivity && hovered && (
                     <div
+                        className="turnits-dashboard-chart-tooltip"
                         style={{
-                            height: 220,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "#94a3b8",
-                            fontSize: 13,
+                            left: `${Math.min(100, Math.max(0, (hovered.x / w) * 100))}%`,
+                            transform: hovered.x / w < 0.25
+                                ? "translateX(0)"
+                                : hovered.x / w > 0.75
+                                  ? "translateX(-100%)"
+                                  : "translateX(-50%)",
+                            top: `${Math.max(0, hovered.y - 52)}px`,
                         }}
+                        aria-live="polite"
                     >
-                        Todavía no hay suficiente actividad para mostrar el
-                        gráfico.
+                        <strong>{fmtValue(hovered.value)}</strong>
+                        <span>{hovered.detailLabel || hovered.label}</span>
                     </div>
                 )}
             </div>
@@ -457,7 +487,6 @@ function TurnitsDashboard_Upcoming({
     stats,
     accentColor,
     onNavigate,
-    ilustracionVacia,
 }: any) {
     const hoy = new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/Argentina/Buenos_Aires",
@@ -469,9 +498,9 @@ function TurnitsDashboard_Upcoming({
         )
         .slice(0, 5)
     return (
-        <div
+        <div className="turnits-dashboard-upcoming"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "18px",
@@ -491,7 +520,7 @@ function TurnitsDashboard_Upcoming({
                         style={{
                             fontSize: 16,
                             fontWeight: 750,
-                            color: "#111827",
+                            color: "var(--turnits-ink)",
                         }}
                     >
                         Próximos turnos
@@ -534,14 +563,14 @@ function TurnitsDashboard_Upcoming({
                                 gap: 10,
                                 alignItems: "center",
                                 padding: "11px 0",
-                                borderTop: i ? "1px solid #f1f5f9" : "none",
+                                borderTop: i ? "1px solid var(--turnits-line)" : "none",
                             }}
                         >
                             <div
                                 style={{
                                     fontSize: 12.5,
                                     fontWeight: 750,
-                                    color: "#111827",
+                                    color: "var(--turnits-ink)",
                                 }}
                             >
                                 {t.hora || "—"}
@@ -579,7 +608,7 @@ function TurnitsDashboard_Upcoming({
                                     style={{
                                         fontSize: 12.5,
                                         fontWeight: 700,
-                                        color: "#111827",
+                                        color: "var(--turnits-ink)",
                                     }}
                                 >
                                     {TurnitsDashboard_money(t.precio_cobrado)}
@@ -613,6 +642,7 @@ function TurnitsDashboard_Upcoming({
                     <div
                         style={{
                             padding: "20px 8px",
+                            minHeight: 290,
                             display: "flex",
                             flexDirection: "column",
                             alignItems: "center",
@@ -621,160 +651,12 @@ function TurnitsDashboard_Upcoming({
                             gap: 10,
                         }}
                     >
-                        {ilustracionVacia && (
-                            <img
-                                src={ilustracionVacia}
-                                alt=""
-                                style={{
-                                    maxWidth: 250,
-                                    maxHeight: 250,
-                                    width: "100%",
-                                    height: "auto",
-                                    objectFit: "contain",
-                                    opacity: 0.9,
-                                }}
-                            />
-                        )}
-                        <span style={{ color: "#94a3b8", fontSize: 12.5 }}>
-                            No tenés turnos para hoy.
-                        </span>
-                    </div>
-                )}
-            </div>
-        </div>
-    )
-}
-
-function TurnitsDashboard_ServicesMostRequested({
-    stats,
-    accentColor,
-    isMobile,
-}: any) {
-    const servicios = stats?.serviciosMasPedidos || []
-    const max = Math.max(
-        ...servicios.map((s: any) => Number(s.cantidad || 0)),
-        1
-    )
-    return (
-        <div
-            style={{
-                background: "#fff",
-                border: "1px solid #e8edf2",
-                borderRadius: 16,
-                padding: 18,
-                boxShadow: "0 1px 2px rgba(15,23,42,.02)",
-            }}
-        >
-            <div
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 10,
-                }}
-            >
-                <div>
-                    <div
-                        style={{
-                            fontSize: 15,
-                            fontWeight: 750,
-                            color: "#111827",
-                        }}
-                    >
-                        Servicios más pedidos
-                    </div>
-                    <div
-                        style={{
-                            fontSize: 11.5,
-                            color: "#94a3b8",
-                            marginTop: 3,
-                        }}
-                    >
-                        Los servicios con más reservas este mes
-                    </div>
-                </div>
-                <div
-                    style={{
-                        fontSize: 10.5,
-                        color: accentColor,
-                        fontWeight: 750,
-                    }}
-                >
-                    Este mes
-                </div>
-            </div>
-            <div
-                style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 11,
-                    marginTop: 15,
-                }}
-            >
-                {servicios.map((s: any) => (
-                    <div key={s.nombre}>
-                        <div
-                            style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: 8,
-                                marginBottom: 5,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    fontSize: 11,
-                                    color: "#475569",
-                                    fontWeight: 700,
-                                    minWidth: 0,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                }}
-                            >
-                                {s.nombre}
-                            </div>
-                            <div
-                                style={{
-                                    fontSize: 10.5,
-                                    color: "#94a3b8",
-                                    fontWeight: 750,
-                                    flexShrink: 0,
-                                }}
-                            >
-                                {s.cantidad} · {s.porcentaje}%
-                            </div>
-                        </div>
-                        <div
-                            style={{
-                                height: 8,
-                                borderRadius: 99,
-                                background: "#eef2f4",
-                                overflow: "hidden",
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: `${Math.max(4, (Number(s.cantidad || 0) / max) * 100)}%`,
-                                    height: "100%",
-                                    borderRadius: 99,
-                                    background: accentColor,
-                                }}
-                            />
-                        </div>
-                    </div>
-                ))}
-                {!servicios.length && (
-                    <div
-                        style={{
-                            padding: "20px 0",
-                            textAlign: "center",
-                            color: "#94a3b8",
-                            fontSize: 11.5,
-                        }}
-                    >
-                        Todavía no hay reservas suficientes para mostrar
-                        servicios pedidos.
+                        <img
+                            src="/assets/framer/2AHO8lTnQ55sjzJjkRiQ8yFTlA.png"
+                            alt=""
+                            style={{ maxWidth: 250, maxHeight: 250, width: "100%", height: "auto", objectFit: "contain" }}
+                        />
+                        <span style={{ color: "#94a3b8", fontSize: 12.5 }}>Aún no hay suficientes datos</span>
                     </div>
                 )}
             </div>
@@ -790,9 +672,9 @@ function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
     )
     const top = dias[0]
     return (
-        <div
+        <div className="turnits-dashboard-business"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: 18,
@@ -801,7 +683,7 @@ function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
         >
             <div>
                 <div
-                    style={{ fontSize: 16, fontWeight: 750, color: "#111827" }}
+                    style={{ fontSize: 16, fontWeight: 750, color: "var(--turnits-ink)" }}
                 >
                     Días con más turnos
                 </div>
@@ -840,7 +722,7 @@ function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
                             style={{
                                 fontSize: 20,
                                 fontWeight: 800,
-                                color: "#111827",
+                                color: "var(--turnits-ink)",
                             }}
                         >
                             {top.nombre}
@@ -914,16 +796,7 @@ function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
                     </div>
                 ))}
                 {!dias.length && (
-                    <div
-                        style={{
-                            padding: "18px 0",
-                            textAlign: "center",
-                            color: "#94a3b8",
-                            fontSize: 11.5,
-                        }}
-                    >
-                        Todavía no hay turnos confirmados para mostrar el ranking.
-                    </div>
+                    <PanelEmptyState>Todavía no hay turnos confirmados para mostrar el ranking.</PanelEmptyState>
                 )}
             </div>
         </div>
@@ -1029,8 +902,8 @@ function TurnitsDashboard_ReferralPromo({
                         maxWidth: 420,
                     }}
                 >
-                    Invitá a otros negocios a Turnits. Cuando tu grupo llega a
-                    25 turnos cada uno, todos ganan 30 días de Básico.
+                    Compartí tu código con otros negocios. Cuando cada uno completa
+                    75 turnos, manuales o reservados, que generen comisión para Turnits, todos ganan 30 días de Básico.
                 </div>
             </div>
             <div style={{ position: "relative" }}>
@@ -1043,14 +916,14 @@ function TurnitsDashboard_ReferralPromo({
                         padding: "0 14px",
                         borderRadius: 9,
                         border: "none",
-                        background: "#fff",
+                        background: "var(--turnits-surface)",
                         color: "#0f3d16",
                         fontSize: 11.5,
                         fontWeight: 750,
                         cursor: "pointer",
                     }}
                 >
-                    Ver mi link de referidos
+                    Ver mi código de referido
                 </button>
             </div>
         </div>
@@ -1070,9 +943,9 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
         if (items.length >= 4) break
     }
     return (
-        <div
+        <div className="turnits-dashboard-clients"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "18px",
@@ -1091,7 +964,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                         style={{
                             fontSize: 16,
                             fontWeight: 750,
-                            color: "#111827",
+                            color: "var(--turnits-ink)",
                         }}
                     >
                         Clientes recientes
@@ -1123,7 +996,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                                     alignItems: "center",
                                     gap: 10,
                                     padding: "10px 0",
-                                    borderTop: i ? "1px solid #f1f5f9" : "none",
+                                    borderTop: i ? "1px solid var(--turnits-line)" : "none",
                                 }}
                             >
                                 <div
@@ -1171,16 +1044,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                         )
                     })
                 ) : (
-                    <div
-                        style={{
-                            padding: "25px 0",
-                            textAlign: "center",
-                            color: "#94a3b8",
-                            fontSize: 12.5,
-                        }}
-                    >
-                        Todavía no hay clientes registrados.
-                    </div>
+                    <PanelEmptyState>Todavía no hay clientes registrados.</PanelEmptyState>
                 )}
             </div>
         </div>
@@ -1263,9 +1127,9 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
     }
 
     return (
-        <div
+        <div className="turnits-dashboard-weekly"
             style={{
-                background: "#fff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf2",
                 borderRadius: 16,
                 padding: "16px 18px 18px",
@@ -1300,7 +1164,7 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
                 style={{
                     display: "inline-flex",
                     gap: 4,
-                    background: "#f6f8fa",
+                    background: "var(--turnits-surface-subtle)",
                     padding: 3,
                     borderRadius: 9,
                 }}
@@ -1369,7 +1233,7 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
                                 key={m.label}
                                 style={{
                                     padding: "12px 14px",
-                                    background: "#f8fafb",
+                                    background: "var(--turnits-surface-subtle)",
                                     borderRadius: 11,
                                     minWidth: 0,
                                 }}
@@ -1435,7 +1299,7 @@ function TurnitsDashboard_WeeklySummary({ stats, accentColor }: any) {
                                         style={{
                                             fontSize: 12.5,
                                             fontWeight: 780,
-                                            color: "#111827",
+                                            color: "var(--turnits-ink)",
                                             textAlign: "right",
                                             fontVariantNumeric: "tabular-nums",
                                         }}
@@ -1501,8 +1365,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
         if (false) {
             setData({
                 codigo: "K7M2QX9P",
-                link: "https://turnits.com/register?ref=K7M2QX9P",
-                reglas: { grupo: 3, turnos_min: 10, dias_premio: 30 },
+                reglas: { grupo: 3, turnos_min: 75, dias_premio: 30 },
                 como_invitado: {
                     completo: false,
                     faltan_invitados: 1,
@@ -1565,7 +1428,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
         setTimeout(() => setCopiado(""), 1600)
     }
 
-    const reglas = data?.reglas || { grupo: 3, turnos_min: 10, dias_premio: 30 }
+    const reglas = data?.reglas || { grupo: 3, turnos_min: 75, dias_premio: 30 }
 
     const renderGrupo = (titulo: string, g: any) => (
         <div
@@ -1573,7 +1436,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                 marginTop: 10,
                 padding: 11,
                 borderRadius: 10,
-                background: "#ffffff",
+                background: "var(--turnits-surface)",
                 border: "1px solid #e8edf0",
             }}
         >
@@ -1589,7 +1452,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                     style={{
                         fontSize: 11.5,
                         fontWeight: 750,
-                        color: "#111827",
+                        color: "var(--turnits-ink)",
                     }}
                 >
                     {titulo}
@@ -1757,7 +1620,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                         style={{
                             fontSize: 13,
                             fontWeight: 750,
-                            color: "#111827",
+                            color: "var(--turnits-ink)",
                         }}
                     >
                         Programa de referidos
@@ -1783,7 +1646,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                 }}
             >
                 Cuando los {reglas.grupo} negocios de un grupo llegan a{" "}
-                {reglas.turnos_min} turnos, cada uno gana {reglas.dias_premio}{" "}
+                {reglas.turnos_min} turnos completados, manuales o reservados, que generen comisión para Turnits, cada uno gana {reglas.dias_premio}{" "}
                 días de Básico.
             </div>
 
@@ -1804,7 +1667,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                             marginTop: 12,
                             padding: "9px 11px",
                             borderRadius: 10,
-                            background: "#ffffff",
+                            background: "var(--turnits-surface)",
                             border: `1px dashed ${accentColor}55`,
                             display: "flex",
                             alignItems: "center",
@@ -1819,7 +1682,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                 fontSize: 14,
                                 fontWeight: 800,
                                 letterSpacing: 1.5,
-                                color: "#111827",
+                                color: "var(--turnits-ink)",
                                 fontFamily: "monospace",
                             }}
                         >
@@ -1827,8 +1690,10 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                         </span>
                     </div>
                     <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                        {botonCopiar(data.link, "link", "Copiar link")}
+                        {botonCopiar(data.codigo, "codigo", "Copiar código")}
                     </div>
+
+                    <p style={{ fontSize: 11, color: "#64748b" }}>Tus invitados pueden ingresarlo al final del registro de su negocio.</p>
 
                     {data.resumen?.registrados > 0 && (
                         <div
@@ -1836,7 +1701,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                 marginTop: 10,
                                 padding: "9px 11px",
                                 borderRadius: 10,
-                                background: "#ffffff",
+                                background: "var(--turnits-surface)",
                                 border: "1px solid #e8edf0",
                                 display: "flex",
                                 justifyContent: "space-around",
@@ -1856,7 +1721,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                         style={{
                                             fontSize: 16,
                                             fontWeight: 800,
-                                            color: "#111827",
+                                            color: "var(--turnits-ink)",
                                         }}
                                     >
                                         {n}
@@ -1893,7 +1758,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                 }}
                             >
                                 Todavía no se registró nadie con tu código.
-                                Compartí tu link para armar tu primer grupo.
+                                Compartí tu código para armar tu primer grupo.
                             </div>
                         )}
                 </>
@@ -2023,11 +1888,11 @@ function TurnitsDashboard_Achievements({
             style={{
                 padding: 15,
                 borderRadius: 13,
-                background: "#f8fafb",
+                background: "var(--turnits-surface-subtle)",
                 border: "1px solid #eef2f4",
             }}
         >
-            <div style={{ fontSize: 13, fontWeight: 750, color: "#111827" }}>
+            <div style={{ fontSize: 13, fontWeight: 750, color: "var(--turnits-ink)" }}>
                 Tus logros
             </div>
             <div
@@ -2175,13 +2040,14 @@ function TurnitsDashboardSidePanel({
     // más abajo — antes este panel repetía su propio fetch de
     // settings + equipo + resumen, calculado por separado del widget
     // de Inicio.
-    if (!panel) return null
+    const sidePanel = React.useRef<HTMLElement>(null)
+    useOverlayScrollLock(Boolean(panel), sidePanel)
     const isPremiumPanel = panel === "basico"
     const width = isMobile ? "100%" : 430
 
     return (
         <AnimatePresence>
-            <motion.div
+            {panel && <motion.div
                 key="turnits-side-overlay"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -2195,9 +2061,10 @@ function TurnitsDashboardSidePanel({
                     backdropFilter: "blur(2px)",
                     WebkitBackdropFilter: "blur(2px)",
                 }}
-            />
-            <motion.aside
+            />}
+            {panel && <motion.aside
                 key="turnits-side-panel"
+                ref={sidePanel}
                 initial={{ x: "100%" }}
                 animate={{ x: 0 }}
                 exit={{ x: "100%" }}
@@ -2211,7 +2078,7 @@ function TurnitsDashboardSidePanel({
                     zIndex: 1001,
                     width,
                     maxWidth: "100vw",
-                    background: "#fff",
+                    background: "var(--turnits-surface)",
                     borderLeft: "1px solid #e7ecef",
                     boxShadow: "-20px 0 50px rgba(15,23,42,.12)",
                     display: "flex",
@@ -2246,7 +2113,7 @@ function TurnitsDashboardSidePanel({
                             style={{
                                 fontSize: 21,
                                 fontWeight: 780,
-                                color: "#111827",
+                                color: "var(--turnits-ink)",
                                 marginTop: 4,
                             }}
                         >
@@ -2267,23 +2134,7 @@ function TurnitsDashboardSidePanel({
                                 : "Acciones de crecimiento y retención sin llenar tu dashboard de tarjetas."}
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Cerrar"
-                        style={{
-                            width: 32,
-                            height: 32,
-                            borderRadius: 10,
-                            border: "1px solid #e7ecef",
-                            background: "#f8fafb",
-                            color: "#64748b",
-                            cursor: "pointer",
-                            fontSize: 18,
-                        }}
-                    >
-                        ×
-                    </button>
+                    <BackButton onClick={onClose} aria-label="Cerrar" />
                 </div>
                 <div
                     data-lenis-prevent="true"
@@ -2317,7 +2168,7 @@ function TurnitsDashboardSidePanel({
                                         style={{
                                             fontSize: 13,
                                             fontWeight: 750,
-                                            color: "#111827",
+                                            color: "var(--turnits-ink)",
                                         }}
                                     >
                                         Estado de tu plan
@@ -2370,7 +2221,7 @@ function TurnitsDashboardSidePanel({
                                     style={{
                                         fontSize: 15,
                                         fontWeight: 760,
-                                        color: "#111827",
+                                        color: "var(--turnits-ink)",
                                     }}
                                 >
                                     Un panel que crece con tu negocio
@@ -2398,7 +2249,7 @@ function TurnitsDashboardSidePanel({
                         </>
                     )}
                 </div>
-            </motion.aside>
+            </motion.aside>}
         </AnimatePresence>
     )
 }
@@ -2410,6 +2261,7 @@ function TurnitsDashboard_Fetch({
     isMobile,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2428,6 +2280,7 @@ function TurnitsDashboard_Fetch({
     const [stats, setStats] = React.useState<any>(null)
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
+    const [intento, setIntento] = React.useState(0)
 
     React.useEffect(() => {
         if (false) {
@@ -2468,12 +2321,14 @@ function TurnitsDashboard_Fetch({
             setLoading(false)
             return
         }
-        let timer: any = null
-        let interval: any = null
+        let timer: ReturnType<typeof setTimeout> | undefined
+        let request: AbortController | null = null
+        let pendingRefresh = false
         let cancelled = false
         let tries = 0
         const api = String(baseUrl).replace(/\/+$/, "")
         const load = async () => {
+            if (cancelled || request) return
             const slug = TurnitsDashboard_getSlug()
             const token = TurnitsDashboard_getToken()
             if (!slug || !token) {
@@ -2487,52 +2342,71 @@ function TurnitsDashboard_Fetch({
                 }
                 return
             }
+            clearTimeout(timer)
+            const controller = new AbortController()
+            request = controller
+            const deadline = setTimeout(() => controller.abort(), 12_000)
             try {
                 const res = await fetch(`${api}/admin-stats/${slug}`, {
                     headers: { Authorization: `Bearer ${token}` },
                     cache: "no-cache",
+                    signal: controller.signal,
                 })
                 if (res.status === 401)
                     throw new Error("Sesión expirada. Volvé a iniciar sesión.")
-                if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                if (!res.ok) throw new Error("El servidor no pudo responder. Probá de nuevo.")
                 const data = await res.json()
                 if (!data || data.turnosMes === undefined)
                     throw new Error("Respuesta inesperada del servidor.")
-                if (cancelled) return
+                if (cancelled || pendingRefresh) return
                 setStats(data)
                 setError("")
                 setLoading(false)
                 onData?.(data)
             } catch (e: any) {
                 if (cancelled) return
-                setError(e?.message || "Error de conexión.")
+                setError(controller.signal.aborted ? "La consulta tardó demasiado." : e?.message || "Error de conexión.")
                 setLoading(false)
+            } finally {
+                clearTimeout(deadline)
+                request = null
+                if (pendingRefresh && !cancelled) {
+                    pendingRefresh = false
+                    void load()
+                }
             }
         }
         load()
-        interval = setInterval(load, 30000)
+        const interval = setInterval(load, 30000)
         const refresh = () => {
-            if (document.visibilityState !== "hidden") load()
+            if (document.visibilityState === "hidden") return
+            if (request) pendingRefresh = true
+            else void load()
         }
         window.addEventListener("turno_cancelado", refresh)
         window.addEventListener("turno_actualizado", refresh)
         window.addEventListener("pageshow", refresh)
-        window.addEventListener("focus", refresh)
+
         document.addEventListener("visibilitychange", refresh)
         return () => {
             cancelled = true
-            if (timer) clearTimeout(timer)
-            if (interval) clearInterval(interval)
+            request?.abort()
+            clearTimeout(timer)
+            clearInterval(interval)
             window.removeEventListener("turno_cancelado", refresh)
             window.removeEventListener("turno_actualizado", refresh)
             window.removeEventListener("pageshow", refresh)
-            window.removeEventListener("focus", refresh)
+
             document.removeEventListener("visibilitychange", refresh)
         }
-    }, [baseUrl])
+    }, [baseUrl, intento])
+    if (!stats && error) return <TurnitsDashboard_Error error={error} onRetry={() => {
+        setError("")
+        setLoading(true)
+        setIntento(value => value + 1)
+    }} />
     if (loading || !stats)
         return <TurnitsDashboard_Loading accentColor={accentColor} />
-    if (error) return <TurnitsDashboard_Error error={error} />
     return (
         <TurnitsDashboard_Content
             stats={stats}
@@ -2541,6 +2415,7 @@ function TurnitsDashboard_Fetch({
             isMobile={isMobile}
             onOpenPanel={onOpenPanel}
             onNavigate={onNavigate}
+            pendientes={pendientes}
             referidosPromoBg={referidosPromoBg}
             referidosPromoBgDesde={referidosPromoBgDesde}
             referidosPromoBgHasta={referidosPromoBgHasta}
@@ -2562,7 +2437,7 @@ function TurnitsDashboard_Fetch({
 
 function TurnitsDashboard_Loading({ accentColor }: any) { return <LoadingRunner card label="Cargando inicio…" /> }
 
-function TurnitsDashboard_Error({ error }: any) {
+function TurnitsDashboard_Error({ error, onRetry }: { error: string; onRetry: () => void }) {
     return (
         <div
             style={{
@@ -2575,14 +2450,17 @@ function TurnitsDashboard_Error({ error }: any) {
             }}
         >
             <div>
-                <div
-                    style={{ fontSize: 16, fontWeight: 750, color: "#111827" }}
+                <div role="alert"
+                    style={{ fontSize: 16, fontWeight: 750, color: "var(--turnits-ink)" }}
                 >
                     No pudimos cargar el resumen
                 </div>
                 <div style={{ marginTop: 6, fontSize: 12.5, color: "#64748b" }}>
                     {error}
                 </div>
+                <button type="button" className="app-button" onClick={onRetry} style={{ marginTop: 16 }}>
+                    Reintentar
+                </button>
             </div>
         </div>
     )
@@ -2594,7 +2472,7 @@ function TurnitsDashboard_CopyAgendaLink({ accentColor }: any) {
         if (copiado) return
         const slug = QrPanel_slug()
         if (!slug) return
-        const url = `${appConfig.siteUrl}/agenda/${slug}`
+        const url = `${appConfig.siteUrl}/${encodeURIComponent(slug)}`
         try {
             await navigator.clipboard.writeText(url)
         } catch {
@@ -2611,15 +2489,11 @@ function TurnitsDashboard_CopyAgendaLink({ accentColor }: any) {
         setTimeout(() => setCopiado(false), 2000)
     }
     return (
-        <div
+        <button
+            type="button"
+            className="turnits-dashboard-copy-link"
             onClick={handleCopy}
-            style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                cursor: "pointer",
-                userSelect: "none",
-            }}
+            aria-label={copiado ? "Enlace copiado" : "Copiar link de tu agenda"}
         >
             <MercadoPagoConexion_LinkIcon size={14} />
             <div
@@ -2669,7 +2543,7 @@ function TurnitsDashboard_CopyAgendaLink({ accentColor }: any) {
                     ¡Copiado!
                 </span>
             </div>
-        </div>
+        </button>
     )
 }
 
@@ -2679,6 +2553,7 @@ function TurnitsDashboard_Content({
     isMobile,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2694,30 +2569,32 @@ function TurnitsDashboard_Content({
     logroFacturacion,
     ilustracionProximosTurnosVacio,
     ilustracionRendimientoVacio,
+    employee = false,
 }: any) {
     const branch = useBranchAdmin()
+    const [range, setRange] = React.useState<"week" | "month" | "year">("month")
     const turnos = Number(stats?.turnosMes || 0)
     const prevTurnos = Number(stats?.turnosMesAnterior || 0)
     const ingresos = Number(stats?.ventas?.volumenMes || 0)
     const nuevos = Number(stats?.clientesNuevos || 0)
-    const comparativaMes = stats?.comparativas?.mes
-    const tramoActual = comparativaMes?.actual
-    const tramoAnterior = comparativaMes?.anterior
-    const turnosActuales = Number(tramoActual?.turnos ?? turnos)
-    const turnosAnteriores = Number(tramoAnterior?.turnos ?? prevTurnos)
-    const ingresosActuales = Number(tramoActual?.ingresos ?? ingresos)
+    const comparativa = stats?.comparativas?.[range === "week" ? "semana" : range === "year" ? "anio" : "mes"]
+    const tramoActual = comparativa?.actual
+    const tramoAnterior = comparativa?.anterior
+    const turnosActuales = Number(tramoActual?.turnos ?? (range === "month" ? turnos : 0))
+    const turnosAnteriores = Number(tramoAnterior?.turnos ?? (range === "month" ? prevTurnos : 0))
+    const ingresosActuales = Number(tramoActual?.ingresos ?? (range === "month" ? ingresos : 0))
     const ingresosAnteriores =
         tramoAnterior?.ingresos == null ? null : Number(tramoAnterior.ingresos)
-    const clientesActuales = Number(tramoActual?.clientes_nuevos ?? nuevos)
+    const clientesActuales = Number(tramoActual?.clientes_nuevos ?? (range === "month" ? nuevos : 0))
     const clientesAnteriores = Number(
-        tramoAnterior?.clientes_nuevos ?? stats?.clientesNuevosMesAnterior ?? 0
+        tramoAnterior?.clientes_nuevos ?? (range === "month" ? stats?.clientesNuevosMesAnterior : 0) ?? 0
     )
-    const ticketActual =
-        turnosActuales > 0 ? ingresosActuales / turnosActuales : 0
+    const ticketActual = employee ? (turnosActuales > 0 ? ingresosActuales / turnosActuales : 0) : tramoActual?.ticket ?? null
     const ticketAnterior =
-        ingresosAnteriores != null && turnosAnteriores > 0
+        !employee ? tramoAnterior?.ticket ?? null : ingresosAnteriores != null && turnosAnteriores > 0
             ? ingresosAnteriores / turnosAnteriores
             : null
+    const servicioTop = tramoActual?.serviciosMasPedidos?.[0] || (range === "month" ? stats?.serviciosMasPedidos?.[0] : null) || null
     const metricCardMobile: React.CSSProperties | undefined = isMobile
         ? {
               flex: "0 0 auto",
@@ -2727,7 +2604,7 @@ function TurnitsDashboard_Content({
           }
         : undefined
     return (
-        <div
+        <div className="turnits-home-dashboard"
             style={{
                 display: "flex",
                 flexDirection: "column",
@@ -2738,65 +2615,19 @@ function TurnitsDashboard_Content({
                 margin: "0 auto",
             }}
         >
-            <div
-                style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-end",
-                    gap: 16,
-                    flexWrap: "wrap",
-                }}
-            >
-                <div>
-                    <div
-                        style={{
-                            fontSize: 12.5,
-                            color: "#64748b",
-                            fontWeight: 600,
-                        }}
-                    >
-                        Resumen del negocio
-                    </div>
-                    <h1
-                        style={{
-                            margin: "4px 0 0",
-                            fontSize: isMobile ? 25 : 30,
-                            lineHeight: 1.08,
-                            letterSpacing: "-1.2px",
-                            fontWeight: 780,
-                            color: "#111827",
-                        }}
-                    >
-                        Balance
-                    </h1>
-                    <div
-                        style={{
-                            marginTop: 6,
-                            fontSize: 12.5,
-                            color: "#94a3b8",
-                        }}
-                    >
-                        Actividad reciente y métricas importantes para tomar
-                        decisiones.
-                    </div>
-                </div>
-                <div
-                    style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 7,
-                        flexWrap: "wrap",
-                    }}
-                >
-                    <TurnitsDashboard_CopyAgendaLink
-                        accentColor={accentColor}
-                    />
-                </div>
-            </div>
-
             <style>{`.tn-hscroll{scrollbar-width:none;-ms-overflow-style:none}.tn-hscroll::-webkit-scrollbar{display:none}`}</style>
+            <div className="turnits-dashboard-revenue-overview">
+                <TurnitsDashboard_Chart
+                    stats={stats}
+                    accentColor={accentColor}
+                    monthRevenue={ingresosActuales}
+                    range={range}
+                    onRangeChange={employee ? undefined : setRange}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros registrados"}
+                />
+            </div>
             <div
-                className="tn-hscroll"
+                className="tn-hscroll turnits-dashboard-metrics"
                 data-lenis-prevent="true"
                 style={
                     isMobile
@@ -2824,41 +2655,28 @@ function TurnitsDashboard_Content({
             >
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
-                    label="Turnos"
-                    value={turnosActuales}
-                    trend={TurnitsDashboard_percent(
+                    label={range === "week" ? "Turnos de la semana" : range === "year" ? "Turnos del año" : "Turnos del mes"}
+                    value={comparativa || range === "month" ? turnosActuales : "—"}
+                    trend={!employee && (comparativa || range === "month") ? TurnitsDashboard_percent(
                         turnosActuales,
                         turnosAnteriores
-                    )}
+                    ) : null}
                 />
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
-                    label="Ingresos"
-                    value={TurnitsDashboard_shortMoney(ingresosActuales)}
-                    trend={
-                        ingresosAnteriores == null
-                            ? null
-                            : TurnitsDashboard_percent(
-                                  ingresosActuales,
-                                  ingresosAnteriores
-                              )
-                    }
-                />
-                <TurnitsDashboard_MetricCard
-                    cardStyle={metricCardMobile}
-                    label="Clientes"
-                    value={clientesActuales}
-                    trend={TurnitsDashboard_percent(
+                    label={employee ? "Clientes del mes" : "Clientes nuevos"}
+                    value={comparativa || range === "month" ? clientesActuales : "—"}
+                    trend={!employee && (comparativa || range === "month") ? TurnitsDashboard_percent(
                         clientesActuales,
                         clientesAnteriores
-                    )}
+                    ) : null}
                 />
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
-                    label="Ticket promedio"
-                    value={TurnitsDashboard_shortMoney(ticketActual)}
+                    label={employee ? "Comisión promedio" : "Ticket promedio"}
+                    value={ticketActual != null ? TurnitsDashboard_shortMoney(ticketActual) : "—"}
                     trend={
-                        ticketAnterior == null
+                        ticketActual == null || ticketAnterior == null || (!comparativa && range !== "month")
                             ? null
                             : TurnitsDashboard_percent(
                                   ticketActual,
@@ -2866,35 +2684,48 @@ function TurnitsDashboard_Content({
                               )
                     }
                 />
+                <TurnitsDashboard_MetricCard
+                    cardStyle={metricCardMobile}
+                    label="Servicio top"
+                    value={servicioTop?.nombre || "—"}
+                    valueSize={24}
+                    trend={servicioTop ? {
+                        tono: "sube",
+                        texto: `${Math.round(Number(servicioTop.porcentaje || 0))}% de tus reservas`,
+                    } : null}
+                />
             </div>
 
-            <div
+            <div className="turnits-dashboard-main-grid"
                 style={{
                     display: "grid",
                     gridTemplateColumns: isMobile
                         ? "1fr"
-                        : "minmax(0,1.55fr) minmax(320px,.8fr)",
+                        : "minmax(320px,1fr) minmax(280px,.78fr)",
                     gap: 12,
                 }}
             >
-                <TurnitsDashboard_Chart
-                    stats={stats}
-                    accentColor={accentColor}
-                />
-                <TurnitsDashboard_Upcoming
-                    stats={stats}
-                    accentColor={accentColor}
-                    onNavigate={onNavigate}
-                    ilustracionVacia={ilustracionProximosTurnosVacio}
-                />
+                <div className="inicio-proximos-columna">
+                    {pendientes}
+                    <TurnitsDashboard_Upcoming
+                        stats={stats}
+                        accentColor={accentColor}
+                        onNavigate={onNavigate}
+                        ilustracionVacia={ilustracionProximosTurnosVacio}
+                    />
+                </div>
+                <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
             </div>
 
-            <div
+            {!employee && <>
+            <div className="turnits-dashboard-data-grid"
                 style={{
                     display: "grid",
                     gridTemplateColumns: isMobile
                         ? "1fr"
-                        : branch ? "repeat(2,minmax(0,1fr))" : "minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr)",
+                        : branch
+                          ? "1fr"
+                          : "repeat(2,minmax(0,1fr))",
                     gap: 12,
                 }}
             >
@@ -2910,10 +2741,9 @@ function TurnitsDashboard_Content({
                     colorHasta={referidosPromoBgHasta}
                     onOpenPanel={onOpenPanel}
                 /></OwnerOnly>
-                <TurnitsDashboard_RecentClients stats={stats} />
             </div>
 
-            <div
+            <div className="turnits-dashboard-extra-grid"
                 style={{
                     display: "grid",
                     gridTemplateColumns: isMobile
@@ -2948,11 +2778,7 @@ function TurnitsDashboard_Content({
                 accentColor={accentColor}
             />
 
-            <TurnitsDashboard_ServicesMostRequested
-                stats={stats}
-                accentColor={accentColor}
-                isMobile={isMobile}
-            />
+            </>}
         </div>
     )
 }
@@ -2964,6 +2790,7 @@ function SeccionInicio({
     iconos,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2986,6 +2813,7 @@ function SeccionInicio({
             isMobile={isMobile}
             onOpenPanel={onOpenPanel}
             onNavigate={onNavigate}
+            pendientes={pendientes}
             referidosPromoBg={referidosPromoBg}
             referidosPromoBgDesde={referidosPromoBgDesde}
             referidosPromoBgHasta={referidosPromoBgHasta}
@@ -3004,4 +2832,4 @@ function SeccionInicio({
     )
 }
 
-export { TurnitsDashboard_MetricCard, TurnitsDashboard_Sparkline, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming, TurnitsDashboard_ServicesMostRequested, TurnitsDashboard_BusinessMetrics, TurnitsDashboard_ReferralPromo, TurnitsDashboard_RecentClients, TurnitsDashboard_WeeklySummary, TurnitsDashboard_ReferralCard, TurnitsDashboard_Achievements, TurnitsDashboardSidePanel, TurnitsDashboard_Fetch, TurnitsDashboard_Loading, TurnitsDashboard_Error, TurnitsDashboard_CopyAgendaLink, TurnitsDashboard_Content, SeccionInicio }
+export { TurnitsDashboard_MetricCard, TurnitsDashboard_Sparkline, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming, TurnitsDashboard_BusinessMetrics, TurnitsDashboard_ReferralPromo, TurnitsDashboard_RecentClients, TurnitsDashboard_WeeklySummary, TurnitsDashboard_ReferralCard, TurnitsDashboard_Achievements, TurnitsDashboardSidePanel, TurnitsDashboard_Fetch, TurnitsDashboard_Loading, TurnitsDashboard_Error, TurnitsDashboard_CopyAgendaLink, TurnitsDashboard_Content, SeccionInicio }

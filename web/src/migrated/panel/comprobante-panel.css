@@ -1,0 +1,16 @@
+.panel-comprobante { margin-block: 12px; min-width: 0; }
+.panel-comprobante > summary {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+    list-style: none; padding: 8px 12px; border: 1px solid var(--turnits-line, #dce8da);
+    border-radius: 11px; background: var(--turnits-surface, #fff); color: var(--turnits-ink, #244629);
+    font: inherit; font-size: 13px; font-weight: 650; text-align: left; cursor: pointer;
+}
+.panel-comprobante > summary::-webkit-details-marker { display: none; }
+.panel-comprobante > summary::marker { content: ""; }
+.panel-comprobante > summary:hover, .panel-comprobante[open] > summary {
+    border-color: #82a984; background: var(--turnits-card-soft, #f0f7ee);
+}
+.panel-comprobante > summary:focus-visible { outline: 2px solid #41824a; outline-offset: 2px; }
+.panel-comprobante-icono { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #e6f2e4; }
+.panel-comprobante[open] > summary > svg { transform: rotate(180deg); }
+.panel-comprobante-contenido { margin-top: 8px; min-width: 0; }

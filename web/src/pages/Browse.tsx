@@ -1,4 +1,7 @@
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { OverlayFade } from "../components/OverlayFade"
 import * as React from "react";
+import { PASSWORD_MIN_LENGTH } from "../shared/password-policy.js";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { appConfig } from "../config";
 import { useStartupLoading } from "../components/BrandPreloader";
@@ -12,8 +15,9 @@ import { recommendServices } from "../shared/recommendations.js";
 import { messagePreview } from "../shared/consultations.js";
 import BrowseFlame from "./BrowseFlame";
 import { ChatIcon } from "../components/ChatChrome";
-import LoadingRunner from "../components/LoadingRunner";
+import LoadingRunner, { InlineLoading } from "../components/LoadingRunner";
 import "./Browse.css";
+import "../migrated/panel/design-refresh.css";
 
 type View = "inicio" | "ofertas" | "agenda" | "buscar" | "mensajes" | "coins" | "perfil";
 const NAV_LABELS = {
@@ -203,9 +207,9 @@ function Card({ item, location, onReserve, kind = "servicio" }: any) {
         <Avatar name={n?.nombre} src={n?.foto_perfil_url} />
         <Link
           className="browse-card-profile"
-          to={`/perfil/${encodeURIComponent(s.slug)}`}
+          to={`/${encodeURIComponent(s.slug)}`}
         >
-          Ver Perfil
+          Ver negocio
         </Link>
         {kind === "offer" && (
           <span className="browse-card-fire">
@@ -284,30 +288,37 @@ function Card({ item, location, onReserve, kind = "servicio" }: any) {
     </article>
   );
 }
-function Modal({ title, children, onClose, busy = false }: any) {
+function Modal({ title, children, onClose, busy = false, sidePanel = false }: any) {
+  const reduceMotion = useReducedMotion();
+  const slide = sidePanel && !reduceMotion;
   const heading = React.useId(),
     ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    ref.current?.focus();
+    const dialog = ref.current;
+    (dialog?.querySelector<HTMLElement>("[data-initial-focus]") || dialog)?.focus();
     return () => {
       document.body.style.overflow = old;
       previous?.focus();
     };
   }, []);
   return (
-    <div
-      className="browse-overlay"
+    <OverlayFade
+      className={sidePanel ? "browse-overlay browse-overlay-side" : "browse-overlay"}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div
+      <motion.div
+        initial={slide ? { x: "100%" } : false}
+        animate={slide ? { x: 0 } : undefined}
+        exit={slide ? { x: "100%" } : undefined}
+        transition={{ duration: .24, ease: "easeInOut" }}
         ref={ref}
         tabIndex={-1}
-        className="browse-dialog"
+        className={sidePanel ? "browse-dialog browse-side-panel" : "browse-dialog"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={heading}
@@ -344,8 +355,8 @@ function Modal({ title, children, onClose, busy = false }: any) {
         </button>
         <h2 id={heading}>{title}</h2>
         {children}
-      </div>
-    </div>
+      </motion.div>
+    </OverlayFade>
   );
 }
 
@@ -691,7 +702,7 @@ function BrowseContent() {
     </label>
   );
   const status = loading ? (
-    <LoadingRunner variant="waiting" label="Cargando tu espacio" />
+    <LoadingRunner label="Cargando tu espacio" />
   ) : error ? (
     <div className="browse-empty" role="alert">
       {error}
@@ -809,8 +820,8 @@ function BrowseContent() {
                         {recentService.nombre}
                       </span>
                       <div>
-                        ¿Cómo te fue en {recentService.negocio.nombre}?
-                        <p><Link to={`/perfil/${encodeURIComponent(recentService.slug)}#perfil-reviews`}>Dejá tu reseña</Link></p>
+                        Volvé a visitar {recentService.negocio.nombre}
+                        <p><Link to={`/${encodeURIComponent(recentService.slug)}`}>Ver negocio</Link></p>
                       </div>
                     </article>
                   ) : (
@@ -927,11 +938,11 @@ function BrowseContent() {
                 <section className="browse-favorites" aria-labelledby="browse-favorites-title">
                   <h2 id="browse-favorites-title">Tus negocios favoritos</h2>
                   <p>Solo vos podés ver tu lista.</p>
-                  {favorites.loading ? <p role="status">Cargando favoritos…</p> : favorites.error ? <p role="alert">{favorites.error} <button type="button" onClick={favorites.retry}>Reintentar</button></p> : (
+                  {favorites.loading ? <InlineLoading label="Cargando favoritos…" /> : favorites.error ? <p role="alert">{favorites.error} <button type="button" onClick={favorites.retry}>Reintentar</button></p> : (
                     <div className="browse-favorite-businesses">{favorites.favorites.map((slug: string) => {
                       const business = catalog.negocios.find((item: any) => item.slug === slug);
                       const name = business?.nombre || slug;
-                      return <article key={slug}><Avatar name={name} src={business?.foto_perfil_url} /><Link to={`/perfil/${encodeURIComponent(slug)}`}>{name}</Link><FavoriteButton slug={slug} name={name} /></article>;
+                      return <article key={slug}><Avatar name={name} src={business?.foto_perfil_url} /><Link to={`/${encodeURIComponent(slug)}`}>{name}</Link><FavoriteButton slug={slug} name={name} /></article>;
                     })}</div>
                   )}
                   {!favorites.loading && !favorites.error && !favorites.favorites.length && <p>Guardá los negocios que te gustan tocando el corazón.</p>}
@@ -1032,7 +1043,7 @@ function BrowseContent() {
                   ¡Aprovechalos antes de que alguien más los reserve!
                 </p>
                 {offerError && <p role="alert">{offerError}</p>}
-                {offerLoading && !offers.length && <LoadingRunner variant="waiting" label="Cargando ofertas" />}
+                {offerLoading && !offers.length && <LoadingRunner label="Cargando ofertas" />}
                 <div className="browse-card-grid">
                   {nearbyOffers.map((o: any) => {
                     const s = catalog.servicios.find(
@@ -1059,7 +1070,7 @@ function BrowseContent() {
                 {!offerLoading && !offerError && !offers.length && (
                   <Empty>
                     No hay ofertas activas ahora. Los descuentos aparecen en la
-                    última hora antes del cierre de reservas de cada horario.
+                    media hora anterior al cierre de reservas de cada horario.
                   </Empty>
                 )}
               </>
@@ -1148,7 +1159,7 @@ function BrowseContent() {
                   onDetails={(t: any) =>
                     act(async () => {
                       const d = await api("/browse/turnos/" + t.id);
-                      open({ type: "appointment", item: d.turno });
+                      open({ type: "appointment", item: d.turno, items: d.turnos });
                     })
                   }
                   onExplore={() => changeView("buscar")}
@@ -1165,7 +1176,7 @@ function BrowseContent() {
                           onClick={() =>
                             act(async () => {
                               const d = await api("/browse/turnos/" + t.id);
-                              open({ type: "appointment", item: d.turno });
+                              open({ type: "appointment", item: d.turno, items: d.turnos });
                             })
                           }
                         >
@@ -1223,43 +1234,28 @@ function BrowseContent() {
                   </div>
                 </section>
                 <div className="browse-profile-settings">
-                  <label>
-                    Correo electrónico
-                    <input value={me?.perfil?.email || ""} readOnly />
-                  </label>
-                  <label>
-                    Teléfono
-                    <input
-                      value={"+" + (me?.perfil?.telefono || "")}
-                      readOnly
-                    />
-                  </label>
-                  <button
-                    className="browse-profile-action"
-                    onClick={() => {
-                      open({ type: "profile" });
-                      setForm({
-                        ...me.perfil,
-                        telefono: "+" + me.perfil.telefono,
-                      });
-                    }}
-                  >
-                    Editar mis datos
-                    <BrowseIcon name="perfil" />
-                  </button>
+                  {[
+                    { field: "name", label: "Nombre y apellido", value: [me?.perfil?.nombre_persona, me?.perfil?.apellido].filter(Boolean).join(" ") },
+                    { field: "phone", label: "Teléfono", value: me?.perfil?.telefono ? "+" + me.perfil.telefono : "" },
+                    { field: "email", label: "Correo electrónico", value: me?.perfil?.email },
+                  ].map(({ field, label, value }) => (
+                    <button key={field} type="button" className="browse-profile-action browse-profile-field"
+                      aria-label={`Editar ${label.toLowerCase()}`}
+                      onClick={() => {
+                        if (field === "email") { open({ type: "email" }); return; }
+                        open({ type: "profile", field });
+                        setForm({ ...me.perfil, telefono: me.perfil.telefono ? "+" + me.perfil.telefono : "" });
+                      }}>
+                      <span><strong>{label}</strong><small>{value || "Sin completar"}</small></span>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m14 5 5 5M4 20l4-.8L20 7l-3-3L5 16l-1 4Z" /></svg>
+                    </button>
+                  ))}
                   <button
                     className="browse-profile-action"
                     onClick={() => open({ type: "password" })}
                   >
                     Cambiar contraseña
                     <BrowseIcon name="candado" />
-                  </button>
-                  <button
-                    className="browse-profile-action"
-                    onClick={() => open({ type: "email" })}
-                  >
-                    Cambiar correo electrónico
-                    <BrowseIcon name="correo" />
                   </button>
                   <button
                     className="browse-profile-action danger"
@@ -1299,15 +1295,17 @@ function BrowseContent() {
           <button type="button" className="browse-message-notice-close" aria-label="Cerrar notificación" onClick={() => setMessageNotice(null)}><ChatIcon name="close" size={16} /></button>
         </div>}
       </>}
-      {modal && (
+      <AnimatePresence mode="wait">{modal && (
         <Modal
+          key={modal.type + (modal.field || "")}
+          sidePanel={["appointment", "profile", "password", "email", "delete"].includes(modal.type)}
           title={
             {
               offer: "Reservá esta oferta",
               pay: "Completá tu reserva",
               reward: "Canjeá tus T-Coins",
               appointment: "Detalle del turno",
-              profile: "Editá tus datos",
+              profile: modal.field === "phone" ? "Número de teléfono" : "Nombre y apellido",
               password: "Cambiar contraseña",
               email: "Cambiar correo electrónico",
               delete: "Eliminar mi cuenta",
@@ -1408,14 +1406,14 @@ function BrowseContent() {
               </label>
               <label>
                 Horario
+                {slotLoading && <InlineLoading label="Cargando horarios…" />}
                 <select
+                  disabled={slotLoading}
                   value={form.hora || ""}
                   onChange={(e) => setForm({ ...form, hora: e.target.value })}
                 >
                   <option value="">
-                    {slotLoading
-                      ? "Cargando…"
-                      : slots.length
+                    {slotLoading || slots.length
                         ? "Elegí un horario"
                         : "No hay horarios disponibles"}
                   </option>
@@ -1460,7 +1458,11 @@ function BrowseContent() {
           )}
           {modal.type === "appointment" && (
             <>
-              <BookingReceipt turno={modal.item} />
+              <section className="browse-current-booking">
+                <span>Turno actual</span>
+                <strong>{modal.item.servicio_nombre || "Reserva"}</strong>
+                <p>{dateLabel(modal.item.fecha)} · {String(modal.item.hora || "").slice(0, 5)} hs</p>
+              </section>
               {modal.item.browse_tipo === "offer" &&
                 modal.item.estado === "pendiente" &&
                 Date.parse(modal.item.browse_cierre) > Date.now() && (
@@ -1483,12 +1485,13 @@ function BrowseContent() {
                       <Link className="browse-pill browse-cancel" to={`/reprogramar?${query}&accion=cancelar`}>
                         Cancelar turno
                       </Link>
-                      <Link className="browse-pill browse-reschedule" to={`/reprogramar?${query}`}>
+                      <Link className="browse-pill browse-reschedule" to={`/reprogramar?${query}&accion=reprogramar`}>
                         Reprogramar turno
                       </Link>
                     </div>
                   );
                 })()}
+              <BookingReceipt turno={modal.item} turnos={modal.items} />
             </>
           )}
           {["profile", "password", "email", "delete"].includes(modal.type) && (
@@ -1540,14 +1543,18 @@ function BrowseContent() {
             >
               {modal.type === "profile" ? (
                 <>
-                  {["nombre_persona", "apellido", "telefono"].map((key, i) => (
+                  {(modal.field === "phone" ? ["telefono"] : ["nombre_persona", "apellido"]).map((key, i) => (
                     <label key={key}>
-                      {["Nombre", "Apellido", "Teléfono internacional"][i]}
+                      {{ nombre_persona: "Nombre", apellido: "Apellido", telefono: "Teléfono internacional" }[key]}
                       <input
                         required
+                        data-initial-focus={i === 0 ? "" : undefined}
+                        type={key === "telefono" ? "tel" : "text"}
+                        inputMode={key === "telefono" ? "tel" : undefined}
+                        maxLength={key === "telefono" ? 16 : 80}
                         value={form[key] || ""}
                         onChange={(e) =>
-                          setForm({ ...form, [key]: e.target.value })
+                          setForm({ ...form, [key]: key === "telefono" ? e.target.value.replace(/(?!^\+)\D/g, "") : e.target.value })
                         }
                       />
                     </label>
@@ -1622,7 +1629,7 @@ function BrowseContent() {
                       Nueva contraseña
                       <input
                         required
-                        minLength={12}
+                        minLength={PASSWORD_MIN_LENGTH}
                         type="password"
                         autoComplete="new-password"
                         value={form.nueva || ""}
@@ -1656,7 +1663,7 @@ function BrowseContent() {
             </p>
           )}
         </Modal>
-      )}
+      )}</AnimatePresence>
     </div>
   );
 }

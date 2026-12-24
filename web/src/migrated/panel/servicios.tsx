@@ -1,8 +1,15 @@
+import PanelEmptyState from "../../components/PanelEmptyState"
+import { OverlayFade } from "../../components/OverlayFade"
+import { PromotionDiscountArrow } from "./PromotionDiscountArrow"
+import { CatalogToolbar } from "./CatalogToolbar"
+import { useCatalogTransition } from "./catalog-motion"
+import "./promociones.css"
+import { BackButton } from "../../components/BackButton"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { useBranchAdmin } from "../../components/BranchAdmin"
 import { appConfig } from "../../config"
 import { useQuoteMode } from "../../shared/agenda-mode"
-import ServiceBrowseConfig from "./service-browse-config"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import * as React from "react"
 import {
@@ -17,7 +24,9 @@ import { createPortal } from "react-dom"
 import { ServiciosManager_ImageUploaderProps, ServiciosManager_getSlug, ServiciosManager_getToken, ServiciosManager_cardBase, ServiciosManager_shimmerCSS, ServiciosManager_Extra, ServiciosManager_FORM_EMPTY, ServiciosManager_FormProps, ServiciosManager_FormData, ServiciosManager_PRECIO_MINIMO, ServiciosManager_DURACIONES, ServiciosManager_formatDuracion, ServiciosManager_EXTRA_FORM_EMPTY, ServiciosManager_ExtraFormProps, ServiciosManager_ExtraFormData, ServiciosManager_PRECIO_MINIMO_EXTRA, ServiciosManager_Servicio, ServiciosManager_EmployeeCardStyle, CatalogoProfesional, ServiciosManager_useContainerWidth, TurnitsResolveAccountPlan, ServiciosManager_parseDesc, ServiciosManager_buildDesc, TurnitsLockedStyle } from "./common"
 import { ServiciosManager_PlaceholderIcon } from "./inicio"
 import { TurnitsPlanRequirement } from "./shared"
-import { PROMO_DAYS, promoDaysLabel, promoHasMatchingDate } from "../../shared/promotions.js"
+import { PROMO_DAYS, promoDaysLabel } from "../../shared/promotions.js"
+
+const catalogFilters = [{id:"todos",label:"Todos"},{id:"pausados",label:"Pausados"}] as const
 
 function Turnits_ImageAdjustDialog({
     file,
@@ -154,7 +163,7 @@ function Turnits_ImageAdjustDialog({
     if (typeof document === "undefined") return null
 
     return createPortal(
-        <div
+        <OverlayFade
             style={{
                 position: "fixed",
                 inset: 0,
@@ -319,20 +328,7 @@ function Turnits_ImageAdjustDialog({
                         gap: 8,
                     }}
                 >
-                    <button
-                        type="button"
-                        onClick={onCancel}
-                        style={{
-                            border: "1px solid #e2e8f0",
-                            background: "white",
-                            borderRadius: 10,
-                            padding: "10px 14px",
-                            fontWeight: 650,
-                            color: "#475569",
-                        }}
-                    >
-                        Cancelar
-                    </button>
+                    <BackButton onClick={onCancel} aria-label="Volver" />
                     <button
                         type="button"
                         onClick={apply}
@@ -349,7 +345,7 @@ function Turnits_ImageAdjustDialog({
                     </button>
                 </div>
             </div>
-        </div>,
+        </OverlayFade>,
         document.body
     )
 }
@@ -360,6 +356,8 @@ function ServiciosManager_ImageUploader({
     accentColor,
     apiUrl,
     iconoFormUrl,
+    onUploadingChange,
+    size = 86,
     uploadPath = "/admin/servicios/upload-imagen",
 }: ServiciosManager_ImageUploaderProps) {
     const [uploading, setUploading] = React.useState(false)
@@ -386,6 +384,7 @@ function ServiciosManager_ImageUploader({
             return
         }
 
+        onUploadingChange?.(true)
         setUploading(true)
         setImgError(false)
 
@@ -414,6 +413,7 @@ function ServiciosManager_ImageUploader({
             alert("Error al subir: " + e.message)
         }
         setUploading(false)
+        onUploadingChange?.(false)
     }
 
     const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -443,7 +443,7 @@ function ServiciosManager_ImageUploader({
 
     return (
         <>
-            {cropFile && (
+            <AnimatePresence>{cropFile && (
                 <Turnits_ImageAdjustDialog
                     file={cropFile}
                     aspect={1}
@@ -453,10 +453,10 @@ function ServiciosManager_ImageUploader({
                         uploadFile(adjusted)
                     }}
                 />
-            )}
+            )}</AnimatePresence>
             <div
                 style={{
-                    display: "flex",
+                    display: size > 100 ? "block" : "flex",
                     gap: 14,
                     alignItems: "flex-start",
                     ...accentVars,
@@ -472,9 +472,10 @@ function ServiciosManager_ImageUploader({
                     onDragLeave={() => setDragOver(false)}
                     onDrop={handleDrop}
                     style={{
-                        width: 86,
-                        height: 86,
-                        borderRadius: 16,
+                        width: size > 100 ? "min(100%, 450px)" : size,
+                        height: size > 100 ? "auto" : size,
+                        aspectRatio: size > 100 ? "1 / 1" : undefined,
+                        borderRadius: size > 100 ? 20 : 16,
                         flexShrink: 0,
                         border: preview
                             ? "1.5px solid #eef2f7"
@@ -542,7 +543,7 @@ function ServiciosManager_ImageUploader({
                                     display: "flex",
                                     alignItems: "center",
                                     justifyContent: "center",
-                                    opacity: 0,
+                                    opacity: size > 100 ? 1 : 0,
                                     transition: "opacity 0.15s",
                                 }}
                                 onMouseEnter={(e) =>
@@ -554,12 +555,16 @@ function ServiciosManager_ImageUploader({
                             >
                                 <span
                                     style={{
-                                        fontSize: 18,
+                                        fontSize: size > 100 ? 13 : 18,
                                         color: "#fff",
-                                        lineHeight: 1,
+                                        lineHeight: 1.1,
+                                        fontWeight: 700,
+                                        background: size > 100 ? "rgba(0,0,0,.48)" : "transparent",
+                                        borderRadius: 999,
+                                        padding: size > 100 ? "9px 13px" : 0,
                                     }}
                                 >
-                                    ↑
+                                    {size > 100 ? "Cambiar imagen" : "↑"}
                                 </span>
                             </div>
                         </>
@@ -574,25 +579,24 @@ function ServiciosManager_ImageUploader({
                         >
                             <ServiciosManager_PlaceholderIcon
                                 src={iconoFormUrl}
-                                size={28}
+                                size={size > 100 ? 52 : 28}
                             />
                             <span
                                 style={{
-                                    fontSize: 9,
+                                    fontSize: size > 100 ? 14 : 9,
                                     color: "#94a3b8",
                                     textAlign: "center",
                                     lineHeight: 1.3,
+                                    fontWeight: size > 100 ? 600 : 400,
                                 }}
                             >
-                                Subir
-                                <br />
-                                foto
+                                {size > 100 ? "Agregar imagen" : <>Subir<br />foto</>}
                             </span>
                         </div>
                     )}
                 </div>
 
-                <div
+                {size <= 100 && <div
                     style={{
                         flex: 1,
                         display: "flex",
@@ -672,7 +676,7 @@ function ServiciosManager_ImageUploader({
                             </button>
                         )}
                     </div>
-                </div>
+                </div>}
 
                 <input
                     ref={inputRef}
@@ -807,9 +811,64 @@ function ServiciosManager_FieldIcon({
                     <path d="M12 22V12" />
                 </svg>
             )
+        case "image":
+            return (
+                <svg {...common}>
+                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                    <circle cx="9" cy="9" r="2" />
+                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                </svg>
+            )
+        case "user-check":
+            return (
+                <svg {...common}>
+                    <path d="m16 11 2 2 4-4" />
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                </svg>
+            )
+        case "percent":
+            return (
+                <svg {...common}>
+                    <line x1="19" x2="5" y1="5" y2="19" />
+                    <circle cx="6.5" cy="6.5" r="2.5" />
+                    <circle cx="17.5" cy="17.5" r="2.5" />
+                </svg>
+            )
         default:
             return null
     }
+}
+
+// Título de un campo con su ícono y una línea de ayuda debajo, igual que en el
+// formulario de productos (ServiciosManager_Field), pero con la tipografía del
+// formulario de servicios.
+function ServiciosManager_FieldTitle({
+    icon,
+    label,
+    hint,
+    htmlFor,
+    labelStyle,
+}: {
+    icon: string
+    label: string
+    hint?: string
+    htmlFor?: string
+    labelStyle: React.CSSProperties
+}) {
+    const gap = labelStyle.marginBottom
+    return (
+        <>
+            <label
+                htmlFor={htmlFor}
+                style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 8, marginBottom: hint ? 3 : gap }}
+            >
+                <ServiciosManager_FieldIcon name={icon} size={16} color="#566257" />
+                {label}
+            </label>
+            {hint && <small className="catalog-hint" style={{ marginBottom: gap }}>{hint}</small>}
+        </>
+    )
 }
 
 function ServiciosManager_Field({
@@ -900,6 +959,7 @@ function ServiciosManager_Input({
     onChange,
     placeholder,
     type = "text",
+    inputMode,
 }: any) {
     return (
         <input
@@ -1118,6 +1178,66 @@ function ServiciosManager_ExtrasVinculados({
     )
 }
 
+function CatalogSaveState({message, label, saving, onSave}: {
+    message: string; label: string; saving: boolean; onSave: () => void
+}) {
+    const slot = document.getElementById("catalog-save-slot")
+    const control = <div className="catalog-save-state" role="region" aria-label={label}>
+        <span>{message}</span>
+        <button type="button" disabled={saving} onClick={onSave}>{saving ? "Guardando…" : label}</button>
+    </div>
+    return slot ? createPortal(control, slot) : control
+}
+
+// Los borradores de productos y promociones viven en el gestor global de
+// guardado, igual que los de servicios. Esto ajusta o descarta uno sin pasar
+// por la API (por ejemplo, al pausar o eliminar un elemento con edición abierta).
+function ServiciosManager_updatePending(section: "productos" | "promociones", id: string, update: ((draft: any) => any) | null) {
+    const manager = TurnitsGlobalSaveManager_get()
+    const pending = { ...manager?.getPending(section) }
+    if (pending[id] === undefined) return
+    if (update) pending[id] = update(pending[id])
+    else delete pending[id]
+    if (Object.keys(pending).length) manager?.markDirty(section, pending)
+    else manager?.clear(section)
+}
+
+function CostoPorTurno({ apiUrl, servicioId, inputStyle, labelStyle, value, onChange }: {
+    apiUrl: string; servicioId: string; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties; value?: string; onChange: (value: string | undefined) => void
+}) {
+    const [guardado, setGuardado] = React.useState<string>()
+    const [error, setError] = React.useState("")
+    const id = React.useId()
+    const slug = ServiciosManager_getSlug()
+    const token = ServiciosManager_getToken()
+    const url = apiUrl.replace(/\/+$/, "") + "/admin/servicios/" + encodeURIComponent(slug) + "/" + encodeURIComponent(servicioId) + "/costo"
+
+    React.useEffect(() => {
+        const controller = new AbortController()
+        fetch(url, { headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store" })
+            .then(async response => {
+                if (!response.ok) throw Error()
+                const data = await response.json()
+                if (controller.signal.aborted) return
+                const valor = String(data.costo ?? "")
+                setGuardado(valor)
+            })
+            .catch(() => { if (!controller.signal.aborted) setError("No pudimos cargar el costo.") })
+        return () => controller.abort()
+    }, [url, token])
+
+    return <div style={{ minWidth: 0 }}>
+        <ServiciosManager_FieldTitle icon="dollar" label="Costo por turno" hint="Opcional. Se usa para calcular el margen en Análisis." htmlFor={id} labelStyle={labelStyle} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <input id={id} className="svc-input" type="number" min="0" max="9999999999.99" step="0.01"
+                value={value ?? guardado ?? ""} disabled={guardado === undefined} placeholder="Sin costo cargado"
+                onChange={event => { onChange(event.target.value === guardado ? undefined : event.target.value); setError("") }}
+                style={{ ...inputStyle, width: "min(100%, 230px)" }} />
+        </div>
+        {error && <span role="alert" style={{ fontSize: 12, color: "#b42318" }}>{error}</span>}
+    </div>
+}
+
 function ServiciosManager_ServicioForm({
     initial = ServiciosManager_FORM_EMPTY,
     accentColor,
@@ -1136,9 +1256,50 @@ function ServiciosManager_ServicioForm({
 }: ServiciosManager_FormProps) {
     const quoteMode = useQuoteMode(apiUrl)
     const branch = useBranchAdmin()
+    const [uploadingImage,setUploadingImage] = React.useState(false)
     const globalEdit = !!(modoEdicion && servicioId && !employeeVariant && !employeeMode && !branch)
     const [form, setForm] = React.useState<ServiciosManager_FormData>(() => globalEdit ? TurnitsGlobalSaveManager_get()?.getPending("servicios")?.[servicioId!] || initial : initial)
     const [precioError, setPrecioError] = React.useState("")
+    const [profesionales, setProfesionales] = React.useState<CatalogoProfesional[]>([])
+    const [avisoProfesional, setAvisoProfesional] = React.useState("")
+    const avisoTimer = React.useRef<number | undefined>(undefined)
+
+    React.useEffect(() => {
+        if (employeeMode || employeeVariant || branch) return
+        let activo = true
+        const token = ServiciosManager_getToken()
+        const slug = ServiciosManager_getSlug()
+        fetch(`${apiUrl.replace(/\/+$/, "")}/admin/equipo/${encodeURIComponent(slug)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-cache",
+        })
+            .then((response) => response.ok ? response.json() : Promise.reject())
+            .then((data) => {
+                if (activo) setProfesionales(Array.isArray(data.equipo)
+                    ? data.equipo.filter((person: any) => person && (person.activo === true || person.activo === "true"))
+                    : [])
+            })
+            .catch(() => { if (activo) setProfesionales([]) })
+        return () => { activo = false }
+    }, [apiUrl, employeeMode, employeeVariant, branch])
+
+    const selectedProfesionales = form.profesionalesIds || initial.profesionalesIds || []
+    const toggleProfesional = (profesional: CatalogoProfesional) => {
+        const selected = selectedProfesionales.includes(profesional.id)
+        const nombre = [profesional.nombre, profesional.apellido].filter(Boolean).join(" ")
+        setForm((previous) => ({
+            ...previous,
+            profesionalesInicialesIds: previous.profesionalesInicialesIds || initial.profesionalesInicialesIds || [],
+            profesionalesIds: selected
+                ? (previous.profesionalesIds || initial.profesionalesIds || []).filter((id) => id !== profesional.id)
+                : [...(previous.profesionalesIds || initial.profesionalesIds || []), profesional.id],
+        }))
+        setAvisoProfesional(`${selected ? "Quitaste a" : "Agregaste a"} ${nombre}`)
+        if (avisoTimer.current) window.clearTimeout(avisoTimer.current)
+        avisoTimer.current = window.setTimeout(() => setAvisoProfesional(""), 1500)
+    }
+    React.useEffect(() => () => { if (avisoTimer.current) window.clearTimeout(avisoTimer.current) }, [])
+
     React.useEffect(() => {
         if (!globalEdit || !servicioId) return
         const manager = TurnitsGlobalSaveManager_get()
@@ -1150,448 +1311,161 @@ function ServiciosManager_ServicioForm({
         else manager?.clear("servicios")
     }, [form, globalEdit, servicioId, apiUrl])
 
-    const set = (key: keyof ServiciosManager_FormData) => (val: string) =>
-        setForm((p) => ({ ...p, [key]: val }))
+    const set = (key: keyof ServiciosManager_FormData) => (value: string) =>
+        setForm((previous) => ({ ...previous, [key]: value }))
 
-    const accentVars = {
-        "--accent": accentColor,
-        "--accent-10": accentColor + "18",
-        "--accent-05": accentColor + "0d",
-        "--accent-30": accentColor + "44",
-    } as React.CSSProperties
-
+    const inputStyle: React.CSSProperties = {
+        width: "100%", minWidth: 0, height: 44,
+        boxSizing: "border-box", border: "1px solid #aaa", borderRadius: 999,
+        padding: isMobile ? "0 15px" : "0 18px", background: "#fff",
+        color: "#111", fontFamily: "inherit", fontSize: isMobile ? 15 : 16,
+        outlineColor: accentColor,
+    }
+    const labelStyle: React.CSSProperties = {
+        display: "block", marginBottom: isMobile ? 6 : 8,
+        color: "#111", fontSize: isMobile ? 15 : 16,
+        fontWeight: 450, lineHeight: 1.2,
+    }
+    const fieldStyle: React.CSSProperties = { minWidth: 0 }
     const handleSubmit = () => {
         if (!quoteMode && Number(form.precio) < ServiciosManager_PRECIO_MINIMO) {
-            setPrecioError(
-                `El precio mínimo es $${ServiciosManager_PRECIO_MINIMO.toLocaleString("es-AR")}.`
-            )
+            setPrecioError(`El precio mínimo es $${ServiciosManager_PRECIO_MINIMO.toLocaleString("es-AR")}.`)
             return
         }
         setPrecioError("")
         onSubmit(quoteMode ? { ...form, precio: "0" } : form)
     }
 
+    const readyToSave = !uploadingImage && !!form.nombre.trim() && (quoteMode || Number(form.precio) >= ServiciosManager_PRECIO_MINIMO)
+        && (form.duracion === "" || Number(form.duracion) >= 1) && Number(form.capacidad) >= 1
     return (
         <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.2 }}
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.2 }}
             style={{
-                ...accentVars,
-                background: "#fff",
-                borderRadius: 16,
-                border: "1px solid #eef2f7",
-                boxShadow: "0 2px 10px rgba(15,23,42,0.05)",
-                overflow: "hidden",
+                background: "#fff", borderRadius: isMobile ? 24 : 18,
+                border: "1px solid #b6b6b6", boxShadow: "none",
+                padding: isMobile ? 18 : 24,
+                boxSizing: "border-box", overflow: "hidden", position: "relative",
+                fontFamily: "'Inter Display', -apple-system, sans-serif",
             }}
         >
             <style>{ServiciosManager_shimmerCSS}</style>
-
-            {/* Header plano, sin franja de color ni ilustraciones decorativas */}
-            <div
-                style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    padding: isMobile ? "16px 16px 0" : "20px 20px 0",
-                    flexShrink: 0,
-                }}
-            >
-                <div>
-                    <div
-                        style={{
-                            fontSize: isMobile ? 18 : 20,
-                            fontWeight: 800,
-                            color: "#111827",
-                            letterSpacing: "-0.4px",
-                            lineHeight: 1.25,
-                        }}
-                    >
-                        {quoteMode
-                            ? modoEdicion ? "Editar servicio para cotizar" : "Crear servicio para cotizar"
-                            : modoEdicion ? "Editar servicio" : "Crear un servicio"}
-                    </div>
-                    <div
-                        style={{
-                            fontSize: 12.5,
-                            color: "#64748b",
-                            marginTop: 4,
-                            lineHeight: 1.45,
-                            maxWidth: 460,
-                        }}
-                    >
-                        {quoteMode
-                            ? "Mostralo en Browse. El alcance, el precio y el tiempo se definen con cada cliente por chat."
-                            : modoEdicion
-                                ? "Los cambios se reflejan al instante en tu link de reservas."
-                                : "Agregá los detalles de tu servicio para que tus clientes puedan reservarlo fácilmente."}
-                    </div>
-                </div>
-                <button
-                    onClick={onCancel}
-                    style={{
-                        background: "none",
-                        border: "none",
-                        cursor: "pointer",
-                        color: "#94a3b8",
-                        fontSize: 20,
-                        lineHeight: 1,
-                        padding: "0 2px",
-                        flexShrink: 0,
-                    }}
-                >
-                    ×
-                </button>
-            </div>
-
-            <div
-                style={{
-                    padding: isMobile ? "16px" : "20px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: isMobile ? 18 : 20,
-                }}
-            >
-                {/* Foto del servicio: se deja arriba de la grilla, es funcional
-                    (no decorativa) así que no sigue el layout del mockup. */}
-                <ServiciosManager_ImageUploader
-                    value={form.imagen}
-                    onChange={set("imagen")}
-                    accentColor={accentColor}
-                    apiUrl={apiUrl}
-                    iconoFormUrl={iconoFormUrl}
-                    uploadPath={uploadPath}
+            <div style={{ ...fieldStyle, marginBottom: isMobile ? 16 : 20 }}>
+                <ServiciosManager_FieldTitle icon="tag" label="Nombre del Servicio" hint="Así lo van a ver tus clientes al reservar." htmlFor="servicio-nombre" labelStyle={labelStyle} />
+                <input
+                    id="servicio-nombre" className="svc-input" value={form.nombre}
+                    onChange={(event) => set("nombre")(event.target.value)}
+                    placeholder="Ej. Corte de pelo" maxLength={80}
+                    style={{ ...inputStyle, fontWeight: 700 }}
                 />
+            </div>
 
-                {/* Nombre + Descripción lado a lado, sin título de sección,
-                    igual que el mockup. La descripción arranca del mismo
-                    alto que el input de nombre y crece con el contenido. */}
-                {!employeeVariant && (
-                    <div
-                        style={{
-                            display: "grid",
-                            gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
-                            gap: isMobile ? 18 : 20,
-                            alignItems: "start",
-                        }}
-                    >
-                        <ServiciosManager_Field
-                            label={quoteMode ? "Tipo de trabajo o servicio" : "Nombre del servicio"}
-                            icon="tag"
-                        >
-                            <ServiciosManager_Input
-                                value={form.nombre}
-                                onChange={set("nombre")}
-                                placeholder={quoteMode ? "Ej.: Tatuaje personalizado" : "Ej: Corte de pelo"}
-                            />
-                        </ServiciosManager_Field>
-
-                        <ServiciosManager_Field
-                            label="Descripción"
-                            icon="align-left"
-                        >
-                            <ServiciosManager_AutoTextarea
-                                value={form.descripcion}
-                                onChange={set("descripcion")}
-                                placeholder={quoteMode ? "Contá qué trabajos realizás o qué debería saber el cliente…" : "Contá brevemente qué incluye el servicio…"}
-                            />
-                        </ServiciosManager_Field>
-                    </div>
-                )}
-
-                {/* Precio, capacidad y orden en una fila, sin selector de
-                    moneda (el precio siempre es en la moneda de la cuenta). */}
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: isMobile
-                            ? quoteMode ? "1fr" : "1fr 1fr"
-                            : quoteMode ? "1fr" : "1fr 1fr 1fr",
-                        gap: isMobile ? 14 : 20,
-                    }}
-                >
-                    <div hidden={quoteMode} style={{ gridColumn: isMobile ? "1 / -1" : "auto" }}>
-                        <ServiciosManager_Field
-                            label="Precio"
-                            icon="dollar"
-                            hint={`Mínimo $${ServiciosManager_PRECIO_MINIMO.toLocaleString("es-AR")}`}
-                        >
-                            <ServiciosManager_PrecioInput
-                                value={form.precio}
-                                onChange={(val: string) => {
-                                    set("precio")(val)
-                                    if (
-                                        Number(val) >=
-                                        ServiciosManager_PRECIO_MINIMO
-                                    )
-                                        setPrecioError("")
-                                }}
-                                placeholder={String(
-                                    ServiciosManager_PRECIO_MINIMO
-                                )}
-                                accentColor={accentColor}
-                            />
-                            {precioError && (
-                                <span
-                                    style={{
-                                        fontSize: 11,
-                                        color: "#ef4444",
-                                        fontWeight: 500,
-                                        marginTop: 2,
-                                        display: "block",
-                                    }}
-                                >
-                                    {precioError}
-                                </span>
-                            )}
-                        </ServiciosManager_Field>
-                    </div>
-                    {!employeeVariant && !quoteMode && (
-                        <ServiciosManager_Field
-                            label="Capacidad"
-                            icon="users"
-                            hint="Personas por turno"
-                        >
-                            <ServiciosManager_Input
-                                value={form.capacidad}
-                                onChange={set("capacidad")}
-                                type="number"
-                                placeholder="1"
-                            />
-                        </ServiciosManager_Field>
-                    )}
-                    <ServiciosManager_Field
-                        label="Orden"
-                        icon="list"
-                        hint="Posición en la lista"
-                    >
-                        <ServiciosManager_Input
-                            value={form.orden}
-                            onChange={set("orden")}
-                            type="number"
-                            placeholder="0"
-                        />
-                    </ServiciosManager_Field>
+            <div style={{
+                display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(200px, 320px) minmax(0, 1fr)",
+                gap: isMobile ? 16 : 24, alignItems: "stretch",
+            }}>
+                <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
+                    <ServiciosManager_FieldTitle icon="image" label="Imagen del Servicio" hint="Elegí una foto donde se distinga el servicio." labelStyle={labelStyle} />
+                    <ServiciosManager_ImageUploader onUploadingChange={setUploadingImage}
+                        value={form.imagen} onChange={set("imagen")} accentColor={accentColor}
+                        apiUrl={apiUrl} iconoFormUrl={iconoFormUrl}
+                        size={isMobile ? 300 : 450} uploadPath={uploadPath}
+                    />
                 </div>
 
-                {/* Duración */}
-                {!employeeVariant && !quoteMode && (
-                    <ServiciosManager_Field
-                        label="Duración"
-                        icon="clock"
-                        hint="Cuánto tiempo dura cada turno de este servicio."
-                    >
-                        <div
+                <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: isMobile ? 14 : 16, minWidth: 0 }}>
+                    <div style={fieldStyle}>
+                        <ServiciosManager_FieldTitle icon="align-left" label="Descripción" hint="Detallá qué incluye y cualquier aclaración útil." htmlFor="servicio-descripcion" labelStyle={labelStyle} />
+                        <textarea
+                            id="servicio-descripcion" className="svc-input" value={form.descripcion}
+                            onChange={(event) => set("descripcion")(event.target.value)}
+                            placeholder="Contá qué incluye el servicio."
                             style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: 7,
+                                ...inputStyle, height: isMobile ? 110 : 112,
+                                borderRadius: 18, padding: isMobile ? 11 : 15, resize: "vertical",
+                                fontSize: isMobile ? 14 : 16, lineHeight: 1.4,
                             }}
-                        >
-                            {ServiciosManager_DURACIONES.map((min) => {
-                                const sel =
-                                    String(form.duracion) === String(min)
-                                return (
-                                    <button
-                                        key={min}
-                                        className={`svc-dur${sel ? " active" : ""}`}
-                                        onClick={() =>
-                                            set("duracion")(String(min))
-                                        }
-                                        style={{
-                                            padding: isMobile
-                                                ? "7px 12px"
-                                                : "6px 13px",
-                                            borderRadius: 9,
-                                            border: `1.5px solid ${sel ? accentColor : "#e2e8f0"}`,
-                                            background: sel
-                                                ? accentColor
-                                                : "#fff",
-                                            color: sel ? "#fff" : "#475569",
-                                            fontSize: isMobile ? 13 : 12,
-                                            fontWeight: 700,
-                                            cursor: "pointer",
-                                            fontFamily:
-                                                "'Inter Display', -apple-system, sans-serif",
-                                            transition: "all 0.12s",
-                                            minHeight: isMobile ? 36 : "auto",
-                                        }}
-                                    >
-                                        {ServiciosManager_formatDuracion(min)}
-                                    </button>
-                                )
-                            })}
-                            {!ServiciosManager_DURACIONES.includes(
-                                Number(form.duracion)
-                            ) && (
-                                <span
-                                    style={{
-                                        fontSize: 12,
-                                        color: accentColor,
-                                        padding: "6px 4px",
-                                        fontWeight: 700,
-                                    }}
-                                >
-                                    {form.duracion} min
-                                </span>
-                            )}
-                            <input
-                                type="number"
-                                value={
-                                    ServiciosManager_DURACIONES.includes(
-                                        Number(form.duracion)
-                                    )
-                                        ? ""
-                                        : form.duracion
-                                }
-                                onChange={(e) =>
-                                    set("duracion")(e.target.value)
-                                }
-                                placeholder="otro (min)"
-                                style={{
-                                    width: 84,
-                                    padding: "6px 10px",
-                                    borderRadius: 9,
-                                    border: "1.5px dashed #dde3ea",
-                                    fontSize: 12,
-                                    color: "#64748b",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                    background: "transparent",
-                                }}
-                                title="Duración personalizada"
-                            />
-                        </div>
-                    </ServiciosManager_Field>
-                )}
-
-                {/* Productos relacionados. La vinculación necesita el id del
-                    servicio, así que solo se puede elegir editando; al crear
-                    se deja el aviso de siempre en el mismo estilo de campo. */}
-                {!employeeVariant && !employeeMode && (
-                    <ServiciosManager_Field
-                        label="Productos relacionados"
-                        icon="package"
-                        hint="Elegí qué productos extra ofrecer junto con este servicio."
-                    >
-                        {modoEdicion && servicioId ? (
-                            <ServiciosManager_ExtrasVinculados
-                                servicioId={servicioId}
-                                accentColor={accentColor}
-                                apiUrl={apiUrl}
-                                isMobile={isMobile}
-                            />
-                        ) : (
-                            <div
-                                style={{
-                                    padding: "12px 14px",
-                                    borderRadius: 10,
-                                    background: accentColor + "0a",
-                                    border: `1px solid ${accentColor}22`,
-                                    fontSize: 12,
-                                    color: "#64748b",
-                                    lineHeight: 1.5,
-                                }}
-                            >
-                                Podés crear productos extra en la pestaña
-                                «Productos extra». Una vez creado este servicio,
-                                vas a poder vincularlos desde "Editar".
-                            </div>
-                        )}
-                    </ServiciosManager_Field>
-                )}
-
-                {!quoteMode && !employeeVariant && !employeeMode && !branch && modoEdicion && servicioId && (
-                    <ServiceBrowseConfig key={servicioId} api={apiUrl.replace(/\/+$/, "")} serviceId={servicioId} name={form.nombre} price={Number(form.precio)} />
-                )}
-
-                {error && (
-                    <div
-                        style={{
-                            padding: "9px 12px",
-                            borderRadius: 9,
-                            background: "#fff5f5",
-                            border: "1px solid #fee2e2",
-                        }}
-                    >
-                        <span
-                            style={{
-                                fontSize: 12,
-                                color: "#ef4444",
-                                fontWeight: 500,
-                            }}
-                        >
-                            {error}
-                        </span>
+                        />
                     </div>
-                )}
 
-                {!globalEdit && <div
-                    style={{
-                        display: "flex",
-                        gap: 8,
-                        justifyContent: isMobile ? "stretch" : "flex-end",
-                        flexDirection: isMobile ? "column-reverse" : "row",
-                        paddingTop: 2,
-                    }}
-                >
-                    <button
-                        onClick={onCancel}
-                        style={{
-                            padding: isMobile ? "11px 16px" : "9px 16px",
-                            borderRadius: 10,
-                            border: "1px solid #e2e8f0",
-                            background: "none",
-                            fontSize: 13,
-                            cursor: "pointer",
-                            color: "#64748b",
-                            fontFamily:
-                                "'Inter Display', -apple-system, sans-serif",
-                            width: isMobile ? "100%" : "auto",
-                        }}
-                    >
-                        Cancelar
-                    </button>
-                    <motion.button
-                        className="svc-save-btn"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={handleSubmit}
-                        disabled={guardando || !form.nombre.trim()}
-                        style={{
-                            padding: isMobile ? "11px 20px" : "9px 22px",
-                            borderRadius: 10,
-                            border: "none",
-                            background:
-                                guardando || !form.nombre.trim()
-                                    ? "#cbd5e1"
-                                    : accentColor,
-                            color: "#fff",
-                            fontSize: 13,
-                            fontWeight: 700,
-                            cursor:
-                                guardando || !form.nombre.trim()
-                                    ? "not-allowed"
-                                    : "pointer",
-                            fontFamily:
-                                "'Inter Display', -apple-system, sans-serif",
-                            letterSpacing: "-0.2px",
-                            transition: "background 0.15s, filter 0.15s",
-                            boxShadow:
-                                guardando || !form.nombre.trim()
-                                    ? "none"
-                                    : `0 4px 14px ${accentColor}40`,
-                            width: isMobile ? "100%" : "auto",
-                        }}
-                    >
-                        {guardando
-                            ? "Guardando…"
-                            : modoEdicion
-                              ? "Guardar cambios"
-                              : "Guardar servicio"}
-                    </motion.button>
-                </div>}
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: isMobile ? 10 : 14 }}>
+                        <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
+                            <ServiciosManager_FieldTitle icon="dollar" label="Precio" hint={quoteMode ? undefined : `Desde $${ServiciosManager_PRECIO_MINIMO.toLocaleString("es-AR")} por turno.`} htmlFor="servicio-precio" labelStyle={labelStyle} />
+                            <div style={{ position: "relative", marginTop: "auto" }}>
+                                <span aria-hidden="true" style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", fontSize: 18, color: "#666" }}>$</span>
+                                <input
+                                    id="servicio-precio" className="svc-input" type="number" min={quoteMode ? 0 : ServiciosManager_PRECIO_MINIMO}
+                                    value={form.precio} onChange={(event) => { set("precio")(event.target.value); if (Number(event.target.value) >= ServiciosManager_PRECIO_MINIMO) setPrecioError("") }}
+                                    placeholder={quoteMode ? "0" : String(ServiciosManager_PRECIO_MINIMO)} style={{ ...inputStyle, paddingLeft: 36 }}
+                                />
+                            </div>
+                            {precioError &&<span style={{ display: "block", marginTop: 5, color: "#b42318", fontSize: 12 }}>{precioError}</span>}
+                        </div>
+                        <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
+                            <ServiciosManager_FieldTitle icon="clock" label="Duración (minutos)" hint="Dejala vacía para indicar la duración al crear cada turno manual." htmlFor="servicio-duracion" labelStyle={labelStyle} />
+                            <input id="servicio-duracion" className="svc-input" type="number" min={1} step={1} value={form.duracion} onChange={e => set("duracion")(e.target.value)} style={{ ...inputStyle, marginTop: "auto" }} />
+                        </div>
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: isMobile ? 10 : 14 }}>
+                        <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
+                            <ServiciosManager_FieldTitle icon="users" label="Personas por turno" hint="Cuántos clientes entran a la vez." htmlFor="servicio-capacidad" labelStyle={{ ...labelStyle, fontSize: isMobile ? 13 : 14, marginBottom: 5 }} />
+                            <input id="servicio-capacidad" className="svc-input" type="number" min={1} value={form.capacidad} onChange={(event) => set("capacidad")(event.target.value)} style={{ ...inputStyle, height: isMobile ? 38 : 40, fontSize: isMobile ? 14 : 15, paddingLeft: 14, marginTop: "auto" }} />
+                        </div>
+                        <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
+                            <ServiciosManager_FieldTitle icon="list" label="Orden en el listado" hint="Los números más bajos aparecen primero." htmlFor="servicio-orden" labelStyle={{ ...labelStyle, fontSize: isMobile ? 13 : 14, marginBottom: 5 }} />
+                            <input id="servicio-orden" className="svc-input" type="number" min={0} value={form.orden} onChange={(event) => set("orden")(event.target.value)} style={{ ...inputStyle, height: isMobile ? 38 : 40, fontSize: isMobile ? 14 : 15, paddingLeft: 14, marginTop: "auto" }} />
+                        </div>
+                    </div>
+
+                    {globalEdit && servicioId && <CostoPorTurno apiUrl={apiUrl} servicioId={servicioId}
+                        inputStyle={inputStyle} labelStyle={labelStyle} value={form.costo}
+                        onChange={costo => setForm(prev => { const { costo: anterior, ...resto } = prev; return costo === undefined ? resto : { ...resto, costo } })} />}
+
+                    {!employeeVariant && !employeeMode && !branch && profesionales.length > 0 && (
+                        <div style={fieldStyle}>
+                            <ServiciosManager_FieldTitle icon="user-check" label="Profesionales que lo ofrecen" hint="Tocá un profesional para sumarlo o quitarlo." labelStyle={{ ...labelStyle, marginBottom: isMobile ? 7 : 8 }} />
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minHeight: 46 }}>
+                                {profesionales.map((profesional) => {
+                                    const selected = selectedProfesionales.includes(profesional.id)
+                                    const initials = [profesional.nombre, profesional.apellido].filter(Boolean).map((value) => value?.trim()[0]).join("").toUpperCase().slice(0, 2)
+                                    const fullName = [profesional.nombre, profesional.apellido].filter(Boolean).join(" ")
+                                    return (
+                                        <button
+                                            key={profesional.id} type="button" aria-label={`${selected ? "Quitar" : "Agregar"} a ${fullName}`}
+                                            aria-pressed={selected} title={`${fullName}${selected ? " · asignado" : " · agregar"}`}
+                                            onClick={() => toggleProfesional(profesional)}
+                                            style={{
+                                                position: "relative", width: isMobile ? 38 : 42, height: isMobile ? 38 : 42,
+                                                padding: 0, borderRadius: "50%", border: `2px solid ${selected ? accentColor : "transparent"}`,
+                                                background: profesional.color || "#94a3b8", color: "white", cursor: "pointer",
+                                                display: "grid", placeItems: "center", boxShadow: selected ? `0 0 0 2px ${accentColor}25` : "none",
+                                            }}
+                                        >
+                                            <span aria-hidden="true" style={{ fontSize: isMobile ? 15 : 18, position: "relative" }}>{initials || "P"}</span>
+                                            {profesional.foto_url && <img src={profesional.foto_url} alt="" onError={(event) => { event.currentTarget.style.display = "none" }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} />}
+                                            {selected && <span aria-hidden="true" style={{ position: "absolute", right: -4, bottom: -4, width: 18, height: 18, borderRadius: "50%", display: "grid", placeItems: "center", border: `1px solid ${accentColor}`, background: "white" }}><img src="/assets/panel-nav/akar-icons_check.svg" alt="" width="12" height="12" /></span>}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
             </div>
+
+            {error && <div role="alert" style={{ marginTop: 22, padding: "10px 14px", borderRadius: 10, background: "#fff5f5", border: "1px solid #fee2e2", color: "#b42318", fontSize: 13 }}>{error}</div>}
+
+            {!globalEdit && readyToSave && <CatalogSaveState message={modoEdicion ? "Cambios en el servicio" : "Servicio listo para guardar"} label="Guardar servicio" saving={guardando} onSave={handleSubmit} />}
+            {typeof document !== "undefined" && createPortal(
+                <AnimatePresence>
+                    {avisoProfesional && <div key="aviso-profesional" style={{ position: "fixed", inset: 0, zIndex: 10001, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "calc(76px + env(safe-area-inset-top, 0px)) 16px 16px", pointerEvents: "none" }}>
+                        <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }} role="status" style={{ maxWidth: "min(420px, 100%)", padding: "16px 26px", borderRadius: 14, background: "#fff", border: "1px solid #d6e3d6", boxShadow: "0 14px 44px rgba(15,23,42,.22)", color: "#166534", fontSize: 15, fontWeight: 650, textAlign: "center" }}>{avisoProfesional}</motion.div>
+                    </div>}
+                </AnimatePresence>,
+                document.body
+            )}
         </motion.div>
     )
 }
@@ -1608,10 +1482,33 @@ function ServiciosManager_ExtraForm({
     error,
     modoEdicion,
     isMobile,
+    extraId,
 }: ServiciosManager_ExtraFormProps) {
+    // Edición de un producto existente: el borrador vive en el estado global
+    // (barra "Guardar cambios"), no en un botón propio.
+    const globalEdit = !!(modoEdicion && extraId && !employeeMode)
     const [form, setForm] =
-        React.useState<ServiciosManager_ExtraFormData>(initial)
+        React.useState<ServiciosManager_ExtraFormData>(() => {
+            if (globalEdit) {
+                const draft = TurnitsGlobalSaveManager_get()?.getPending("productos")?.[extraId!]
+                if (draft) return draft as ServiciosManager_ExtraFormData
+            }
+            return initial
+        })
     const [precioError, setPrecioError] = React.useState("")
+
+    React.useEffect(() => {
+        if (!globalEdit) return
+        const manager = TurnitsGlobalSaveManager_get()
+        if (!manager) return
+        manager.configure(apiUrl)
+        const pending = { ...manager.getPending("productos") }
+        if (JSON.stringify(form) === JSON.stringify(initial)) delete pending[extraId!]
+        else pending[extraId!] = form
+        if (Object.keys(pending).length) manager.markDirty("productos", pending)
+        else manager.clear("productos")
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [form, globalEdit, extraId, apiUrl])
 
     const set = (key: keyof ServiciosManager_ExtraFormData) => (val: string) =>
         setForm((p) => ({ ...p, [key]: val }))
@@ -1623,6 +1520,9 @@ function ServiciosManager_ExtraForm({
         "--accent-30": accentColor + "44",
     } as React.CSSProperties
 
+    const [uploadingImage, setUploadingImage] = React.useState(false)
+    const readyToSave = !uploadingImage && !!form.nombre.trim() && Number(form.precio) >= ServiciosManager_PRECIO_MINIMO_EXTRA
+        && (!modoEdicion || JSON.stringify(form) !== JSON.stringify(initial))
     const handleSubmit = () => {
         if (Number(form.precio) < ServiciosManager_PRECIO_MINIMO_EXTRA) {
             setPrecioError(
@@ -1688,21 +1588,7 @@ function ServiciosManager_ExtraForm({
                             : "Después podés vincularlo a uno o más servicios."}
                     </div>
                 </div>
-                <button
-                    onClick={onCancel}
-                    style={{
-                        background: "none",
-                        border: "none",
-                        cursor: "pointer",
-                        color: "#94a3b8",
-                        fontSize: 20,
-                        lineHeight: 1,
-                        padding: "0 2px",
-                        flexShrink: 0,
-                    }}
-                >
-                    ×
-                </button>
+                <BackButton onClick={onCancel} aria-label="Cerrar" />
             </div>
 
             <div
@@ -1713,105 +1599,117 @@ function ServiciosManager_ExtraForm({
                     gap: isMobile ? 18 : 20,
                 }}
             >
-                {/* Foto del producto: igual tratamiento que la foto de
-                    servicio, arriba de la grilla. */}
-                <ServiciosManager_ImageUploader
-                    value={form.imagen_url}
-                    onChange={set("imagen_url")}
-                    accentColor={accentColor}
-                    apiUrl={apiUrl}
-                    iconoFormUrl={iconoFormUrl}
-                    uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
-                />
-
-                {/* Nombre + Descripción lado a lado, con íconos en el label,
-                    igual que en el formulario de servicios. */}
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
-                        gap: isMobile ? 18 : 20,
-                        alignItems: "start",
-                    }}
+                <ServiciosManager_Field
+                    label="Nombre del producto" hint="Así lo van a ver tus clientes al reservar."
+                    icon="tag"
                 >
-                    <ServiciosManager_Field
-                        label="Nombre del producto"
-                        icon="tag"
-                    >
-                        <ServiciosManager_Input
-                            value={form.nombre}
-                            onChange={set("nombre")}
-                            placeholder="Ej: Cera para peinar"
-                        />
-                    </ServiciosManager_Field>
+                    <ServiciosManager_Input
+                        value={form.nombre}
+                        onChange={set("nombre")}
+                        placeholder="Ej: Cera para peinar"
+                    />
+                </ServiciosManager_Field>
 
-                    <ServiciosManager_Field
-                        label="Descripción"
-                        icon="align-left"
-                    >
-                        <ServiciosManager_AutoTextarea
-                            value={form.descripcion}
-                            onChange={set("descripcion")}
-                            placeholder="Describí brevemente el producto…"
-                        />
-                    </ServiciosManager_Field>
-                </div>
-
-                {/* Precio y orden en una fila, mismo criterio que precio /
-                    capacidad / orden en servicios. */}
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr",
-                        gap: isMobile ? 14 : 20,
-                    }}
-                >
-                    <ServiciosManager_Field
-                        label="Precio"
-                        icon="dollar"
-                        hint={`Mínimo $${ServiciosManager_PRECIO_MINIMO_EXTRA.toLocaleString("es-AR")}`}
-                    >
-                        <ServiciosManager_PrecioInput
-                            value={form.precio}
-                            onChange={(val: string) => {
-                                set("precio")(val)
-                                if (
-                                    Number(val) >=
-                                    ServiciosManager_PRECIO_MINIMO_EXTRA
-                                )
-                                    setPrecioError("")
-                            }}
-                            placeholder={String(
-                                ServiciosManager_PRECIO_MINIMO_EXTRA
-                            )}
-                            accentColor={accentColor}
-                        />
-                        {precioError && (
-                            <span
-                                style={{
-                                    fontSize: 11,
-                                    color: "#ef4444",
-                                    fontWeight: 500,
-                                    marginTop: 2,
-                                }}
-                            >
-                                {precioError}
+                <div style={{
+                    display: "grid",
+                    gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(200px, 320px) minmax(0, 1fr)",
+                    gap: isMobile ? 16 : 24,
+                    alignItems: "start",
+                }}>
+                    <div>
+                        <div style={{ display: "grid", gap: 4, marginBottom: 7 }}>
+                            <span style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 700 }}>
+                                <ServiciosManager_FieldIcon name="image" color="#64748b" />
+                                Imagen del producto
                             </span>
-                        )}
-                    </ServiciosManager_Field>
-
-                    <ServiciosManager_Field
-                        label="Orden"
-                        icon="list"
-                        hint="Posición en la lista"
-                    >
-                        <ServiciosManager_Input
-                            value={form.orden}
-                            onChange={set("orden")}
-                            type="number"
-                            placeholder="0"
+                            <small className="catalog-hint">Elegí una foto donde se distinga el producto.</small>
+                        </div>
+                        <ServiciosManager_ImageUploader
+                            onUploadingChange={setUploadingImage}
+                            value={form.imagen_url}
+                            onChange={set("imagen_url")}
+                            accentColor={accentColor}
+                            apiUrl={apiUrl}
+                            iconoFormUrl={iconoFormUrl}
+                            size={isMobile ? 300 : 450}
+                            uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
                         />
-                    </ServiciosManager_Field>
+                    </div>
+                    <div style={{ display: "grid", gap: isMobile ? 14 : 16, minWidth: 0 }}>
+                        <ServiciosManager_Field
+                            label="Descripción" hint="Indicá la presentación, el tamaño o el uso."
+                            icon="align-left"
+                        >
+                            <ServiciosManager_AutoTextarea
+                                value={form.descripcion}
+                                onChange={set("descripcion")}
+                                placeholder="Ej. Cera mate de 100 g, fijación media."
+                            />
+                        </ServiciosManager_Field>
+
+                        <div style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                            gap: isMobile ? 14 : 20,
+                            alignItems: "start",
+                        }}>
+                            <ServiciosManager_Field
+                                label="Precio"
+                                icon="dollar"
+                                hint={`Precio de una unidad. Mínimo $${ServiciosManager_PRECIO_MINIMO_EXTRA.toLocaleString("es-AR")}`}
+                            >
+                                <ServiciosManager_PrecioInput
+                                    value={form.precio}
+                                    onChange={(val: string) => {
+                                        set("precio")(val)
+                                        if (
+                                            Number(val) >=
+                                            ServiciosManager_PRECIO_MINIMO_EXTRA
+                                        )
+                                            setPrecioError("")
+                                    }}
+                                    placeholder={String(
+                                        ServiciosManager_PRECIO_MINIMO_EXTRA
+                                    )}
+                                    accentColor={accentColor}
+                                />
+                                {precioError && (
+                                    <span
+                                        style={{
+                                            fontSize: 11,
+                                            color: "#ef4444",
+                                            fontWeight: 500,
+                                            marginTop: 2,
+                                        }}
+                                    >
+                                        {precioError}
+                                    </span>
+                                )}
+                            </ServiciosManager_Field>
+
+                            <ServiciosManager_Field label="Stock" icon="list" hint="Dejalo vacío para vender sin límite. Con 0 figura agotado.">
+                                <ServiciosManager_Input
+                                    value={form.stock ?? ""}
+                                    onChange={(value: string) => { if (/^\d{0,6}$/.test(value)) set("stock")(value) }}
+                                    inputMode="numeric"
+                                    placeholder="Sin límite"
+                                />
+                            </ServiciosManager_Field>
+
+                            <ServiciosManager_Field
+                                label="Orden"
+                                icon="list"
+                                hint="Los números más bajos aparecen primero."
+                            >
+                                <ServiciosManager_Input
+                                    value={form.orden}
+                                    onChange={set("orden")}
+                                    type="number"
+                                    placeholder="0"
+                                />
+                            </ServiciosManager_Field>
+                        </div>
+                    </div>
                 </div>
 
                 {error && (
@@ -1835,74 +1733,13 @@ function ServiciosManager_ExtraForm({
                     </div>
                 )}
 
-                <div
-                    style={{
-                        display: "flex",
-                        gap: 8,
-                        justifyContent: isMobile ? "stretch" : "flex-end",
-                        flexDirection: isMobile ? "column-reverse" : "row",
-                        paddingTop: 2,
-                    }}
-                >
-                    <button
-                        onClick={onCancel}
-                        style={{
-                            padding: isMobile ? "11px 16px" : "9px 16px",
-                            borderRadius: 10,
-                            border: "1px solid #e2e8f0",
-                            background: "none",
-                            fontSize: 13,
-                            cursor: "pointer",
-                            color: "#64748b",
-                            fontFamily:
-                                "'Inter Display', -apple-system, sans-serif",
-                            width: isMobile ? "100%" : "auto",
-                        }}
-                    >
-                        Cancelar
-                    </button>
-                    <motion.button
-                        className="svc-save-btn"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={handleSubmit}
-                        disabled={guardando || !form.nombre.trim()}
-                        style={{
-                            padding: isMobile ? "11px 20px" : "9px 22px",
-                            borderRadius: 10,
-                            border: "none",
-                            background:
-                                guardando || !form.nombre.trim()
-                                    ? "#cbd5e1"
-                                    : accentColor,
-                            color: "#fff",
-                            fontSize: 13,
-                            fontWeight: 700,
-                            cursor:
-                                guardando || !form.nombre.trim()
-                                    ? "not-allowed"
-                                    : "pointer",
-                            fontFamily:
-                                "'Inter Display', -apple-system, sans-serif",
-                            letterSpacing: "-0.2px",
-                            transition: "background 0.15s, filter 0.15s",
-                            boxShadow:
-                                guardando || !form.nombre.trim()
-                                    ? "none"
-                                    : `0 4px 14px ${accentColor}40`,
-                            width: isMobile ? "100%" : "auto",
-                        }}
-                    >
-                        {guardando
-                            ? "Guardando…"
-                            : modoEdicion
-                              ? "Guardar cambios"
-                              : "Guardar producto"}
-                    </motion.button>
-                </div>
+                {readyToSave && !globalEdit && <CatalogSaveState message={modoEdicion ? "Cambios en el producto" : "Producto listo para guardar"} label="Guardar producto" saving={guardando} onSave={handleSubmit} />}
             </div>
         </motion.div>
     )
 }
+
+const catalogThumbSize = (mobile: boolean) => mobile ? 52 : 48
 
 function ServiciosManager_ServicioCard({
     svc,
@@ -1917,6 +1754,8 @@ function ServiciosManager_ServicioCard({
     isMobile,
     employeeMode = false,
     employeeCanEdit = true,
+    menuAbierto,
+    onToggleMenu,
 }: {
     svc: ServiciosManager_Servicio
     accentColor: string
@@ -1930,13 +1769,14 @@ function ServiciosManager_ServicioCard({
     isMobile: boolean
     employeeMode?: boolean
     employeeCanEdit?: boolean
+    menuAbierto: boolean
+    onToggleMenu: () => void
 }) {
     const quoteMode = useQuoteMode()
     const branch = useBranchAdmin()
-    const [confirmDelete, setConfirmDelete] = React.useState(false)
     const [imgError, setImgError] = React.useState(false)
+    const moreButtonRef = React.useRef<HTMLButtonElement>(null)
 
-    const thumbSize = isMobile ? 46 : 52
 
     return (
         <motion.div
@@ -1952,11 +1792,11 @@ function ServiciosManager_ServicioCard({
                 // Mobile: si no entra todo en una línea, los botones
                 // bajan en vez de apretar/cortar el nombre.
                 flexWrap: isMobile ? "wrap" : "nowrap",
-                gap: isMobile ? 10 : 12,
-                padding: isMobile ? "12px" : "12px",
-                borderRadius: 12,
-                background: svc.activo ? "#fff" : "#f8fafc",
-                border: "1px solid #f1f5f9",
+                gap: isMobile ? 8 : 11,
+                padding: "5px 9px",
+                borderRadius: 11,
+                background: "#fff",
+                border: "1px solid #bfc3bf",
                 opacity: svc.activo ? 1 : 0.55,
                 transition: "background 0.15s, opacity 0.2s",
                 ...(!employeeMode ? ServiciosManager_EmployeeCardStyle(svc) : {}),
@@ -1964,8 +1804,8 @@ function ServiciosManager_ServicioCard({
         >
             <div
                 style={{
-                    width: thumbSize,
-                    height: thumbSize,
+                    width: catalogThumbSize(isMobile),
+                    height: catalogThumbSize(isMobile),
                     borderRadius: 10,
                     flexShrink: 0,
                     overflow: "hidden",
@@ -1994,241 +1834,73 @@ function ServiciosManager_ServicioCard({
                 )}
             </div>
 
-            <div style={{ flex: isMobile ? "1 1 150px" : 1, minWidth: 0 }}>
-                <div
-                    style={{
-                        fontSize: isMobile ? 13.5 : 13,
-                        fontWeight: 700,
-                        color: "#1e293b",
-                        whiteSpace: isMobile ? "normal" : "nowrap",
-                        overflowWrap: "anywhere",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        letterSpacing: "-0.2px",
-                    }}
-                >
-                    {svc.nombre}
-                </div>
-                <div
-                    style={{
-                        display: "flex",
-                        gap: 6,
-                        marginTop: 3,
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                    }}
-                >
-                    <span
-                        style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: accentColor,
-                            fontVariantNumeric: "tabular-nums",
-                        }}
-                    >
-                        {quoteMode ? "A presupuestar" : `$${svc.precio.toLocaleString("es-AR")}`}
-                    </span>
-                    <span style={{ fontSize: 11, color: "#cbd5e1" }}>·</span>
-                    <span style={{ fontSize: 11, color: "#94a3b8" }}>
-                        {quoteMode ? "Tiempo a coordinar" : ServiciosManager_formatDuracion(svc.duracion)}
-                    </span>
-                    {svc.capacidad > 1 && !isMobile && !quoteMode && (
-                        <>
-                            <span style={{ fontSize: 11, color: "#cbd5e1" }}>
-                                ·
-                            </span>
-                            <span style={{ fontSize: 11, color: "#94a3b8" }}>
-                                {svc.capacidad} personas
-                            </span>
-                        </>
-                    )}
-                </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{fontSize:12,fontWeight:650,color:"#111",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{svc.nombre}</div>
+                <div style={{fontSize:9.5,color:"#5f665f",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{svc.descripcion || "Sin descripción"}</div>
                 {!employeeMode && <ServiciosManager_Creador item={svc} />}
                 {!employeeMode && <ServiciosManager_Profesionales profesionales={svc.profesionales} />}
-                {svc.descripcion && (
-                    <div
-                        style={{
-                            fontSize: 11.5,
-                            color: "#94a3b8",
-                            marginTop: 4,
-                            lineHeight: 1.4,
-                            ...(isMobile
-                                ? {
-                                      display: "-webkit-box",
-                                      WebkitLineClamp: 2,
-                                      WebkitBoxOrient: "vertical" as any,
-                                      overflow: "hidden",
-                                  }
-                                : {
-                                      whiteSpace: "nowrap" as any,
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                  }),
-                        }}
-                    >
-                        {svc.descripcion}
-                    </div>
-                )}
             </div>
 
-            <div
-                style={{
-                    display: "flex",
-                    gap: isMobile ? 6 : 4,
-                    alignItems: "center",
-                    flexShrink: 0,
-                    marginLeft: isMobile ? "auto" : 0,
-                }}
-            >
-                {!branch && !employeeMode && (
-                    <button
-                        className="svc-btn-icon"
-                        title={svc.activo ? "Desactivar" : "Activar"}
-                        onClick={onToggle}
-                        style={{
-                            width: isMobile ? 36 : 30,
-                            height: isMobile ? 36 : 30,
-                            borderRadius: 8,
-                            border: "1px solid #e2e8f0",
-                            background: svc.activo
-                                ? accentColor + "12"
-                                : "#f1f5f9",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: isMobile ? 12 : 13,
-                            transition: "opacity 0.15s",
-                        }}
-                    >
-                        {iconoCheck ? (
-                            <img
-                                src={iconoCheck}
-                                alt=""
-                                style={{
-                                    width: isMobile ? 14 : 16,
-                                    height: isMobile ? 14 : 16,
-                                    objectFit: "contain",
-                                    opacity: svc.activo ? 1 : 0.4,
-                                }}
-                            />
-                        ) : svc.activo ? (
-                            ""
-                        ) : (
-                            "○"
-                        )}
-                    </button>
-                )}
-                {employeeCanEdit && (
-                    <button
-                        className="svc-btn-icon"
-                        title="Editar"
-                        onClick={onEdit}
-                        style={{
-                            width: isMobile ? 36 : 30,
-                            height: isMobile ? 36 : 30,
-                            borderRadius: 8,
-                            border: "1px solid #e2e8f0",
-                            background: "#f8fafc",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: isMobile ? 12 : 13,
-                            transition: "opacity 0.15s",
-                        }}
-                    >
-                        {iconoEditar ? (
-                            <img
-                                src={iconoEditar}
-                                alt=""
-                                style={{
-                                    width: isMobile ? 14 : 16,
-                                    height: isMobile ? 14 : 16,
-                                    objectFit: "contain",
-                                }}
-                            />
-                        ) : (
-                            "✎"
-                        )}
-                    </button>
-                )}
-                {!branch && (employeeMode || employeeCanEdit) &&
-                    (confirmDelete ? (
-                        <div style={{ display: "flex", gap: 3 }}>
-                            <button
-                                onClick={() => {
-                                    onDelete()
-                                    setConfirmDelete(false)
-                                }}
-                                style={{
-                                    padding: isMobile ? "4px 6px" : "4px 8px",
-                                    borderRadius: 6,
-                                    border: "none",
-                                    background: "#ef4444",
-                                    color: "#fff",
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                Sí
-                            </button>
-                            <button
-                                onClick={() => setConfirmDelete(false)}
-                                style={{
-                                    padding: isMobile ? "4px 6px" : "4px 8px",
-                                    borderRadius: 6,
-                                    border: "1px solid #e2e8f0",
-                                    background: "none",
-                                    fontSize: 11,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                No
-                            </button>
-                        </div>
-                    ) : (
-                        <button
-                            className="svc-btn-icon"
-                            title="Eliminar"
-                            onClick={() => setConfirmDelete(true)}
-                            style={{
-                                width: isMobile ? 36 : 30,
-                                height: isMobile ? 36 : 30,
-                                borderRadius: 8,
-                                border: "1px solid #fee2e2",
-                                background: "#fff5f5",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontSize: isMobile ? 12 : 13,
-                                color: "#ef4444",
-                                transition: "opacity 0.15s",
-                            }}
-                        >
-                            {iconoEliminar ? (
-                                <img
-                                    src={iconoEliminar}
-                                    alt=""
-                                    style={{
-                                        width: isMobile ? 14 : 16,
-                                        height: isMobile ? 14 : 16,
-                                        objectFit: "contain",
-                                    }}
-                                />
-                            ) : (
-                                "×"
-                            )}
-                        </button>
-                    ))}
+            <div style={{display:"flex",alignItems:"center",gap:8,flexShrink:0,marginLeft:"auto"}}>
+                {employeeCanEdit && <button type="button" onClick={onEdit} className="svc-edit-button" aria-label={`Editar ${svc.nombre}`}>
+                    {iconoEditar ? <img src={iconoEditar} alt="" /> : <span aria-hidden="true">✎</span>} Editar
+                </button>}
+                {!branch && employeeCanEdit && <div style={{position:"relative"}}>
+                    <button ref={moreButtonRef} type="button" className="svc-more-button" aria-label={`Más opciones para ${svc.nombre}`} aria-expanded={menuAbierto} onClick={onToggleMenu}>•••</button>
+                    <AnimatePresence>
+                        {menuAbierto && <ServiciosManager_RowMenu key="row-menu" anchor={moreButtonRef}>
+                            {!employeeMode && <button type="button" onClick={() => {onToggle();onToggleMenu()}}>{svc.activo ? "Pausar" : "Activar"}</button>}
+                            <button type="button" className="is-danger" onClick={async () => {onToggleMenu(); if (await confirmDeletion(`Se eliminará el servicio “${svc.nombre}”.`, "Eliminar", "¿Eliminar este servicio?")) onDelete()}}>Eliminar</button>
+                        </ServiciosManager_RowMenu>}
+                    </AnimatePresence>
+                </div>}
             </div>
+            {!quoteMode && <strong className="svc-row-price">{`$${Number(svc.precio || 0).toLocaleString("es-AR")}`}</strong>}
         </motion.div>
+    )
+}
+
+// Menú "..." de cada fila. Se dibuja en un portal con posición fija, así no lo
+// recortan los contenedores de la lista ni lo tapa la barra inferior, y se abre
+// hacia arriba cuando abajo no hay lugar (últimas filas).
+export function ServiciosManager_RowMenu({ anchor, children }: { anchor: React.RefObject<HTMLElement | null>; children: React.ReactNode }) {
+    const ref = React.useRef<HTMLDivElement>(null)
+    const [pos, setPos] = React.useState<{ top: number; right: number } | null>(null)
+    const place = React.useCallback(() => {
+        const trigger = anchor.current
+        if (!trigger) return
+        const rect = trigger.getBoundingClientRect()
+        const height = ref.current?.offsetHeight || 84
+        const below = window.innerHeight - rect.bottom
+        const top = below >= height + 12 || below >= rect.top
+            ? rect.bottom + 4
+            : Math.max(8, rect.top - height - 4)
+        const right = Math.max(8, window.innerWidth - rect.right)
+        setPos((previous) => previous && previous.top === top && previous.right === right ? previous : { top, right })
+    }, [anchor])
+    React.useLayoutEffect(() => { place() })
+    React.useEffect(() => {
+        window.addEventListener("scroll", place, true)
+        window.addEventListener("resize", place)
+        return () => {
+            window.removeEventListener("scroll", place, true)
+            window.removeEventListener("resize", place)
+        }
+    }, [place])
+    if (typeof document === "undefined") return null
+    return createPortal(
+        <motion.div
+            ref={ref}
+            className="svc-row-menu"
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.14 }}
+            style={{ position: "fixed", top: pos ? pos.top : 0, right: pos ? pos.right : 0, zIndex: 10000, visibility: pos ? "visible" : "hidden" }}
+        >
+            {children}
+        </motion.div>,
+        document.body
     )
 }
 
@@ -2248,312 +1920,45 @@ function ServiciosManager_ProfesionalAvatar({prof}:{prof:CatalogoProfesional}) {
     </span>
 }
 
-function ServiciosManager_Profesionales({profesionales=[]}:{profesionales?:CatalogoProfesional[]}) {
+function ServiciosManager_Profesionales({profesionales=[]}:{profesionales?:CatalogoProfesional[] | null}) {
+    if (!Array.isArray(profesionales)) profesionales = []
     if(!profesionales.length)return null
     return <div aria-label="Profesionales que lo ofrecen" style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:3,marginTop:7}}>{profesionales.map(prof=><ServiciosManager_ProfesionalAvatar key={prof.id} prof={prof}/>)}</div>
 }
 
 function ServiciosManager_ExtraCard({
-    employeeMode = false,
-    extra,
-    canEdit = true,
-    accentColor,
-    iconoPlaceholderUrl,
-    iconoCheck,
-    iconoEditar,
-    iconoEliminar,
-    onEdit,
-    onToggle,
-    onDelete,
-    isMobile,
+    employeeMode = false, extra, canEdit = true, accentColor,
+    iconoPlaceholderUrl, iconoEditar, onEdit, onToggle, onDelete, isMobile,
 }: {
-    canEdit?: boolean
-    employeeMode?: boolean
-    extra: ServiciosManager_Extra
-    accentColor: string
-    iconoPlaceholderUrl?: string
-    iconoCheck?: string
-    iconoEditar?: string
-    iconoEliminar?: string
-    onEdit: () => void
-    onToggle: () => void
-    onDelete: () => void
-    isMobile: boolean
+    canEdit?: boolean; employeeMode?: boolean; extra: ServiciosManager_Extra; accentColor: string;
+    iconoPlaceholderUrl?: string; iconoCheck?: string; iconoEditar?: string; iconoEliminar?: string;
+    onEdit: () => void; onToggle: () => void; onDelete: () => void; isMobile: boolean;
 }) {
-    const [confirmDelete, setConfirmDelete] = React.useState(false)
+    const [menuAbierto, setMenuAbierto] = React.useState(false)
     const [imgError, setImgError] = React.useState(false)
-    const thumbSize = isMobile ? 46 : 52
-
+    const moreButtonRef = React.useRef<HTMLButtonElement>(null)
     return (
-        <motion.div
-            layout
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: !employeeMode && extra.owner_equipo_id ? (extra.activo ? 0.8 : 0.5) : (extra.activo ? 1 : 0.55), y: 0 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ duration: 0.18 }}
-            className="svc-card"
-            style={{
-                display: "flex",
-                alignItems: "center",
-                flexWrap: isMobile ? "wrap" : "nowrap",
-                gap: isMobile ? 10 : 12,
-                padding: isMobile ? "12px" : "12px",
-                borderRadius: 12,
-                background: extra.activo ? "#fff" : "#f8fafc",
-                border: "1px solid #f1f5f9",
-                opacity: extra.activo ? 1 : 0.55,
-                transition: "background 0.15s, opacity 0.2s",
-                ...(!employeeMode ? ServiciosManager_EmployeeCardStyle(extra) : {}),
-            }}
-        >
-            <div
-                style={{
-                    width: thumbSize,
-                    height: thumbSize,
-                    borderRadius: 10,
-                    flexShrink: 0,
-                    overflow: "hidden",
-                    background: "#f1f5f9",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                }}
-            >
-                {extra.imagen_url && !imgError ? (
-                    <img
-                        src={extra.imagen_url}
-                        alt={extra.nombre}
-                        style={{
-                            width: "100%",
-                            height: "100%",
-                            objectFit: "cover",
-                        }}
-                        onError={() => setImgError(true)}
-                    />
-                ) : (
-                    <ServiciosManager_PlaceholderIcon
-                        src={iconoPlaceholderUrl}
-                        size={isMobile ? 20 : 24}
-                    />
-                )}
+        <motion.div layout initial={{opacity:0,y:6}} animate={{opacity:!employeeMode && extra.owner_equipo_id ? (extra.activo ? .8 : .5) : (extra.activo ? 1 : .55),y:0}} exit={{opacity:0,scale:.96}} transition={{duration:.18}} className="svc-card product-card" style={{display:"flex",alignItems:"center",flexWrap:"nowrap",gap:10,padding:"9px 9px",borderRadius:11,background:"#fff",border:"1px solid #bfc3bf",opacity:extra.activo?1:.55,transition:"background .15s, opacity .2s",...(!employeeMode?ServiciosManager_EmployeeCardStyle(extra):{})}}>
+            <div style={{width:catalogThumbSize(isMobile),height:catalogThumbSize(isMobile),borderRadius:5,flexShrink:0,overflow:"hidden",background:"#f1f5f9",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                {extra.imagen_url && !imgError ? <img src={extra.imagen_url} alt={extra.nombre} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={()=>setImgError(true)}/> : <ServiciosManager_PlaceholderIcon src={iconoPlaceholderUrl} size={22}/>}
             </div>
-
-            <div style={{ flex: isMobile ? "1 1 150px" : 1, minWidth: 0 }}>
-                <div
-                    style={{
-                        fontSize: isMobile ? 13.5 : 13,
-                        fontWeight: 700,
-                        color: "#1e293b",
-                        whiteSpace: isMobile ? "normal" : "nowrap",
-                        overflowWrap: "anywhere",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        letterSpacing: "-0.2px",
-                    }}
-                >
-                    {extra.nombre}
+            <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:12,fontWeight:700,color:"#171b18",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{extra.nombre}</div>
+                <div style={{fontSize:10,color:"#69716a",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{extra.descripcion || "Sin descripción"}</div>
+                {extra.stock != null && <div style={{fontSize:10,fontWeight:650,marginTop:2,color:extra.stock === 0 ? "#a12623" : "#536459"}}>{extra.stock === 0 ? "Agotado" : (extra.stock === 1 ? "1 unidad en stock" : extra.stock + " unidades en stock")}</div>}
+                {!employeeMode && <ServiciosManager_Creador item={extra}/>}
+                {extra.compartido && <div style={{fontSize:10,color:"#64716b",marginTop:2}}>Producto del negocio · lo administra el titular</div>}
+            </div>
+            {canEdit && <div style={{display:"flex",alignItems:"center",gap:4,flexShrink:0}}>
+                <button className="svc-edit-button" type="button" onClick={onEdit} title="Editar">{iconoEditar?<img src={iconoEditar} alt=""/>:<span aria-hidden="true">✎</span>} Editar</button>
+                <div className="svc-row-menu-anchor">
+                    <button ref={moreButtonRef} className="svc-more-button" type="button" aria-label={menuAbierto?"Cerrar opciones":"Más opciones"} aria-expanded={menuAbierto} onClick={()=>setMenuAbierto(value=>!value)}>···</button>
+                    <AnimatePresence>{menuAbierto && <ServiciosManager_RowMenu key="row-menu" anchor={moreButtonRef}>
+                        <button type="button" onClick={()=>{onToggle();setMenuAbierto(false)}}>{extra.activo?"Pausar":"Reactivar"}</button><button type="button" className="is-danger" onClick={async ()=>{setMenuAbierto(false);if(await confirmDeletion(`Se eliminará el producto “${extra.nombre}”.`,"Eliminar","¿Eliminar este producto?"))onDelete()}}>Eliminar</button>
+                    </ServiciosManager_RowMenu>}</AnimatePresence>
                 </div>
-                <div
-                    style={{
-                        display: "flex",
-                        gap: 6,
-                        marginTop: 3,
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                    }}
-                >
-                    <span
-                        style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: accentColor,
-                            fontVariantNumeric: "tabular-nums",
-                        }}
-                    >
-                        ${extra.precio.toLocaleString("es-AR")}
-                    </span>
-                </div>
-                {!employeeMode && <ServiciosManager_Creador item={extra} />}
-                {!employeeMode && <ServiciosManager_Profesionales profesionales={extra.profesionales} />}
-                {extra.compartido && <div style={{fontSize:10,color:"#64748b",marginTop:4}}>Producto del negocio · lo administra el titular</div>}
-                {extra.descripcion && (
-                    <div
-                        style={{
-                            fontSize: 11.5,
-                            color: "#94a3b8",
-                            marginTop: 4,
-                            lineHeight: 1.4,
-                            ...(isMobile
-                                ? {
-                                      display: "-webkit-box",
-                                      WebkitLineClamp: 2,
-                                      WebkitBoxOrient: "vertical" as any,
-                                      overflow: "hidden",
-                                  }
-                                : {
-                                      whiteSpace: "nowrap" as any,
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                  }),
-                        }}
-                    >
-                        {extra.descripcion}
-                    </div>
-                )}
-            </div>
-
-            <div
-                style={{
-                    display: canEdit ? "flex" : "none",
-                    gap: isMobile ? 6 : 4,
-                    alignItems: "center",
-                    flexShrink: 0,
-                    marginLeft: isMobile ? "auto" : 0,
-                }}
-            >
-                <button
-                    className="svc-btn-icon"
-                    title={extra.activo ? "Desactivar" : "Activar"}
-                    onClick={onToggle}
-                    style={{
-                        width: isMobile ? 36 : 30,
-                        height: isMobile ? 36 : 30,
-                        borderRadius: 8,
-                        border: "1px solid #e2e8f0",
-                        background: extra.activo
-                            ? accentColor + "12"
-                            : "#f1f5f9",
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: isMobile ? 12 : 13,
-                        transition: "opacity 0.15s",
-                    }}
-                >
-                    {iconoCheck ? (
-                        <img
-                            src={iconoCheck}
-                            alt=""
-                            style={{
-                                width: isMobile ? 14 : 16,
-                                height: isMobile ? 14 : 16,
-                                objectFit: "contain",
-                                opacity: extra.activo ? 1 : 0.4,
-                            }}
-                        />
-                    ) : extra.activo ? (
-                        ""
-                    ) : (
-                        "○"
-                    )}
-                </button>
-                <button
-                    className="svc-btn-icon"
-                    title="Editar"
-                    onClick={onEdit}
-                    style={{
-                        width: isMobile ? 36 : 30,
-                        height: isMobile ? 36 : 30,
-                        borderRadius: 8,
-                        border: "1px solid #e2e8f0",
-                        background: "#f8fafc",
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: isMobile ? 12 : 13,
-                        transition: "opacity 0.15s",
-                    }}
-                >
-                    {iconoEditar ? (
-                        <img
-                            src={iconoEditar}
-                            alt=""
-                            style={{
-                                width: isMobile ? 14 : 16,
-                                height: isMobile ? 14 : 16,
-                                objectFit: "contain",
-                            }}
-                        />
-                    ) : (
-                        "✎"
-                    )}
-                </button>
-                {confirmDelete ? (
-                    <div style={{ display: "flex", gap: 3 }}>
-                        <button
-                            onClick={() => {
-                                onDelete()
-                                setConfirmDelete(false)
-                            }}
-                            style={{
-                                padding: isMobile ? "4px 6px" : "4px 8px",
-                                borderRadius: 6,
-                                border: "none",
-                                background: "#ef4444",
-                                color: "#fff",
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: "pointer",
-                                fontFamily:
-                                    "'Inter Display', -apple-system, sans-serif",
-                            }}
-                        >
-                            Sí
-                        </button>
-                        <button
-                            onClick={() => setConfirmDelete(false)}
-                            style={{
-                                padding: isMobile ? "4px 6px" : "4px 8px",
-                                borderRadius: 6,
-                                border: "1px solid #e2e8f0",
-                                background: "none",
-                                fontSize: 11,
-                                cursor: "pointer",
-                                fontFamily:
-                                    "'Inter Display', -apple-system, sans-serif",
-                            }}
-                        >
-                            No
-                        </button>
-                    </div>
-                ) : (
-                    <button
-                        className="svc-btn-icon"
-                        title="Eliminar"
-                        onClick={() => setConfirmDelete(true)}
-                        style={{
-                            width: isMobile ? 36 : 30,
-                            height: isMobile ? 36 : 30,
-                            borderRadius: 8,
-                            border: "1px solid #fee2e2",
-                            background: "#fff5f5",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: isMobile ? 12 : 13,
-                            color: "#ef4444",
-                            transition: "opacity 0.15s",
-                        }}
-                    >
-                        {iconoEliminar ? (
-                            <img
-                                src={iconoEliminar}
-                                alt=""
-                                style={{
-                                    width: isMobile ? 14 : 16,
-                                    height: isMobile ? 14 : 16,
-                                    objectFit: "contain",
-                                }}
-                            />
-                        ) : (
-                            "×"
-                        )}
-                    </button>
-                )}
-            </div>
+            </div>}
+            <strong className="svc-row-price">{"$"+extra.precio.toLocaleString("es-AR")}</strong>
         </motion.div>
     )
 }
@@ -2570,6 +1975,7 @@ function ServiciosManager(props: any) {
         iconoEliminar = "",
         employeeMode = false,
         employeeCanCreate = false,
+        initialView = "servicios",
         style,
     } = props
 
@@ -2581,9 +1987,53 @@ function ServiciosManager(props: any) {
 
     const [puedePromociones, setPuedePromociones] = React.useState(false)
     const [vista, setVista] = React.useState<"servicios" | "extras" | "promociones">(
-        "servicios"
+        initialView
     )
-
+    React.useEffect(() => { setVista(initialView) }, [initialView])
+    const [serviciosMasPedidos, setServiciosMasPedidos] = React.useState<any[]>([])
+    const [filtroServicios, setFiltroServicios] = React.useState<"todos" | "pausados">("todos")
+    const [ordenServicios, setOrdenServicios] = React.useState<"pedidos" | "az" | "za" | "precio-desc" | "precio-asc">("pedidos")
+    const [menuServicioAbierto, setMenuServicioAbierto] = React.useState<string | null>(null)
+    const [busquedaServicio, setBusquedaServicio] = React.useState("")
+    const [filtroProductos, setFiltroProductos] = React.useState<"todos" | "pausados">("todos")
+    const [ordenProductos, setOrdenProductos] = React.useState<"az" | "za" | "precio-desc" | "precio-asc">("az")
+    const [busquedaProducto, setBusquedaProducto] = React.useState("")
+    React.useEffect(() => {
+        if (vista !== "servicios" || ordenServicios !== "pedidos") return
+        let cancelled = false
+        let retryTimer: ReturnType<typeof setTimeout> | undefined
+        let pollTimer: ReturnType<typeof setInterval> | undefined
+        let retries = 0
+        const loadPopularity = async () => {
+            const slug = ServiciosManager_getSlug()
+            const token = ServiciosManager_getToken()
+            if (!slug || !token) {
+                if (retries++ < 12) retryTimer = setTimeout(loadPopularity, 300)
+                return
+            }
+            try {
+                const response = await fetch(`${api}/admin-stats/${encodeURIComponent(slug)}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                    cache: "no-cache",
+                })
+                if (!response.ok) return
+                const data = await response.json()
+                if (!cancelled) setServiciosMasPedidos(Array.isArray(data?.serviciosMasPedidos) ? data.serviciosMasPedidos : [])
+            } catch {}
+        }
+        const refresh = () => { if (document.visibilityState !== "hidden") loadPopularity() }
+        loadPopularity()
+        pollTimer = setInterval(refresh, 60000)
+        window.addEventListener("turno_actualizado", refresh)
+        window.addEventListener("turno_cancelado", refresh)
+        return () => {
+            cancelled = true
+            if (retryTimer) clearTimeout(retryTimer)
+            if (pollTimer) clearInterval(pollTimer)
+            window.removeEventListener("turno_actualizado", refresh)
+            window.removeEventListener("turno_cancelado", refresh)
+        }
+    }, [api, ordenServicios, vista])
     // ── Estado: Servicios ──
     const [loading, setLoading] = React.useState(true)
     const [servicios, setServicios] = React.useState<
@@ -2595,9 +2045,11 @@ function ServiciosManager(props: any) {
     const [catalogRevision, setCatalogRevision] = React.useState(0)
     React.useEffect(() => {
         const reload = (event: any) => {
-            if (event.type === "turnits_global_saved" && event.detail?.section !== "servicios" && event.detail?.section !== "browse") return
+            const section = event.detail?.section
+            if (event.type === "turnits_global_saved" && section !== "servicios" && section !== "browse" && section !== "productos") return
             setCatalogRevision(value => value + 1)
-            setEditando(null)
+            if (event.type === "turnits_global_discarded" || section !== "productos") setEditando(null)
+            if (event.type === "turnits_global_discarded" || section === "productos") setEditandoExtra(null)
         }
         window.addEventListener("turnits_global_saved", reload)
         window.addEventListener("turnits_global_discarded", reload)
@@ -2672,14 +2124,14 @@ function ServiciosManager(props: any) {
                 const data = await res.json()
                 if (!res.ok || data.success === false) throw new Error(data.error || "Error al cargar servicios")
                 const accountPlan = await TurnitsResolveAccountPlan(api, slug, token, data, employeeMode)
-                setPuedePromociones(["basico", "premium"].includes(accountPlan))
+                setPuedePromociones(["gratis", "basico", "premium"].includes(accountPlan))
                 const parsed: ServiciosManager_Servicio[] = (
-                    data.servicios || []
-                ).map((s: any) => {
+                    Array.isArray(data.servicios) ? data.servicios : []
+                ).filter((s: any) => s && typeof s === "object").map((s: any) => {
                     const { imagen, descripcion } = ServiciosManager_parseDesc(
-                        s.descripcion || ""
+                        typeof s.descripcion === "string" ? s.descripcion : ""
                     )
-                    return { ...s, activo: s.activo === true || s.activo === "true", imagen: s.imagen_url || imagen, descripcion }
+                    return { ...s, nombre: s.nombre || "Servicio", precio: Number(s.precio) || 0, duracion: Number(s.duracion) || 30, capacidad: Number(s.capacidad) || 1, orden: Number(s.orden) || 0, profesionales: Array.isArray(s.profesionales) ? s.profesionales.filter(Boolean) : [], activo: s.activo === true || s.activo === "true", imagen: s.imagen_url || imagen, descripcion }
                 })
                 setServicios(parsed)
                 setLoading(false)
@@ -2721,7 +2173,7 @@ function ServiciosManager(props: any) {
                     return
                 }
                 const data = await res.json()
-                setExtras(data.extras || [])
+                setExtras(Array.isArray(data.extras) ? data.extras.filter(Boolean) : [])
                 setLoadingExtras(false)
             } catch {
                 if (++retries < 10) setTimeout(tryLoad, 300)
@@ -2732,9 +2184,17 @@ function ServiciosManager(props: any) {
             }
         }
         tryLoad()
-    }, [api, employeeMode])
+    }, [api, employeeMode, catalogRevision])
 
     // ── Handlers: Servicios (sin cambios funcionales) ──
+    const syncProfesionales = async (servicioId: string, anteriores: string[] = [], nuevos: string[] = []) => {
+        const token = ServiciosManager_getToken()
+        const slug = ServiciosManager_getSlug()
+        const quitar = anteriores.filter(id => !nuevos.includes(id))
+        const sumar = nuevos.filter(id => !anteriores.includes(id))
+        const results = await Promise.all([...quitar.map(id => fetch(`${api}/admin/equipo/${encodeURIComponent(id)}/servicios/${encodeURIComponent(servicioId)}?slug=${encodeURIComponent(slug)}`, { method:"DELETE", headers:{Authorization:`Bearer ${token}`} })), ...sumar.map(id => fetch(`${api}/admin/equipo/${encodeURIComponent(id)}/servicios`, { method:"POST", headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`}, body:JSON.stringify({slug,servicio_id:servicioId}) }))])
+        if (results.some(r => !r.ok)) throw new Error("No se pudieron actualizar los profesionales asignados.")
+    }
     const handleCrear = async (form: ServiciosManager_FormData) => {
         if (employeeMode && !employeeCanCreate) return
         if (!form.nombre.trim()) {
@@ -2768,7 +2228,7 @@ function ServiciosManager(props: any) {
                         ...(employeeMode
                             ? { imagen_url: form.imagen.trim() || null }
                             : {}),
-                        duracion: parseInt(form.duracion) || 30,
+                        duracion: form.duracion === "" ? null : Number(form.duracion),
                         precio: Number(form.precio) || 0,
                         capacidad: parseInt(form.capacidad) || 1,
                         orden: parseInt(form.orden) || 0,
@@ -2778,6 +2238,10 @@ function ServiciosManager(props: any) {
             const data = await res.json()
             if (!res.ok || !data.success)
                 throw new Error(data.error || `Error ${res.status}`)
+            if (!employeeMode && data.servicio?.id && form.profesionalesIds?.length) {
+                await syncProfesionales(data.servicio.id, [], form.profesionalesIds)
+                setCatalogRevision(value => value + 1)
+            }
             const { imagen, descripcion } = ServiciosManager_parseDesc(
                 data.servicio.descripcion || ""
             )
@@ -2844,7 +2308,7 @@ function ServiciosManager(props: any) {
                             ? {
                                   nombre: form.nombre.trim(),
                                   descripcion: ServiciosManager_buildDesc(form.imagen.trim(), form.descripcion.trim()),
-                                  duracion: parseInt(form.duracion) || 30,
+                                  duracion: form.duracion === "" ? null : Number(form.duracion),
                                   capacidad: parseInt(form.capacidad) || 1,
                                   precio: Number(form.precio) || 0,
                                   imagen_url: form.imagen.trim() || null,
@@ -2857,7 +2321,7 @@ function ServiciosManager(props: any) {
                                       form.imagen.trim(),
                                       form.descripcion.trim()
                                   ),
-                                  duracion: parseInt(form.duracion) || 30,
+                                  duracion: form.duracion === "" ? null : Number(form.duracion),
                                   precio: Number(form.precio) || 0,
                                   capacidad: parseInt(form.capacidad) || 1,
                                   orden: parseInt(form.orden) || 0,
@@ -2868,6 +2332,10 @@ function ServiciosManager(props: any) {
             const data = await res.json()
             if (!res.ok || !data.success)
                 throw new Error(data.error || `Error ${res.status}`)
+            if (!employeeMode) {
+                await syncProfesionales(editando.id, (editando.profesionales || []).map((p: any) => p.id), form.profesionalesIds || [])
+                setCatalogRevision(value => value + 1)
+            }
             const { imagen, descripcion } = ServiciosManager_parseDesc(
                 data.servicio.descripcion || ""
             )
@@ -2962,6 +2430,7 @@ function ServiciosManager(props: any) {
                     precio: Number(form.precio) || 0,
                     imagen_url: form.imagen_url.trim() || null,
                     orden: parseInt(form.orden) || 0,
+                    stock: form.stock === "" ? null : Number(form.stock),
                 }),
             })
             const data = await res.json()
@@ -3020,6 +2489,7 @@ function ServiciosManager(props: any) {
                     precio: Number(form.precio) || 0,
                     imagen_url: form.imagen_url.trim() || null,
                     orden: parseInt(form.orden) || 0,
+                    ...(form.stock !== String(form.stockAnterior ?? "") ? { stock: form.stock === "" ? null : Number(form.stock), stock_anterior: form.stockAnterior } : {}),
                 }),
             })
             const data = await res.json()
@@ -3074,22 +2544,25 @@ function ServiciosManager(props: any) {
                 }
             )
             if (!res.ok) throw new Error()
+            ServiciosManager_updatePending("productos", extra.id, null)
         } catch {
             setExtras((p) => [...p, extra].sort((a, b) => a.orden - b.orden))
         }
     }
 
-    if (loading || loadingExtras) return <ServiciosManager_SkeletonLista />
+    if ((vista !== "extras" && loading) || (vista !== "servicios" && loadingExtras)) return <LoadingRunner card label={vista === "extras" ? "Cargando productos…" : vista === "servicios" ? "Cargando servicios…" : "Cargando promociones…"} />
 
     const initialEditar: ServiciosManager_FormData | undefined = editando
         ? {
               nombre: editando.nombre,
               descripcion: editando.descripcion,
               imagen: editando.imagen,
-              duracion: String(editando.duracion),
-              precio: String(editando.precio),
+              duracion: editando.duracion_variable ? "" : String(editando.duracion),
+                precio: String(Number(editando.precio) || 0),
               capacidad: String(editando.capacidad),
               orden: String(editando.orden),
+              profesionalesIds: (editando.profesionales || []).map((p: any) => p.id),
+              profesionalesInicialesIds: (editando.profesionales || []).map((p: any) => p.id),
           }
         : undefined
 
@@ -3099,6 +2572,8 @@ function ServiciosManager(props: any) {
                   nombre: editandoExtra.nombre ?? "",
                   descripcion: editandoExtra.descripcion ?? "",
                   precio: String(editandoExtra.precio ?? 0),
+                  stock: String(editandoExtra.stock ?? ""),
+                  stockAnterior: editandoExtra.stock ?? null,
                   imagen_url: editandoExtra.imagen_url ?? "",
                   orden: String(editandoExtra.orden ?? 0),
               }
@@ -3108,6 +2583,28 @@ function ServiciosManager(props: any) {
     const inactivos = servicios.filter((s) => !s.activo)
     const extrasActivos = extras.filter((e) => e.activo)
     const extrasInactivos = extras.filter((e) => !e.activo)
+    const popularidad = new Map<string, number>(serviciosMasPedidos.map((item: any): [string, number] => [String(item.nombre || "").trim().toLocaleLowerCase("es"), Number(item.cantidad || 0)]))
+    const serviciosVisibles = servicios
+        .filter((item) => filtroServicios !== "pausados" || !item.activo)
+        .filter((item) => item.nombre.toLocaleLowerCase("es").includes(busquedaServicio.trim().toLocaleLowerCase("es")))
+        .sort((a, b) => {
+            if (ordenServicios === "pedidos") return (popularidad.get(b.nombre.trim().toLocaleLowerCase("es")) || 0) - (popularidad.get(a.nombre.trim().toLocaleLowerCase("es")) || 0) || a.orden - b.orden
+            if (ordenServicios === "az") return a.nombre.localeCompare(b.nombre, "es", {sensitivity:"base"})
+            if (ordenServicios === "za") return b.nombre.localeCompare(a.nombre, "es", {sensitivity:"base"})
+            if (ordenServicios === "precio-desc") return Number(b.precio) - Number(a.precio) || a.orden - b.orden
+            return Number(a.precio) - Number(b.precio) || a.orden - b.orden
+        })
+    const extrasVisibles = extras
+        .filter((item) => filtroProductos !== "pausados" || !item.activo)
+        .filter((item) => item.nombre.toLocaleLowerCase("es").includes(busquedaProducto.trim().toLocaleLowerCase("es")))
+        .sort((a, b) => {
+            if (ordenProductos === "az") return a.nombre.localeCompare(b.nombre, "es", {sensitivity:"base"})
+            if (ordenProductos === "za") return b.nombre.localeCompare(a.nombre, "es", {sensitivity:"base"})
+            if (ordenProductos === "precio-desc") return Number(b.precio) - Number(a.precio) || a.orden - b.orden
+            return Number(a.precio) - Number(b.precio) || a.orden - b.orden
+        })
+
+    const sectionProps = { branch, api, isMobile, accentColor, iconoPlaceholderUrl, iconoFormUrl, iconoVacioUrl, iconoCheck, iconoEditar, iconoEliminar, employeeMode, employeeCanCreate, handleCrear, handleEditar, handleToggle, handleDelete, handleCrearExtra, handleEditarExtra, handleToggleExtra, handleDeleteExtra, initialEditar, initialEditarExtra, extrasActivos, extrasInactivos, serviciosVisibles, extrasVisibles, puedePromociones, filtroServicios, setFiltroServicios, ordenServicios, setOrdenServicios, busquedaServicio, setBusquedaServicio, filtroProductos, setFiltroProductos, ordenProductos, setOrdenProductos, busquedaProducto, setBusquedaProducto, servicios, error, formError, guardando, mostrarForm, setMostrarForm, editando, setEditando, setFormError, menuServicioAbierto, setMenuServicioAbierto, extras, errorExtras, formErrorExtra, setFormErrorExtra, guardandoExtra, mostrarFormExtra, setMostrarFormExtra, editandoExtra, setEditandoExtra }
 
     return (
         <div
@@ -3120,285 +2617,139 @@ function ServiciosManager(props: any) {
         >
             <style>{ServiciosManager_shimmerCSS}</style>
 
-            {/* Secciones del catálogo */}
-            <div role="group" aria-label="Secciones del catálogo" className="svc-catalog-tabs" style={{display:isMobile ? "grid" : "flex",gridTemplateColumns:isMobile ? ((!employeeMode || employeeCanCreate) ? "repeat(3,minmax(0,1fr))" : "repeat(2,minmax(0,1fr))") : undefined,flexWrap:"nowrap",gap:4,padding:4,borderRadius:12,background:"#f1f5f9",marginBottom:isMobile ? 12 : 16,width:isMobile ? "100%" : "fit-content",maxWidth:"100%",boxSizing:"border-box"}}>
-                <button type="button" className={`svc-tab${vista === "servicios" ? " active" : ""}`} aria-pressed={vista === "servicios"} onClick={() => setVista("servicios")} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7}}><ServiciosManager_SeccionIcon tipo="servicios" />Servicios</button>
-                {<><button type="button" className={`svc-tab${vista === "extras" ? " active" : ""}`} aria-pressed={vista === "extras"} onClick={() => setVista("extras")} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7}}><ServiciosManager_SeccionIcon tipo="extras" />Productos</button>{(!employeeMode || employeeCanCreate) && <button type="button" className={`svc-tab${vista === "promociones" ? " active" : ""}`} aria-pressed={vista === "promociones"} onClick={() => setVista("promociones")} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7}}><ServiciosManager_SeccionIcon tipo="promociones" />{isMobile ? "Promos" : "Promociones"}</button>}</>}
-            </div>
+            {vista === "servicios"
+                ? <ServiciosManager_ServiciosSection {...sectionProps} />
+                : vista === "extras"
+                    ? <ServiciosManager_ProductosSection {...sectionProps} />
+                    : <ServiciosManager_PromocionesSection {...sectionProps} />}
+        </div>
+    )
+}
 
-            {vista === "servicios" ? (
-                <>
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "flex-start",
-                            marginBottom: isMobile ? 12 : 16,
-                        }}
-                    >
-                        <div>
-                            <div
-                                style={{
-                                    fontSize: isMobile ? 15 : 16,
-                                    fontWeight: 700,
-                                    color: "#1e293b",
-                                    letterSpacing: "-0.3px",
-                                }}
-                            >
-                                Servicios
-                            </div>
-                            <div
-                                style={{
-                                    fontSize: 12,
-                                    color: "#94a3b8",
-                                    marginTop: 2,
-                                }}
-                            >
-                                {servicios.length === 0
-                                    ? "Sin servicios aún"
-                                    : `${activos.length} activo${activos.length !== 1 ? "s" : ""}${inactivos.length > 0 ? `, ${inactivos.length} inactivo${inactivos.length !== 1 ? "s" : ""}` : ""}`}
-                            </div>
-                        </div>
-                        {!mostrarForm &&
-                            !editando &&
-                            (!branch && (!employeeMode || employeeCanCreate)) && (
-                                <motion.button
-                                    whileHover={{ scale: 1.04 }}
-                                    whileTap={{ scale: 0.96 }}
-                                    onClick={() => setMostrarForm(true)}
-                                    style={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 6,
-                                        padding: isMobile
-                                            ? "9px 12px"
-                                            : "8px 14px",
-                                        borderRadius: 10,
-                                        border: "none",
-                                        background: accentColor,
-                                        color: "#fff",
-                                        fontSize: isMobile ? 12 : 13,
-                                        fontWeight: 700,
-                                        cursor: "pointer",
-                                        fontFamily:
-                                            "'Inter Display', -apple-system, sans-serif",
-                                        letterSpacing: "-0.2px",
-                                        flexShrink: 0,
-                                    }}
-                                >
-                                    <span
-                                        style={{ fontSize: 16, lineHeight: 1 }}
-                                    >
-                                        +
-                                    </span>
-                                    {isMobile ? "" : " Nuevo"}
-                                </motion.button>
-                            )}
+
+function ServiciosManager_ServiciosSection(props: any) {
+    const transition = useCatalogTransition()
+    const opcionesOrden = [
+        {id:"pedidos",label:"Más Pedidos"},
+        {id:"az",label:"A-Z"},
+        {id:"za",label:"Z-A"},
+        {id:"precio-desc",label:"Mayor precio"},
+        {id:"precio-asc",label:"Menor precio"},
+    ] as const
+    const {branch,api,isMobile,accentColor,iconoPlaceholderUrl,iconoFormUrl,iconoVacioUrl,iconoCheck,iconoEditar,iconoEliminar,employeeMode,employeeCanCreate,handleCrear,handleEditar,handleToggle,handleDelete,initialEditar,serviciosVisibles,error,formError,guardando,mostrarForm,setMostrarForm,editando,setEditando,setFormError,filtroServicios,setFiltroServicios,ordenServicios,setOrdenServicios,busquedaServicio,setBusquedaServicio,menuServicioAbierto,setMenuServicioAbierto}=props
+    const mostrarFormulario = mostrarForm || !!editando
+    const volverALista = () => {
+        setMostrarForm(false)
+        setEditando(null)
+        setFormError("")
+        setMenuServicioAbierto(null)
+    }
+    const abrirCreacion = () => {
+        setMenuServicioAbierto(null)
+        setFormError("")
+        setMostrarForm(true)
+    }
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.section==="servicios"&&detail?.view==="servicios")abrirCreacion()}
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[])
+    const uploadPath = employeeMode
+        ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/servicios/upload-imagen`
+        : undefined
+
+    return (
+        <AnimatePresence mode="wait" initial={false}>
+            {mostrarFormulario ? (
+                <motion.div
+                    key={editando ? `service-edit-${editando.id}` : "service-create"}
+                    {...transition}
+                    style={{ width: "100%" }}
+                >
+                    <div style={{ display: "flex", justifyContent: "flex-end", margin: "0 0 12px" }}>
+                        <BackButton className="svc-back-button" onClick={volverALista} aria-label="Volver a la lista de servicios" />
                     </div>
-
-                    {error && (
-                        <div
-                            style={{
-                                fontSize: 12,
-                                color: "#ef4444",
-                                marginBottom: 10,
-                            }}
-                        >
-                            {error}
-                        </div>
-                    )}
-
-                    <AnimatePresence>
-                        {mostrarForm && !editando && (
-                            <div style={{ marginBottom: 14 }}>
-                                <ServiciosManager_ServicioForm
-                                            employeeMode={employeeMode}
+                    <ServiciosManager_ServicioForm
+                        key={editando ? `service-form-${editando.id}` : "service-form-new"}
+                        employeeMode={employeeMode}
+                        initial={editando ? initialEditar : ServiciosManager_FORM_EMPTY}
+                        accentColor={accentColor}
+                        apiUrl={api}
+                        iconoFormUrl={iconoFormUrl || undefined}
+                        uploadPath={uploadPath}
+                        onSubmit={editando ? handleEditar : handleCrear}
+                        onCancel={volverALista}
+                        guardando={guardando}
+                        error={formError}
+                        modoEdicion={!!editando}
+                        isMobile={isMobile}
+                        servicioId={editando?.id}
+                        employeeVariant={!!(employeeMode && editando && !(editando as any)?.perfil_propio)}
+                    />
+                </motion.div>
+            ) : (
+                <motion.div
+                    key="service-list"
+                    {...transition}
+                    style={{ width: "100%" }}
+                >
+<CatalogToolbar filters={catalogFilters} label="servicios" filterValue={filtroServicios} onFilter={setFiltroServicios} sort={ordenServicios} onSort={setOrdenServicios} opcionesOrden={opcionesOrden} search={busquedaServicio} onSearch={setBusquedaServicio} onCreate={!branch && (!employeeMode || employeeCanCreate) ? abrirCreacion : undefined} />
+                    {error && <div style={{ fontSize: 12, color: "#ef4444", marginBottom: 10 }}>{error}</div>}
+                    <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: isMobile ? 5 : 6 }}>
+                        {!error && serviciosVisibles.length === 0 && (
+                            <PanelEmptyState fullPage illustrated={!busquedaServicio && filtroServicios !== "pausados"}>{busquedaServicio || filtroServicios === "pausados" ? "No hay servicios que coincidan con este filtro." : "Todavía no hay servicios."}</PanelEmptyState>
+                        )}
+                        <AnimatePresence mode="popLayout">
+                            {serviciosVisibles.map((svc) => (
+                                <ServiciosManager_ServicioCard
+                                    key={svc.id}
+                                    svc={svc}
                                     accentColor={accentColor}
-                                    apiUrl={api}
-                                    iconoFormUrl={iconoFormUrl || undefined}
-                                    uploadPath={
-                                        employeeMode
-                                            ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/servicios/upload-imagen`
-                                            : undefined
-                                    }
-                                    onSubmit={handleCrear}
-                                    onCancel={() => {
+                                    iconoPlaceholderUrl={iconoPlaceholderUrl || undefined}
+                                    iconoCheck={iconoCheck || undefined}
+                                    iconoEditar={iconoEditar || undefined}
+                                    iconoEliminar={iconoEliminar || undefined}
+                                    onEdit={() => {
+                                        setMenuServicioAbierto(null)
+                                        setEditando(svc)
                                         setMostrarForm(false)
                                         setFormError("")
                                     }}
-                                    guardando={guardando}
-                                    error={formError}
-                                    modoEdicion={false}
+                                    onToggle={() => handleToggle(svc)}
+                                    onDelete={() => handleDelete(svc)}
                                     isMobile={isMobile}
+                                    employeeMode={employeeMode}
+                                    employeeCanEdit={!branch && (!employeeMode || employeeCanCreate)}
+                                    menuAbierto={menuServicioAbierto === svc.id}
+                                    onToggleMenu={() => setMenuServicioAbierto(open => open === svc.id ? null : svc.id)}
                                 />
-                            </div>
-                        )}
-                    </AnimatePresence>
-
-                    <div
-                        style={{
-                            flex: 1,
-                            overflowY: "auto",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: isMobile ? 5 : 6,
-                        }}
-                    >
-                        {servicios.length === 0 && !mostrarForm && (
-                            <div
-                                style={{
-                                    flex: 1,
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: 10,
-                                    opacity: 0.5,
-                                    paddingTop: 40,
-                                }}
-                            >
-                                <ServiciosManager_PlaceholderIcon
-                                    src={iconoVacioUrl || undefined}
-                                    size={36}
-                                />
-                                <span
-                                    style={{ fontSize: 13, color: "#94a3b8" }}
-                                >
-                                    Todavía no hay servicios
-                                </span>
-                            </div>
-                        )}
-                        <AnimatePresence mode="popLayout">
-                            {servicios.map((svc) =>
-                                editando?.id === svc.id ? (
-                                    <motion.div
-                                        key={svc.id + "-edit"}
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        exit={{ opacity: 0 }}
-                                        style={{ marginBottom: 6 }}
-                                    >
-                                        <ServiciosManager_ServicioForm
-                                            employeeMode={employeeMode}
-                                            initial={initialEditar}
-                                            accentColor={accentColor}
-                                            apiUrl={api}
-                                            iconoFormUrl={
-                                                iconoFormUrl || undefined
-                                            }
-                                            uploadPath={
-                                                employeeMode
-                                                    ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/servicios/upload-imagen`
-                                                    : undefined
-                                            }
-                                            onSubmit={handleEditar}
-                                            onCancel={() => {
-                                                setEditando(null)
-                                                setFormError("")
-                                            }}
-                                            guardando={guardando}
-                                            error={formError}
-                                            modoEdicion={true}
-                                            isMobile={isMobile}
-                                            servicioId={editando.id}
-                                            employeeVariant={employeeMode && !(editando as any)?.perfil_propio}
-                                        />
-                                    </motion.div>
-                                ) : (
-                                    <ServiciosManager_ServicioCard
-                                        key={svc.id}
-                                        svc={svc}
-                                        accentColor={accentColor}
-                                        iconoPlaceholderUrl={
-                                            iconoPlaceholderUrl || undefined
-                                        }
-                                        iconoCheck={iconoCheck || undefined}
-                                        iconoEditar={iconoEditar || undefined}
-                                        iconoEliminar={
-                                            iconoEliminar || undefined
-                                        }
-                                        onEdit={() => {
-                                            setEditando(svc)
-                                            setMostrarForm(false)
-                                            setFormError("")
-                                        }}
-                                        onToggle={() => handleToggle(svc)}
-                                        onDelete={() => handleDelete(svc)}
-                                        isMobile={isMobile}
-                                        employeeMode={employeeMode}
-                                        employeeCanEdit={
-                                            !branch && (!employeeMode || employeeCanCreate)
-                                        }
-                                    />
-                                )
-                            )}
+                            ))}
                         </AnimatePresence>
                     </div>
-                </>
-            ) : vista === "extras" ? (
-                <>
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "flex-start",
-                            marginBottom: isMobile ? 12 : 16,
-                        }}
-                    >
-                        <div>
-                            <div
-                                style={{
-                                    fontSize: isMobile ? 15 : 16,
-                                    fontWeight: 700,
-                                    color: "#1e293b",
-                                    letterSpacing: "-0.3px",
-                                }}
-                            >
-                                Productos extra
-                            </div>
-                            <div
-                                style={{
-                                    fontSize: 12,
-                                    color: "#94a3b8",
-                                    marginTop: 2,
-                                }}
-                            >
-                                {extras.length === 0
-                                    ? "Sin productos aún"
-                                    : `${extrasActivos.length} activo${extrasActivos.length !== 1 ? "s" : ""}${extrasInactivos.length > 0 ? `, ${extrasInactivos.length} inactivo${extrasInactivos.length !== 1 ? "s" : ""}` : ""}`}
-                            </div>
-                        </div>
-                        {(!employeeMode || employeeCanCreate) && !mostrarFormExtra && !editandoExtra && (
-                            <motion.button
-                                whileHover={{ scale: 1.04 }}
-                                whileTap={{ scale: 0.96 }}
-                                onClick={() => setMostrarFormExtra(true)}
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 6,
-                                    padding: isMobile ? "9px 12px" : "8px 14px",
-                                    borderRadius: 10,
-                                    border: "none",
-                                    background: accentColor,
-                                    color: "#fff",
-                                    fontSize: isMobile ? 12 : 13,
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                    letterSpacing: "-0.2px",
-                                    flexShrink: 0,
-                                }}
-                            >
-                                <span style={{ fontSize: 16, lineHeight: 1 }}>
-                                    +
-                                </span>
-                                {isMobile ? "" : " Nuevo"}
-                            </motion.button>
-                        )}
-                    </div>
+                </motion.div>
+            )}
+        </AnimatePresence>
+    )
+}
 
+
+function ServiciosManager_ProductosSection(props: any) {
+    const transition = useCatalogTransition()
+    const opcionesOrden = [
+        {id:"az",label:"A-Z"},
+        {id:"za",label:"Z-A"},
+        {id:"precio-desc",label:"Mayor precio"},
+        {id:"precio-asc",label:"Menor precio"},
+    ] as const
+    const {branch,api,isMobile,accentColor,iconoPlaceholderUrl,iconoFormUrl,iconoVacioUrl,iconoCheck,iconoEditar,iconoEliminar,employeeMode,employeeCanCreate,handleCrearExtra,handleEditarExtra,handleToggleExtra,handleDeleteExtra,initialEditarExtra,extrasActivos,extrasInactivos,mostrarFormExtra,setMostrarFormExtra,editandoExtra,setEditandoExtra,extrasVisibles,extras,errorExtras,formErrorExtra,setFormErrorExtra,guardandoExtra,filtroProductos,setFiltroProductos,ordenProductos,setOrdenProductos,busquedaProducto,setBusquedaProducto}=props
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.section==="servicios"&&detail?.view==="extras"&&!branch&&(!employeeMode||employeeCanCreate)){setEditandoExtra(null);setFormErrorExtra("");setMostrarFormExtra(true)}}
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+    },[branch,employeeMode,employeeCanCreate,setEditandoExtra,setFormErrorExtra,setMostrarFormExtra])
+    return (<>
+<CatalogToolbar filters={catalogFilters} label="productos" filterValue={filtroProductos} onFilter={setFiltroProductos} sort={ordenProductos} onSort={setOrdenProductos} opcionesOrden={opcionesOrden} search={busquedaProducto} onSearch={setBusquedaProducto} onCreate={!branch && (!employeeMode || employeeCanCreate) && !mostrarFormExtra && !editandoExtra ? () => setMostrarFormExtra(true) : undefined} />
                     {errorExtras && (
                         <div
                             style={{
@@ -3413,7 +2764,7 @@ function ServiciosManager(props: any) {
 
                     <AnimatePresence>
                         {mostrarFormExtra && !editandoExtra && (
-                            <div style={{ marginBottom: 14 }}>
+                            <motion.div key="create-product" {...transition} style={{ marginBottom: 14 }}>
                                 <ServiciosManager_ExtraForm
                                     employeeMode={employeeMode}
                                     accentColor={accentColor}
@@ -3429,7 +2780,7 @@ function ServiciosManager(props: any) {
                                     modoEdicion={false}
                                     isMobile={isMobile}
                                 />
-                            </div>
+                            </motion.div>
                         )}
                     </AnimatePresence>
 
@@ -3442,42 +2793,20 @@ function ServiciosManager(props: any) {
                             gap: isMobile ? 5 : 6,
                         }}
                     >
-                        {extras.length === 0 && !mostrarFormExtra && (
-                            <div
-                                style={{
-                                    flex: 1,
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: 10,
-                                    opacity: 0.5,
-                                    paddingTop: 40,
-                                }}
-                            >
-                                <ServiciosManager_PlaceholderIcon
-                                    src={iconoVacioUrl || undefined}
-                                    size={36}
-                                />
-                                <span
-                                    style={{ fontSize: 13, color: "#94a3b8" }}
-                                >
-                                    Todavía no hay productos extra
-                                </span>
-                            </div>
+                        {!errorExtras && !mostrarFormExtra && extrasVisibles.length === 0 && (
+                            <PanelEmptyState fullPage illustrated={!busquedaProducto && filtroProductos !== "pausados"}>{busquedaProducto || filtroProductos === "pausados" ? "No hay productos que coincidan con este filtro." : "Todavía no hay productos extra."}</PanelEmptyState>
                         )}
                         <AnimatePresence mode="popLayout">
-                            {extras.map((extra) =>
+                            {extrasVisibles.map((extra) =>
                                 editandoExtra?.id === extra.id ? (
                                     <motion.div
                                         key={extra.id + "-edit"}
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        exit={{ opacity: 0 }}
+                                        {...transition}
                                         style={{ marginBottom: 6 }}
                                     >
                                         <ServiciosManager_ExtraForm
                                     employeeMode={employeeMode}
+                                            extraId={extra.id}
                                             initial={initialEditarExtra}
                                             accentColor={accentColor}
                                             apiUrl={api}
@@ -3527,18 +2856,17 @@ function ServiciosManager(props: any) {
                             )}
                         </AnimatePresence>
                     </div>
-                </>
-            ) : (
-                <>{puedePromociones ? <ServiciosManager_Promociones employeeMode={employeeMode} api={api} servicios={servicios} productos={extras} accentColor={accentColor} isMobile={isMobile} /> : <div style={{padding:24,border:"1px solid #e5e7eb",borderRadius:14,...TurnitsLockedStyle}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><h3 style={{margin:"0 0 8px"}}>Combos y promociones</h3><TurnitsPlanRequirement /></div><p style={{fontSize:13,color:"#64748b"}}>Armá combos y descuentos para tu catálogo.</p><a href="/planes" style={{color:accentColor,fontSize:13}}>Ver planes</a></div>}</>
-            )}
-        </div>
-    )
+                </>)
 }
-
-function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMobile,employeeMode=false}:{api:string;servicios:any[];productos:any[];accentColor:string;isMobile:boolean;employeeMode?:boolean}) {
+function ServiciosManager_PromocionesSection(props: any) {
+    const {isMobile,accentColor,employeeMode,puedePromociones,api,servicios,extras,iconoEditar}=props
+    return (<>{puedePromociones ? <ServiciosManager_Promociones employeeMode={employeeMode} api={api} servicios={servicios} productos={extras} accentColor={accentColor} isMobile={isMobile} iconoEditar={iconoEditar} /> : <div style={{padding:24,border:"1px solid #e5e7eb",borderRadius:14,...TurnitsLockedStyle}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><h3 style={{margin:"0 0 8px"}}>Promociones</h3><TurnitsPlanRequirement /></div><p style={{fontSize:13,color:"#64748b"}}>Ofrecé descuentos y combinaciones para tu catálogo.</p>{!appConfig.nativeBusinessApp && <a href="/planes" style={{color:accentColor,fontSize:13}}>Ver planes</a>}</div>}</>)
+}
+function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMobile,employeeMode=false,iconoEditar}:{api:string;servicios:any[];productos:any[];accentColor:string;isMobile:boolean;employeeMode?:boolean;iconoEditar?:string}) {
+    const transition = useCatalogTransition()
     const branch = useBranchAdmin();
     const hoy = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date())
-    const initial = () => ({nombre:"",tipo:"combo",items:[] as {tipo:string;id:string;cantidad:number}[],descuento_tipo:"precio_final",valor:"",fecha_inicio:hoy(),fecha_fin:hoy(),dias_semana:null as number[] | null,activo:true})
+    const initial = () => ({nombre:"",descripcion:"",imagen_url:"",owner_equipo_id:null as string|null,tipo:"combo",items:[] as {tipo:string;id:string;cantidad:number}[],descuento_tipo:"precio_final",valor:"",fecha_inicio:hoy(),fecha_fin:"2099-12-31",dias_semana:null as number[] | null,hora_desde:null as string|null,hora_hasta:null as string|null,activo:true})
     const [form,setForm]=React.useState(initial)
     const [lista,setLista]=React.useState<any[]>([])
     const [diasHabilitados,setDiasHabilitados]=React.useState(false)
@@ -3547,103 +2875,240 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
     const [busy,setBusy]=React.useState(false)
     const [mostrar,setMostrar]=React.useState(false)
     const [editando,setEditando]=React.useState<string|null>(null)
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{
+            const detail=(event as CustomEvent).detail
+            if(detail?.section!=="servicios"||detail?.view!=="promociones")return
+            originalDraft.current="";setUploadingCover(false);setForm(initial());setAssigned([]);setEditando(null);setMostrar(true);setError("")
+        }
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[])
     const slug=ServiciosManager_getSlug(),token=ServiciosManager_getToken()
-    const money=(n:number)=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:2}).format(n)
-    const date=(v:string)=>new Date(v+"T12:00:00").toLocaleDateString("es-AR")
+    const [revision,setRevision]=React.useState(0)
+    React.useEffect(()=>{
+        const reload=(event:any)=>{
+            if(event.type==="turnits_global_saved" && event.detail?.section!=="promociones") return
+            setRevision(value=>value+1)
+            setMostrar(false);setEditando(null);setForm(initial());setError("")
+        }
+        window.addEventListener("turnits_global_saved",reload)
+        window.addEventListener("turnits_global_discarded",reload)
+        return()=>{window.removeEventListener("turnits_global_saved",reload);window.removeEventListener("turnits_global_discarded",reload)}
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[])
+    const title=(icon:string,text:string)=><span className="catalog-field-title"><ServiciosManager_FieldIcon name={icon} size={16} color="#566257"/>{text}</span>
+    const money=(n:number)=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",minimumFractionDigits:0,maximumFractionDigits:2}).format(n)
     const request=async(path:string,method="GET",body?:any)=>{
         const response=await fetch(employeeMode ? `${api}/empleado/${encodeURIComponent(slug)}/promociones${path}` : `${api}/admin/promociones/${encodeURIComponent(slug)}${path}`,{method,headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {}),cache:"no-store"})
         const result=await response.json()
         if(!response.ok || !result.success)throw new Error(result.error || "No se pudo completar la operación.")
         return result
     }
-    React.useEffect(()=>{let active=true;request("").then(r=>{if(active){setLista(r.promociones);setDiasHabilitados(r.dias_semana_habilitado===true)}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[api,slug,token])
+    React.useEffect(()=>{let active=true;request("").then(r=>{if(active){setLista(r.promociones);setDiasHabilitados(r.dias_semana_habilitado===true)}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[api,slug,token,revision])
     const catalogo=[...servicios.filter(s=>s.activo).map(s=>({...s,tipo:"servicio"})),...productos.filter(p=>p.activo === true || p.activo === "true").map(p=>({...p,tipo:"producto"}))]
+    const [equipo,setEquipo]=React.useState<CatalogoProfesional[]>([])
+    const [uploadingCover,setUploadingCover]=React.useState(false)
+    const [assigned,setAssigned]=React.useState<string[]>([])
+    React.useEffect(()=>{
+        if (employeeMode || branch || !mostrar) return
+        const controller = new AbortController()
+        fetch(`${api}/admin/equipo/${encodeURIComponent(slug)}`,{signal:controller.signal,headers:{Authorization:`Bearer ${token}`}})
+            .then(async r=>{if(!r.ok) throw new Error(); return r.json()})
+            .then(r=>setEquipo((r.equipo || []).filter((p:any)=>p.activo===true || p.activo==="true")))
+            .catch(()=>{if(!controller.signal.aborted)setError("No se pudo cargar el equipo.")})
+        return ()=>controller.abort()
+    },[api,slug,token,employeeMode,branch,mostrar])
     const selected=form.items.map(item=>({...item,source:catalogo.find(c=>c.tipo===item.tipo && c.id===item.id)}))
     const original=selected.reduce((sum,item)=>sum+Number(item.source?.precio || 0)*item.cantidad,0)
-    const duracionElegida = form.fecha_inicio && form.fecha_fin ? Math.round((Date.parse(form.fecha_fin+"T12:00:00Z")-Date.parse(form.fecha_inicio+"T12:00:00Z"))/86400000)+1 : 0
     const valor=Number(form.valor)
     const final=Math.round((form.descuento_tipo === "porcentaje" ? original*(1-valor/100) : valor)*100)/100
     const validPrice=Number.isFinite(final)&&valor>0&&final>0&&final<original
-    const toggle=(item:any)=>setForm(prev=>({...prev,items:prev.items.some(i=>i.id===item.id&&i.tipo===item.tipo) ? prev.items.filter(i=>!(i.id===item.id&&i.tipo===item.tipo)) : prev.tipo === "descuento" ? [{tipo:item.tipo,id:item.id,cantidad:1}] : [...prev.items,{tipo:item.tipo,id:item.id,cantidad:1}]}))
+    const horasValidas=(!form.hora_desde && !form.hora_hasta) || (!!form.hora_desde && !!form.hora_hasta && form.hora_desde < form.hora_hasta)
+    const toggle=(item:any)=>setForm(prev=>({...prev,items:prev.items.some(i=>i.id===item.id&&i.tipo===item.tipo) ? prev.items.filter(i=>!(i.id===item.id&&i.tipo===item.tipo)) : [...prev.items,{tipo:item.tipo,id:item.id,cantidad:1}]}))
+    const toggleDay = (id:number) => setForm(prev => {
+        const days = prev.dias_semana ?? []
+        const next = days.includes(id) ? days.filter(day => day !== id) : [...days, id]
+        return {...prev, dias_semana: next.length ? next : null}
+    })
+    const formRef = React.useRef<HTMLFormElement>(null)
+    const originalDraft = React.useRef("")
+    const draftKey = (draft:typeof form, people:string[]) => JSON.stringify([draft, [...people].sort()])
+    const tipo = form.items.length === 1 && form.items[0].tipo === "servicio" && form.items[0].cantidad === 1 ? "descuento" : "combo"
+    const validOffer = !!form.nombre.trim() && form.items.length > 0 && selected.every(i => i.source) && validPrice
+        && (tipo === "descuento" || form.items.reduce((sum,i) => sum + i.cantidad, 0) >= 2)
+    const readyToSave = validOffer && horasValidas && !uploadingCover && (form.dias_semana === null || diasHabilitados)
+        && originalDraft.current !== draftKey(form, assigned)
+    // Editar una promoción existente: el borrador va al estado global (barra "Guardar cambios").
+    const globalEdit = mostrar && !!editando && !employeeMode && !branch && originalDraft.current !== ""
     const guardar=async(e:React.FormEvent)=>{
         e.preventDefault();setError("")
+        if(globalEdit) return
+        if(uploadingCover || busy) return
         if(form.dias_semana !== null && !diasHabilitados) {setError("La programación por días todavía no está disponible. Volvé a cargar las promociones.");return}
-        if(!promoHasMatchingDate(form)) {setError("No hay ningún día seleccionado dentro de la vigencia. Elegí al menos un día que coincida con las fechas.");return}
-        if(!form.nombre.trim() || !form.items.length || selected.some(i=>!i.source) || !form.fecha_inicio || !form.fecha_fin || form.fecha_fin<form.fecha_inicio || !validPrice || (form.tipo === "combo" && form.items.reduce((sum,i)=>sum+i.cantidad,0)<2)) {setError("Completá el nombre, los elementos, un precio menor al original y una vigencia válida. Los combos necesitan al menos dos unidades.");return}
+        if(!horasValidas) {setError("Revisá la hora de inicio y fin de la promoción.");return}
+        if (!validOffer) {setError("Revisá los elementos y el descuento de la promoción.");return}
         setBusy(true)
-        try {const result=await request(editando ? `/${editando}` : "",editando ? "PUT" : "POST",{...form,valor});setLista(prev=>[result.promocion,...prev.filter(p=>p.id!==result.promocion.id)]);setMostrar(false);setEditando(null);setForm(initial())}catch(e:any){setError(e.message)}finally{setBusy(false)}
+        try {
+            const result=await request(editando ? `/${editando}` : "",editando ? "PUT" : "POST",{...form,tipo,valor,dias_semana:form.dias_semana?.length === PROMO_DAYS.length ? null : form.dias_semana})
+            const promo=result.promocion
+            setEditando(promo.id)
+            setLista(prev=>[promo,...prev.filter(p=>p.id!==promo.id)])
+            if (!employeeMode && !branch && !promo.owner_equipo_id) {
+                for (const person of equipo) {
+                    const want=assigned.includes(person.id) && isEligible(person.id)
+                    const had=(promo.profesionales || []).some((p:any)=>p.id===person.id)
+                    if (want===had) continue
+                    const path=`${api}/admin/equipo/${person.id}/promociones`
+                    const response=await fetch(want ? path : `${path}/${promo.id}`,{
+                        method:want ? "POST" : "DELETE",
+                        headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
+                        body:JSON.stringify({slug,promocion_id:promo.id})
+                    })
+                    if(!response.ok) throw new Error((await response.json()).error || "Revisá los profesionales y volvé a guardar.")
+                }
+                if(equipo.length) setLista(prev=>prev.map(p=>p.id===promo.id?{...p,profesionales:equipo.filter(person=>assigned.includes(person.id) && isEligible(person.id))}:p))
+            }
+            setMostrar(false);setEditando(null);setForm(initial())
+        }catch(e:any){setError(e.message)}finally{setBusy(false)}
     }
-    const editar=(promo:any)=>{setForm({...promo,dias_semana:promo.dias_semana ?? null,valor:String(promo.valor),items:promo.items.map((i:any)=>({tipo:i.tipo,id:i.id,cantidad:i.cantidad}))});setEditando(promo.id);setMostrar(true);setError("")}
-    const cambiarEstado=async(promo:any)=>{setBusy(true);setError("");try{const result=await request(`/${promo.id}/estado`,"PUT",{activo:!promo.activo});setLista(prev=>prev.map(p=>p.id===promo.id ? result.promocion : p));if(editando===promo.id)setForm(prev=>({...prev,activo:result.promocion.activo}))}catch(e:any){setError(e.message)}finally{setBusy(false)}}
-    const eliminar=async(id:string)=>{if(!window.confirm("¿Eliminar esta promoción?"))return;setBusy(true);setError("");try{await request(`/${id}`,"DELETE");setLista(prev=>prev.filter(p=>p.id!==id))}catch(e:any){setError(e.message)}finally{setBusy(false)}}
-    const input:React.CSSProperties={width:"100%",minWidth:0,boxSizing:"border-box",border:"1.5px solid #e2e8f0",borderRadius:9,padding:"9px 11px",font:"inherit",fontSize:13,background:"white",color:"#1e293b",transition:"border-color .15s, box-shadow .15s"}
-    const button:React.CSSProperties={border:0,borderRadius:10,padding:"10px 14px",background:accentColor,color:"white",font:"inherit",fontWeight:650,cursor:busy ? "wait" : "pointer"}
-    const label:React.CSSProperties={display:"grid",gap:7,fontSize:13,fontWeight:700,color:"#1e293b"}
-    return <div className="svc-promos" style={{fontSize:13,"--promo-accent":accentColor} as React.CSSProperties}>
-        <style>{` .svc-promos .promo-input:focus {outline:none;border-color:var(--promo-accent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--promo-accent) 12%,transparent)} .svc-promos button:focus-visible,.svc-promos .promo-check:focus-visible + span,.svc-promos .promo-switch:focus-visible {outline:2px solid var(--promo-accent);outline-offset:3px} .svc-promos .promo-check {position:absolute;opacity:0;width:20px;height:20px;margin:0} .svc-promos .promo-switch {appearance:none;-webkit-appearance:none;width:36px;height:21px;border:0;border-radius:99px;background:#cbd5e1;position:relative;flex-shrink:0;cursor:pointer;margin:0;transition:background .18s} .svc-promos .promo-switch:checked {background:var(--promo-accent)} .svc-promos .promo-switch:after {content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .18s} .svc-promos .promo-switch:checked:after {transform:translateX(15px)} .svc-promos .promo-input::-webkit-inner-spin-button {appearance:none} .svc-promos button:disabled {opacity:.55;cursor:wait} `}</style>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
-            <div><div style={{display:"flex",alignItems:"center",gap:8,fontSize:16,fontWeight:700}}>Promociones</div><p style={{margin:"6px 0",color:"#64748b",fontSize:12}}>Armá combos o descuentos con una vigencia definida.</p></div>
-            {!branch && !mostrar && <button type="button" style={button} onClick={()=>{setForm(initial());setEditando(null);setError("");setMostrar(true)}}>+ Crear promo</button>}
-        </div>
-        {error && <div role="alert" style={{padding:12,marginTop:12,borderRadius:10,background:"#fff1f2",color:"#b91c1c"}}>{error}</div>}
-        {mostrar && <form noValidate onSubmit={guardar} style={{marginTop:18,padding:isMobile ? 14 : 22,border:"1px solid #e2e8f0",borderRadius:16,display:"grid",gap:18}}>
-            <div style={{fontWeight:700}}>{editando ? "Editar promoción" : "Nueva promoción"}</div>
-            <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0,display:"grid",gap:18}}>
-                <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{[["combo","Combo"],["descuento","Descuento en servicio"]].map(([key,title])=><button type="button" key={key} aria-pressed={form.tipo===key} onClick={()=>setForm(prev=>({...prev,tipo:key,items:[]}))} style={{...button,background:form.tipo===key ? accentColor : "#f1f5f9",color:form.tipo===key ? "white" : "#475569"}}>{title}</button>)}</div>
-                <label style={label}><span style={{display:"flex",alignItems:"center",gap:7}}><ServiciosManager_SeccionIcon tipo="promociones" size={15}/>Nombre de la promo</span><input className="promo-input" style={input} value={form.nombre} maxLength={100} placeholder="Ej. Corte + polvo texturizante" onChange={e=>setForm({...form,nombre:e.target.value})}/></label>
-                <div><div style={{fontWeight:650,marginBottom:9}}>{form.tipo === "combo" ? "Elegí servicios y productos" : "Elegí el servicio"}</div>
-                    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,230px),1fr))",gap:8,maxHeight:300,overflowY:"auto",padding:2}}>
-                    {catalogo.filter(c=>form.tipo === "combo" || c.tipo === "servicio").map(item=>{const included=form.items.find(i=>i.id===item.id&&i.tipo===item.tipo);return <div key={item.tipo+item.id} style={{border:included ? `1px solid ${accentColor}` : "1px solid #e2e8f0",borderRadius:11,padding:12,background:included ? "#f1f8f2" : "white"}}>
-                        <label style={{display:"flex",alignItems:"center",gap:9,cursor:"pointer"}}><span style={{position:"relative",display:"inline-flex",flexShrink:0}}><input className="promo-check" type={form.tipo === "descuento" ? "radio" : "checkbox"} name="promo-elemento" checked={!!included} onChange={()=>toggle(item)}/><span aria-hidden="true" style={{width:19,height:19,boxSizing:"border-box",border:included ? `1.5px solid ${accentColor}` : "1.5px solid #cbd5e1",borderRadius:form.tipo === "descuento" ? "50%" : 5,background:included ? accentColor : "white",display:"grid",placeItems:"center",color:"white",transition:"background .15s,border-color .15s"}}>{included && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg>}</span></span><ServiciosManager_SeccionIcon tipo={item.tipo === "servicio" ? "servicios" : "extras"}/><span style={{flex:1,minWidth:0}}>{item.nombre}<small style={{display:"block",color:"#64748b",marginTop:4}}>{money(Number(item.precio))} · {item.tipo === "servicio" ? "Servicio" : "Producto"}</small></span></label>
-                        {included && form.tipo === "combo" && <label style={{...label,gridTemplateColumns:"1fr 65px",alignItems:"center",marginTop:10}}>Cantidad<input className="promo-input" type="number" min={1} max={99} step={1} value={included.cantidad} style={{...input,padding:6}} onChange={e=>setForm(prev=>({...prev,items:prev.items.map(i=>i.id===item.id&&i.tipo===item.tipo ? {...i,cantidad:Math.max(1,Math.min(99,Math.trunc(Number(e.target.value)||1)))} : i)}))}/></label>}
-                    </div>})}
-                    {!catalogo.filter(c=>form.tipo === "combo" || c.tipo === "servicio").length && <p style={{color:"#64748b"}}>Primero agregá servicios o productos activos a tu catálogo.</p>}
+    const editar=(promo:any)=>{
+        const people = (promo.profesionales || []).map((p:any)=>p.id)
+        const draft = {...promo,descripcion:promo.descripcion || "",imagen_url:promo.imagen_url || "",dias_semana:promo.dias_semana?.length ? promo.dias_semana : null,hora_desde:promo.hora_desde ? String(promo.hora_desde).slice(0,5) : null,hora_hasta:promo.hora_hasta ? String(promo.hora_hasta).slice(0,5) : null,valor:String(promo.valor),items:promo.items.map((i:any)=>({tipo:i.tipo,id:i.id,cantidad:i.cantidad}))}
+        originalDraft.current = draftKey(draft,people)
+        const saved = !employeeMode && !branch ? TurnitsGlobalSaveManager_get()?.getPending("promociones")?.[promo.id] : undefined
+        setAssigned(saved?.assigned || people); setForm(saved?.form || draft); setEditando(promo.id); setMostrar(true); setError("")
+    }
+    const promoActiva=(promo:any)=>promo.activo===true && hoy()>=promo.fecha_inicio && hoy()<=promo.fecha_fin
+    const cambiarEstado=async(promo:any)=>{setBusy(true);setError("");try{const result=await request(`/${promo.id}/estado`,"PUT",{activo:!promoActiva(promo)});setLista(prev=>prev.map(p=>p.id===promo.id ? result.promocion : p));if(editando===promo.id)setForm(prev=>({...prev,activo:result.promocion.activo}));ServiciosManager_updatePending("promociones",promo.id,d=>({...d,form:{...d.form,activo:result.promocion.activo},payload:{...d.payload,activo:result.promocion.activo}}))}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+    const eliminar=async(id:string)=>{if(!await confirmDeletion("Se eliminará esta promoción."))return;setBusy(true);setError("");try{await request(`/${id}`,"DELETE");setLista(prev=>prev.filter(p=>p.id!==id));ServiciosManager_updatePending("promociones",id,null)}catch(e:any){setError(e.message)}finally{setBusy(false)}}
+    const photo = (item:any) => item?.imagen_url || item?.imagen || ServiciosManager_parseDesc(item?.descripcion || "").imagen
+    const lookup = (item:any) => (item.tipo === "servicio" ? servicios : productos).find(s => s.id === item.id)
+    const fallbackCover = (items:any[]) => items.map(lookup).map(photo).find(Boolean) || ""
+    const close = () => { setMostrar(false); setEditando(null); setError("") }
+    const openNew = () => { originalDraft.current = ""; setUploadingCover(false); setForm(initial()); setAssigned([]); setEditando(null); setMostrar(true); setError("") }
+    const isEligible = (id:string) => selected.every(i => i.tipo !== "servicio" || i.source?.profesionales?.some((p:any) => p.id === id))
+    React.useEffect(() => {
+        if (!globalEdit || !editando) return
+        const manager = TurnitsGlobalSaveManager_get()
+        if (!manager) return
+        manager.configure(api)
+        const pending = { ...manager.getPending("promociones") }
+        if (draftKey(form, assigned) === originalDraft.current) delete pending[editando]
+        else pending[editando] = {
+            form, assigned,
+            payload: {...form, tipo, valor, dias_semana: form.dias_semana?.length === PROMO_DAYS.length ? null : form.dias_semana},
+            profesionalesIds: assigned.filter(isEligible),
+            equipoIds: equipo.map(p => p.id),
+            valid: validOffer && horasValidas && (form.dias_semana === null || diasHabilitados),
+        }
+        if (Object.keys(pending).length) manager.markDirty("promociones", pending)
+        else manager.clear("promociones")
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [globalEdit, editando, draftKey(form, assigned), validOffer, diasHabilitados, equipo.length, api])
+    const [filtroPromo,setFiltroPromo] = React.useState("todos")
+    const [ordenPromo,setOrdenPromo] = React.useState("actual")
+    const [busquedaPromo,setBusquedaPromo] = React.useState("")
+    const [menuId,setMenuId] = React.useState<string|null>(null)
+    const anchor = React.useRef<HTMLButtonElement>(null)
+    React.useEffect(() => {
+        if (!menuId) return
+        const outside = (e:PointerEvent) => { if (!(e.target as Element).closest(".svc-row-menu,.promo-menu-trigger")) setMenuId(null) }
+        const escape = (e:KeyboardEvent) => { if(e.key === "Escape") {anchor.current?.focus();setMenuId(null)} }
+        document.addEventListener("pointerdown",outside)
+        document.addEventListener("keydown",escape)
+        return () => {document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape)}
+    },[menuId])
+    const opcionesOrden = [{id:"actual",label:"Orden actual"},{id:"az",label:"A-Z"},{id:"precio",label:"Menor precio"}]
+    const visibles = lista.filter(p => (filtroPromo !== "pausados" || !promoActiva(p)) && p.nombre.toLocaleLowerCase().includes(busquedaPromo.trim().toLocaleLowerCase()))
+    if (ordenPromo === "az") visibles.sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"))
+    if (ordenPromo === "precio") visibles.sort((a,b)=>Number(a.precio_final)-Number(b.precio_final))
+    return <>
+        {!mostrar && <CatalogToolbar filters={catalogFilters} label="promociones" filterValue={filtroPromo} onFilter={setFiltroPromo} sort={ordenPromo} onSort={setOrdenPromo} opcionesOrden={opcionesOrden} search={busquedaPromo} onSearch={setBusquedaPromo} onCreate={!branch ? openNew : undefined} />}
+        <section className="promotions">
+        {error && <p role="alert" className="promo-error">{error}</p>}
+        <AnimatePresence mode="wait" initial={false}>
+        {mostrar ? <motion.form ref={formRef} key="editor" {...transition} className="promo-editor" onSubmit={guardar}>
+            <BackButton floating onClick={close} disabled={busy || uploadingCover}/>
+            <fieldset disabled={busy}>
+                <label>{title("tag","Nombre de la promoción")}<small className="catalog-hint">Este nombre aparece en tu agenda pública.</small><input required placeholder="Ej. Corte + barba" maxLength={100} value={form.nombre} onChange={e=>setForm({...form,nombre:e.target.value})}/></label>
+                <div className="promo-intro">
+                    <div>{title("image","Imagen de la promoción")}<small className="catalog-hint">Subí una portada o usá la foto de un elemento incluido.</small><ServiciosManager_ImageUploader size={450} onUploadingChange={setUploadingCover} value={form.imagen_url || fallbackCover(form.items)} onChange={imagen_url=>setForm(prev=>({...prev,imagen_url}))} apiUrl={api} accentColor={accentColor} uploadPath={employeeMode ? `/empleado/${encodeURIComponent(slug)}/extras/upload-imagen` : undefined}/></div>
+                    <div className="promo-details"><label>{title("align-left","Descripción")}<small className="catalog-hint">Explicá qué incluye la oferta y sus condiciones.</small><textarea aria-label="Descripción" placeholder="Contá qué incluye y cuándo se puede usar." maxLength={2000} value={form.descripcion} onChange={e=>setForm({...form,descripcion:e.target.value})}/></label>
+                        <div className="promo-prices"><div>{title("dollar","Precio original")}<small className="catalog-hint">Suma de las unidades elegidas.</small><output>{money(original)}</output></div>
+                            <PromotionDiscountArrow original={original} final={final} />
+                            <label>{form.descuento_tipo==="porcentaje" ? title("percent","Descuento (%)") : title("dollar","Precio promo")}<small className="catalog-hint">{form.descuento_tipo === "porcentaje" ? "Porcentaje que se descuenta del precio original." : "Total que paga el cliente con la promoción."}</small><span className="promo-money-input">{form.descuento_tipo !== "porcentaje" && <span aria-hidden="true">$</span>}<input required type="number" min="0.01" step="0.01" value={form.valor} placeholder={form.descuento_tipo === "porcentaje" ? "Ej. 15" : "Ej. 30000"} onChange={e=>setForm({...form,valor:e.target.value})}/></span></label></div>
+                        {form.descuento_tipo==="porcentaje" && <output>Precio promo {money(final)}</output>}
+                        {!branch && !employeeMode && !form.owner_equipo_id && equipo.length>0 && <div>{title("user-check","Profesionales que lo ofrecen")}<small className="catalog-hint">Elegí quiénes pueden realizar todos los servicios incluidos.</small><div className="promo-people">{equipo.map(person=>{
+                            const active=assigned.includes(person.id) && isEligible(person.id)
+                            const name=[person.nombre,person.apellido].filter(Boolean).join(" ")
+                            return <button type="button" key={person.id} aria-label={name} title={isEligible(person.id)?name:`${name} debe ofrecer todos los servicios elegidos`} aria-pressed={active} disabled={!isEligible(person.id)} style={{background:person.color || "#704dad"}} onClick={()=>setAssigned(ids=>active?ids.filter(id=>id!==person.id):[...ids,person.id])}>{person.foto_url?<img src={person.foto_url} alt=""/>:name.charAt(0)}{active && <small><img src="/assets/panel-nav/akar-icons_check.svg" alt="" width="12" height="12" /></small>}</button>
+                        })}</div></div>}
                     </div>
                 </div>
-                <div style={{display:"grid",gridTemplateColumns:isMobile ? "1fr" : "1fr 1fr",gap:12}}>
-                    <div style={label}><span style={{display:"flex",alignItems:"center",gap:7}}><ServiciosManager_SeccionIcon tipo="promociones" size={15}/>Cómo aplicar el descuento</span><div role="group" aria-label="Cómo aplicar el descuento" style={{display:"flex",gap:4,padding:4,borderRadius:10,background:"#f1f5f9"}}>{[["precio_final","Precio final"],["porcentaje","Porcentaje"]].map(([key,title])=><button key={key} type="button" aria-pressed={form.descuento_tipo===key} onClick={()=>setForm({...form,descuento_tipo:key,valor:""})} style={{flex:1,minWidth:0,padding:"7px 8px",border:0,borderRadius:7,background:form.descuento_tipo===key ? "white" : "transparent",boxShadow:form.descuento_tipo===key ? "0 1px 3px #0f172a14" : "none",color:form.descuento_tipo===key ? "#1e293b" : "#64748b",font:"inherit",fontSize:12,fontWeight:600,cursor:"pointer"}}>{title}</button>)}</div></div>
-                    <label style={label}>{form.descuento_tipo === "porcentaje" ? "Descuento (%)" : "Precio final ($)"}<div style={{position:"relative"}}><span aria-hidden="true" style={{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)",pointerEvents:"none"}}>{form.descuento_tipo === "porcentaje" ? "%" : "$"}</span><input className="promo-input" style={{...input,paddingLeft:32}} type="number" min="0.01" step="0.01" value={form.valor} onChange={e=>setForm({...form,valor:e.target.value})} placeholder="0"/></div></label>
-                    <label style={label}><span style={{display:"flex",alignItems:"center",gap:7}}><ServiciosManager_FieldIcon name="calendar" color="#64748b"/>Desde</span><input className="promo-input" style={input} type="date" value={form.fecha_inicio} onChange={e=>setForm({...form,fecha_inicio:e.target.value})}/></label>
-                    <label style={label}><span style={{display:"flex",alignItems:"center",gap:7}}><ServiciosManager_FieldIcon name="calendar" color="#64748b"/>Hasta (inclusive)</span><input className="promo-input" style={input} type="date" min={form.fecha_inicio} value={form.fecha_fin} onChange={e=>setForm({...form,fecha_fin:e.target.value})}/></label>
-                </div>
-                <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{[7,15,30].map(days=><button type="button" key={days} aria-pressed={duracionElegida===days} style={{...button,background:duracionElegida===days ? accentColor : "#f1f5f9",color:duracionElegida===days ? "white" : "#475569",fontSize:12,transition:"background .15s,color .15s"}} onClick={()=>{const d=new Date((form.fecha_inicio || hoy())+"T12:00:00");d.setDate(d.getDate()+days-1);const end=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;setForm({...form,fecha_inicio:form.fecha_inicio || hoy(),fecha_fin:end})}}>{days} días</button>)}</div>
-                <div style={{padding:14,borderRadius:12,background:"#f1f8f2",lineHeight:1.7}}><div>Precio original: <strong>{money(original)}</strong></div><div>Precio de la promo: <strong>{validPrice ? money(final) : "—"}</strong></div><div>Ahorro: <strong>{validPrice ? `${money(original-final)} (${((original-final)/original*100).toFixed(1)}%)` : "—"}</strong></div></div>
-                <div style={{display:"grid",gap:10}}>
-                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><span style={{fontWeight:700}}>Días de la promo <small style={{fontWeight:400,color:"#64748b"}}>· opcional</small></span><label style={{display:"flex",alignItems:"center",gap:8,cursor:diasHabilitados ? "pointer" : "default",fontWeight:400}}><input className="promo-switch" role="switch" type="checkbox" disabled={!diasHabilitados} checked={form.dias_semana !== null} onChange={e=>setForm({...form,dias_semana:e.target.checked ? [] : null})}/>Elegir días específicos</label></div>
-                    <div className="promo-days-grid" role="group" aria-label="Días de la semana de la promoción" aria-disabled={busy || !diasHabilitados || form.dias_semana === null} style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:5,opacity:form.dias_semana === null || !diasHabilitados ? 0.45 : 1,transition:"opacity .18s"}}>{PROMO_DAYS.map(day=><button disabled={busy || !diasHabilitados || form.dias_semana === null} type="button" key={day.id} aria-label={day.label} aria-pressed={form.dias_semana?.includes(day.id) || false} style={{...button,padding:"10px 2px",fontSize:12,background:form.dias_semana?.includes(day.id) ? accentColor : "#f1f5f9",color:form.dias_semana?.includes(day.id) ? "white" : "#475569",opacity:1,cursor:busy || !diasHabilitados || form.dias_semana === null ? "default" : "pointer"}} onClick={()=>setForm(prev=>({...prev,dias_semana:prev.dias_semana!.includes(day.id) ? prev.dias_semana!.filter(id=>id!==day.id) : [...prev.dias_semana!,day.id]}))}>{day.short}</button>)}</div>
-                    <p style={{margin:0,fontSize:12,color:"#64748b",lineHeight:1.5}}>{form.dias_semana === null ? "Se aplica todos los días dentro de las fechas elegidas." : form.dias_semana.length ? `Se repite los ${promoDaysLabel(form.dias_semana)} dentro de la vigencia.` : "Elegí los días en los que querés ofrecer esta promo."}</p>
-                </div>
+                {["servicio","producto"].map(tipo=><section className="promo-items" key={tipo}><h3 className="catalog-field-title"><ServiciosManager_SeccionIcon tipo={tipo==="servicio"?"servicios":"extras"} size={16}/>{tipo==="servicio"?"Servicios":"Productos"} que incluye la promoción</h3><small className="catalog-hint">Seleccioná los elementos y ajustá sus cantidades. Un combo requiere al menos dos unidades.</small>
+                    {catalogo.filter(i=>i.tipo===tipo).map(item=>{
+                        const entry=form.items.find(i=>i.id===item.id && i.tipo===tipo)
+                        const quantity=(delta:number)=>setForm(prev=>({...prev,items:prev.items.map(i=>i.id===item.id && i.tipo===tipo?{...i,cantidad:i.cantidad+delta}:i)}))
+                        return <div className="promo-line" key={item.id} data-selected={!!entry}>
+                            <button className="promo-choice" type="button" aria-pressed={!!entry} onClick={()=>toggle(item)}><span className="promo-check">{entry && <img src="/assets/panel-nav/akar-icons_check.svg" alt="" width="12" height="12" />}</span>
+                                {photo(item)?<img src={photo(item)} alt=""/>:<span className="promo-thumb"><ServiciosManager_SeccionIcon tipo={tipo==="servicio"?"servicios":"extras"}/></span>}
+                                <span><strong>{item.nombre}</strong><small>{ServiciosManager_parseDesc(item.descripcion || "").descripcion || "Sin descripción"}</small></span></button>
+                            <div className="promo-count"><b>{money(Number(item.precio))}</b>{entry && <div><button aria-label={`Aumentar cantidad de ${item.nombre}`} type="button" disabled={entry.cantidad>=99} onClick={()=>quantity(1)}>+</button> {entry.cantidad} <button aria-label={`Reducir cantidad de ${item.nombre}`} type="button" disabled={entry.cantidad<=1} onClick={()=>quantity(-1)}>−</button></div>}</div>
+                        </div>
+                    })}
+                    {!catalogo.some(i=>i.tipo===tipo) && <p>No hay {tipo==="servicio"?"servicios":"productos"} activos.</p>}
+                </section>)}
+                {diasHabilitados && <section className="promo-options" aria-labelledby="promo-valid-days">
+                    <h3 id="promo-valid-days" className="catalog-field-title"><ServiciosManager_FieldIcon name="calendar" size={16} color="#566257"/>Días de vigencia</h3>
+                    <small className="catalog-hint">Opcional. Si no marcás ningún día, la promoción se ofrece todos los días.</small>
+                    <div className="promo-option-list">
+                        {PROMO_DAYS.map(day => <button key={day.id} type="button"
+                            aria-pressed={form.dias_semana?.includes(day.id) ?? false}
+                            onClick={() => toggleDay(day.id)}>
+                            {["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"][day.id]}
+                        </button>)}
+                    </div>
+                </section>}
+                <section className="promo-options" aria-labelledby="promo-valid-hours">
+                    <h3 id="promo-valid-hours" className="catalog-field-title"><ServiciosManager_FieldIcon name="calendar" size={16} color="#566257"/>Horario de vigencia</h3>
+                    <small className="catalog-hint">Opcional. Se aplica a los días elegidos; el servicio debe entrar completo en la franja.</small>
+                    <label className="promo-hours-toggle"><input type="checkbox" checked={form.hora_desde !== null} onChange={e=>setForm(prev=>({...prev,hora_desde:e.target.checked?"15:00":null,hora_hasta:e.target.checked?"16:30":null}))}/>Limitar a una franja horaria</label>
+                    {form.hora_desde !== null && <div className="promo-hours-fields"><label>Desde<input type="time" value={form.hora_desde} onChange={e=>setForm(prev=>({...prev,hora_desde:e.target.value}))}/></label><label>Hasta<input type="time" value={form.hora_hasta || ""} onChange={e=>setForm(prev=>({...prev,hora_hasta:e.target.value}))}/></label></div>}
+                </section>
+                <section className="promo-options" aria-labelledby="promo-discount-mode">
+                    <h3 id="promo-discount-mode" className="catalog-field-title"><ServiciosManager_FieldIcon name="percent" size={16} color="#566257"/>Reducción del precio</h3>
+                    <small className="catalog-hint">Elegí si vas a ingresar el precio final en pesos o el porcentaje de descuento sobre el precio original.</small>
+                    <div className="promo-option-list">
+                        {[["precio_final","Precio establecido"],["porcentaje","Porcentaje %"]].map(([mode,label]) =>
+                            <button type="button" key={mode} aria-pressed={form.descuento_tipo === mode}
+                                onClick={() => setForm(prev => prev.descuento_tipo === mode ? prev : {...prev, descuento_tipo:mode, valor:""})}>
+                                {label}
+                            </button>
+                        )}
+                    </div>
+                </section>
+                {readyToSave && !globalEdit && <CatalogSaveState message={editando ? "Cambios en la promoción" : "Promoción lista para guardar"} label="Guardar promoción" saving={busy} onSave={()=>formRef.current?.requestSubmit()} />}
             </fieldset>
-            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button disabled={busy} type="submit" style={button}>{busy ? "Guardando…" : "Guardar promo"}</button><button disabled={busy} type="button" style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={()=>{setMostrar(false);setError("")}}>Cancelar</button></div>
-        </form>}
-        {loading ? <InlineLoading label="Cargando promociones…" /> : !lista.length && !mostrar ? <div style={{padding:30,textAlign:"center",border:"1px dashed #dbe2ea",borderRadius:16,marginTop:18,color:"#64748b"}}>Todavía no hay promos. Creá un combo o un descuento para empezar.</div> : <div style={{display:"grid",gridTemplateColumns:isMobile ? "minmax(0,1fr)" : "repeat(2,minmax(0,1fr))",gap:12,marginTop:18}}>{lista.map(p=>{
-            const today=hoy()
-            const status=today>p.fecha_fin ? "Vencida" : !p.activo ? "Pausada" : today<p.fecha_inicio ? "Programada" : "Vigente"
-            const imagenes=p.items.map((item:any)=>{
-                const source=(item.tipo === "servicio" ? servicios : productos).find((c:any)=>c.id===item.id)
-                const url=item.tipo === "servicio" ? source?.imagen || source?.imagen_url || ServiciosManager_parseDesc(source?.descripcion || "").imagen : source?.imagen_url
-                return {url,nombre:item.nombre,tipo:item.tipo,id:item.id,cantidad:item.cantidad}
-            })
-            return <div key={p.id} style={{position:"relative",border:"1px solid #e2e8f0",padding:isMobile ? 14 : 16,borderRadius:15,display:"flex",alignItems:"center",gap:isMobile ? 12 : 18,minWidth:0,background:"white",opacity:p.activo ? 1 : 0.65,...(!employeeMode ? ServiciosManager_EmployeeCardStyle(p) : {})}}>
-                <span style={{position:"absolute",right:16,top:16,fontSize:10,padding:"3px 7px",borderRadius:5,background:status === "Vigente" ? "#eaf4ec" : "#f1f5f9",color:status === "Vigente" ? "#18732a" : "#64748b"}}>{status}</span>
-                {!!imagenes.length && <div aria-label="Elementos del combo" style={{display:"grid",gridTemplateColumns:imagenes.length===1 ? "minmax(0,1fr)" : imagenes.length>4 && !isMobile ? "repeat(3,minmax(0,1fr))" : "repeat(2,minmax(0,1fr))",width:isMobile ? (imagenes.length===1 ? 64 : 104) : (imagenes.length===1 ? 100 : 164),gap:isMobile ? 6 : 8,flexShrink:0,alignSelf:"center"}}>{imagenes.map((image:any)=><span key={image.tipo+image.id} title={`${image.cantidad} × ${image.nombre}`} style={{position:"relative",width:"100%",aspectRatio:"1",minWidth:0,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:8,overflow:"hidden",background:"#f8fafc",border:"1px solid #eef2f6",boxSizing:"border-box"}}>
-                    {image.url ? <img src={image.url} alt={image.nombre} style={{display:"block",width:image.tipo === "producto" ? "auto" : "100%",height:image.tipo === "producto" ? "auto" : "100%",maxWidth:"100%",maxHeight:"100%",objectFit:image.tipo === "producto" ? "contain" : "cover",borderRadius:8}}/> : <span role="img" aria-label={image.nombre} style={{display:"grid",justifyItems:"center",gap:3,padding:4,textAlign:"center",color:"#64748b",maxWidth:"100%",boxSizing:"border-box"}}><ServiciosManager_SeccionIcon tipo={image.tipo === "servicio" ? "servicios" : "extras"} size={16}/><span style={{fontSize:9,lineHeight:1.2,overflowWrap:"anywhere",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{image.nombre}</span></span>}
-                    {image.cantidad>1 && <span style={{position:"absolute",right:3,bottom:3,borderRadius:5,padding:"2px 4px",fontSize:9,fontWeight:700,lineHeight:1.2,background:"#fff",color:"#1e293b",boxShadow:"0 1px 4px #0f172a1a"}}>×{image.cantidad}</span>}
-                </span>)}</div>}
-                <div style={{minWidth:0,flex:1,paddingTop:isMobile ? 22 : 4,paddingBottom:4}}>
-                    <strong style={{display:"block",fontSize:13,lineHeight:1.4,paddingRight:isMobile ? 0 : 72,overflowWrap:"anywhere"}}>{p.nombre}</strong>
-                    <div style={{fontSize:12,color:"#64748b",lineHeight:1.5,marginTop:2,overflowWrap:"anywhere"}}>{p.items.map((i:any)=>`${i.cantidad} × ${i.nombre}`).join(" + ")}</div>
-                    <div style={{display:"flex",alignItems:"baseline",gap:5,flexWrap:"wrap",marginTop:1}}><del style={{color:"#94a3b8",fontSize:12}}>{money(Number(p.precio_original))}</del><strong style={{fontSize:20,lineHeight:1.25,color:accentColor}}>{money(Number(p.precio_final))}</strong></div>
-                    {!employeeMode && <ServiciosManager_Creador item={p} />}
-                    {!employeeMode && <ServiciosManager_Profesionales profesionales={p.profesionales} />}
-                    <div style={{fontSize:10,color:"#64748b",lineHeight:1.5,marginTop:1}}>{date(p.fecha_inicio)} al {date(p.fecha_fin)} · inclusive</div>
-                    {today>p.fecha_fin && <div style={{fontSize:11,color:"#64748b",lineHeight:1.5}}>La vigencia terminó. Editá las fechas para volver a mostrarla.</div>}
-                    {p.dias_semana != null && <div style={{fontSize:11,color:accentColor,lineHeight:1.5}}>Sólo los {promoDaysLabel(p.dias_semana)}</div>}
-                    <div style={{display:branch ? "none" : "flex",gap:7,marginTop:3,flexWrap:"wrap"}}><button disabled={busy} type="button" style={{...button,padding:"8px 13px",borderRadius:9,background:"#f1f5f9",color:"#475569",fontSize:12}} onClick={()=>editar(p)}>Editar</button><button disabled={busy} type="button" style={{...button,padding:"8px 13px",borderRadius:9,background:"#f1f5f9",color:p.activo ? "#475569" : accentColor,fontSize:12}} onClick={()=>cambiarEstado(p)}>{p.activo ? "Pausar" : "Reactivar"}</button><button disabled={busy} type="button" style={{...button,padding:"8px 13px",borderRadius:9,background:"#fff1f2",color:"#b91c1c",fontSize:12}} onClick={()=>eliminar(p.id)}>Eliminar</button></div>
-                </div>
-            </div>
-        })}</div>}
-    </div>
+        </motion.form> : loading ? <LoadingRunner card label="Cargando promociones…" /> : !visibles.length ? (!error && <PanelEmptyState fullPage illustrated={!lista.length}>{lista.length ? "No hay promociones que coincidan." : "Todavía no hay promociones."}</PanelEmptyState>) : <motion.div key="list" {...transition} className="promo-grid">{visibles.map(p=>{
+            const active=promoActiva(p),cover=p.imagen_url || fallbackCover(p.items)
+            const repeated=p.items.length===1 && p.items[0].cantidad>1
+            return <article className="promo-card" key={p.id}><div className="promo-cover">
+                {cover ? <img src={cover} alt={p.nombre}/> : <ServiciosManager_SeccionIcon tipo="promociones" size={48}/>}
+                <div className="promo-badges"><b>{p.tipo==="combo" && !repeated?"Combo":"Descuento"}</b>
+                    {p.dias_semana!=null && <span>Solo los {promoDaysLabel(p.dias_semana)}</span>}
+                    {p.hora_desde && p.hora_hasta && <span>De {String(p.hora_desde).slice(0,5)} a {String(p.hora_hasta).slice(0,5)}</span>}
+                    <div>{p.items.filter((i:any)=>i.tipo==="producto" && photo(lookup(i))).map((i:any)=><img key={i.id} src={photo(lookup(i))} alt={i.nombre}/>)}</div>
+                </div>{repeated && <b className="promo-multiple">x{p.items[0].cantidad}</b>}
+                </div><div className="promo-foot"><div className="promo-heading"><strong>{p.nombre}</strong><div className="promo-cost">{money(Number(p.precio_final))} <del>{money(Number(p.precio_original))}</del></div></div>
+                    <span className="promo-status" data-active={active}>● {active?"Activa":"Pausada"}</span>
+                    {!branch && <div className="promo-actions"><button className="svc-edit-button" disabled={busy} onClick={()=>editar(p)}>{iconoEditar?<img src={iconoEditar} alt=""/>:<span aria-hidden="true">✎</span>}Editar</button><button type="button" className="promo-menu-trigger" ref={menuId===p.id ? anchor : undefined} aria-label={`Opciones de ${p.nombre}`} aria-expanded={menuId===p.id} onClick={()=>setMenuId(menuId===p.id ? null : p.id)}>•••</button>{menuId===p.id && <ServiciosManager_RowMenu anchor={anchor}><button disabled={busy} onClick={()=>{setMenuId(null);cambiarEstado(p)}}>{active?"Pausar":"Activar"}</button><button disabled={busy} className="is-danger" onClick={()=>{setMenuId(null);eliminar(p.id)}}>Eliminar</button></ServiciosManager_RowMenu>}</div>}
+                </div></article>
+        })}</motion.div>}
+        </AnimatePresence>
+        </section>
+    </>
 }
 
 function ServiciosManager_SeccionIcon({tipo,size=17}:{tipo:"servicios"|"extras"|"promociones";size?:number}) {
@@ -3734,8 +3199,7 @@ function ServiciosManager_CanvasPreview({
                         gap: 6,
                     }}
                 >
-                    <span style={{ fontSize: 16, lineHeight: 1 }}>+</span>
-                    {!isMobile && " Nuevo"}
+                    Crear <span style={{ fontSize: 16, lineHeight: 1 }} aria-hidden="true">+</span>
                 </div>
             </div>
             <div
@@ -3881,4 +3345,14 @@ function ServiciosManager_CanvasPreview({
     )
 }
 
-export { Turnits_ImageAdjustDialog, ServiciosManager_ImageUploader, ServiciosManager_SkeletonLista, ServiciosManager_FormSection, ServiciosManager_FieldIcon, ServiciosManager_Field, ServiciosManager_AutoTextarea, ServiciosManager_Input, ServiciosManager_PrecioInput, ServiciosManager_ExtrasVinculados, ServiciosManager_ServicioForm, ServiciosManager_ExtraForm, ServiciosManager_ServicioCard, ServiciosManager_Creador, ServiciosManager_ProfesionalAvatar, ServiciosManager_Profesionales, ServiciosManager_ExtraCard, ServiciosManager, ServiciosManager_Promociones, ServiciosManager_SeccionIcon, ServiciosManager_CanvasPreview }
+function MisServiciosPanel(props: any) {
+    return <ServiciosManager {...props} initialView="servicios" />
+}
+function ProductosPanel(props: any) {
+    return <ServiciosManager {...props} initialView="extras" />
+}
+function PromocionesPanel(props: any) {
+    return <ServiciosManager {...props} initialView="promociones" />
+}
+
+export { Turnits_ImageAdjustDialog, ServiciosManager_ImageUploader, ServiciosManager_SkeletonLista, ServiciosManager_FormSection, ServiciosManager_FieldIcon, ServiciosManager_Field, ServiciosManager_AutoTextarea, ServiciosManager_Input, ServiciosManager_PrecioInput, ServiciosManager_ExtrasVinculados, ServiciosManager_ServicioForm, ServiciosManager_ExtraForm, ServiciosManager_ServicioCard, ServiciosManager_Creador, ServiciosManager_ProfesionalAvatar, ServiciosManager_Profesionales, ServiciosManager_ExtraCard, ServiciosManager, MisServiciosPanel, ProductosPanel, PromocionesPanel, ServiciosManager_Promociones, ServiciosManager_SeccionIcon, ServiciosManager_CanvasPreview }
