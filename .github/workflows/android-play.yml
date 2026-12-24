@@ -1,9 +1,6 @@
 name: Turnits Negocios - Android Play
 
 on:
-  push:
-    branches:
-      - codex/android-parity
   workflow_dispatch:
     inputs:
       upload_internal:
@@ -26,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: codex/android-parity
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@v4

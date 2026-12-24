@@ -28,6 +28,8 @@ export function allowedOrigins(env = process.env) {
 export function originGuard(origins) {
   return (req, res, next) => {
     const origin = req.headers.origin;
+    const nativeSocial = /^\/auth\/(?:ios|android)\/(?:google|apple)(?:\/|$)/.test(req.path || "");
+    if (nativeSocial && origin === "capacitor://localhost") return next();
     if (!origin || origins.has(origin)) return next();
     res.status(403).json({ success: false, error: "Origen no permitido." });
   };

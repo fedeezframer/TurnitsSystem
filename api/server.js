@@ -2005,8 +2005,10 @@ async function datosSesionSocial(user, member, consumer) {
 function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto, JWT_EXPIRY, isActivo, diasHastaVencer, planTieneFuncionesPremium, verificarPassword, chequearBloqueoLogin, registrarIntentoFallidoLogin, limpiarIntentosLogin, verifyGoogle, env = process.env }) {
   const challenges = new Map();
   const iosGoogleClientId = '506021794027-qdrsihspgejv5kbgo8mptmun08bu2ir8.apps.googleusercontent.com';
-  const isNative = req => req.path.toLowerCase().startsWith('/auth/ios/google');
-  const clientFor = req => isNative(req) ? iosGoogleClientId : env.GOOGLE_CLIENT_ID;
+  const isIOS = req => req.path.toLowerCase().startsWith('/auth/ios/google');
+  const isAndroid = req => req.path.toLowerCase().startsWith('/auth/android/google');
+  const isNative = req => isIOS(req) || isAndroid(req);
+  const clientFor = req => isIOS(req) ? iosGoogleClientId : env.GOOGLE_CLIENT_ID;
   const origins = new Set((env.GOOGLE_ALLOWED_ORIGINS || 'https://turnits.com,https://www.turnits.com').split(',').map(v => v.trim()).filter(Boolean));
   function onlyOrigin(req, res, next) {
     const origin = req.headers.origin;
@@ -2016,7 +2018,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
     return next();
   }
   function cleanup() { for (const [key, challenge] of challenges) if (challenge.expiry < Date.now()) challenges.delete(key); }
-  app.post(['/auth/google/challenge', '/auth/ios/google/challenge'], limiterAuth, onlyOrigin, (req, res) => {
+  app.post(['/auth/google/challenge', '/auth/ios/google/challenge', '/auth/android/google/challenge'], limiterAuth, onlyOrigin, (req, res) => {
     const audience = clientFor(req);
     if (!audience) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
     cleanup();
@@ -2025,7 +2027,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
     challenges.set(nonce, { audience, expiry: Date.now() + 5 * 60 * 1000 });
     return res.json({success:true,nonce});
   });
-  app.post(['/auth/google', '/auth/ios/google'], limiterAuth, onlyOrigin, async (req, res) => {
+  app.post(['/auth/google', '/auth/ios/google', '/auth/android/google'], limiterAuth, onlyOrigin, async (req, res) => {
     try {
       const audience = clientFor(req);
       if (!audience || !env.JWT_SECRET) return res.status(503).json({success:false,error:'El acceso con Google todavía no está configurado.'});
@@ -2129,14 +2131,15 @@ const appleRoute = "/auth/ios/apple";
 function appleRequest(req, res, next) {
   res.setHeader("Cache-Control", "no-store");
   const origin = req.headers.origin;
-  const web = req.path.startsWith("/auth/apple");
+  const androidWeb = req.path.startsWith("/auth/android/apple");
+  const web = req.path.startsWith("/auth/apple") || androidWeb;
   const origins = (process.env.APPLE_WEB_ORIGINS || "https://turnits.com,https://www.turnits.com").split(",").map(v => v.trim());
-  if ((web ? !origin || !origins.includes(origin) || !origin.startsWith("https://") : origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
+  if ((androidWeb ? origin !== "capacitor://localhost" : web ? !origin || !origins.includes(origin) || !origin.startsWith("https://") : origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
     return res.status(403).json({ success: false, error: "Origen no autorizado." });
   }
   if (web) {
     req.appleAudience = process.env.APPLE_WEB_CLIENT_ID;
-    req.appleRedirect = origin + "/login";
+    req.appleRedirect = androidWeb ? "https://turnits.com/login" : origin + "/login";
     if (!req.appleAudience) return res.status(503).json({ success:false, error:"Apple todavía no está disponible en la web." });
   }
   if (!appleSignInConfigured()) {
@@ -2145,7 +2148,7 @@ function appleRequest(req, res, next) {
   return next();
 }
 
-app.post([appleRoute + "/challenge", "/auth/apple/challenge"], limiterAuth, appleRequest, (req, res) => {
+app.post([appleRoute + "/challenge", "/auth/apple/challenge", "/auth/android/apple/challenge"], limiterAuth, appleRequest, (req, res) => {
   const now = Date.now();
   for (const [nonce, item] of appleChallenges) if (item.expiry <= now) appleChallenges.delete(nonce);
   if (appleChallenges.size >= 2000) return res.status(503).json({ success: false, error: "Probá de nuevo en un momento." });
@@ -2165,7 +2168,7 @@ async function appleIdentity(req) {
   catch { return null; }
 }
 
-app.post([appleRoute, "/auth/apple"], limiterAuth, appleRequest, async (req, res) => {
+app.post([appleRoute, "/auth/apple", "/auth/android/apple"], limiterAuth, appleRequest, async (req, res) => {
   try {
     const subject = await appleIdentity(req);
     if (!subject) return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
