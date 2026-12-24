@@ -11,13 +11,14 @@ import { isBusinessSession, storedSessionToken } from "./shared/consultation-ses
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
 import { selectStoredSession } from "./shared/session-startup"
 
+
 const Login = lazy(() => import("./migrated/Login"))
 const Receipt = lazy(() => import("./pages/Receipt"))
 const Register = lazy(() => import("./migrated/Register"))
 const Browse = lazy(loadBrowse)
 const Booking = lazy(() => import("./migrated/Booking"))
 const Panel = lazy(loadPanel)
-const Home = lazy(() => import("./pages/MarketingLab"))
+const Home = lazy(() => import("./pages/Home"))
 const Legal = lazy(() => import("./pages/Legal"))
 const AccountDeletion = lazy(() => import("./pages/AccountDeletion"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
@@ -53,6 +54,7 @@ function PanelRoute() {
 }
 function LegacyConsultationsRoute() {
   const location = useLocation()
+  if (appConfig.nativeBusinessApp) return <Navigate to="/app" replace />
   if (!appConfig.consumerAccountsEnabled && !isBusinessSession()) return <Navigate to="/" replace />
   if (!appConfig.quoteBookingEnabled) return <Navigate to="/browse" replace />
   const business = isBusinessSession()
@@ -168,8 +170,8 @@ export default function App() {
     <Route path="/registro/negocio" element={<RegisterPage accountType="negocio" />} />
     <Route path="/registro/negocios" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
     <Route path="/register" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
-    <Route path="/browse" element={appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
-    <Route path="/consultas" element={<LegacyConsultationsRoute />} />
+    <Route path="/browse" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
+    <Route path="/consultas" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/app/cuenta" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />

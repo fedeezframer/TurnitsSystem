@@ -25,8 +25,8 @@ function loadSDK() {
     return loading
 }
 
-async function post(api: string, path: string, body: object, token?: string) {
-    const response = await fetch(api.replace(/\/+$/, "") + "/auth/apple" + path, {
+async function post(api: string, path: string, body: object, token?: string, route = "/auth/apple") {
+    const response = await fetch(api.replace(/\/+$/, "") + route + path, {
         method: "POST", cache: "no-store", signal: AbortSignal.timeout(25000),
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
         body: JSON.stringify(body),
@@ -37,9 +37,10 @@ async function post(api: string, path: string, body: object, token?: string) {
     return result
 }
 
-export async function prepareApple(api: string) {
-    const { clientId, redirectURI, nonce } = await post(api, "/challenge", {})
-    if (!clientId || !nonce || redirectURI !== location.origin + "/login") throw new Error("Revisá la configuración de Apple.")
+export async function prepareApple(api: string, androidNative = false) {
+    const route = androidNative ? "/auth/android/apple" : "/auth/apple"
+    const { clientId, redirectURI, nonce } = await post(api, "/challenge", {}, undefined, route)
+    if (!clientId || !nonce || (androidNative ? redirectURI !== "https://turnits.com/login" : redirectURI !== location.origin + "/login")) throw new Error("Revisá la configuración de Apple.")
     const sdk = await loadSDK()
     return async () => {
         const state = crypto.randomUUID()
@@ -52,10 +53,10 @@ export async function prepareApple(api: string) {
         }
         const auth = result?.authorization
         if (!auth?.id_token || !auth.code || auth.state !== state) throw new Error("Apple no pudo confirmar la sesión.")
-        return post(api, "", { credential: auth.id_token, authorizationCode: auth.code, nonce })
+        return post(api, "", { credential: auth.id_token, authorizationCode: auth.code, nonce }, undefined, route)
     }
 }
 
-export async function linkAppleWeb(api: string, ticket: string, token: string) {
-    await post(api, "/link", { registro_social: ticket }, token)
+export async function linkAppleWeb(api: string, ticket: string, token: string, androidNative = false) {
+    await post(api, "/link", { registro_social: ticket }, token, androidNative ? "/auth/android/apple" : "/auth/apple")
 }

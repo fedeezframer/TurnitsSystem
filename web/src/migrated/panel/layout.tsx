@@ -1,5 +1,3 @@
-const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
-import type { ClienteAgenda } from "./cliente-agenda"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
@@ -41,6 +39,7 @@ const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
 const OnboardingNube = React.lazy(() => import("./onboarding").then(module => ({ default: module.OnboardingNube })))
 const BrowseBusiness = React.lazy(() => import("./browse-config"))
 const SuscripcionesPanel = React.lazy(() => import("./suscripciones").then(module => ({ default: module.SuscripcionesPanel })))
+const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
 
 function MenuFooter(props: any) { const branch = useBranchAdmin(); return branch ? <BranchAccountFooter {...props}/> : <OwnerMenuFooter {...props}/> }
 
@@ -159,11 +158,9 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
-    const [registroRapido, setRegistroRapido] = React.useState<boolean | ClienteAgenda>(false)
     const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
-        setRegistroRapido(false)
         setSeccionActiva(id)
         if (id === "agenda") setMenuExpandido("agenda")
         setSearchParams(previous => {
@@ -246,7 +243,7 @@ function TurnitsPanel_Inner(props: any) {
 
     const navItemsVisibles = NAV_ITEMS.filter(
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
-    )
+    ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(b.id))
 
     const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", ofertaId: string | null = null) => {
         setOfertaHorarioId(ofertaId)
@@ -727,15 +724,11 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     >
                         <SeccionHeader
                             title="Clientes"
-                            subtitle="Consultá las visitas de tus clientes y agendá su próximo turno."
+                            subtitle="Ofrece promociones a tus clientes, descuentos y combos para mejorar su experiencia"
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
                         <ClientesGrid
-                            onReservar={quoteMode ? undefined : (cliente: ClienteAgenda) => {
-                                irA("agenda", "turnos")
-                                setRegistroRapido(cliente)
-                            }}
                             baseUrl={baseUrl}
                             accentColor={accentColor}
                         />
@@ -758,8 +751,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         />
                         <SectionLoadingBoundary>
                             <AgendaPanel key={vistaAgenda}
-                                registroRapido={registroRapido}
-                                onRegistroAbierto={() => setRegistroRapido(false)}
                                 vista={vistaAgenda}
                                 turnoInicial={searchParams.get("turno_id") || undefined}
                                 baseUrl={baseUrl}
@@ -888,16 +879,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 {seccionActiva === "perfil" && <PerfilNegocio publicaciones={publicaciones} baseUrl={baseUrl} isMobile={isMobile}/>}
             </div>
 
-            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={(section,view,create)=>{
-                if(section==="servicios"&&view&&["servicios","extras","promociones","suscripciones","offers"].includes(view)) abrirCatalogo(view as "servicios"|"extras"|"promociones"|"suscripciones"|"offers")
-                else {
-                    if(section==="horarios"&&view==="exceptions")setScheduleView("exceptions")
-                    else if(section==="horarios"&&view==="weekly")setScheduleView("weekly")
-                    irA(section,view as VistaPagos|VistaAgenda|"negocio"|"publicaciones"|"miembros"|"sucursales"|undefined,undefined,!!create&&section==="equipo"&&view==="miembros")
-                }
-                if(create) window.setTimeout(()=>window.dispatchEvent(new CustomEvent("turnits:otturn:create",{detail:{section,view}})),250)
-            }} /></React.Suspense>
-
             <OwnerOnly><TurnitsDashboardSidePanel
                 baseUrl={baseUrl}
                 accentColor={accentColor}
@@ -948,10 +929,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             navIconos={navIconos}
                         />
                         <BottomNavIcon
-                            id="agenda"
-                            active={seccionActiva === "agenda"}
+                            id="servicios"
+                            active={seccionActiva === "servicios"}
                             accentColor={accentColor}
-                            onClick={() => irA("agenda")}
+                            onClick={() => irA("servicios")}
                             navIconos={navIconos}
                         />
                         <div
@@ -972,10 +953,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             />
                         </div>
                         <BottomNavIcon
-                            id="servicios"
-                            active={seccionActiva === "servicios"}
+                            id="agenda"
+                            active={seccionActiva === "agenda"}
                             accentColor={accentColor}
-                            onClick={() => irA("servicios")}
+                            onClick={() => irA("agenda")}
                             navIconos={navIconos}
                         />
                         <BottomNavMore
@@ -997,6 +978,15 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     <button type="button" className="panel-message-notice-close" aria-label="Cerrar notificación" onClick={() => setAvisoMensaje(null)}><ChatIcon name="close" size={16} /></button>
                 </div>}
             </>}
+            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={(section,view,create)=>{
+                if(section==="servicios"&&view&&["servicios","extras","promociones","suscripciones","offers"].includes(view)) abrirCatalogo(view as "servicios"|"extras"|"promociones"|"suscripciones"|"offers")
+                else {
+                    if(section==="horarios"&&view==="exceptions")setScheduleView("exceptions")
+                    else if(section==="horarios"&&view==="weekly")setScheduleView("weekly")
+                    irA(section,view as VistaPagos|VistaAgenda|undefined,undefined,!!create&&section==="equipo"&&view==="miembros")
+                }
+                if(create) window.setTimeout(()=>window.dispatchEvent(new CustomEvent("turnits:otturn:create",{detail:{section,view}})),250)
+            }} /></React.Suspense>
         </div>
     )
 }
