@@ -260,12 +260,12 @@ export default function LoginApp(props: Props) {
     const [appleError, setAppleError] = React.useState("")
     const [appleAttempt, setAppleAttempt] = React.useState(0)
     React.useEffect(() => {
-        if (appConfig.nativeBusinessApp || recover || accountType !== "negocio") return
+        if ((appConfig.nativeBusinessApp && Capacitor.getPlatform() !== "android") || recover || accountType !== "negocio") return
         let active = true
         setAppleLogin(null)
         setAppleError("")
         const timer = window.setTimeout(() => {
-            prepareApple(apiUrl).then(login => {
+            prepareApple(apiUrl, appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android").then(login => {
                 if (active) setAppleLogin(() => login)
             }).catch(error => {
                 if (active) setAppleError(error instanceof Error ? error.message : "No pudimos cargar Apple.")
@@ -280,6 +280,7 @@ export default function LoginApp(props: Props) {
     const accesoNativo = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" &&
         import.meta.env.VITE_IOS_SOCIAL_LOGIN_ENABLED === "true"
     const accesoNativoAndroid = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
+    const accesoNativoSocial = accesoNativo || accesoNativoAndroid
     const googleHost = React.useRef<HTMLDivElement | null>(null)
     const googleCallback = React.useRef<
         (credential: string, nonce: string) => void
@@ -632,7 +633,7 @@ export default function LoginApp(props: Props) {
             }
             if (registroSocial?.provider === "apple") {
                 if (accesoNativo) await (await import("../shared/native-apple-sign-in")).linkAppleOnIOS(apiUrl, registroSocial.ticket, result.token)
-                else await linkAppleWeb(apiUrl, registroSocial.ticket, result.token)
+                else await linkAppleWeb(apiUrl, registroSocial.ticket, result.token, accesoNativoAndroid)
                 clearSocialRegistration()
             }
             await finishLogin(result)
@@ -897,14 +898,7 @@ export default function LoginApp(props: Props) {
                             </a>
                         )}
                     </div>
-                    {!recover && accesoNativoAndroid && <div className="tt-login-v2-google-area tt-login-v2-native-social">
-                        <div className="tt-login-v2-google-divider"><span>o</span></div>
-                        <button type="button" className="tt-login-v2-secondary" disabled={loading}
-                            onClick={() => void authenticateGoogle()}>
-                            <img src="/assets/account/akar-icons_google-fill.svg" alt="" /> Continuar con Google
-                        </button>
-                    </div>}
-                    {!recover && accesoNativo && <div className="tt-login-v2-google-area tt-login-v2-native-social">
+                    {!recover && accesoNativoSocial && <div className="tt-login-v2-google-area tt-login-v2-native-social">
                         <div className="tt-login-v2-google-divider"><span>o</span></div>
                         <button type="button" className="tt-login-v2-secondary" disabled={loading}
                             onClick={() => void authenticateGoogle()}>

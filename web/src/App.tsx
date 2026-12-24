@@ -10,9 +10,7 @@ import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
 import { selectStoredSession } from "./shared/session-startup"
-import { Capacitor } from "@capacitor/core"
 
-const androidNativeApp = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
 
 const Login = lazy(() => import("./migrated/Login"))
 const Receipt = lazy(() => import("./pages/Receipt"))
@@ -115,7 +113,7 @@ function BookingRoute() {
     if (business.suspendido) return <AgendaClosed />
     if (new URLSearchParams(location.search).has("suscripcion")) return <MembershipCheckout key={slug} slug={slug} business={business} />
     if (business.modo_agenda === "presupuesto") {
-      if (appConfig.quoteBookingEnabled && !androidNativeApp) return <QuoteAvailability slug={slug} business={business} />
+      if (appConfig.quoteBookingEnabled) return <QuoteAvailability slug={slug} business={business} />
       return <main className="app-page"><section className="app-card"><h1>Agenda no disponible por ahora</h1><p>Este tipo de agenda está pausado temporalmente.</p><Link className="app-button" to="/browse">Volver a Browse</Link></section></main>
     }
   }
