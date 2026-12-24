@@ -1,6 +1,7 @@
 import { InlineLoading } from "../../components/LoadingRunner"
 import * as React from "react";
 import { useBrowseBusiness } from "./browse-config";
+import { OfferSchedule } from "./OfferSchedule";
 import "./service-browse-config.css";
 
 function Icon({ coin = false }: { coin?: boolean }) {
@@ -23,7 +24,7 @@ function MemberAvatar({ member }: { member: any }) {
 export default function ServiceBrowseConfig({
   api,
   serviceId,
-  name,
+  name: _name,
   price,
 }: {
   api: string;
@@ -32,10 +33,9 @@ export default function ServiceBrowseConfig({
   price: number;
 }) {
   const { data, draft, error, busy, update, retry } = useBrowseBusiness(api);
-  const [coinsEnabled, setCoinsEnabled] = React.useState<boolean | null>(null);
   const [offerEnabled, setOfferEnabled] = React.useState<boolean | null>(null);
   React.useEffect(() => {
-    const reset = () => { setOfferEnabled(null); setCoinsEnabled(null); };
+    const reset = () => setOfferEnabled(null);
     window.addEventListener("turnits_global_discarded", reset);
     return () => window.removeEventListener("turnits_global_discarded", reset);
   }, []);
@@ -50,12 +50,8 @@ export default function ServiceBrowseConfig({
     );
   if (!data)
     return (
-      <InlineLoading label="Cargando T-Coins y Offers…" />
+      <InlineLoading label="Cargando Offers…" />
     );
-  const serviceRewards = draft.recompensas.filter(
-    (r: any) => r.servicio_id === serviceId,
-  );
-  const rewards = serviceRewards.filter((r: any) => r.tipo === "servicio");
   const offers = draft.offers.filter((o: any) => o.servicio_id === serviceId);
   const service = data.servicios.find((s: any) => s.id === serviceId);
   const assignments = service?.servicio_equipo || [];
@@ -64,101 +60,24 @@ export default function ServiceBrowseConfig({
     (!service?.owner_equipo_id || service.owner_equipo_id === m.id),
   );
   const minimum = offers[0]?.precio_minimo ?? "";
-  const enableCoins = coinsEnabled ?? serviceRewards.some((r: any) => r.activo);
-  const enableOffer = offerEnabled ?? offers.some((o: any) => o.activo === true);
+  const enableOffer = data.offersAllowed && (offerEnabled ?? offers.some((o: any) => o.activo === true));
+  const normalPrice = Math.max(0, Math.min(price, Number(data.servicios.find((s: any) => s.id === serviceId)?.precio ?? price)));
   const memberPrice = (member: any) => Number(assignments.find((a: any) => a.equipo_id === member.id)?.precio_override ?? price);
   const selectedMembers = members.filter((member: any) => offers.some((o: any) => o.equipo_id === member.id));
   const maximumMinimum = Math.min(...(selectedMembers.length ? selectedMembers : members).map(memberPrice));
-  const normalPrice = Math.max(
-    0,
-    Math.min(
-      price,
-      Number(
-        data.servicios.find((s: any) => s.id === serviceId)?.precio ?? price,
-      ),
-    ),
-  );
-  const saveReward = (row: any, values: any) => {
-    setCoinsEnabled(true);
-    update((d) => ({
-      ...d,
-      recompensas: row
-        ? d.recompensas.map((r: any) =>
-            r.id === row.id ? { ...r, ...values } : r,
-          )
-        : [
-            ...d.recompensas,
-            {
-              id: crypto.randomUUID(),
-              nombre: name.trim() || "Premio por este servicio",
-              tipo: "servicio",
-              objeto_id: serviceId,
-              servicio_id: serviceId,
-              stock: null,
-              ...values,
-            },
-          ],
-    }));
-  };
   const setMinimum = (value: string) => {
     update(d => ({ ...d, offers: d.offers.map((o: any) => o.servicio_id === serviceId ? { ...o, precio_minimo: Number(value) } : o) }));
   };
   const toggleMember = (member: any, selected: boolean) => {
     update(d => ({ ...d, offers: selected
-      ? [...d.offers, { id: crypto.randomUUID(), servicio_id: serviceId, equipo_id: member.id, precio_minimo: Number(minimum), activo: enableOffer }]
+      ? [...d.offers, { id: crypto.randomUUID(), servicio_id: serviceId, equipo_id: member.id, precio_minimo: Number(minimum), activo: enableOffer, franjas: [] }]
       : d.offers.filter((o: any) => !(o.servicio_id === serviceId && o.equipo_id === member.id)) }));
   };
   return (
     <div className="service-browse-config">
-      <fieldset disabled={busy} aria-label="T-Coins de este servicio">
+      {normalPrice > 0 ? <fieldset disabled={busy || !data.offersAllowed} aria-label="Turnits Offers de este servicio">
         <div className="service-browse-heading">
-          <div>
-            <h4>
-              <Icon coin />
-              T-Coins
-            </h4>
-            <p>Ofrece premios a los usuarios que más consumen.</p>
-          </div>
-          <span className="service-browse-rate">
-            1 <Icon coin /> = $10.000 gastados en Turnits
-          </span>
-          <label className="service-browse-toggle">
-            <span>Habilitar</span>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="Habilitar T-Coins"
-              checked={enableCoins}
-              onChange={(e) => {
-                const enabled = e.target.checked;
-                setCoinsEnabled(enabled);
-                if (serviceRewards.length)
-                  update((d) => ({
-                    ...d,
-                    recompensas: d.recompensas.map((r: any) =>
-                      r.servicio_id === serviceId
-                        ? { ...r, activo: enabled }
-                        : r,
-                    ),
-                  }));
-              }}
-            />
-          </label>
-        </div>
-        <fieldset className="service-browse-controls" disabled={!enableCoins}>
-          {(rewards.length ? rewards : [null]).map((r: any, index: number) => (
-            <Reward
-              key={index}
-              row={r}
-              price={normalPrice}
-              save={(values) => saveReward(r, values)}
-            />
-          ))}
-        </fieldset>
-      </fieldset>
-      {normalPrice > 0 ? <fieldset disabled={busy} aria-label="Turnits Offers de este servicio">
-        <div className="service-browse-heading">
-          <div><h4><Icon />Turnits Offers</h4><p>Definí la tarifa mínima y quiénes ofrecen este beneficio.</p></div>
+          <div><h4><Icon />Turnits Offers</h4><p>Ofrecé horarios libres cerca del límite de reserva.</p></div>
           <label className="service-browse-toggle">
             <span>Habilitar</span>
             <input type="checkbox" role="switch" aria-label="Habilitar Turnits Offers"
@@ -169,13 +88,16 @@ export default function ServiceBrowseConfig({
                 update(d => ({
                   ...d,
                   offers: !offers.length && enabled && members.length
-                    ? [...d.offers, { id: crypto.randomUUID(), servicio_id: serviceId, equipo_id: members[0].id, precio_minimo: 0, activo: true }]
+                    ? [...d.offers, { id: crypto.randomUUID(), servicio_id: serviceId, equipo_id: members[0].id, precio_minimo: 0, activo: true, franjas: [] }]
                     : d.offers.filter((o: any) => enabled || o.servicio_id !== serviceId || o.precio_minimo > 0)
                         .map((o: any) => o.servicio_id === serviceId ? { ...o, activo: enabled } : o),
                 }));
               }} />
           </label>
         </div>
+        {data.agendaSinPagos && <p className="service-browse-notice" role="status">Para publicar Offers, activá los cobros online en Pagos. La agenda de este negocio está configurada sin pagos.</p>}
+        {!data.mercadoPagoConectado && <p className="service-browse-notice" role="status">Conectá Mercado Pago para cobrar las reservas de Turnits Offers.</p>}
+        {!data.offersAllowed && <p className="service-browse-hint">Las ofertas de último momento están disponibles desde el plan Básico.</p>}
         <fieldset className="service-browse-controls" disabled={!enableOffer}>
           <label className="service-browse-minimum-label">
             Tarifa mínima
@@ -196,14 +118,17 @@ export default function ServiceBrowseConfig({
               <span className="service-offer-member-copy"><strong>{member.nombre} {member.apellido}</strong>{!offers.some((o: any) => o.equipo_id === member.id) && !assignments.some((a: any) => a.equipo_id === member.id) && <small>Si lo seleccionás, este perfil ofrecerá el servicio.</small>}</span>
             </label>)}
           </fieldset>}
+          {offers.map((offer: any) => {
+            const member = members.find((item: any) => item.id === offer.equipo_id);
+            return <OfferSchedule key={offer.id} label={`Franjas de ${member?.nombre || "este profesional"}`} windows={offer.franjas} onChange={franjas => update(d => ({ ...d, offers: d.offers.map((row: any) => row.id === offer.id ? { ...row, franjas } : row) }))} />;
+          })}
           {enableOffer && (!offers.length || Number(minimum) <= 0 || Number(minimum) >= maximumMinimum) &&
             <p className="service-browse-error" role="alert">
               Elegí al menos un profesional y una tarifa mayor a $0, menor al precio de todos los seleccionados.
             </p>}
           <p className="service-browse-explanation">
-            Es el precio más bajo que aceptás por este servicio. El descuento aumenta automáticamente al acercarse el horario, sin bajar de esta tarifa. Solo participan los profesionales marcados.
+            La Offer aparece dentro de la última hora antes del límite de reserva. El descuento aumenta al acercarse ese límite y llega a la tarifa mínima en los últimos 15 minutos. Solo participan los profesionales marcados.
           </p>
-          <p className="service-browse-hint">Se aplica con Guardar cambios del panel.</p>
         </fieldset>
         {!members.length && <p className="service-browse-hint">Asigná este servicio a un profesional activo para configurar Offers.</p>}
       </fieldset> : <p className="service-browse-hint">Turnits Offers requiere un precio y horarios fijos; en las consultas, el precio y la fecha se acuerdan por chat.</p>}

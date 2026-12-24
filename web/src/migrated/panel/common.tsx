@@ -1,7 +1,10 @@
+import "./panel-date-time.css"
+import type { SubscriptionDraft } from "./suscripciones"
 import { fetchPanelRead } from "../../shared/panel-requests"
+import { removeNativePush } from "../../shared/native-push"
 import { appConfig } from "../../config"
 import { loadQuoteMode } from "../../shared/agenda-mode"
-import { DEFAULT_APPEARANCE, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
+import { DEFAULT_APPEARANCE, DEFAULT_BOOKING_THEME, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
 import type { BusinessAppearance } from "../../shared/appearance.js"
 import { perfilDraft, perfilPayload } from "../../shared/profile-draft"
 import * as React from "react"
@@ -91,7 +94,7 @@ function Turnits_useElementWidth(
     return width
 }
 
-type TurnitsGlobalSaveSection = "horarios" | "excepciones" | "pagos" | "tema" | "perfil" | "browse" | "servicios"
+type TurnitsGlobalSaveSection = "horarios" | "excepciones" | "pagos" | "tema" | "perfil" | "browse" | "servicios" | "productos" | "promociones" | "suscripciones" | "equipo" | "sucursales"
 
 type TurnitsGlobalPending = Record<string, any>
 
@@ -127,6 +130,7 @@ const TURNITS_PAGOS_CAMPOS = [
     "acepta_transferencia",
     "acepta_efectivo",
     "datos_bancarios",
+    "agenda_sin_pagos",
 ]
 
 function TurnitsGlobalSave_pagosDiff(candidate: any, base: any) {
@@ -217,6 +221,7 @@ function TurnitsGlobalSaveManager_get() {
         let saving = false
         let inFlight: TurnitsGlobalPending = {}
         const blockers: Record<string, string> = {}
+        const saveHandlers: Partial<Record<TurnitsGlobalSaveSection, (data: any) => Promise<void>>> = {}
 
         const getSlug = () => {
             let fromUrl = ""
@@ -246,6 +251,10 @@ function TurnitsGlobalSaveManager_get() {
         w.__turnitsGlobalSaveManager = {
             configure(nextBaseUrl?: string) {
                 if (nextBaseUrl) baseUrl = nextBaseUrl
+            },
+            registerSaveHandler(section: TurnitsGlobalSaveSection, handler: (data: any) => Promise<void>) {
+                saveHandlers[section] = handler
+                return () => { if (saveHandlers[section] === handler) delete saveHandlers[section] }
             },
             isSaving() {
                 return saving
@@ -302,7 +311,7 @@ function TurnitsGlobalSaveManager_get() {
                         pending = next
                         TurnitsGlobalSave_safeWrite(pending)
                     } else if (
-                        TurnitsGlobalSave_partialEqual(pending[section], data)
+                        section === "perfil" ? TurnitsGlobalSave_stable(pending.perfil) === TurnitsGlobalSave_stable(data) : TurnitsGlobalSave_partialEqual(pending[section], data)
                     ) {
                         const next = { ...pending }
                         delete next[section]
@@ -344,7 +353,7 @@ function TurnitsGlobalSaveManager_get() {
                 const equalToBaseline =
                     baseline[section] !== undefined &&
                     inFlight[section] === undefined &&
-                    (section === "excepciones"
+                    (section === "excepciones" || section === "perfil"
                         ? TurnitsGlobalSave_stable(data) ===
                           TurnitsGlobalSave_stable(baseline[section])
                         : TurnitsGlobalSave_partialEqual(
@@ -469,6 +478,35 @@ function TurnitsGlobalSaveManager_get() {
                 if (current.pagos !== undefined)
                     tasks.push(saveSettings("pagos", current.pagos))
 
+                if (current.equipo !== undefined) {
+                    const handler = saveHandlers.equipo
+                    tasks.push((async () => {
+                        try {
+                            if (!handler) throw new Error("Abrí la edición del integrante para guardar sus cambios.")
+                            await handler(current.equipo)
+                            savedData.equipo = current.equipo
+                            results.equipo = true
+                        } catch (e: any) {
+                            results.equipo = false
+                            errors.equipo = e.message || "No se pudo guardar el integrante."
+                        }
+                    })())
+                }
+                if (current.sucursales !== undefined) {
+                    const handler = saveHandlers.sucursales
+                    tasks.push((async () => {
+                        try {
+                            if (!handler) throw new Error("Abrí la sucursal para guardar sus cambios.")
+                            await handler(current.sucursales)
+                            savedData.sucursales = current.sucursales
+                            results.sucursales = true
+                        } catch (e: any) {
+                            results.sucursales = false
+                            errors.sucursales = e.message || "No se pudo guardar la sucursal."
+                        }
+                    })())
+                }
+
                 if (current.tema !== undefined) {
                     tasks.push(
                         (async () => {
@@ -509,8 +547,17 @@ function TurnitsGlobalSaveManager_get() {
                                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
                                 body: JSON.stringify(body),
                             })
-                            const d = await res.json().catch(() => ({}))
+                            if (!res.headers.get("content-type")?.includes("application/json")) throw new Error("No se pudo guardar el perfil (" + res.status + ").")
+                            const d = await res.json()
                             if (!res.ok || !d.success) throw new Error(d.error || "Error al guardar el perfil.")
+                            const submittedPosts = body.publicaciones || {}
+                            if (Object.keys(submittedPosts).length && Object.entries(submittedPosts).some(([url, post]: [string, any]) => {
+                                const saved = d.perfil?.publicaciones?.[url]
+                                return !saved || saved.servicio_id !== post.servicio_id || saved.descripcion !== post.descripcion ||
+                                    (saved.encuadre_x ?? 50) !== (post.encuadre_x ?? 50) ||
+                                    (saved.encuadre_y ?? 50) !== (post.encuadre_y ?? 50) ||
+                                    (saved.zoom ?? 1) !== (post.zoom ?? 1)
+                            })) throw new Error("La API todavía no guarda los datos de las publicaciones. Tus cambios siguen pendientes.")
                             savedData.perfil = perfilDraft(d.perfil || body,
                                 Object.hasOwn(current.perfil, "redes_sociales"),
                                 Object.hasOwn(current.perfil, "foto_perfil_url"))
@@ -532,15 +579,122 @@ function TurnitsGlobalSaveManager_get() {
                             const res = await fetch(`${api()}/admin/servicios/${encodeURIComponent(serviceId)}`, {
                                 method: "PUT",
                                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: Number(draft.duracion) || 30, precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0 }),
+                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: draft.duracion === "" ? null : Number(draft.duracion), precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0 }),
                             })
                             const data = await res.json().catch(() => ({}))
                             if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar el servicio.")
+                            if (draft.costo !== undefined) {
+                                const costo = draft.costo === "" ? null : Number(draft.costo)
+                                if (costo !== null && (!Number.isFinite(costo) || costo < 0 || costo >= 1e10))
+                                    throw new Error("Ingresá un costo válido.")
+                                const costoRes = await fetch(api() + "/admin/servicios/" + encodeURIComponent(slug) + "/" + encodeURIComponent(serviceId) + "/costo", {
+                                    method: "PUT", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+                                    body: JSON.stringify({ costo }),
+                                })
+                                if (!costoRes.ok) throw new Error("No pudimos guardar el costo.")
+                            }
+                            const before = Array.isArray(draft.profesionalesInicialesIds) ? draft.profesionalesInicialesIds : []
+                            const after = Array.isArray(draft.profesionalesIds) ? draft.profesionalesIds : before
+                            const assignments = await Promise.all([
+                                ...before.filter((id: string) => !after.includes(id)).map((id: string) => fetch(`${api()}/admin/equipo/${encodeURIComponent(id)}/servicios/${encodeURIComponent(serviceId)}?slug=${encodeURIComponent(slug)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })),
+                                ...after.filter((id: string) => !before.includes(id)).map((id: string) => fetch(`${api()}/admin/equipo/${encodeURIComponent(id)}/servicios`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ slug, servicio_id: serviceId }) })),
+                            ])
+                            if (assignments.some(r => !r.ok)) throw new Error("No se pudieron actualizar los profesionales asignados.")
                         }
                         results.servicios = true
                     } catch (e: any) {
                         results.servicios = false
                         errors.servicios = e.message || "No se pudieron guardar los servicios."
+                    }
+                }
+                // Productos y promociones se guardan después de los servicios:
+                // una promoción calcula su precio original con los precios vigentes.
+                if (current.productos !== undefined) {
+                    try {
+                        for (const [extraId, draft] of Object.entries(current.productos) as [string, any][]) {
+                            if (!draft.nombre?.trim() || Number(draft.precio) < ServiciosManager_PRECIO_MINIMO_EXTRA)
+                                throw new Error("Revisá el nombre y el precio del producto.")
+                            const res = await fetch(`${api()}/admin/extras/${encodeURIComponent(extraId)}`, {
+                                method: "PUT",
+                                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: draft.descripcion?.trim() || null, precio: Number(draft.precio) || 0, imagen_url: draft.imagen_url?.trim() || null, orden: parseInt(draft.orden) || 0, ...(draft.stock !== undefined && draft.stock !== String(draft.stockAnterior ?? "") ? { stock: draft.stock === "" ? null : Number(draft.stock), stock_anterior: draft.stockAnterior } : {}) }),
+                            })
+                            const data = await res.json().catch(() => ({}))
+                            if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar el producto.")
+                        }
+                        results.productos = true
+                    } catch (e: any) {
+                        results.productos = false
+                        errors.productos = e.message || "No se pudieron guardar los productos."
+                    }
+                }
+                if (current.promociones !== undefined) {
+                    try {
+                        for (const [promoId, draft] of Object.entries(current.promociones) as [string, any][]) {
+                            if (!draft.valid) throw new Error("Revisá los elementos y el descuento de la promoción.")
+                            const res = await fetch(`${api()}/admin/promociones/${encodeURIComponent(slug)}/${encodeURIComponent(promoId)}`, {
+                                method: "PUT",
+                                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                                body: JSON.stringify(draft.payload),
+                            })
+                            const data = await res.json().catch(() => ({}))
+                            if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar la promoción.")
+                            // Profesionales: solo se tocan los del equipo que el editor mostraba.
+                            if (!data.promocion?.owner_equipo_id) {
+                                for (const personId of (draft.equipoIds || []) as string[]) {
+                                    const want = (draft.profesionalesIds || []).includes(personId)
+                                    const had = (data.promocion?.profesionales || []).some((p: any) => p.id === personId)
+                                    if (want === had) continue
+                                    const path = `${api()}/admin/equipo/${encodeURIComponent(personId)}/promociones`
+                                    const response = await fetch(want ? path : `${path}/${encodeURIComponent(promoId)}`, {
+                                        method: want ? "POST" : "DELETE",
+                                        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                                        body: JSON.stringify({ slug, promocion_id: promoId }),
+                                    })
+                                    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Revisá los profesionales y volvé a guardar.")
+                                }
+                            }
+                        }
+                        results.promociones = true
+                    } catch (e: any) {
+                        results.promociones = false
+                        errors.promociones = e.message || "No se pudieron guardar las promociones."
+                    }
+                }
+                if (current.suscripciones !== undefined) {
+                    const submitted = current.suscripciones as Record<string, SubscriptionDraft>
+                    const saved: Record<string, unknown> = {}
+                    try {
+                        const entries = Object.entries(submitted)
+                        if (entries.some(([, draft]) => !draft.valid))
+                            throw new Error("Completá el nombre, el precio mensual y los elementos incluidos.")
+                        const url = `${api()}/admin/membresias/${encodeURIComponent(slug)}`
+                        for (const [key, draft] of entries) {
+                            const res = await fetch(draft.id ? `${url}/${encodeURIComponent(draft.id)}` : url, {
+                                method: draft.id ? "PUT" : "POST",
+                                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                                body: JSON.stringify(draft.id ? draft.payload : { ...draft.payload, publicado: true, id_creacion: key }),
+                            })
+                            const data = await res.json().catch(() => ({}))
+                            if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar la suscripción.")
+                            saved[key] = data.membresia
+                            const remaining = { ...pending.suscripciones }
+                            if (TurnitsGlobalSave_stable(remaining[key]) === TurnitsGlobalSave_stable(draft)) {
+                                delete remaining[key]
+                                pending = { ...pending }
+                                if (Object.keys(remaining).length) pending.suscripciones = remaining
+                                else delete pending.suscripciones
+                                TurnitsGlobalSave_safeWrite(pending)
+                            }
+                        }
+                        savedData.suscripciones = saved
+                        results.suscripciones = true
+                    } catch (e: any) {
+                        results.suscripciones = false
+                        errors.suscripciones = e.message || "No se pudieron guardar las suscripciones."
+                        if (Object.keys(saved).length) window.dispatchEvent(new CustomEvent("turnits_global_saved", {
+                            detail: { section: "suscripciones", data: saved, submitted },
+                        }))
                     }
                 }
                 if (current.browse !== undefined && results.servicios !== false) {
@@ -552,12 +706,12 @@ function TurnitsGlobalSaveManager_get() {
                                 body: JSON.stringify(current.browse),
                             })
                             const data=await res.json().catch(()=>({}))
-                            if(!res.ok || !data.success)throw new Error(data.error || "No se pudo guardar Offers y T-Coins.")
+                            if(!res.ok || !data.success)throw new Error(data.error || "No se pudo guardar Offers.")
                             results.browse=true
                             savedData.browse={offers:data.offers,recompensas:data.recompensas}
                         } catch(e:any) {
                             results.browse=false
-                            errors.browse=e.message || "No se pudo guardar Offers y T-Coins."
+                            errors.browse=e.message || "No se pudo guardar Offers."
                         }
                     })())
                 }
@@ -597,7 +751,7 @@ function TurnitsGlobalSaveManager_get() {
                     window.dispatchEvent(
                         new CustomEvent("turnits_global_save_error", {
                             detail: {
-                                error: failed.map((key) => `${key === "perfil" ? "Perfil" : key === "tema" ? "Temas" : key}: ${errors[key] || "No se pudo guardar."}`).join(" "),
+                                error: failed.map((key) => `${({ perfil: "Perfil", equipo: "Equipo", tema: "Temas", productos: "Productos", promociones: "Promociones", suscripciones: "Suscripciones" } as Record<string, string>)[key] || key}: ${errors[key] || "No se pudo guardar."}`).join(" "),
                                 failed,
                             },
                         })
@@ -2360,6 +2514,7 @@ function ServiciosManager_formatDuracion(min: number): string {
 }
 
 interface ServiciosManager_Servicio {
+    duracion_variable?: boolean
     owner_equipo_id?: string | null
     creador?: CatalogoProfesional | null
     profesionales?: CatalogoProfesional[]
@@ -2375,6 +2530,7 @@ interface ServiciosManager_Servicio {
 }
 
 interface ServiciosManager_FormData {
+    costo?: string
     nombre: string
     descripcion: string
     imagen: string
@@ -2382,6 +2538,8 @@ interface ServiciosManager_FormData {
     precio: string
     capacidad: string
     orden: string
+    profesionalesIds?: string[]
+    profesionalesInicialesIds?: string[]
 }
 
 interface ServiciosManager_Extra {
@@ -2394,6 +2552,7 @@ interface ServiciosManager_Extra {
     nombre: string
     descripcion: string
     precio: number
+    stock?: number | null
     imagen_url: string
     activo: boolean
     orden: number
@@ -2403,6 +2562,8 @@ interface ServiciosManager_ExtraFormData {
     nombre: string
     descripcion: string
     precio: string
+    stock: string
+    stockAnterior?: number | null
     imagen_url: string
     orden: string
 }
@@ -2425,6 +2586,7 @@ const ServiciosManager_EXTRA_FORM_EMPTY: ServiciosManager_ExtraFormData = {
     nombre: "",
     descripcion: "",
     precio: "0",
+    stock: "",
     imagen_url: "",
     orden: "0",
 }
@@ -2456,6 +2618,36 @@ const ServiciosManager_shimmerCSS = `
     animation: svc-shimmer 1.4s infinite;
 }
 .svc-card:hover { background: #fafcff !important; }
+.svc-card{min-height:88px!important;padding:14px 18px!important;border-radius:18px!important;border-color:#e6eaf0!important}
+.svc-card>div:nth-child(2)>div:first-child{font-size:18px!important;color:#111827!important;letter-spacing:-.35px!important}
+.svc-card-price{font-size:21px!important;color:#111827!important;margin-left:auto!important;white-space:nowrap}
+.turnits-create-button{background:linear-gradient(135deg,#1b9430,#0f6e20)!important;box-shadow:0 8px 18px rgba(23,109,38,.16)}
+.turnits-services-root{height:auto!important;overflow:visible!important}
+.turnits-services-root.turnits-services-servicios{gap:18px!important}
+.turnits-services-servicios .svc-catalog-tabs{order:2}
+.turnits-services-servicios .svc-catalog-tabs+div{order:1;align-items:center!important;margin:0 0 4px!important}
+.turnits-services-servicios .svc-catalog-tabs+div>div:first-child>div:first-child{line-height:1.12!important}
+.turnits-services-root.is-editing .svc-catalog-tabs{display:none!important}
+.svc-service-form>div:first-of-type{display:none!important}
+.svc-form-body>div:not(.svc-form-image){grid-column:2}
+.svc-form-image{grid-column:1;grid-row:1 / span 8;width:100%;min-width:0;align-self:start}
+.svc-form-image>div{width:100%!important}
+.svc-form-body input,.svc-form-body textarea{border-radius:16px!important}
+.svc-form-body>div:last-child{align-self:end}
+.svc-promos>div:first-of-type p{font-size:17px!important;color:#64748b!important}
+.svc-promos>div:first-of-type button{padding:15px 24px!important;border-radius:18px!important;font-size:16px!important}
+.turnits-promo-images{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.turnits-promo-images>span:only-child{grid-column:1/-1;aspect-ratio:1.2!important}
+.svc-catalog-tabs{background:#f8fafb!important;border:1px solid #e9edf1}
+.svc-tab{font-size:15px!important;padding:12px 20px!important;color:#1e293b!important}
+.svc-tab.active{background:#e8f6e9!important;color:#176a25!important;box-shadow:none!important}
+.turnits-promos-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:22px!important}
+.turnits-promo-card{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0!important;padding:0!important;border-radius:24px!important;overflow:hidden!important;background:#fff!important;border-color:#e7ebf0!important;box-shadow:0 1px 2px rgba(15,23,42,.025)}
+.turnits-promo-images{width:100%!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:0!important;align-self:stretch!important}
+.turnits-promo-images>span{aspect-ratio:1.2!important;border:0!important;border-radius:0!important}
+.turnits-promo-card>div:last-child{padding:18px 20px 20px!important}
+@media(max-width:1100px){.turnits-promos-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important}}
+@media(max-width:860px){.svc-form-body>div:not(.svc-form-image){grid-column:1}.svc-form-image{grid-column:1;grid-row:auto}.svc-card-price{font-size:15px!important}.turnits-promos-grid{grid-template-columns:minmax(0,1fr)!important}}
 .svc-input:focus { outline: none; border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-10); }
 .svc-btn-icon:hover { opacity: 0.7; }
 .svc-dur:hover { border-color: var(--accent-30) !important; }
@@ -2464,6 +2656,8 @@ const ServiciosManager_shimmerCSS = `
 .svc-save-btn:hover { filter: brightness(1.06); }
 .svc-tab { padding: 7px 14px; border-radius: 9px; border: none; background: transparent; font-size: 12.5px; font-weight: 700; color: #94a3b8; cursor: pointer; font-family: 'Inter Display', -apple-system, sans-serif; transition: all 0.15s; white-space: nowrap; }
 @media (max-width: 600px) {
+ .turnits-promos-grid{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+ .svc-card{padding:12px!important}
  .svc-catalog-tabs .svc-tab {min-width:0;padding:7px 3px;font-size:11px;gap:4px!important;}
  .svc-catalog-tabs .svc-tab svg {width:14px;height:14px;flex-shrink:0;}
 }
@@ -2472,11 +2666,13 @@ const ServiciosManager_shimmerCSS = `
 `
 
 interface ServiciosManager_ImageUploaderProps {
+    onUploadingChange?: (uploading: boolean) => void
     value: string
     onChange: (url: string) => void
     accentColor: string
     apiUrl: string
     iconoFormUrl?: string
+    size?: number
     uploadPath?: string
 }
 
@@ -2499,6 +2695,8 @@ interface ServiciosManager_FormProps {
 
 interface ServiciosManager_ExtraFormProps {
     employeeMode?: boolean
+    /** Id del producto que se edita: con él, los cambios van al guardado global. */
+    extraId?: string
     initial?: ServiciosManager_ExtraFormData
     accentColor: string
     apiUrl: string
@@ -2641,16 +2839,16 @@ function AgendaPanel_getSlug(): string {
     if (!fromUrl)
         fromUrl = new URLSearchParams(window.location.search).get("u") || ""
     return (
-        fromUrl.toLowerCase().trim() || localStorage.getItem("user_slug") || ""
+        fromUrl.toLowerCase().trim() || safeLocalStorage("user_slug") || ""
     )
 }
 
 function AgendaPanel_getToken(): string {
     if (typeof window === "undefined") return ""
     return (
-        localStorage.getItem("access_token") ||
-        localStorage.getItem("user_token") ||
-        localStorage.getItem("token") ||
+        safeLocalStorage("access_token") ||
+        safeLocalStorage("user_token") ||
+        safeLocalStorage("token") ||
         ""
     )
 }
@@ -3032,6 +3230,7 @@ type ExcepcionesConfig_ExcType = "block" | "custom"
 type ExcepcionesConfig_Slot = [string, string]
 
 type ExcepcionesConfig_Excepcion = {
+    sucursal_id?: string
     type: ExcepcionesConfig_ExcType
     slots?: ExcepcionesConfig_Slot[]
 }
@@ -3157,17 +3356,17 @@ function MercadoPagoConexion_getSlug(): string {
     if (!fromUrl)
         fromUrl = new URLSearchParams(window.location.search).get("u") || ""
     return (
-        fromUrl.toLowerCase().trim() || localStorage.getItem("user_slug") || ""
+        fromUrl.toLowerCase().trim() || safeLocalStorage("user_slug") || ""
     )
 }
 
 function MercadoPagoConexion_getToken(): string {
     if (typeof window === "undefined") return ""
     return (
-        localStorage.getItem("access_token") ||
-        localStorage.getItem("user_token") ||
-        localStorage.getItem("auth_token") ||
-        localStorage.getItem("token") ||
+        safeLocalStorage("access_token") ||
+        safeLocalStorage("user_token") ||
+        safeLocalStorage("auth_token") ||
+        safeLocalStorage("token") ||
         ""
     )
 }
@@ -3176,7 +3375,8 @@ async function MercadoPagoConexion_solicitarUrlOAuth(
     api: string,
     slug: string,
     token: string,
-    employeeMode = false
+    employeeMode = false,
+    returnTo: "pagos" | "onboarding" = "pagos"
 ): Promise<string> {
     const res = await fetch(
         employeeMode
@@ -3184,7 +3384,8 @@ async function MercadoPagoConexion_solicitarUrlOAuth(
             : `${api.replace(/\/+$/, "")}/mp/connect/${encodeURIComponent(slug)}`,
         {
             method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ returnTo }),
         }
     )
     const data = await res.json().catch(() => ({}))
@@ -3204,13 +3405,14 @@ function Pagos_baselineDesdeSettings(s: any) {
     const esPremiumPlan = ["basico", "premium"].includes(s?.plan)
     return {
         metodo_pago: ["none", "sena", "total"].includes(s?.metodo_pago)
-            ? esPremiumPlan && s.metodo_pago === "none"
+            ? !esPremiumPlan && s.metodo_pago === "none"
                 ? "total"
                 : s.metodo_pago
-            : esPremiumPlan
+            : !esPremiumPlan
               ? "total"
               : "none",
         porcentaje_sena: Number(s?.porcentaje_sena ?? 30),
+        agenda_sin_pagos: s?.agenda_sin_pagos === true,
         acepta_transferencia: !!s?.acepta_transferencia,
         acepta_efectivo: !!s?.acepta_efectivo,
         datos_bancarios: {
@@ -3406,6 +3608,12 @@ const ConfigPagos_shimmerCSS = `
     outline: none;
     cursor: pointer;
 }
+.pagos-cobro-workspace { border:1px solid #e4ebe4!important; border-radius:22px!important; box-shadow:0 8px 28px #17231908!important; padding:clamp(18px,2.6vw,30px)!important; }
+.pagos-metodos-workspace { border:1px solid #e4ebe4!important; border-radius:22px!important; box-shadow:0 8px 28px #17231908!important; padding:clamp(18px,2.6vw,30px)!important; }
+.pagos-cobro-workspace input:not([type=range]),.pagos-cobro-workspace select { border-color:#dce5dc!important; border-radius:12px!important; }
+.pagos-cobro-workspace button,.pagos-metodos-workspace button { transition:transform .16s,box-shadow .16s,border-color .16s!important; }
+.pagos-cobro-workspace button:hover:not(:disabled),.pagos-metodos-workspace button:hover:not(:disabled) { box-shadow:0 5px 16px #17231912!important; }
+@media(max-width:560px){.pagos-cobro-workspace,.pagos-metodos-workspace{padding:16px!important;border-radius:18px!important}}
 `
 
 interface ConfigPagos_OpcionMetodoProps {
@@ -3458,11 +3666,7 @@ interface ThemeEditor_Tema extends BusinessAppearance {
 
 const ThemeEditor_TEMA_DEFAULT: ThemeEditor_Tema = {
     ...DEFAULT_APPEARANCE,
-    primario: "#1F2937",
-    secundario: "#6B7280",
-    fondo: "#FFFFFF",
-    texto: "#111827",
-    acento: "#9CA3AF",
+    ...DEFAULT_BOOKING_THEME,
 }
 
 const ThemeEditor_COLOR_KEYS: Array<keyof ThemeEditor_Tema> = [
@@ -3595,16 +3799,16 @@ function TeamManager_getSlug(): string {
     if (!fromUrl)
         fromUrl = new URLSearchParams(window.location.search).get("u") || ""
     return (
-        fromUrl.toLowerCase().trim() || localStorage.getItem("user_slug") || ""
+        fromUrl.toLowerCase().trim() || safeLocalStorage("user_slug") || ""
     )
 }
 
 function TeamManager_getToken(): string {
     if (typeof window === "undefined") return ""
     return (
-        localStorage.getItem("access_token") ||
-        localStorage.getItem("user_token") ||
-        localStorage.getItem("token") ||
+        safeLocalStorage("access_token") ||
+        safeLocalStorage("user_token") ||
+        safeLocalStorage("token") ||
         ""
     )
 }
@@ -3620,9 +3824,11 @@ interface TeamManager_Miembro {
     es_dueño: boolean
     login_email?: string | null
     login_activado?: boolean
+    puede_registrar_turnos_manuales?: boolean
     puede_configurar_horarios?: boolean
     puede_recibir_pagos_personales?: boolean
     puede_crear_servicios?: boolean
+    comision_por_servicio?: number | null
     created_at: string
 }
 
@@ -3638,12 +3844,19 @@ interface TeamManager_FormData {
     rol: string
     foto_url: string
     login_email: string
+    puede_registrar_turnos_manuales: boolean
     puede_configurar_horarios: boolean
     puede_recibir_pagos_personales: boolean
     puede_crear_servicios: boolean
+    comision_por_servicio: string
 }
 
 interface TeamManager_ServicioAsignable {
+    descripcion?: string
+    orden?: number
+    orden_override?: number | null
+    precio_override?: number | null
+    imagen_url_override?: string | null
     id: string
     nombre: string
     precio: number
@@ -3674,9 +3887,11 @@ const TeamManager_FORM_EMPTY: TeamManager_FormData = {
     rol: "colaborador",
     foto_url: "",
     login_email: "",
+    puede_registrar_turnos_manuales: false,
     puede_configurar_horarios: false,
     puede_recibir_pagos_personales: false,
     puede_crear_servicios: false,
+    comision_por_servicio: "",
 }
 
 const TeamManager_cardBase: React.CSSProperties = {
@@ -3748,18 +3963,20 @@ type SeccionId =
     | "horarios"
     | "pagos"
     | "finanzas"
+    | "analisis"
     | "temas"
     | "equipo"
 
 const NAV_ITEMS: { id: SeccionId; label: string }[] = [
     { id: "inicio", label: "Inicio" },
-    { id: "servicios", label: "Servicios" },
-    { id: "consultas", label: "Consultas" },
-    { id: "clientes", label: "Clientes" },
     { id: "agenda", label: "Agenda" },
+    { id: "servicios", label: "Servicios" },
+    { id: "clientes", label: "Clientes" },
+    { id: "consultas", label: "Consultas" },
     { id: "horarios", label: "Horarios" },
     { id: "pagos", label: "Pagos" },
     { id: "finanzas", label: "Finanzas" },
+    { id: "analisis", label: "Análisis" },
     { id: "temas", label: "Temas" },
     { id: "equipo", label: "Equipo" },
     { id: "perfil", label: "Perfil" },
@@ -3768,12 +3985,17 @@ const NAV_ITEMS: { id: SeccionId; label: string }[] = [
 function MenuUserAvatar({
     logoImage,
     size = 34,
+    onReady,
 }: {
     logoImage?: string | null
     size?: number
+    onReady?: (ready: boolean) => void
 }) {
     const [imgError, setImgError] = React.useState(false)
     const mostrarImagen = !!logoImage && !imgError
+    React.useEffect(() => {
+        if (!mostrarImagen) onReady?.(true)
+    }, [mostrarImagen, onReady])
 
     return (
         <div
@@ -3793,6 +4015,7 @@ function MenuUserAvatar({
                 <img
                     src={logoImage!}
                     alt="Perfil"
+                    onLoad={onReady ? () => onReady(true) : undefined}
                     onError={() => setImgError(true)}
                     style={{
                         width: "100%",
@@ -3827,26 +4050,27 @@ function MenuFooter_getSlug(): string {
     if (!fromUrl)
         fromUrl = new URLSearchParams(window.location.search).get("u") || ""
     return (
-        fromUrl.toLowerCase().trim() || localStorage.getItem("user_slug") || ""
+        fromUrl.toLowerCase().trim() || safeLocalStorage("user_slug") || ""
     )
 }
 
 function MenuFooter_getToken(): string {
     if (typeof window === "undefined") return ""
     return (
-        localStorage.getItem("access_token") ||
-        localStorage.getItem("user_token") ||
-        localStorage.getItem("auth_token") ||
+        safeLocalStorage("access_token") ||
+        safeLocalStorage("user_token") ||
+        safeLocalStorage("auth_token") ||
         ""
     )
 }
 
-function MenuFooter_useLogoNegocio(baseUrl: string): string | null {
+function MenuFooter_useLogoNegocio(baseUrl: string) {
     const [logoUrl, setLogoUrl] = React.useState<string | null>(null)
+    const [logoLoaded, setLogoLoaded] = React.useState(false)
     React.useEffect(() => {
         const slug = MenuFooter_getSlug()
         const token = MenuFooter_getToken()
-        if (!slug || !token) return
+        if (!slug || !token) { setLogoLoaded(true); return }
         let alive = true
         const load = () => fetch(`${baseUrl.replace(/\/+$/, "")}/admin/perfil/${slug}`, {
             headers: { Authorization: `Bearer ${token}` },
@@ -3857,12 +4081,13 @@ function MenuFooter_useLogoNegocio(baseUrl: string): string | null {
                 if (alive && d.success) setLogoUrl(d.imagenes_habilitadas ? d.perfil?.foto_perfil_url || null : d.logo_url || null)
             })
             .catch(() => {})
+            .finally(() => { if (alive) setLogoLoaded(true) })
         load()
         const onChanged = (e: any) => { if (e.detail?.slug === slug) load() }
         window.addEventListener("turnits_business_photo_changed", onChanged)
         return () => { alive = false; window.removeEventListener("turnits_business_photo_changed", onChanged) }
     }, [baseUrl])
-    return logoUrl
+    return { logoUrl, logoLoaded }
 }
 
 function MenuFooter_limpiarDatosDeCuenta(slug: string) {
@@ -3886,6 +4111,7 @@ function MenuFooter_cerrarSesion(
     logoutUrl: string,
     cuentaEliminada: boolean = false
 ) {
+    const pushRemoval = removeNativePush()
     // Si la cuenta se eliminó, también se borra lo que el navegador guardó
     // POR SLUG (ej. onboarding_omitido_<slug>, cambios pendientes de
     // sessionStorage). Los slugs se reutilizan: si se vuelve a crear una
@@ -3913,7 +4139,9 @@ function MenuFooter_cerrarSesion(
         } catch (e) {}
     })
     if (typeof window !== "undefined") {
-        window.location.href = logoutUrl
+        if (pushRemoval) {
+            void pushRemoval.catch(() => {}).finally(() => { window.location.href = logoutUrl })
+        } else window.location.href = logoutUrl
     }
 }
 
@@ -3946,7 +4174,7 @@ function MenuCuentaLoadMpSdk(): Promise<void> {
 
 const MenuCuentaGraciasImagen = "/assets/gracias-calendario.png"
 
-const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.jpg"
+const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.png"
 
 const MenuCuentaGraciasPreviewCSS = `
           .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.38);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
@@ -4684,10 +4912,7 @@ const FINANZAS_CATEGORIAS_MANUALES = FINANZAS_CATEGORIAS.filter(
     (c) => !c.id.startsWith("comision_")
 )
 
-const finanzasHoyLocal = () => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-}
+const finanzasHoyLocal = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
 
 const FINANZAS_GASTO_GUIAS: Record<string, string> = {
     productos: "Materiales, mercadería y productos para trabajar.",
@@ -4751,7 +4976,7 @@ function finanzasMetricasNegocio(summary: any, gastos: FinanzasGasto[]) {
     const fijos = gastos.filter(g => g.tipo === "fijo" || g.origen_recurrente).reduce((sum, g) => sum + number(g.monto), 0)
     const variables = Math.max(0, total - fijos)
     return { fijos, variables,
-        ticket: turnos > 0 ? ingresos / turnos : null,
+        ticket: summary.ticket === undefined ? (turnos > 0 ? ingresos / turnos : null) : summary.ticket,
         costoTurno: turnos > 0 ? total / turnos : null,
         resultadoTurno: turnos > 0 ? (ingresos - total) / turnos : null,
         comisionIngresos: ingresos > 0 ? number(summary.comisionesTotales) / ingresos * 100 : null }
@@ -5002,12 +5227,15 @@ function SeccionHeader({
     isMobile?: boolean
 }) {
     return (
-        <div style={{ marginBottom: 4 }}>
+        <div className="turnits-section-heading" style={{ marginBottom: 4 }}>
             <h1
+                className="turnits-section-heading-title"
                 style={{
                     fontFamily: "'Inter Display', -apple-system, sans-serif",
-                    fontSize: isMobile ? 22 : 28,
-                    fontWeight: 500,
+                    fontSize: isMobile ? 23 : 38,
+                    lineHeight: 1.12,
+                    letterSpacing: "-1.1px",
+                    fontWeight: 700,
                     color: "#0f172a",
                     margin: 0,
                 }}
@@ -5016,10 +5244,11 @@ function SeccionHeader({
             </h1>
             {subtitle && (
                 <p
+                    className="turnits-section-heading-subtitle"
                     style={{
                         fontFamily:
                             "'Inter Display', -apple-system, sans-serif",
-                        fontSize: 14,
+                        fontSize: isMobile ? 14 : 17,
                         fontWeight: 500,
                         color: "#64748b",
                         margin: "4px 0 0",

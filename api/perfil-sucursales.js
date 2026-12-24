@@ -64,16 +64,6 @@ export function validarPerfil(body) {
     throw new Error("Revisá la publicación y las fotos.");
   data.publicado = body.publicado;
   data.fotos = [...new Set(body.fotos)];
-  if (Object.hasOwn(body, "titulos_fotos")) {
-    const titles = body.titulos_fotos;
-    if (!titles || typeof titles !== "object" || Array.isArray(titles))
-      throw new Error("Revisá los títulos de las publicaciones.");
-    const photos = new Set(data.fotos);
-    const entries = Object.entries(titles);
-    if (entries.some(([url, title]) => !photos.has(url) || typeof title !== "string" || title.length > 120))
-      throw new Error("Cada título debe corresponder a una foto y tener hasta 120 caracteres.");
-    data.titulos_fotos = Object.fromEntries(entries.map(([url, title]) => [url, title.trim()]).filter(([, title]) => title));
-  }
   if (body.publicaciones !== undefined) {
     if (!body.publicaciones || typeof body.publicaciones !== "object" || Array.isArray(body.publicaciones))
       throw new Error("Revisá las publicaciones.");
@@ -87,9 +77,12 @@ export function validarPerfil(body) {
           typeof (post.zoom ?? 1) !== "number" || !Number.isFinite(post.zoom ?? 1) || (post.zoom ?? 1) < 1 || (post.zoom ?? 1) > 2)
         throw new Error("Revisá las publicaciones.");
       data.publicaciones[url] = {
-        descripcion: post.descripcion.trim(), servicio_id: post.servicio_id,
-        servicio_nombre: post.servicio_nombre.trim(), encuadre_x: post.encuadre_x ?? 50,
-        encuadre_y: post.encuadre_y ?? 50, zoom: post.zoom ?? 1,
+        descripcion: post.descripcion.trim(),
+        servicio_id: post.servicio_id,
+        servicio_nombre: post.servicio_nombre.trim(),
+        encuadre_x: post.encuadre_x ?? 50,
+        encuadre_y: post.encuadre_y ?? 50,
+        zoom: post.zoom ?? 1,
       };
     }
   }
@@ -133,7 +126,9 @@ export function crearSucursales({
         success: false,
         codigo: schema ? "instalar_perfil_sucursales" : undefined,
         error: schema
-          ? "Falta instalar la actualización de Perfil y Sucursales en la base de datos."
+          ? /publicaciones/i.test(`${e.message || ""} ${e.details || ""}`)
+            ? "Falta aplicar la actualización de Publicaciones en la base de datos."
+            : "Falta instalar la actualización de Perfil y Sucursales en la base de datos."
           : e.publicMessage ||
             "No se pudo completar el cambio. Volvé a intentarlo.",
       });
@@ -571,7 +566,9 @@ export function crearSucursales({
     owner,
     asyncRoute(async (req, res) => {
       const slug = cleanSlug(req.params.slug);
-      const hasPremium = premium(await negocio(slug));
+      const esPremium = premium(await negocio(slug));
+      if (!esPremium && req.body?.id !== "principal")
+        fail("Sucursales requiere Premium vigente.", 403);
       const b = req.body || {};
       if (!hasPremium && b.id !== "principal")
         fail("Las sucursales adicionales requieren Premium vigente.", 403);
@@ -618,6 +615,29 @@ export function crearSucursales({
         fail(
           "Marcá una ubicación válida en el mapa o quitá ambas coordenadas.",
         );
+      if (!esPremium) {
+        const { data: principal, error: lookupError } = await supabase
+          .from("sucursales")
+          .select("id")
+          .eq("slug", slug)
+          .eq("es_principal", true)
+          .maybeSingle();
+        if (lookupError) throw lookupError;
+        const fields = {
+          nombre: principal ? undefined : "Local",
+          direccion: b.direccion.trim(),
+          latitud: b.latitud,
+          longitud: b.longitud,
+          updated_at: new Date().toISOString(),
+        };
+        const operation = principal
+          ? supabase.from("sucursales").update({ direccion: fields.direccion, latitud: fields.latitud, longitud: fields.longitud, updated_at: fields.updated_at }).eq("id", principal.id).eq("slug", slug).eq("es_principal", true)
+          : supabase.from("sucursales").insert({ slug, es_principal: true, activo: true, ...fields });
+        const { error: saveError } = await operation;
+        if (saveError) throw saveError;
+        invalidateCache(slug);
+        return res.json({ success: true, ...(await rows(slug)) });
+      }
       if (b.id && b.id !== "principal") {
         const { data: existing, error: existingError } = await supabase
           .from("sucursales")
@@ -681,6 +701,32 @@ export function crearSucursales({
       }
       invalidateCache(slug);
       res.json({ success: true, id: data, ...(await contarReservasPorSede(slug, await rows(slug))) });
+    }),
+  );
+  app.delete(
+    "/admin/sucursales/:slug/:id",
+    requireAuth,
+    owner,
+    asyncRoute(async (req, res) => {
+      const slug = cleanSlug(req.params.slug),
+        id = req.params.id;
+      if (!premium(await negocio(slug)))
+        fail("Sucursales requiere Premium vigente.", 403);
+      if (!UUID.test(id)) fail("Sucursal no encontrada.", 404);
+      const { data, error } = await supabase
+        .from("sucursales")
+        .delete()
+        .eq("slug", slug)
+        .eq("id", id)
+        .eq("es_principal", false)
+        .select("id")
+        .maybeSingle();
+      if (error?.code === "23503")
+        fail("No se puede eliminar: todavía tiene profesionales o turnos asociados.", 409);
+      if (error) throw error;
+      if (!data) fail("Sucursal no encontrada.", 404);
+      invalidateCache(slug);
+      res.json({ success: true, id: data.id });
     }),
   );
   // Se devuelve sólo la asignación pública, nunca correos de acceso ni permisos.

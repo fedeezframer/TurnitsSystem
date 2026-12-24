@@ -1,7 +1,12 @@
+import { prepareApple, linkAppleWeb } from "../shared/web-apple-sign-in"
+import { InlineLoading } from "../components/LoadingRunner"
 import { appConfig } from "../config"
 import * as React from "react"
+import { Capacitor } from "@capacitor/core"
 import { Link } from "react-router"
+import { clearSocialRegistration, readSocialRegistration, startSocialRegistration } from "../shared/social-registration"
 import { safeMessagesReturn } from "../shared/consultation-session.js"
+import { planRecoveryPath } from "../shared/session-startup"
 
 
 type Props = {
@@ -36,7 +41,7 @@ function loadGoogleScript(): Promise<void> {
     if (googleScriptPromise) return googleScriptPromise
     googleScriptPromise = new Promise<void>((resolve, reject) => {
         const existing = document.querySelector<HTMLScriptElement>(
-            'script[src="https://accounts.google.com/gsi/client"]'
+            'script[src="https://accounts.google.com/gsi/client?hl=es"]'
         )
         const script = existing || document.createElement("script")
         const timer = window.setTimeout(
@@ -62,7 +67,7 @@ function loadGoogleScript(): Promise<void> {
         script.addEventListener("load", loaded)
         script.addEventListener("error", failed)
         if (!existing) {
-            script.src = "https://accounts.google.com/gsi/client"
+            script.src = "https://accounts.google.com/gsi/client?hl=es"
             script.async = true
             script.defer = true
             document.head.appendChild(script)
@@ -70,6 +75,7 @@ function loadGoogleScript(): Promise<void> {
     })
     return googleScriptPromise
 }
+export { GOOGLE_CLIENT_ID, googleIdentity, loadGoogleScript }
 const keys = [
     "access_token",
     "auth_token",
@@ -162,6 +168,10 @@ const css = `
 @keyframes tt-turno-appear{0%,100%{opacity:0;transform:translateY(20px) scale(.96)}12%,75%{opacity:1}38%{transform:translateY(-7px) scale(1)}75%{transform:translateY(-15px) scale(1)}90%{opacity:0;transform:translateY(-30px) scale(.98)}}
 @media(max-width:700px){.tt-login-v2-turnos{display:none}}
 @media(prefers-reduced-motion:reduce){.tt-login-v2-turno-float{animation:none;opacity:1;will-change:auto}}
+.tt-login-v2-native-social{display:grid;gap:10px}
+.tt-login-v2-native-social .tt-login-v2-google-divider{margin:0 0 4px}
+.tt-login-v2-native-social img{width:18px;height:18px}
+.tt-login-v2-native-social button span{font-family:-apple-system,sans-serif;font-size:20px}
 .tt-login-v2-google-area{margin-top:18px;min-height:40px}
 .tt-login-v2-google-divider{display:flex;align-items:center;gap:12px;color:#929892;font-size:12px;margin-bottom:16px}
 .tt-login-v2-google-divider::before,.tt-login-v2-google-divider::after{content:"";height:1px;flex:1;background:#eaede9}
@@ -192,9 +202,10 @@ export default function LoginApp(props: Props) {
     } = props
     const canvas = false
     const id = React.useId()
-    const [email, setEmail] = React.useState("")
+    const [registroSocial] = React.useState(readSocialRegistration)
+    const [email, setEmail] = React.useState(registroSocial?.email || "")
     const [accountType, setAccountType] = React.useState<"usuario" | "negocio">(() =>
-        typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tipo") === "usuario" ? "usuario" : "negocio"
+        appConfig.consumerAccountsEnabled && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tipo") === "usuario" ? "usuario" : "negocio"
     )
     const registrationHref = React.useMemo(() => {
         const registrationParams = new URLSearchParams({ tipo: accountType })
@@ -236,8 +247,31 @@ export default function LoginApp(props: Props) {
         height: number
         top: number
     } | null>(null)
+    const leaving = React.useRef(false)
     const busy = React.useRef(false)
+    const [appleLogin, setAppleLogin] = React.useState<Awaited<ReturnType<typeof prepareApple>> | null>(null)
+    const [appleError, setAppleError] = React.useState("")
+    const [appleAttempt, setAppleAttempt] = React.useState(0)
+    React.useEffect(() => {
+        if (appConfig.nativeBusinessApp || recover || accountType !== "negocio") return
+        let active = true
+        setAppleLogin(null)
+        setAppleError("")
+        const timer = window.setTimeout(() => {
+            prepareApple(apiUrl).then(login => {
+                if (active) setAppleLogin(() => login)
+            }).catch(error => {
+                if (active) setAppleError(error instanceof Error ? error.message : "No pudimos cargar Apple.")
+            })
+        }, 0)
+        const refresh = window.setInterval(() => {
+            if (!busy.current && !document.hidden) setAppleAttempt(n => n + 1)
+        }, 240000)
+        return () => { active = false; clearTimeout(timer); clearInterval(refresh) }
+    }, [apiUrl, appleAttempt, recover, accountType])
     const request = React.useRef<AbortController | null>(null)
+    const accesoNativo = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" &&
+        import.meta.env.VITE_IOS_SOCIAL_LOGIN_ENABLED === "true"
     const googleHost = React.useRef<HTMLDivElement | null>(null)
     const googleCallback = React.useRef<
         (credential: string, nonce: string) => void
@@ -246,7 +280,7 @@ export default function LoginApp(props: Props) {
     const [googleError, setGoogleError] = React.useState("")
     const [googleAttempt, setGoogleAttempt] = React.useState(0)
     React.useEffect(() => {
-        if (canvas || recover) return
+        if (canvas || recover || appConfig.nativeBusinessApp) return
         let active = true
         const controller = new AbortController()
         const setupTimeout = window.setTimeout(() => controller.abort(), 25000)
@@ -320,8 +354,13 @@ export default function LoginApp(props: Props) {
                 window.clearTimeout(setupTimeout)
             }
         }
-        void setup()
+        const start = window.setTimeout(() => void setup(), 0)
+        const renew = window.setInterval(() => {
+            if (!busy.current && !document.hidden && document.hasFocus()) setGoogleAttempt(n => n + 1)
+        }, 240000)
         return () => {
+            clearTimeout(start)
+            clearInterval(renew)
             active = false
             window.clearTimeout(setupTimeout)
             controller.abort()
@@ -363,7 +402,7 @@ export default function LoginApp(props: Props) {
         setSuccess(false)
         setPassword("")
     }
-    function finishLogin(result: any) {
+    async function finishLogin(result: any) {
         const consumer = result.rol === "consumidor" && result.tipo_cuenta === "usuario"
         const slug = String(result.slug || "")
             .trim()
@@ -406,11 +445,47 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
+        const accountReturn = !consumer && ["/renovar", "/planes", "/planes#creditos"].includes(requestedReturn) ? requestedReturn
+            : !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?origen=ios" || requestedReturn === "/app/cuenta?origen=ios-universal" || requestedReturn === "/app/cuenta?seccion=datos" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
+            : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp) : ""
+        if (appConfig.nativeBusinessApp) {
+            const { requestFirstSessionPermissions } = await import("../shared/native-session-permissions")
+            await requestFirstSessionPermissions()
+        }
         window.location.replace(
-            `${window.location.origin}${result.es_admin ? "/internal" : messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
+            `${window.location.origin}${result.es_admin ? "/internal" : accountReturn || messagesReturn || (consumer ? "/browse" : `/panel/${encodeURIComponent(slug)}`)}`
         )
+        leaving.current = true
     }
-    async function authenticateGoogle(credential: string, nonce: string) {
+    async function authenticateApple() {
+        if (busy.current) return
+        busy.current = true
+        setLoading(true)
+        setMessage("")
+        setSuccess(false)
+        try {
+            const result = accesoNativo
+                ? await (await import("../shared/native-apple-sign-in")).signInWithAppleOnIOS(apiUrl)
+                : await appleLogin?.()
+            if (!result) return
+            if (result.code === "apple_registration_required") {
+                startSocialRegistration(registrationHref, "apple", result)
+                leaving.current = true
+                return
+            }
+            if (!result.success) throw new Error(result.error || "No pudimos iniciar sesión con Apple.")
+            await finishLogin(result)
+        } catch (error) {
+            setMessage(error instanceof Error ? error.message : "No pudimos iniciar sesión con Apple.")
+        } finally {
+            if (!leaving.current) {
+                busy.current = false
+                setLoading(false)
+                if (!accesoNativo) setAppleAttempt(n => n + 1)
+            }
+        }
+    }
+    async function authenticateGoogle(credential?: string, nonce?: string) {
         if (busy.current) return
         busy.current = true
         setLoading(true)
@@ -420,6 +495,19 @@ export default function LoginApp(props: Props) {
         request.current = controller
         const timeout = window.setTimeout(() => controller.abort(), 60000)
         try {
+            if (!credential || !nonce) {
+                const { signInWithGoogleOnIOS } = await import("../shared/native-google-sign-in")
+                const result = await signInWithGoogleOnIOS(apiUrl)
+                if (!result) return
+                if (result.code === "google_registration_required") {
+                    startSocialRegistration(registrationHref, "google", result)
+                    leaving.current = true
+                    return
+                }
+                if (!result.success) throw new Error(result.error || "No pudimos iniciar sesión con Google.")
+                await finishLogin(result)
+                return
+            }
             const response = await fetch(
                 `${apiUrl.replace(/\/+$/, "")}/auth/google`,
                 {
@@ -432,14 +520,15 @@ export default function LoginApp(props: Props) {
             )
             const result = await response.json().catch(() => null)
             if (result?.code === "google_registration_required") {
-                window.location.assign(registrationHref)
+                startSocialRegistration(registrationHref, "google", result)
+                leaving.current = true
                 return
             }
             if (!response.ok || !result?.success)
                 throw new Error(
                     result?.error || "No pudimos iniciar sesión con Google."
                 )
-            finishLogin(result)
+            await finishLogin(result)
         } catch (error) {
             setMessage(
                 controller.signal.aborted
@@ -452,8 +541,7 @@ export default function LoginApp(props: Props) {
         } finally {
             window.clearTimeout(timeout)
             request.current = null
-            busy.current = false
-            setLoading(false)
+            if (!leaving.current) { busy.current = false; setLoading(false) }
         }
     }
     googleCallback.current = (credential, nonce) => {
@@ -528,7 +616,12 @@ export default function LoginApp(props: Props) {
                 )
                 return
             }
-            finishLogin(result)
+            if (registroSocial?.provider === "apple") {
+                if (accesoNativo) await (await import("../shared/native-apple-sign-in")).linkAppleOnIOS(apiUrl, registroSocial.ticket, result.token)
+                else await linkAppleWeb(apiUrl, registroSocial.ticket, result.token)
+                clearSocialRegistration()
+            }
+            await finishLogin(result)
         } catch (error) {
             setMessage(
                 controller.signal.aborted
@@ -542,8 +635,7 @@ export default function LoginApp(props: Props) {
         } finally {
             window.clearTimeout(timeout)
             request.current = null
-            busy.current = false
-            setLoading(false)
+            if (!leaving.current) { busy.current = false; setLoading(false) }
         }
     }
     const rootStyle: React.CSSProperties = canvas
@@ -622,7 +714,7 @@ export default function LoginApp(props: Props) {
                               : "Tu agenda, tu equipo y tu negocio en un lugar."}
                     </p>
                     <div className="tt-login-v2-divider" />
-                    <div className="tt-login-v2-account-types" role="group" aria-label="Tipo de cuenta">
+                    {appConfig.consumerAccountsEnabled && <div className="tt-login-v2-account-types" role="group" aria-label="Tipo de cuenta">
                         {(["usuario", "negocio"] as const).map((type) => (
                             <button
                                 key={type}
@@ -640,7 +732,7 @@ export default function LoginApp(props: Props) {
                                 {type === "usuario" ? "Usuario" : "Negocio"}
                             </button>
                         ))}
-                    </div>
+                    </div>}
                     <label
                         className="tt-login-v2-field"
                         htmlFor={`${id}-email`}
@@ -791,8 +883,19 @@ export default function LoginApp(props: Props) {
                             </a>
                         )}
                     </div>
-                    {!recover && (
-                        <div className="tt-login-v2-google-area">
+                    {!recover && accesoNativo && <div className="tt-login-v2-google-area tt-login-v2-native-social">
+                        <div className="tt-login-v2-google-divider"><span>o</span></div>
+                        <button type="button" className="tt-login-v2-secondary" disabled={loading}
+                            onClick={() => void authenticateGoogle()}>
+                            <img src="/assets/account/akar-icons_google-fill.svg" alt="" /> Continuar con Google
+                        </button>
+                        <button type="button" className="tt-login-v2-primary" disabled={loading}
+                            onClick={() => void authenticateApple()}>
+                            <span aria-hidden="true">&#xF8FF;</span> Continuar con Apple
+                        </button>
+                    </div>}
+                    {!recover && !appConfig.nativeBusinessApp && (
+                        <div className="tt-login-v2-google-area tt-login-v2-native-social">
                             <>
                                 <div className="tt-login-v2-google-divider">
                                     <span>o</span>
@@ -808,12 +911,17 @@ export default function LoginApp(props: Props) {
                                     }}
                                 />
                                 {!googleReady && !googleError && (
-                                    <p className="tt-login-v2-google-status">
-                                        {canvas
-                                            ? "Continuar con Google · disponible en vista previa"
-                                            : "Cargando Google…"}
-                                    </p>
+                                    canvas ? <p className="tt-login-v2-google-status">Continuar con Google · disponible en vista previa</p>
+                                        : <InlineLoading label="Cargando Google…" size="small" />
                                 )}
+                                {accountType === "negocio" && <>
+                                    <button type="button" className="tt-login-v2-primary" style={{width:"100%",maxWidth:340,justifySelf:"center"}} disabled={loading || (!appleLogin && !appleError)}
+                                        onClick={() => appleError ? setAppleAttempt(n => n + 1) : void authenticateApple()}>
+                                        <svg aria-hidden="true" width="18" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M17.1 1c.2 2.4-1.9 5-4.5 5 .01-2.5 2.1-4.8 4.5-5ZM20 17.5c-.6 1.5-2.5 5.2-4.6 5.2-1.1 0-2-.8-3.5-.8-1.6 0-2.5.8-3.6.8C6 22.7 2 16.6 2 12c0-3.6 2.4-6 5.4-6 1.6 0 3.1 1 4.1 1s2.8-1.2 4.6-1.2c1.9 0 3.5.9 4.4 2.3-4 2.4-3.7 7.5.5 9.4Z"/></svg>
+                                        Continuar con Apple
+                                    </button>
+                                    {appleError && <p role="status" className="tt-login-v2-google-status">{appleError}</p>}
+                                </>}
                                 {googleError && (
                                     <>
                                         <p

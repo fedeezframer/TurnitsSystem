@@ -1,3 +1,7 @@
+import { InlineLoading } from "../components/LoadingRunner";
+import PanelEmptyState from "../components/PanelEmptyState";
+import { useNativeDialogExit } from "../components/useNativeDialogExit"
+import { BackButton } from "../components/BackButton";
 import * as React from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { appConfig } from "../config";
@@ -199,6 +203,7 @@ function ConsultationsContent({ embedded, guestToken = "", guestAccessMissing = 
     setPendingPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [pendingFile]);
+  const finishReferenceClose = useNativeDialogExit(() => setReference(""));
   React.useEffect(() => { if (reference && referenceDialog.current && !referenceDialog.current.open) referenceDialog.current.showModal(); }, [reference]);
   React.useEffect(() => {
     setReceipt(null);
@@ -319,17 +324,19 @@ function ConsultationsContent({ embedded, guestToken = "", guestAccessMissing = 
     if (url.protocol !== "https:" || !/(^|\.)mercadopago\.(com|com\.ar)$/.test(url.hostname)) throw Error("No pudimos abrir un enlace de pago seguro.");
     window.location.assign(url.href);
   });
-  const inboxView = <section className="chat-inbox" aria-labelledby="chat-inbox-title"><div className="chat-inbox-heading"><h1 id="chat-inbox-title">Mensajes</h1>{embedded === "panel" && onExit && <button className="chat-inbox-exit" type="button" aria-label="Volver al panel" onClick={onExit}><ChatIcon name="back" size={20} /></button>}</div>
+  const inboxView = <section className="chat-inbox" aria-labelledby="chat-inbox-title"><div className="chat-inbox-heading"><h1 id="chat-inbox-title">Mensajes</h1>{embedded === "panel" && onExit && <BackButton className="chat-inbox-exit" aria-label="Volver al panel" onClick={onExit} />}</div>
     {error && <div className="chat-error" role="alert">{error}<button onClick={() => setRevision(value => value + 1)}>Reintentar</button></div>}
-    {loading && !inbox.length && <p className="chat-empty" role="status">Cargando mensajes…</p>}
-    {!loading && !inbox.length && !error && <p className="chat-empty">Todavía no tenés mensajes. Tus consultas van a aparecer acá.</p>}
+    {loading && !inbox.length && <InlineLoading label="Cargando mensajes…" />}
+    {!loading && !inbox.length && !error && (embedded === "panel"
+      ? <PanelEmptyState>Todavía no tenés mensajes. Tus consultas van a aparecer acá.</PanelEmptyState>
+      : <p className="chat-empty">Todavía no tenés mensajes. Tus consultas van a aparecer acá.</p>)}
     <div className="chat-inbox-list">{inbox.map(item => <button className={`chat-inbox-item${Number(item.no_leidos) > 0 ? " unread" : ""}${item.id === current ? " active" : ""}`} key={item.id} onClick={() => setThread(item.id)} aria-label={`${item.interlocutor_nombre || item.slug}: ${messagePreview(item, business)}${Number(item.no_leidos) > 0 ? ", mensajes sin leer" : ""}`} aria-current={item.id === current ? "true" : undefined}><ChatAvatar name={item.interlocutor_nombre || item.slug} src={item.foto_url} /><span className="chat-inbox-copy"><strong>{item.interlocutor_nombre || item.slug}</strong><span>{messagePreview(item, business)}</span></span>{Number(item.no_leidos) > 0 && <span className="chat-unread-dot" aria-hidden="true" />}</button>)}</div>
   </section>;
   const Container = embedded ? "section" : "main";
   const threadView = current ? <section className={`chat-thread${draggingImage ? " chat-thread-dragging" : ""}`} aria-label="Conversación" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDropPhoto}>
-      <header className="chat-person"><ChatAvatar name={participant.nombre || "?"} src={participant.foto_url} /><h1>{participant.nombre || "Cargando…"}</h1><div className="chat-person-actions">{business && conversation && <button className={`chat-tool${screen === "edit" ? " selected" : ""}`} type="button" disabled={busy} aria-label={screen === "edit" ? "Cerrar editor de presupuesto" : canEdit ? "Armar presupuesto" : "Ver presupuesto"} aria-pressed={screen === "edit"} onClick={() => screen === "edit" ? setScreen("chat") : enterEditor()}><ChatIcon name="tool" /></button>}<button className="chat-back" type="button" disabled={busy} aria-label={screen === "chat" ? guestToken ? "Volver al negocio" : "Volver a mensajes" : "Volver al chat"} onClick={() => { if (screen === "chat") guestToken ? navigate(-1) : setThread(); else { setScreen("chat"); setError(""); } }}><ChatIcon name="back" /></button></div></header>
+      <header className="chat-person"><ChatAvatar name={participant.nombre || "?"} src={participant.foto_url} /><h1>{participant.nombre || (loading ? "" : "Conversación")}</h1><div className="chat-person-actions">{business && conversation && <button className={`chat-tool${screen === "edit" ? " selected" : ""}`} type="button" disabled={busy} aria-label={screen === "edit" ? "Cerrar editor de presupuesto" : canEdit ? "Armar presupuesto" : "Ver presupuesto"} aria-pressed={screen === "edit"} onClick={() => screen === "edit" ? setScreen("chat") : enterEditor()}><ChatIcon name="tool" /></button>}<BackButton className="chat-back" disabled={busy} aria-label={screen === "chat" ? guestToken ? "Volver al negocio" : "Volver a mensajes" : "Volver al chat"} onClick={() => { if (screen === "chat") guestToken ? navigate(-1) : setThread(); else { setScreen("chat"); setError(""); } }} /></div></header>
       {error && <div className="chat-error" role="alert">{error}<button onClick={() => setRevision(value => value + 1)}>Reintentar</button></div>}
-      {loading && !conversation && <p role="status" className="chat-empty">Cargando conversación…</p>}
+      {loading && !conversation && <InlineLoading label="Cargando conversación…" />}
       {conversation && screen === "chat" && <>
         {activeQuote && <div className="chat-quote-strip"><strong>{presented.service}</strong><button type="button" className={business && canEdit ? "provider" : ""} disabled={busy} onClick={() => business && canEdit ? enterEditor() : setScreen("quote")}>{business && canEdit ? "Editar Presupuesto" : "Ver Presupuesto"}</button></div>}
         <div className="chat-messages" ref={scrollArea} role="log" aria-label="Mensajes de la conversación" aria-relevant="additions" onScroll={() => { if (scrollArea.current) stickBottom.current = scrollArea.current.scrollHeight - scrollArea.current.scrollTop - scrollArea.current.clientHeight < 120; }}>
@@ -391,6 +398,6 @@ function ConsultationsContent({ embedded, guestToken = "", guestAccessMissing = 
       {current ? <aside className="chat-panel-sidebar">{inboxView}</aside> : inboxView}
       {threadView || <div className="chat-panel-empty"><ChatIcon name="chat" size={34} /><strong>Tus conversaciones</strong><span>Elegí un chat para ver los mensajes y coordinar la consulta.</span></div>}
     </> : current ? threadView : inboxView}
-    <dialog className="chat-reference-dialog" ref={referenceDialog} onCancel={() => setReference("")} onClose={() => setReference("")}><button type="button" className="chat-reference-close" aria-label="Cerrar foto" onClick={() => { referenceDialog.current?.close(); setReference(""); }}><ChatIcon name="close" /></button>{reference && <img src={reference} alt="Foto de referencia ampliada" />}</dialog>
+    <dialog className="chat-reference-dialog" ref={referenceDialog} onClose={finishReferenceClose}><button type="button" className="chat-reference-close" aria-label="Cerrar foto" onClick={() => referenceDialog.current?.close()}><ChatIcon name="close" /></button>{reference && <img src={reference} alt="Foto de referencia ampliada" />}</dialog>
   </Container>;
 }

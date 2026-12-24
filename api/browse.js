@@ -67,7 +67,7 @@ export function offerWindowAllowed(windows, date, time, duration) {
   if (!Array.isArray(windows) || !windows.length) return true;
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
   const start = offerMinutes(time);
-  return windows.some(w => (!w.fecha || w.fecha === date) && Number(w.dia) === day && start >= offerMinutes(w.desde) && start + duration <= offerMinutes(w.hasta));
+  return windows.some(w => Number(w.dia) === day && start >= offerMinutes(w.desde) && start + duration <= offerMinutes(w.hasta));
 }
 export function createBrowse({
   app,
@@ -762,14 +762,17 @@ export function createBrowse({
     "/browse/ofertas",
     limiterRead,
     route(async (req, res) => {
-      const configs =
-          result(
-            await supabase
-              .from("turnits_offers")
-              .select("*")
-              .eq("activo", true)
-              .limit(150),
-          ) || [];
+      // Filtro opcional por negocio: la página pública /{slug} sólo necesita
+      // las ofertas de ese negocio y reutiliza las mismas reglas de Browse.
+      const onlySlug = typeof req.query.slug === "string" ? req.query.slug.trim().toLowerCase() : "";
+      if (req.query.slug !== undefined && !/^[a-z0-9_-]{1,100}$/.test(onlySlug))
+        fail("Negocio inválido.");
+      let offersQuery = supabase
+        .from("turnits_offers")
+        .select("*")
+        .eq("activo", true);
+      if (onlySlug) offersQuery = offersQuery.eq("slug", onlySlug);
+      const configs = result(await offersQuery.limit(150)) || [];
       const read = requestReads();
       const batches = await mapLimited(configs, 6, async (o) => {
         const offers = [];
@@ -1071,7 +1074,7 @@ export function createBrowse({
           .eq("slug", slug),
         supabase
           .from("usuarios")
-          .select("plan,agenda_sin_pagos,mp_access_token")
+          .select("agenda_sin_pagos,mp_access_token")
           .eq("slug", slug)
           .maybeSingle(),
       ]);
@@ -1085,7 +1088,6 @@ export function createBrowse({
         productos: result(x) || [],
         agendaSinPagos: paymentSettings?.agenda_sin_pagos === true,
         mercadoPagoConectado: Boolean(paymentSettings?.mp_access_token),
-        offersAllowed: offersAllowed(paymentSettings?.plan),
       });
     }),
   );
@@ -1110,9 +1112,6 @@ export function createBrowse({
         const franjas = o.franjas ?? [];
         if (!Array.isArray(franjas) || franjas.length > 21 || franjas.some(w =>
           !Number.isInteger(w?.dia) || w.dia < 0 || w.dia > 6 ||
-          (w.fecha != null && (typeof w.fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(w.fecha) ||
-            !Number.isFinite(Date.parse(w.fecha + "T12:00:00Z")) || new Date(w.fecha + "T12:00:00Z").getUTCDay() !== w.dia ||
-            new Date(w.fecha + "T12:00:00Z").toISOString().slice(0,10) !== w.fecha)) ||
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.desde || "") ||
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(w.hasta || "") ||
           offerMinutes(w.desde) >= offerMinutes(w.hasta)
@@ -1168,7 +1167,7 @@ export function createBrowse({
           servicio_id: o.servicio_id,
           equipo_id: o.equipo_id,
           precio_minimo: o.precio_minimo,
-          activo: offersAllowed(plan) && o.activo === true,
+          activo: o.activo === true,
           franjas,
           updated_at: new Date().toISOString(),
         });

@@ -1,5 +1,13 @@
+import PanelEmptyState from "../../components/PanelEmptyState"
+import { PanelDatePicker as FinanzasDatePicker } from "./PanelDatePicker"
+import { IconOptionPicker } from "./IconOptionPicker"
+import { BackButton } from "../../components/BackButton"
+import { confirmAction, confirmDeletion } from "../../components/confirmDeletion"
 import * as React from "react"
 import LoadingRunner from "../../components/LoadingRunner"
+import { useOverlayPresence } from "./useOverlayPresence"
+import "./finanzas.css"
+import { CajaDeHoy } from "./CajaDeHoy"
 import {
     useState,
     useEffect,
@@ -10,6 +18,43 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { FINANZAS_GASTO_GUIAS, FINANZAS_PICKER_CSS, finanzasFechaParse, finanzasFechaISO, FINANZAS_FECHA_CSS, finanzasHoyLocal, MenuFooter_getSlug, MenuFooter_getToken, FinanzasGasto, finanzasMetricasNegocio, FINANZAS_CATEGORIAS, FINANZAS_CATEGORIAS_MANUALES, FINANZAS_GASTO_TIPOS } from "./common"
+
+type Colaborador = {
+    id: string
+    nombre: string
+    neto: number
+    servicios: { nombre: string; turnos: number; cobrado: number; neto: number }[]
+}
+
+function ColaboradoresFinanzas({ miembros, money }: { miembros: Colaborador[]; money: (n: number) => string }) {
+    const [porcentajes, setPorcentajes] = useState<Record<string, string>>({})
+    if (!miembros.length) return null
+    const colores = ["#7951a8", "#176980", "#a74927", "#366c42", "#a13467"]
+    return <section className="fin-colaboradores" aria-labelledby="fin-colaboradores-title">
+        <h3 id="fin-colaboradores-title">Colaboradores</h3>
+        <p>Los importes muestran lo contabilizado después de comisiones. Ingresá el porcentaje acordado por servicio para estimar la liquidación del período.</p>
+        {miembros.map((miembro, index) => {
+            const pagar = miembro.servicios.reduce((total, servicio) => {
+                const porcentaje = Number(porcentajes[JSON.stringify([miembro.id, servicio.nombre])] || 0)
+                return total + Math.round(Math.max(0, servicio.neto) * porcentaje) / 100
+            }, 0)
+            return <details key={miembro.id}>
+                <summary><span className="fin-colaborador-color" style={{ background: colores[index % colores.length] }} /> {miembro.nombre} <strong>{money(miembro.neto)} netos</strong></summary>
+                {miembro.servicios.map(servicio => {
+                    const key = JSON.stringify([miembro.id, servicio.nombre])
+                    return <div key={key} className="fin-colaborador-servicio">
+                        <div><strong>{servicio.nombre}</strong><small>{servicio.turnos} turnos · {money(servicio.cobrado)} cobrados · {money(servicio.neto)} netos</small></div>
+                        <label>Participación (%) <input type="number" min="0" max="100" step="0.5" inputMode="decimal" value={porcentajes[key] ?? ""} onChange={event => {
+                            const valor = event.target.value
+                            if (valor === "" || (Number(valor) >= 0 && Number(valor) <= 100)) setPorcentajes(prev => ({ ...prev, [key]: valor }))
+                        }} /></label>
+                    </div>
+                })}
+                <p><strong>A liquidar estimado: {miembro.servicios.some(servicio => porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== undefined && porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== "") ? money(pagar) : "Ingresá los porcentajes"}</strong></p>
+            </details>
+        })}
+    </section>
+}
 
 function FinanzasGastoIcon({ kind, size = 20 }: { kind: string; size?: number }) {
     const paths: Record<string, React.ReactNode> = {
@@ -34,150 +79,17 @@ function FinanzasExpensePicker({ title, value, options, onChange, disabled = fal
     onChange: (value: string) => void
     disabled?: boolean
 }) {
-    const [open, setOpen] = React.useState(false)
-    const trigger = React.useRef<HTMLButtonElement>(null)
-    const dialog = React.useRef<HTMLDivElement>(null)
-    const id = React.useId()
-    const selected = options.find(option => option.id === value)
-    React.useEffect(() => {
-        if (!open) return
-        const previousOverflow = document.body.style.overflow
-        document.body.style.overflow = "hidden"
-        const preferred = dialog.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') || dialog.current?.querySelector<HTMLButtonElement>('.fin-exp-option')
-        preferred?.focus()
-        const keyboard = (event: KeyboardEvent) => {
-            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); return }
-            const buttons = Array.from(dialog.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
-            if (!buttons.length) return
-            if (event.key === "Tab") {
-                const position = buttons.indexOf(document.activeElement as HTMLButtonElement)
-                if (position < 0 || (!event.shiftKey && position === buttons.length - 1) || (event.shiftKey && position === 0)) {
-                    event.preventDefault()
-                    buttons[event.shiftKey ? buttons.length - 1 : 0].focus()
-                }
-            }
-            const choices = Array.from(dialog.current?.querySelectorAll<HTMLButtonElement>('.fin-exp-option') || [])
-            const current = choices.indexOf(document.activeElement as HTMLButtonElement)
-            if (current < 0) return
-            const columns = window.innerWidth <= 560 ? 1 : 2
-            const steps: Record<string, number> = {ArrowRight:1,ArrowLeft:-1,ArrowDown:columns,ArrowUp:-columns}
-            if (event.key in steps) {
-                event.preventDefault()
-                choices[(current + steps[event.key] + choices.length) % choices.length]?.focus()
-            } else if (event.key === "Home" || event.key === "End") {
-                event.preventDefault()
-                choices[event.key === "Home" ? 0 : choices.length - 1]?.focus()
-            }
-        }
-        document.addEventListener("keydown", keyboard, true)
-        return () => {
-            document.body.style.overflow = previousOverflow
-            document.removeEventListener("keydown", keyboard, true)
-            trigger.current?.focus()
-        }
-    }, [open])
-    const overlay = open ? <div className="fin-exp-overlay" onClick={event => { if (event.target === event.currentTarget) setOpen(false) }}>
-        <div className="fin-exp-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-heading`} aria-describedby={`${id}-help`}>
-            <div className="fin-exp-header">
-                <div><h2 id={`${id}-heading`}>{title === "Categoría" ? "¿En qué gastaste?" : "¿Qué tipo de gasto es?"}</h2><p id={`${id}-help`}>{title === "Categoría" ? "Elegí la opción que mejor describe este gasto. Así vas a poder entender a dónde va tu dinero." : "Elegí cómo se comporta este costo. Podés activar la repetición mensual desde el formulario."}</p></div>
-                <button className="fin-exp-close" type="button" aria-label="Cerrar opciones" onClick={() => setOpen(false)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-            </div>
-            <div className="fin-exp-grid">
-                {options.map(option => <button className="fin-exp-option" type="button" key={option.id} aria-pressed={value === option.id} style={{borderColor:value === option.id ? option.color : undefined}} onClick={() => {onChange(option.id);setOpen(false)}}>
-                    <span className="fin-exp-icon" style={{color:option.color,background:`${option.color}12`}}><FinanzasGastoIcon kind={option.id} /></span>
-                    <span className="fin-exp-option-text"><span className="fin-exp-option-name">{option.label}</span><span className="fin-exp-option-hint">{option.description || FINANZAS_GASTO_GUIAS[option.id]}</span></span>
-                    {value === option.id && <svg className="fin-exp-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={option.color} strokeWidth="2" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
-                </button>)}
-            </div>
-        </div>
-    </div> : null
-    return <div style={{display:"grid",gap:6,fontSize:13,minWidth:0}}>
-        <style style={{display:"none"}}>{FINANZAS_PICKER_CSS}</style>
-        <span id={`${id}-label`}>{title}</span>
-        <button className="fin-exp-trigger" type="button" ref={trigger} disabled={disabled} aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-            <span style={{display:"flex",color:selected?.color || "#64748b",flexShrink:0}}><FinanzasGastoIcon kind={selected?.id || "otros"} size={18} /></span>
-            <span className="fin-exp-selected-label" id={`${id}-value`}>{selected?.label || "Elegir una opción"}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="1.8" aria-hidden="true" style={{flexShrink:0}}><path d="m6 9 6 6 6-6" /></svg>
-        </button>
-        {overlay && typeof document !== "undefined" ? createPortal(overlay, document.body) : null}
-    </div>
-}
-
-function FinanzasDatePicker({ value, onChange, disabled = false }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
-    const [open,setOpen] = React.useState(false)
-    const [month,setMonth] = React.useState(() => finanzasFechaParse(value))
-    const [focused,setFocused] = React.useState(value || finanzasFechaISO(new Date()))
-    const trigger = React.useRef<HTMLButtonElement>(null)
-    const dialog = React.useRef<HTMLDivElement>(null)
-    const id = React.useId()
-    const today = finanzasFechaISO(new Date())
-    const start = new Date(month.getFullYear(),month.getMonth(),1,12)
-    start.setDate(1 - ((start.getDay()+6)%7))
-    const days = Array.from({length:42},(_,index) => { const date = new Date(start);date.setDate(start.getDate()+index);return date })
-    const close = () => setOpen(false)
-    const select = (date: Date) => {onChange(finanzasFechaISO(date));close()}
-    const navigateMonth = (step: number) => {
-        const next = new Date(month.getFullYear(),month.getMonth()+step,1,12)
-        setMonth(next);setFocused(finanzasFechaISO(next))
-    }
-    React.useEffect(() => {
-        if (!open) return
-        const previous = document.body.style.overflow
-        document.body.style.overflow = "hidden"
-        const keyboard = (event: KeyboardEvent) => {
-            if (event.key === "Escape") {event.preventDefault();event.stopPropagation();close();return}
-            if (event.key !== "Tab") return
-            const buttons = Array.from(dialog.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])') || [])
-            if (!buttons.length) return
-            const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-            if (index < 0 || (event.shiftKey && index === 0) || (!event.shiftKey && index === buttons.length-1)) {event.preventDefault();buttons[event.shiftKey ? buttons.length-1 : 0].focus()}
-        }
-        document.addEventListener("keydown",keyboard,true)
-        return () => {document.body.style.overflow=previous;document.removeEventListener("keydown",keyboard,true);trigger.current?.focus()}
-    }, [open])
-    React.useEffect(() => {
-        if (open) dialog.current?.querySelector<HTMLButtonElement>(`[data-date="${focused}"]`)?.focus()
-    }, [open,focused,month])
-    const overlay = open ? <div className="fin-exp-overlay" onClick={event => {if(event.target === event.currentTarget)close()}}>
-        <div className="fin-exp-dialog fin-date-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-heading`}>
-            <div className="fin-exp-header"><div><h2 id={`${id}-heading`}>Fecha del gasto</h2><p>Elegí cuándo se realizó este gasto.</p></div><button className="fin-exp-close" type="button" onClick={close} aria-label="Cerrar calendario"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
-            <div className="fin-date-body">
-                <div className="fin-date-nav">
-                    <button className="fin-date-arrow" type="button" onClick={() => navigateMonth(-1)} aria-label="Mes anterior"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg></button>
-                    <strong aria-live="polite">{month.toLocaleDateString("es-AR",{month:"long",year:"numeric"})}</strong>
-                    <button className="fin-date-arrow" type="button" onClick={() => navigateMonth(1)} aria-label="Mes siguiente"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg></button>
-                </div>
-                <div className="fin-date-week" aria-hidden="true">{["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(day => <span key={day}>{day}</span>)}</div>
-                <div className="fin-date-grid" role="group" aria-label="Días del mes">
-                    {days.map(date => {
-                        const iso = finanzasFechaISO(date)
-                        return <button className="fin-date-day" type="button" key={iso} data-date={iso} data-outside={date.getMonth() !== month.getMonth()} data-today={iso === today} aria-current={iso === today ? "date" : undefined} aria-pressed={iso === value} aria-label={date.toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})} tabIndex={iso === focused ? 0 : -1} onClick={() => select(date)} onKeyDown={event => {
-                            const steps: Record<string,number> = {ArrowRight:1,ArrowLeft:-1,ArrowDown:7,ArrowUp:-7}
-                            if (!(event.key in steps)) return
-                            event.preventDefault()
-                            const next = new Date(date);next.setDate(next.getDate()+steps[event.key]);setFocused(finanzasFechaISO(next))
-                            if(next.getMonth() !== month.getMonth() || next.getFullYear() !== month.getFullYear())setMonth(new Date(next.getFullYear(),next.getMonth(),1,12))
-                        }}>{date.getDate()}</button>
-                    })}
-                </div>
-                <div className="fin-date-shortcuts"><button className="fin-date-quick" type="button" onClick={() => select(new Date())}>Hoy</button><button className="fin-date-quick" type="button" onClick={() => {const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);select(yesterday)}}>Ayer</button></div>
-            </div>
-        </div>
-    </div> : null
-    return <div style={{display:"grid",gap:6,fontSize:13,minWidth:0}}>
-        <style style={{display:"none"}}>{FINANZAS_PICKER_CSS + FINANZAS_FECHA_CSS}</style>
-        <span id={`${id}-label`}>Fecha</span>
-        <button className="fin-exp-trigger" type="button" ref={trigger} disabled={disabled} aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="dialog" aria-expanded={open} onClick={() => {const current=finanzasFechaParse(value);setMonth(current);setFocused(finanzasFechaISO(current));setOpen(true)}}>
-            <span style={{display:"flex",color:"#1b6b1a",flexShrink:0}}><FinanzasGastoIcon kind="fijo" size={18} /></span>
-            <span className="fin-exp-selected-label" id={`${id}-value`}>{value ? finanzasFechaParse(value).toLocaleDateString("es-AR",{day:"numeric",month:"short",year:"numeric"}) : "Elegir fecha"}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="1.8" aria-hidden="true" style={{flexShrink:0}}><path d="m6 9 6 6 6-6" /></svg>
-        </button>
-        {overlay && typeof document !== "undefined" ? createPortal(overlay,document.body) : null}
-    </div>
+    const category = title === "Categoría"
+    return <IconOptionPicker title={title} value={value} disabled={disabled} onChange={onChange}
+        heading={category ? "¿En qué gastaste?" : "¿Qué tipo de gasto es?"}
+        help={category ? "Elegí la opción que mejor describe este gasto. Así vas a poder entender a dónde va tu dinero." : "Elegí cómo se comporta este costo. Podés activar la repetición mensual desde el formulario."}
+        options={options.map(option => ({ ...option, description:option.description || FINANZAS_GASTO_GUIAS[option.id] }))}
+        icon={(id,size) => <FinanzasGastoIcon kind={id} size={size} />} />
 }
 
 function FinanzasMonthPicker({ value, onChange, disabled = false }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
     const [open,setOpen] = React.useState(false)
+    const presence = useOverlayPresence(open)
     const [month,setMonth] = React.useState(() => finanzasFechaParse(value + "-01"))
     const [focused,setFocused] = React.useState(value ? value + "-01" : finanzasFechaISO(new Date()).slice(0,7) + "-01")
     const trigger = React.useRef<HTMLButtonElement>(null)
@@ -203,17 +115,17 @@ function FinanzasMonthPicker({ value, onChange, disabled = false }: { value: str
             const buttons = Array.from(dialog.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])') || [])
             if (!buttons.length) return
             const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-            if (index < 0 || (event.shiftKey && index === 0) || (!event.shiftKey && index === buttons.length-1)) {event.preventDefault();buttons[event.shiftKey ? buttons.length-1 : 0].focus()}
+            if (index < 0 || (event.shiftKey && index === 0) || (!event.shiftKey && index === buttons.length-1)) {event.preventDefault();buttons[event.shiftKey ? buttons.length-1 : 0].focus({preventScroll:true})}
         }
         document.addEventListener("keydown",keyboard,true)
-        return () => {document.body.style.overflow=previous;document.removeEventListener("keydown",keyboard,true);trigger.current?.focus()}
+        return () => {document.body.style.overflow=previous;document.removeEventListener("keydown",keyboard,true);trigger.current?.focus({preventScroll:true})}
     }, [open])
     React.useEffect(() => {
-        if (open) dialog.current?.querySelector<HTMLButtonElement>(`[data-date="${focused}"]`)?.focus()
+        if (open) dialog.current?.querySelector<HTMLButtonElement>(`[data-date="${focused}"]`)?.focus({preventScroll:true})
     }, [open,focused,month])
-    const overlay = open ? <div className="fin-exp-overlay" onClick={event => {if(event.target === event.currentTarget)close()}}>
+    const overlay = presence.visible ? <div className="fin-exp-overlay" data-closing={presence.closing} onClick={event => {if(event.target === event.currentTarget)close()}}>
         <div className="fin-exp-dialog fin-date-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-heading`}>
-            <div className="fin-exp-header"><div><h2 id={`${id}-heading`}>Mes del resumen</h2><p>Elegí el período que querés consultar.</p></div><button className="fin-exp-close" type="button" onClick={close} aria-label="Cerrar calendario"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
+            <div className="fin-exp-header"><div><h2 id={`${id}-heading`}>Mes del resumen</h2><p>Elegí el período que querés consultar.</p></div><BackButton onClick={close} aria-label="Cerrar calendario" /></div>
             <div className="fin-date-body">
                 <div className="fin-date-nav">
                     <button className="fin-date-arrow" type="button" onClick={() => navigateMonth(-1)} aria-label="Año anterior"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg></button>
@@ -242,7 +154,7 @@ function FinanzasMonthPicker({ value, onChange, disabled = false }: { value: str
         <button className="fin-exp-trigger fin-month-trigger" type="button" ref={trigger} disabled={disabled} aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="dialog" aria-expanded={open} onClick={() => {const current=finanzasFechaParse(value + "-01");setMonth(current);setFocused(finanzasFechaISO(current));setOpen(true)}}>
             <span style={{display:"flex",color:"#1b6b1a",flexShrink:0}}><FinanzasGastoIcon kind="fijo" size={18} /></span>
             <span className="fin-exp-selected-label" id={`${id}-value`}>{value ? finanzasFechaParse(value + "-01").toLocaleDateString("es-AR",{month:"long",year:"numeric"}) : "Elegir mes"}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="1.8" aria-hidden="true" style={{flexShrink:0}}><path d="m6 9 6 6 6-6" /></svg>
+            <img src="/assets/panel-nav/boxicons_arrow-down-filled.svg" width="20" height="20" alt="" aria-hidden="true" style={{flexShrink:0}} />
         </button>
         {overlay && typeof document !== "undefined" ? createPortal(overlay,document.body) : null}
     </div>
@@ -261,6 +173,29 @@ function FinanzasPanel({
     const [error, setError] = React.useState("")
     const [guardando, setGuardando] = React.useState(false)
     const [modal, setModal] = React.useState(false)
+    const modalPresence = useOverlayPresence(modal)
+    const overlayRef = React.useRef<HTMLDivElement>(null)
+    useLayoutEffect(() => {
+        const viewport = window.visualViewport
+        const overlay = overlayRef.current
+        if (!modal || !viewport || !overlay) return
+
+        const ajustarAlViewport = () => {
+            Object.assign(overlay.style, {
+                top: `${viewport.offsetTop}px`,
+                left: `${viewport.offsetLeft}px`,
+                width: `${viewport.width}px`,
+                height: `${viewport.height}px`,
+            })
+        }
+        ajustarAlViewport()
+        viewport.addEventListener("resize", ajustarAlViewport)
+        viewport.addEventListener("scroll", ajustarAlViewport)
+        return () => {
+            viewport.removeEventListener("resize", ajustarAlViewport)
+            viewport.removeEventListener("scroll", ajustarAlViewport)
+        }
+    }, [modal])
     const [editando, setEditando] = React.useState<string | null>(null)
     const [form, setForm] = React.useState({
         descripcion: "",
@@ -276,14 +211,14 @@ function FinanzasPanel({
     const solicitudFinanzas = React.useRef(0)
     const periodoActual = React.useRef(mes)
     periodoActual.current = mes
-    const cargar = React.useCallback(async () => {
+    const cargar = React.useCallback(async (silencioso = false) => {
         const solicitud = ++solicitudFinanzas.current
         if (!slug || !token) {
             setError("No encontramos tu sesión. Volvé a iniciar sesión.")
             setCargando(false)
             return
         }
-        setCargando(true)
+        if (!silencioso) setCargando(true)
         setError("")
         try {
             const res = await fetch(
@@ -308,7 +243,10 @@ function FinanzasPanel({
         }
     }, [api, slug, token, mes])
     React.useEffect(() => {
-        cargar()
+        void cargar()
+        const actualizar = () => { void cargar(true) }
+        window.addEventListener("turno_actualizado", actualizar)
+        return () => window.removeEventListener("turno_actualizado", actualizar)
     }, [cargar])
 
     const abrirNuevo = () => {
@@ -362,7 +300,9 @@ function FinanzasPanel({
             if (!res.ok || !json.success)
                 throw new Error(json.error || "No se pudo guardar el gasto.")
             setModal(false)
-            await cargar()
+            const mesGasto = form.fecha.slice(0, 7)
+            if (mesGasto !== mes) setMes(mesGasto)
+            else await cargar()
         } catch (e: any) {
             setError(e?.message || "Error guardando el gasto.")
         } finally {
@@ -379,7 +319,9 @@ function FinanzasPanel({
                 ? `¿Finalizar “${gasto.descripcion}” desde este mes? Se conservarán los meses anteriores.`
                 : `¿Eliminar “${gasto.descripcion}” y toda su serie mensual?`
             : "¿Eliminar este gasto?"
-        if (!window.confirm(pregunta)) return
+        if (!await (esSerieConHistorial
+            ? confirmAction(pregunta, "Finalizar serie", "¿Querés finalizar esta serie?", true)
+            : confirmDeletion(pregunta))) return
         try {
             const res = await fetch(
                 `${api}/finanzas/${encodeURIComponent(slug)}/gastos/${id}?desde=${mes}`,
@@ -400,9 +342,14 @@ function FinanzasPanel({
         new Intl.NumberFormat("es-AR", {
             style: "currency",
             currency: "ARS",
-            maximumFractionDigits: 0,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
         }).format(Number(n || 0))
     const summary = data?.periodo === mes ? data.summary || {} : {}
+    const margenOperativo = summary.margenOperativo == null ? null : Number(summary.margenOperativo)
+    const tonoMargen = margenOperativo === 0 ? "igual" : (margenOperativo ?? 0) < 0 ? "baja" : "sube"
+    const periodo = data?.periodo === mes ? data : null;
+    const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
     const gastos: FinanzasGasto[] = data?.periodo === mes ? data.gastos || [] : []
     const indicadores = finanzasMetricasNegocio(summary, gastos)
     const categorias = summary.categorias || []
@@ -423,10 +370,10 @@ function FinanzasPanel({
         .join(", ")
     const card: React.CSSProperties = {
         background: "#fff",
-        border: "1px solid #e5eaf0",
-        borderRadius: 18,
-        padding: 20,
-        boxShadow: "0 2px 8px rgba(15,23,42,.025)",
+        border: "1px solid #dfe8dd",
+        borderRadius: 20,
+        padding: 22,
+        boxShadow: "0 6px 20px rgba(23,35,25,.06)",
     }
     const button: React.CSSProperties = {
         border: "none",
@@ -438,7 +385,7 @@ function FinanzasPanel({
         cursor: "pointer",
     }
     return (
-        <div
+        <div className="fin-panel"
             style={{
                 display: "flex",
                 flexDirection: "column",
@@ -446,7 +393,7 @@ function FinanzasPanel({
                 color: "#172033",
             }}
         >
-            <div
+            <div className="fin-toolbar"
                 style={{
                     ...card,
                     display: "flex",
@@ -456,20 +403,12 @@ function FinanzasPanel({
                     flexWrap: "wrap",
                 }}
             >
-                <div>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>
-                        Resumen financiero
-                    </div>
-                    <div
-                        style={{ color: "#738096", fontSize: 13, marginTop: 4 }}
-                    >
-                        Ingresos brutos de turnos menos gastos registrados.
-                    </div>
-                </div>
+                <span>{periodo?.desde && periodo?.hasta ? "Del " + fechaCorta(periodo.desde) + " al " + fechaCorta(periodo.hasta) : "Período del resumen"}</span>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    {mes !== finanzasHoyLocal().slice(0, 7) && <button type="button" className="fin-volver" onClick={() => setMes(finanzasHoyLocal().slice(0, 7))}>Mes actual</button>}
                     <FinanzasMonthPicker value={mes} onChange={setMes} />
                     <button onClick={abrirNuevo} style={button}>
-                        + Cargar gasto
+                        + Registrar gasto
                     </button>
                 </div>
             </div>
@@ -482,26 +421,35 @@ function FinanzasPanel({
                         background: "#fffafa",
                     }}
                 >
-                    {error}
+                    {error} {!modal && <button type="button" className="fin-volver" onClick={() => void cargar()}>Actualizar resumen</button>}
                 </div>
             )}
+            <div className="fin-guia">
+                <span>La caja muestra los movimientos de hoy. El resumen usa el mes elegido.</span>
+                {periodo && !cargando && <button type="button" onClick={() => {
+                    const destino = document.getElementById("fin-gastos-periodo")
+                    destino?.focus({ preventScroll:true })
+                    destino?.scrollIntoView({ block:"start" })
+                }}>Ver gastos ({gastos.length}) ↓</button>}
+            </div>
+            <div className="fin-overview">
+                <CajaDeHoy key={slug} api={api} slug={slug} token={token} onChange={cargar} />
             {cargando || (data && data.periodo !== mes && !error) ? (
                 <div style={{...card, padding: 0}}><LoadingRunner label="Cargando finanzas…" /></div>
             ) : (
-                <>
-                    <div
-                        style={{
-                            display: "grid",
-                            gridTemplateColumns:
-                                "repeat(auto-fit,minmax(190px,1fr))",
-                            gap: 12,
-                        }}
-                    >
+                    <div className="fin-kpis">
                         {[
+                            ["Valor de reservas", summary.importeEstimado ?? null, "#172033"],
+                            ["Saldo pendiente", summary.saldoPendiente ?? null, "#876019"],
                             [
-                                "Ingresos brutos",
+                                "Cobros de los turnos",
                                 summary.ingresosBrutos,
                                 "#172033",
+                            ],
+                            [
+                                "Cobros netos de los turnos",
+                                summary.ingresosNetos ?? null,
+                                "#18732a",
                             ],
                             [
                                 "Gastos totales",
@@ -515,17 +463,8 @@ function FinanzasPanel({
                                     ? "#18732a"
                                     : "#b91c1c",
                             ],
-                            [
-                                "Margen operativo",
-                                summary.margenOperativo == null
-                                    ? null
-                                    : `${Number(summary.margenOperativo).toFixed(1)}%`,
-                                Number(summary.margenOperativo) >= 0
-                                    ? "#18732a"
-                                    : "#b91c1c",
-                            ],
                         ].map(([label, value, color]: any) => (
-                            <div key={label} style={card}>
+                            <div className="fin-kpi" key={label} style={card}>
                                 <div style={{ fontSize: 13, color: "#738096" }}>
                                     {label}
                                 </div>
@@ -543,9 +482,28 @@ function FinanzasPanel({
                                           ? money(value)
                                           : value}
                                 </div>
+                                {label === "Valor de reservas" && <small className="fin-kpi-note">Incluye importes aún no cobrados.</small>}
+                                {label === "Cobros netos de los turnos" && <small className="fin-kpi-note">Después de Mercado Pago y las comisiones online de Turnits.</small>}
+                                {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
+                                {label === "Cobros de los turnos" && <small className="fin-kpi-note">Antes de comisiones</small>}
+                                {label === "Balance operativo estimado" && <small className="fin-kpi-note">Cobros brutos menos gastos totales, incluidas las comisiones.</small>}
+                                {label === "Balance operativo estimado" && margenOperativo !== null && Number.isFinite(margenOperativo) && (
+                                    <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${tonoMargen}`}>
+                                        Margen operativo · {margenOperativo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%
+                                    </span>
+                                )}
+                                {label === "Cobros netos de los turnos" && (summary.comisionesMercadoPago > 0 || summary.comisionesTurnitsOnline > 0) && <div className="fin-kpi-retenciones">
+                                    {summary.comisionesMercadoPago > 0 && <span>Comisión de Mercado Pago <strong>{money(summary.comisionesMercadoPago)}</strong></span>}
+                                    {summary.comisionesTurnitsOnline > 0 && <span>Comisión de Turnits <strong>{money(summary.comisionesTurnitsOnline)}</strong></span>}
+                                </div>}
+                                {label === "Gastos totales" && summary.comisionesTurnitsOffline > 0 &&
+                                    <small className="fin-kpi-note">Cargos de Turnits fuera de Mercado Pago {money(summary.comisionesTurnitsOffline)}</small>}
                             </div>
                         ))}
                     </div>
+            )}
+            </div>
+            {!(cargando || (data && data.periodo !== mes && !error)) && <>
                     <div
                         style={{
                             display: "grid",
@@ -554,7 +512,7 @@ function FinanzasPanel({
                             gap: 16,
                         }}
                     >
-                        <div
+                        <div className="fin-distribution"
                             style={{
                                 ...card,
                                 display: "flex",
@@ -566,7 +524,7 @@ function FinanzasPanel({
                         >
                             <div
                                 role="img"
-                                aria-label={ingresos <= 0 ? "Sin ingresos para calcular proporciones" : balance < 0 ? "Los gastos superan el valor de los turnos" : `Distribución sobre el valor de los turnos. Balance estimado: ${porcentajeIngresos(balance)}`}
+                                aria-label={ingresos <= 0 ? "Sin ingresos para calcular proporciones" : balance < 0 ? "Los gastos superan el valor de los turnos" : `Distribución sobre los ingresos contabilizados. Balance estimado: ${porcentajeIngresos(balance)}`}
                                 style={{
                                     width: 220,
                                     height: 220,
@@ -574,7 +532,9 @@ function FinanzasPanel({
                                     background:
                                         ingresos <= 0 ? "#edf1f5" : balance < 0 ? "#b73535" : conic ? `conic-gradient(${conic})` : "#edf1f5",
                                     display: "grid",
-                                    placeItems: "center",
+                                    boxSizing: "border-box",
+                        gridTemplateRows: "minmax(0, 1fr)",
+                        placeItems: "center",
                                     flexShrink: 0,
                                 }}
                             >
@@ -620,7 +580,7 @@ function FinanzasPanel({
                                 >
                                     Distribución del valor de los turnos
                                 </div>
-                                <p style={{fontSize:11,lineHeight:1.5,color:"#738096",margin:"0 0 6px"}}>Porcentajes sobre el precio completo de los turnos del mes, incluida la parte que se paga en el local.</p>
+                                <p style={{fontSize:11,lineHeight:1.5,color:"#738096",margin:"0 0 6px"}}>Porcentajes sobre los ingresos contabilizados de los turnos del mes.</p>
                                 <div
                                     style={{
                                         borderBottom: "1px solid #e5e7eb",
@@ -682,19 +642,19 @@ function FinanzasPanel({
                                 {balance < 0 && <p style={{fontSize:12,color:"#b73535",lineHeight:1.5}}>Los gastos superan el valor de los turnos en {money(-balance)}. Los porcentajes pueden sumar más del 100%.</p>}
                             </div>
                         </div>
-                        <div style={card}>
+                        <div className="fin-indicators" style={card}>
                             <div style={{ fontWeight: 700, fontSize: 16 }}>Indicadores</div>
                             <div style={{ color: "#738096", fontSize: 12, marginTop: 5 }}>Para evaluar los costos y la rentabilidad del período.</div>
                             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,210px),1fr))", gap: 12, marginTop: 16 }}>
                                 {[
-                                    ["Ticket promedio", indicadores.ticket, "Ingresos por turno incluido en el período."],
+                                    ["Ticket promedio", indicadores.ticket, "Importe recibido por turno atendido en el período."],
                                     ["Costo promedio por turno", indicadores.costoTurno, "Gastos y comisiones repartidos entre los turnos del período."],
                                     ["Resultado promedio por turno", indicadores.resultadoTurno, "Balance del período dividido por los turnos. Refleja la mezcla real de servicios, sin proyectar reservas futuras."],
                                     ["Costos fijos", indicadores.fijos, "Gastos marcados como fijos y gastos que se repiten mensualmente."],
                                     ["Costos variables", indicadores.variables, "Otros gastos y comisiones asociados a la actividad del período."],
-                                    ["Comisiones sobre ingresos", indicadores.comisionIngresos == null ? null : indicadores.comisionIngresos.toLocaleString("es-AR",{maximumFractionDigits:1}) + "%", "Comisiones de Turnits y Mercado Pago sobre el valor completo de los turnos, no sólo sobre las señas."],
+                                    ["Comisiones sobre ingresos", indicadores.comisionIngresos == null ? null : indicadores.comisionIngresos.toLocaleString("es-AR",{maximumFractionDigits:1}) + "%", "Comisiones de Turnits y Mercado Pago respecto de los ingresos contabilizados."],
                                 ].map(([label, value, help]: any) => (
-                                    <div key={label} style={{ padding: 15, background: "#f8fafc", borderRadius: 12, minWidth: 0 }}>
+                                    <div className="fin-indicator" key={label} style={{ padding: 15, background: "#f8fafc", borderRadius: 12, minWidth: 0 }}>
                                         <div style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>{label}</div>
                                         <div style={{ fontSize: 23, fontWeight: 720, marginTop: 8, color: value != null && parseFloat(String(value)) < 0 ? "#b91c1c" : "#172033", overflowWrap: "anywhere" }}>{value == null ? "—" : typeof value === "number" ? money(value) : value}</div>
                                         <div style={{ color: "#738096", fontSize: 11, lineHeight: 1.5, marginTop: 7 }}>{help}</div>
@@ -703,7 +663,7 @@ function FinanzasPanel({
                             </div>
                         </div>
                     </div>
-                    <div style={card}>
+                    <div className="fin-expenses" id="fin-gastos-periodo" tabIndex={-1} aria-label="Gastos del período" style={card}>
                         <div
                             style={{
                                 display: "flex",
@@ -724,18 +684,14 @@ function FinanzasPanel({
                                         marginTop: 3,
                                     }}
                                 >
-                                    Las comisiones de Mercado Pago y Turnits se
-                                    calculan automáticamente y aparecen en el
-                                    gráfico.
+                                    El neto descuenta las comisiones registradas de Mercado Pago y Turnits.
+                                    {summary.turnosSinComisionMp > 0 && <span> Falta la comisión de Mercado Pago en {summary.turnosSinComisionMp} {summary.turnosSinComisionMp === 1 ? "turno; ese cargo aún no está descontado." : "turnos; esos cargos aún no están descontados."}</span>}
                                 </div>
                             </div>
                         </div>
+                        <ColaboradoresFinanzas miembros={summary.colaboradores || []} money={money} />
                         {gastos.length === 0 ? (
-                            <div
-                                style={{ color: "#8290a3", padding: "20px 0" }}
-                            >
-                                Todavía no cargaste gastos para este mes.
-                            </div>
+                            !error && <PanelEmptyState>Todavía no cargaste gastos para este mes.</PanelEmptyState>
                         ) : (
                             gastos.map((g) => (
                                 <div
@@ -808,10 +764,12 @@ function FinanzasPanel({
                         cancelados y el balance solo descuenta gastos
                         registrados y comisiones de Turnits conocidas.
                     </div>
-                </>
-            )}
-            {modal && (
+            </>}
+            {modalPresence.visible && createPortal(
                 <div
+                    className="panel-modal-overlay"
+                    data-closing={modalPresence.closing}
+                    ref={overlayRef}
                     role="dialog"
                     aria-modal="true"
                     style={{
@@ -820,15 +778,19 @@ function FinanzasPanel({
                         zIndex: 10000,
                         background: "rgba(15,23,42,.45)",
                         display: "grid",
+                        boxSizing: "border-box",
+                        gridTemplateRows: "minmax(0, 1fr)",
                         placeItems: "center",
                         padding: 16,
                     }}
                 >
                     <div
+                        className="panel-modal-dialog"
                         style={{
                             ...card,
                             width: "min(100%,520px)",
-                            maxHeight: "90vh",
+                            maxHeight: "100%",
+                            overscrollBehavior: "contain",
                             overflow: "auto",
                             boxSizing: "border-box",
                         }}
@@ -844,18 +806,7 @@ function FinanzasPanel({
                             <b style={{ fontSize: 18 }}>
                                 {editando ? "Editar gasto" : "Cargar gasto"}
                             </b>
-                            <button
-                                onClick={() => setModal(false)}
-                                aria-label="Cerrar"
-                                style={{
-                                    border: 0,
-                                    background: "transparent",
-                                    fontSize: 22,
-                                    cursor: "pointer",
-                                }}
-                            >
-                                ×
-                            </button>
+                            <BackButton onClick={() => setModal(false)} aria-label="Cerrar" />
                         </div>
                         <div style={{ display: "grid", gap: 13 }}>
                             {error && (
@@ -999,18 +950,7 @@ function FinanzasPanel({
                                     marginTop: 4,
                                 }}
                             >
-                                <button
-                                    onClick={() => setModal(false)}
-                                    style={{
-                                        background: "white",
-                                        border: "1px solid #dbe2ea",
-                                        borderRadius: 10,
-                                        padding: "10px 14px",
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    Cancelar
-                                </button>
+
                                 <button
                                     onClick={guardar}
                                     disabled={guardando}
@@ -1021,7 +961,8 @@ function FinanzasPanel({
                             </div>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     )

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useStartupLoading } from "./BrandPreloader";
-import RunningCalendar from "./RunningCalendar";
+import LoaderMark from "./LoaderMark";
 import "./LoadingRunner.css";
 
 const SectionLoadingContext = React.createContext<{
@@ -8,9 +8,9 @@ const SectionLoadingContext = React.createContext<{
   initialComplete: boolean;
 } | null>(null);
 
-export function InlineLoading({ label = "Cargando…" }: { label?: string }) {
+export function InlineLoading({ label = "Cargando…", size = "normal" }: { label?: string; size?: "normal" | "small" }) {
   return (
-    <div className="turnits-inline-loading" role="status" aria-label={label}><span aria-hidden="true" /></div>
+    <span className="turnits-inline-loading" data-size={size} role="status" aria-label={label}><LoaderMark /></span>
   );
 }
 
@@ -46,7 +46,7 @@ export function SectionLoadingBoundary({
     <div className="turnits-section-loading" aria-busy={loading}>
       {loading && (
         <SectionLoadingContext.Provider value={null}>
-          <LoadingRunner card />
+          <LoadingRunner label="Cargando sección…" />
         </SectionLoadingContext.Provider>
       )}
       <div
@@ -64,12 +64,11 @@ export function SectionLoadingBoundary({
 export default function LoadingRunner({
   label = "Cargando…",
   card = false,
-  variant = "running",
+  size = "section",
 }: {
   label?: string;
   size?: "section" | "compact" | "inline";
   card?: boolean;
-  variant?: "running" | "waiting";
 }) {
   const instanceId = React.useId().replace(/:/g, "");
   const section = React.useContext(SectionLoadingContext);
@@ -82,10 +81,11 @@ export default function LoadingRunner({
       className={["turnits-runner-loading", card ? "is-card" : ""]
         .filter(Boolean)
         .join(" ")}
+      data-size={size}
       role="status"
       aria-label={label}
     >
-      <RunningCalendar variant={variant} />
+      <LoaderMark logo={size === "section"} />
 
     </div>
   );

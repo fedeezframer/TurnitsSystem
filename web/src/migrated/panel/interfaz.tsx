@@ -1,3 +1,5 @@
+import { OverlayFade } from "../../components/OverlayFade"
+import { BackButton } from "../../components/BackButton"
 import * as React from "react"
 import { appConfig } from "../../config"
 import {
@@ -24,7 +26,6 @@ function TurnitsGlobalSaveBar({
     const [dirtySections, setDirtySections] = React.useState<string[]>([])
     const [saving, setSaving] = React.useState(false)
     const [error, setError] = React.useState("")
-    const [success, setSuccess] = React.useState(false)
     const [blocker, setBlocker] = React.useState("")
     React.useEffect(() => {
         if (typeof window === "undefined") return
@@ -32,15 +33,20 @@ function TurnitsGlobalSaveBar({
             const manager = TurnitsGlobalSaveManager_get()
             if (e?.detail?.edited) {
                 setError("")
-                setSuccess(false)
             }
             const sections = [
                 ["horarios", "Horarios"],
                 ["excepciones", "Excepciones"],
+                ["servicios", "Servicios"],
+                ["productos", "Productos"],
+                ["promociones", "Promociones"],
+                ["suscripciones", "Suscripciones"],
                 ["pagos", "Pagos"],
                 ["tema", "Tema"],
                 ["perfil", "Perfil"],
-                ["browse", "Offers y T-Coins"],
+                ["sucursales", "Local / Sucursales"],
+                ["equipo", "Equipo"],
+                ["browse", "Offers"],
             ]
                 .filter(([key]) =>
                     manager?.isDirty(key as TurnitsGlobalSaveSection)
@@ -48,14 +54,11 @@ function TurnitsGlobalSaveBar({
                 .map(([, label]) => label)
             setDirtySections(sections)
             setDirty(sections.length > 0)
-            if (sections.length) setSuccess(false)
             setBlocker(manager?.getBlocker() || "")
         }
         const onState = (e: any) => setSaving(!!e?.detail?.saving)
         const onSuccess = () => {
             setError("")
-            setSuccess(!TurnitsGlobalSaveManager_get()?.hasDirty())
-            setTimeout(() => setSuccess(false), 2200)
             sync()
         }
         const onError = (e: any) => {
@@ -77,7 +80,7 @@ function TurnitsGlobalSaveBar({
             window.removeEventListener("turnits_global_save_error", onError)
         }
     }, [])
-    if (seccionActiva === "inicio" || (!dirty && !saving && !error && !success))
+    if (seccionActiva === "inicio" || (!dirty && !saving && !error))
         return null
     return (
         <motion.div
@@ -109,21 +112,12 @@ function TurnitsGlobalSaveBar({
                     style={{
                         fontSize: 13,
                         fontWeight: 700,
-                        color: error
-                            ? "#dc2626"
-                            : success
-                              ? accentColor
-                              : "#1e293b",
+                        color: error ? "#dc2626" : "#1e293b",
                     }}
                 >
-                    {error ||
-                        (success
-                            ? "Cambios guardados"
-                            : saving
-                              ? "Guardando cambios…"
-                              : "Hay cambios sin guardar")}
+                    {error || (saving ? "Guardando cambios…" : "Hay cambios sin guardar")}
                 </div>
-                {!error && !success && !saving && (
+                {!error && !saving && (
                     <div
                         style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}
                     >
@@ -134,14 +128,12 @@ function TurnitsGlobalSaveBar({
                 )}
                 {blocker && <div role="status" style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{blocker}</div>}
             </div>
-            {!success && (
-                <div style={{display:"flex",gap:8,marginLeft:"auto",width:isMobile ? "100%" : undefined}}>
+            <div style={{display:"flex",gap:8,marginLeft:"auto",width:isMobile ? "100%" : undefined}}>
                 <button
                     type="button"
                     onClick={() => {
                         if (TurnitsGlobalSaveManager_get()?.discardAll()) {
                             setError("")
-                            setSuccess(false)
                         }
                     }}
                     disabled={saving || !dirty || !!blocker}
@@ -154,7 +146,6 @@ function TurnitsGlobalSaveBar({
                     type="button"
                     onClick={() => {
                         setError("")
-                        setSuccess(false)
                         TurnitsGlobalSaveManager_get()?.saveAll()
                     }}
                     disabled={saving || !dirty || !!blocker}
@@ -164,7 +155,9 @@ function TurnitsGlobalSaveBar({
                         border: "none",
                         boxSizing: "border-box",
                         minWidth: isMobile ? 0 : 124,
-                        background: dirty && !saving && !blocker ? accentColor : "#e2e8f0",
+                        background: dirty && !saving && !blocker ? `linear-gradient(115deg, ${accentColor} 0%, ${accentColor} 62%, rgba(255,255,255,0.18) 100%)` : "#e2e8f0",
+                        backgroundSize: "180% 180%",
+                        backgroundPosition: "0% 50%",
                         color: dirty && !saving && !blocker ? "#fff" : "#94a3b8",
                         fontSize: isMobile ? 11 : 12,
                         fontWeight: 700,
@@ -173,12 +166,15 @@ function TurnitsGlobalSaveBar({
                         whiteSpace: "nowrap",
                         flexShrink: 0,
                         flex: isMobile ? 1 : undefined,
+                        position: "relative",
+                        overflow: "hidden",
                     }}
+                    whileHover={dirty && !saving && !blocker ? { backgroundPosition: "100% 50%", filter: "brightness(1.035)" } : undefined}
+                    transition={{ duration: 0.35, ease: "easeOut" }}
                 >
-                    {saving ? "Guardando…" : "Guardar cambios"}
+                    <span style={{ position: "relative", zIndex: 1 }}>{saving ? "Guardando…" : "Guardar cambios"}</span>
                 </motion.button>
                 </div>
-            )}
         </motion.div>
     )
 }
@@ -250,7 +246,7 @@ function QrFlotante({
             .then((r) => r.json())
             .then((d) => {
                 const cfg = d?.settings || {}
-                setEsPremium(cfg.plan === "premium")
+                setEsPremium(["basico","premium"].includes(cfg.plan))
                 setAgendaSinPagos(cfg.agenda_sin_pagos === true)
             })
             .catch(() => {})
@@ -318,7 +314,7 @@ function QrFlotante({
         return () => window.removeEventListener("keydown", onKey)
     }, [abierto])
 
-    const url = slug ? `${appConfig.siteUrl}/agenda/${slug}` : ""
+    const url = slug ? `${appConfig.siteUrl}/${encodeURIComponent(slug)}` : ""
     const matriz = React.useMemo(() => {
         if (!url) return null
         try {
@@ -579,24 +575,7 @@ function QrFlotante({
                                         reservan directo.
                                     </div>
                                 </div>
-                                <button
-                                    onClick={() => setAbierto(false)}
-                                    aria-label="Cerrar"
-                                    style={{
-                                        width: 32,
-                                        height: 32,
-                                        flexShrink: 0,
-                                        borderRadius: 10,
-                                        border: "1px solid #e5e9f0",
-                                        background: "#f8fafc",
-                                        color: "#64748b",
-                                        fontSize: 18,
-                                        lineHeight: 1,
-                                        cursor: "pointer",
-                                    }}
-                                >
-                                    ×
-                                </button>
+                                <BackButton onClick={() => setAbierto(false)} aria-label="Cerrar" />
                             </div>
 
                             {!matriz ? (
@@ -867,7 +846,7 @@ function TurnitsBetaInstallPrompt({
 
     React.useEffect(() => {
         if (
-            false ||
+            appConfig.nativeBusinessApp ||
             typeof window === "undefined"
         )
             return
@@ -1124,7 +1103,7 @@ function TurnitsBetaInstallPrompt({
 
     return createPortal(
         <AnimatePresence>
-            <motion.div
+            <OverlayFade transition={undefined}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -1169,27 +1148,7 @@ function TurnitsBetaInstallPrompt({
                             "'Inter Display', -apple-system, sans-serif",
                     }}
                 >
-                    <button
-                        type="button"
-                        aria-label="Cerrar"
-                        onClick={cerrar}
-                        style={{
-                            position: "absolute",
-                            top: 9,
-                            right: 10,
-                            width: 30,
-                            height: 30,
-                            border: 0,
-                            borderRadius: "50%",
-                            background: "rgba(15,23,42,.06)",
-                            color: "#64748b",
-                            fontSize: 20,
-                            lineHeight: 1,
-                            cursor: "pointer",
-                        }}
-                    >
-                        ×
-                    </button>
+                    <BackButton floating aria-label="Cerrar" onClick={cerrar} style={{ top: 10, right: 10 }} />
                     <div
                         style={{
                             flex: 1,
@@ -1198,7 +1157,7 @@ function TurnitsBetaInstallPrompt({
                             display: "flex",
                             flexDirection: "column",
                             justifyContent: "center",
-                            paddingRight: 2,
+                            paddingRight: 44,
                         }}
                     >
                         <h2
@@ -1689,7 +1648,7 @@ function TurnitsBetaInstallPrompt({
                         </div>
                     )}
                 </motion.section>
-            </motion.div>
+            </OverlayFade>
         </AnimatePresence>,
         document.body
     )

@@ -1,6 +1,7 @@
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
+import { Capacitor } from "@capacitor/core"
 import * as React from "react"
 import {
     useState,
@@ -37,7 +38,7 @@ function CopyTurnosLink(props) {
     const { customIcon, accentColor, successText, urlColor, linkLabel } = props
     const [copied, setCopied] = useState(false)
 
-    const baseUrl = `${appConfig.siteUrl}/agenda/`
+    const baseUrl = `${appConfig.siteUrl}/`
 
     const currentSlug = React.useMemo(() => {
         if (typeof window === "undefined") return "usuario"
@@ -156,7 +157,7 @@ function CopyTurnosButton(props) {
         props
     const [copied, setCopied] = useState(false)
 
-    const baseUrl = `${appConfig.siteUrl}/agenda/`
+    const baseUrl = `${appConfig.siteUrl}/`
 
     const currentSlug = React.useMemo(() => {
         if (typeof window === "undefined") return "usuario"
@@ -364,6 +365,7 @@ function UserGreeting(props) {
         baseUrl = appConfig.apiUrl,
         fontSize = 16,
         color = "#000000",
+        onReady,
     } = props
 
     const [nombre, setNombre] = React.useState("")
@@ -371,27 +373,30 @@ function UserGreeting(props) {
     React.useEffect(() => {
         if (false) return
 
+        let active = true
         const fetchNombre = async () => {
-            const token = safeLocalStorage("access_token")
-            const slug = safeLocalStorage("user_slug")
-            if (!token || !slug) return
-
             try {
+                const token = safeLocalStorage("access_token")
+                const slug = safeLocalStorage("user_slug")
+                if (!token || !slug) return
                 const res = await fetchPanelRead(
                     `${baseUrl.replace(/\/+$/, "")}/settings/${slug}`,
                     { headers: { Authorization: `Bearer ${token}` } }
                 )
                 const data = await res.json()
-                if (data.success && data.settings?.nombre_persona) {
+                if (active && data.success && data.settings?.nombre_persona) {
                     setNombre(data.settings.nombre_persona)
                 }
             } catch (e) {
                 console.warn("[UserGreeting] Error:", e)
+            } finally {
+                if (active) onReady?.(true)
             }
         }
 
         fetchNombre()
-    }, [baseUrl])
+        return () => { active = false }
+    }, [baseUrl, onReady])
 
     if (false) {
         return (
@@ -415,10 +420,15 @@ function PlanEstado(props: any) {
         textColor = "#0f172a",
         mutedColor = "#64748b",
         warningColor = "#dc2626",
+        menuStyle = false,
+        onReady,
         style,
     } = props
 
     const [loading, setLoading] = React.useState(true)
+    React.useEffect(() => {
+        if (!loading) onReady?.(true)
+    }, [loading, onReady])
     const [info, setInfo] = React.useState<any>(null)
     const [redirigiendo, setRedirigiendo] = React.useState(false)
     const [checkoutError, setCheckoutError] = React.useState("")
@@ -558,28 +568,7 @@ function PlanEstado(props: any) {
 
     const data = isCanvas ? PlanEstado_MOCK : info
 
-    if (loading) {
-        return (
-            <div
-                style={{
-                    height: 42,
-                    borderRadius: 14,
-                    background:
-                        "linear-gradient(90deg, #f1f5f9 25%, #e8edf3 50%, #f1f5f9 75%)",
-                    backgroundSize: "200% 100%",
-                    animation: "planEstadoShimmer 1.4s infinite",
-                    ...style,
-                }}
-            >
-                <style>{`
-                    @keyframes planEstadoShimmer {
-                        0%   { background-position: 200% 0; }
-                        100% { background-position: -200% 0; }
-                    }
-                `}</style>
-            </div>
-        )
-    }
+    if (loading) return <div style={style}><InlineLoading label="Cargando estado del plan…" size="small" /></div>
 
     // Sin datos (sin slug / error de red): no mostramos nada en el menú.
     if (!data) return null
@@ -598,7 +587,7 @@ function PlanEstado(props: any) {
     const enAlerta = vencida || porVencer
 
     // Contador de días (ej: "26d"). Vencido → "Venció".
-    const etiquetaDias = vencida ? "Venció" : dias !== null ? `${dias}d` : ""
+    const etiquetaDias = vencida ? "Venció" : dias !== null ? `${dias === 1 ? "Queda" : "Quedan"} ${dias}d` : ""
     const precio = Number(data.precio_renovacion) || 0
     const precioTxt = precio > 0 ? ` · $${precio.toLocaleString("es-AR")}` : ""
 
@@ -627,7 +616,7 @@ function PlanEstado(props: any) {
                         display: "inline-flex",
                         alignItems: "center",
                         gap: 6,
-                        fontSize: 13,
+                        fontSize: menuStyle ? 17 : 13,
                         fontWeight: 600,
                         color: textColor,
                         whiteSpace: "nowrap",
@@ -652,22 +641,25 @@ function PlanEstado(props: any) {
                                     : `Te quedan ${dias} ${dias === 1 ? "día" : "días"}`
                             }
                             style={{
-                                fontSize: 13,
-                                fontWeight: 700,
-                                color: enAlerta ? warningColor : accentColor,
+                                fontSize: menuStyle ? 15 : 13,
+                                fontWeight: menuStyle ? 500 : 700,
+                                color: menuStyle ? "#5f625f" : enAlerta ? warningColor : accentColor,
                                 whiteSpace: "nowrap",
+                                border: menuStyle ? "1px solid #747874" : "none",
+                                borderRadius: menuStyle ? 99 : undefined,
+                                padding: menuStyle ? "6px 10px" : undefined,
                             }}
                         >
                             {etiquetaDias}
                         </span>
                     ) : null
-                ) : (
+                ) : menuStyle && appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" ? null : (
                     <button
                         onClick={handleCheckout}
                         disabled={redirigiendo}
                         title={`Mejorar a Básico${precioTxt}/mes`}
                         style={{
-                            padding: "5px 14px",
+                            padding: menuStyle ? "6px 12px" : "5px 14px",
                             borderRadius: 99,
                             border: "none",
                             background: accentColor,
@@ -1101,6 +1093,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
         return { token, slug }
     }, [tokenStorageKey])
 
+    const panelOpen = useRef(false)
     const fetchNotifs = useCallback(async () => {
         const auth = getAuth()
         if (!auth) {
@@ -1118,6 +1111,16 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
             const data = await res.json()
             if (data.success) {
                 const incoming: NotificacionesPanel_Notificacion[] = data.notificaciones || []
+                if (!panelOpen.current) return
+                if (data.no_leidas > 0) {
+                    const path = employeeMode ? `/empleado/${encodeURIComponent(auth.slug)}/notificaciones/leer-todas` : `/notificaciones/${encodeURIComponent(auth.slug)}/leer-todas`
+                    const read = await fetch(apiBaseUrl + path, {method:"PUT", headers:{Authorization:`Bearer ${auth.token}`}})
+                    if (read.ok && (await read.json()).success) {
+                        incoming.forEach(n => readConfirmed.current.add(n.id))
+                        data.no_leidas = 0
+                        window.dispatchEvent(new CustomEvent("turnits-notifications-updated",{detail:{slug:auth.slug,employeeMode}}))
+                    }
+                }
                 const confirmedInResponse = incoming.filter(n => !n.leida && readConfirmed.current.has(n.id)).length
                 setNotifs(incoming.map(n => readConfirmed.current.has(n.id) ? {...n,leida:true} : n))
                 setNoLeidas(Math.max(0, Number(data.no_leidas || 0) - confirmedInResponse))
@@ -1135,12 +1138,13 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
     }, [apiBaseUrl, getAuth, employeeMode])
 
     useEffect(() => {
+        panelOpen.current = true
         fetchNotifs()
         const interval = setInterval(
             fetchNotifs,
             Math.max(10, pollingSeconds) * 1000
         )
-        return () => clearInterval(interval)
+        return () => { panelOpen.current = false; clearInterval(interval) }
     }, [fetchNotifs, pollingSeconds])
 
     const marcarLeida = useCallback(async (id: string): Promise<boolean> => {
@@ -1175,15 +1179,6 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
         } finally {readInFlight.current.delete(id)}
     }, [apiBaseUrl, employeeMode, getAuth])
 
-    useEffect(() => {
-        if (!listRef.current || cargando || error) return
-        const unread = new Map<string, HTMLDivElement>()
-        notifs.forEach(n => {
-            const element = itemRefs.current.get(n.id)
-            if (!n.leida && element) unread.set(n.id,element)
-        })
-        return NotificacionesPanel_observarVisibles(listRef.current,unread,marcarLeida)
-    }, [notifs, cargando, error, marcarLeida])
 
     // A qué sección navegar al tocar una notificación: prioriza lo que
     // mande el backend en `data.seccion` (si vino) y si no, el default
@@ -1191,6 +1186,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
     const seccionDeNotif = (
         n: NotificacionesPanel_Notificacion
     ): string | undefined => {
+        if (n.data?.membresia_periodo_id) return "agenda"
         const desdeData = n.data?.seccion
         if (typeof desdeData === "string" && desdeData) return desdeData
         const tipoNormalizado = NotificacionesPanel_normalizarTipo(n.tipo)
@@ -1229,7 +1225,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
 
     // ── Web Push: chequeo inicial (¿ya está suscripto este navegador?) ──
     useEffect(() => {
-        if (!mostrarBotonPush) return
+        if (!mostrarBotonPush || appConfig.nativeBusinessApp) return
         let cancelado = false
 
         async function chequear() {
@@ -1399,7 +1395,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
         estadoPush === "activando" || estadoPush === "desactivando"
     const requierePwaIOS = estadoPush === "requiere_pwa_ios"
     const mostrarPush =
-        mostrarBotonPush &&
+        !appConfig.nativeBusinessApp && mostrarBotonPush &&
         estadoPush !== "cargando" &&
         estadoPush !== "no_soportado"
 
@@ -2271,26 +2267,10 @@ function TurnosHoy_SkeletonPulse({ width, height, style = {} }: any) {
 }
 
 function RendimientoEquipo_Spinner() {
-    return (
-        <span
-            role="status"
-            aria-label="Cargando"
-            style={{
-                display: "inline-block",
-                width: 22,
-                height: 22,
-                border: "2.5px solid #d4d4d4",
-                borderTopColor: "#111827",
-                borderRadius: "50%",
-                animation: "rendimientoEquipoSpin .75s linear infinite",
-            }}
-        />
-    )
+    return <InlineLoading label="Cargando rendimiento…" size="small" />
 }
 
 function RendimientoEquipo_EmptyState({
-    imagen,
-    texto = "Aun no tienes equipo",
     isMobile,
     grow = true,
 }: {
@@ -2303,30 +2283,16 @@ function RendimientoEquipo_EmptyState({
         <div
             style={{
                 flex: grow ? 1 : "0 0 auto",
-                minHeight: imagen ? (isMobile ? 240 : 300) : undefined,
+                minHeight: isMobile ? 240 : 300,
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
                 textAlign: "center",
                 gap: 10,
-                padding: imagen ? "10px 6px" : 0,
+                padding: "10px 6px",
             }}
         >
-            {imagen && (
-                <img
-                    src={imagen}
-                    alt=""
-                    style={{
-                        maxWidth: isMobile ? 240 : 300,
-                        maxHeight: isMobile ? 240 : 300,
-                        width: "100%",
-                        height: "auto",
-                        objectFit: "contain",
-                        opacity: 0.9,
-                    }}
-                />
-            )}
             <span
                 style={{
                     fontSize: isMobile ? 12 : 13,
@@ -2335,7 +2301,7 @@ function RendimientoEquipo_EmptyState({
                     maxWidth: 260,
                 }}
             >
-                {texto}
+                Aún no hay suficientes datos
             </span>
         </div>
     )
@@ -2375,7 +2341,12 @@ function RendimientoEquipo(props: any) {
     const isCanvas = false
 
     React.useEffect(() => {
-        const refrescar = () => setRefreshKey((actual) => actual + 1)
+        let lastRefresh = Date.now()
+        const refrescar = () => {
+            if (Date.now() - lastRefresh < 60000 || document.hidden) return
+            lastRefresh = Date.now()
+            setRefreshKey(actual => actual + 1)
+        }
         const alVolverVisible = () => {
             if (document.visibilityState === "visible") refrescar()
         }
@@ -2477,7 +2448,7 @@ function RendimientoEquipo(props: any) {
         setErrorResumen("")
 
         fetch(
-            `${api}/admin/rendimiento-equipo-resumen/${slug}?periodo=${periodo}`,
+            `${api}/admin/rendimiento-equipo-resumen/${slug}?periodo=${periodo}&hasta=hoy`,
             { headers: { Authorization: `Bearer ${token}` }, cache: "no-cache" }
         )
             .then((res) => res.json())
@@ -2528,7 +2499,7 @@ function RendimientoEquipo(props: any) {
         setCargandoDatos(true)
 
         fetch(
-            `${api}/admin/rendimiento-equipo/${slug}?equipo_id=${equipoId}&periodo=${periodo}`,
+            `${api}/admin/rendimiento-equipo/${slug}?equipo_id=${equipoId}&periodo=${periodo}&hasta=hoy`,
             { headers: { Authorization: `Bearer ${token}` }, cache: "no-cache" }
         )
             .then((res) => res.json())
@@ -2561,7 +2532,9 @@ function RendimientoEquipo(props: any) {
     const resumenParaMostrar = isCanvas
         ? RendimientoEquipo_MOCK.resumen
         : resumen
-    const filasEquipo = resumenParaMostrar?.integrantes || []
+    const filasEquipo = [...(resumenParaMostrar?.integrantes || [])]
+    const sinAsignar = resumenParaMostrar?.sin_asignar
+    if (sinAsignar?.turnos) filasEquipo.push({ ...sinAsignar, id: "sin-asignar", nombre: "Sin profesional activo", rol: "Sin asignar o dado de baja", ticket_promedio: Math.round(sinAsignar.facturacion / sinAsignar.turnos) })
     const integranteResumen = filasEquipo.find((m: any) => m.id === equipoId)
     const minutosTrabajados = Number(
         dataParaMostrar?.minutosTrabajados ??
@@ -3059,15 +3032,13 @@ function RendimientoEquipo(props: any) {
             >
                 {[
                     {
-                        label: "Ingresos Brutos",
+                        label: "Ingresos netos",
                         value:
                             cargandoDatos || cargandoResumen
                                 ? "…"
-                                : TurnitsDashboard_money(
-                                      integranteResumen?.facturacion ??
-                                          dataParaMostrar?.facturacion ??
-                                          0
-                                  ),
+                                : (integranteResumen?.ingresoNeto ?? dataParaMostrar?.ingresoNeto) == null
+                                  ? "—"
+                                  : TurnitsDashboard_money(integranteResumen?.ingresoNeto ?? dataParaMostrar?.ingresoNeto),
                     },
                     {
                         label: "Horas Trabajadas",
@@ -3100,7 +3071,7 @@ function RendimientoEquipo(props: any) {
                                 letterSpacing: "-0.5px",
                             }}
                         >
-                            {(metric.label === "Ingresos Brutos" &&
+                            {(metric.label === "Ingresos netos" &&
                                 (cargandoDatos || cargandoResumen)) ||
                             (metric.label === "Horas Trabajadas" &&
                                 cargandoDatos) ? (
@@ -3113,6 +3084,9 @@ function RendimientoEquipo(props: any) {
                 ))}
             </div>
 
+            <p style={{ fontSize: 11, color: "var(--turnits-muted, #64748b)", margin: "0 0 8px" }}>
+                Cobros menos comisiones registradas. Si falta el dato de un pago, su comisión queda pendiente de registrar.
+            </p>
             {/* Detalle: para poder "llevar la cuenta" turno por turno */}
             {!!dataParaMostrar?.detalle?.length && (
                 <div

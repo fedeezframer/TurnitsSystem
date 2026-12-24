@@ -105,10 +105,11 @@ const TURNITS_COMISION_TASA = 0.02;
 // Planes: gratis < basico < premium.
 //  · Gratis: funciones limitadas. Cobra comisión de Turnits.
 //  · Básico: herramientas para negocios chicos; titular + 2 miembros. Sin comisión de Turnits.
-//  · Premium: equipo sin límite; sin comisión de Turnits.
+//  · Premium: equipo sin límite y sin comisión Turnits por cobros online.
 //    Suscripción mensual; los accesos otorgados sin vencimiento se conservan.
 const PLANES_VALIDOS = ["gratis", "basico", "premium"];
 const esPlanVip = (plan) => plan === "premium";
+const planTieneFuncionesPremium = (plan) => plan === "basico" || plan === "premium";
 const planCobraComision = plan => !planTieneFuncionesPremium(plan);
 // Meta del logro "Facturaste $500 USD" (Tus logros, panel > Inicio). Se
 // fija en pesos porque es lo que factura el negocio; ~USD 500 al tipo de
@@ -479,11 +480,10 @@ function fechaVencimientoComision(periodo) {
   return `${nextYear}-${String(nextMonth).padStart(2, "0")}-05`;
 }
 
-// Turnits cobra comisión únicamente en el plan Gratis.
 const COMISION_POR_PLAN = {
-  gratis:  { tasa: TURNITS_COMISION_TASA, minima: TURNITS_COMISION_MINIMA_ARS, umbral: 0 },
+  gratis:  { tasa: TURNITS_COMISION_TASA, minima: TURNITS_COMISION_MINIMA_ARS },
   basico:  { tasa: 0, minima: 0 },
-  premium: { tasa: 0, minima: 0, umbral: 0 },
+  premium: { tasa: 0,                     minima: 0 },
 };
 function configComisionPlan(plan, estadoSuscripcion) {
   return COMISION_POR_PLAN[plan] || COMISION_POR_PLAN.gratis;
@@ -754,7 +754,7 @@ function horarioDeReprogramacionVigente(fecha, hora) {
   return fechaHoraArgentinaEnMinutos(fecha, hora) > ahoraArgentinaEnMinutos();
 }
 
-function anticipacionEfectiva(anticipacionMinutos) {
+function cumpleAnticipacionReserva(fecha, hora, anticipacionMinutos) {
   const valor = Number(anticipacionMinutos);
   return Number.isInteger(valor) && valor >= 1
     ? Math.min(valor, ANTICIPACION_MINUTOS_MAX)
@@ -1493,10 +1493,14 @@ function rangosComparativos(hoyISO) {
   const inicioSemAnt   = sumarDiasISO(inicioSem, -7);
   const finSemActual   = sumarDiasISO(inicioSem, 6);
   const finSemAnt      = sumarDiasISO(inicioSemAnt, 6);
+  const anio = Number(hoyISO.slice(0, 4));
+  const mismoDiaAnioAnterior = `${anio - 1}-${hoyISO.slice(5)}`;
+  const finAnioAnterior = mismoDiaAnioAnterior.slice(5) === "02-29" ? `${anio - 1}-02-28` : mismoDiaAnioAnterior;
 
   return {
     mes:    { actual: { desde: inicioMes, hasta: hoyISO }, anterior: { desde: inicioMesAnt, hasta: finMesAntComparable } },
     semana: { actual: { desde: inicioSem, hasta: finSemActual }, anterior: { desde: inicioSemAnt, hasta: finSemAnt } },
+    anio: { actual: { desde: `${anio}-01-01`, hasta: hoyISO }, anterior: { desde: `${anio - 1}-01-01`, hasta: finAnioAnterior } },
   };
 }
 
@@ -1596,10 +1600,10 @@ app.get("/panel-version", (_, res) => res.json({ success: true, version: PANEL_V
 // REGISTRO — PASO 1
 // POST /registro/iniciar
 // ══════════════════════════════════════════════════════════════
-app.get("/planes", (_req,res) => res.json({success:true, moneda:"ARS", dias_prueba_basico:DIAS_PRUEBA, dias_prueba_premium:DIAS_PRUEBA, comision_trial:{minima:0,tasa:0}, comision_trial_por_plan:{basico:configComisionPlan("basico","trial"),premium:configComisionPlan("premium","trial")}, creditos_manual_paquetes:PAQUETES_CREDITOS_MANUALES, planes:[
-  {id:"gratis",creditos_manual_incluidos:50,nombre:"Gratis",precio_mensual:0,miembros_adicionales:0,comision_minima:300,comision_tasa:0.02,comision_umbral_ars:0,clientes_visibles:10,finanzas:true,temas:false,promociones:true,pagos_directos:false,sin_cobro:false,sucursales:false,limites:{servicios:5,productos:5,promociones:3,suscripciones:1},soporte:"lista_espera"},
-  {id:"basico",creditos_manual_incluidos:125,nombre:"Básico",precio_mensual:PRECIO_BASICO,precio_anual:precioAnualPlan("basico"),descuento_anual:33,dias_anual:365,miembros_adicionales:2,comision_minima:0,comision_tasa:0,clientes_visibles:50,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:false,limites:{servicios:10,productos:10,promociones:10,suscripciones:5},soporte:"lista_espera"},
-  {id:"premium",creditos_manual_incluidos:500,nombre:"Premium",precio_mensual:PRECIO_PREMIUM,precio_anual:precioAnualPlan("premium"),descuento_anual:33,dias_anual:365,miembros_adicionales:null,comision_minima:0,comision_tasa:0,comision_umbral_ars:0,clientes_visibles:null,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:true,soporte:"prioritario"}
+app.get("/planes", (_req,res) => res.json({success:true, moneda:"ARS", dias_prueba_basico:DIAS_PRUEBA, dias_prueba_premium:DIAS_PRUEBA, comision_trial:{minima:0,tasa:0}, comision_trial_por_plan:{basico:configComisionPlan("basico","trial"),premium:configComisionPlan("premium","trial")}, planes:[
+  {id:"gratis",nombre:"Gratis",precio_mensual:0,miembros_adicionales:0,comision_minima:300,comision_tasa:0.02,clientes_visibles:10,finanzas:true,temas:false,promociones:false,pagos_directos:false,sin_cobro:false,sucursales:false,soporte:"lista_espera"},
+  {id:"basico",nombre:"Básico",precio_mensual:PRECIO_BASICO,precio_anual:precioAnualPlan("basico"),descuento_anual:33,dias_anual:365,miembros_adicionales:2,comision_minima:0,comision_tasa:0,clientes_visibles:50,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:false,soporte:"lista_espera"},
+  {id:"premium",nombre:"Premium",precio_mensual:PRECIO_PREMIUM,precio_anual:precioAnualPlan("premium"),descuento_anual:33,dias_anual:365,miembros_adicionales:null,comision_minima:0,comision_tasa:0,clientes_visibles:null,finanzas:true,temas:true,promociones:true,pagos_directos:true,sin_cobro:true,sucursales:true,soporte:"prioritario"}
 ]}));
 
 function emitirRegistroSocial(provider, sub, extras = {}) {
@@ -2463,26 +2467,12 @@ app.get("/verify-session", async (req, res) => {
         nombre_persona: `${miembro.nombre}${miembro.apellido ? ` ${miembro.apellido}` : ""}`,
       });
     }
-    let { data: user, error: errorUsuario } = await supabase.from("usuarios")
-      .select("id, slug, business_name, email, nombre_persona, activo, plan, estado_suscripcion, fecha_vencimiento")
+    const { data: user, error: errorUsuario } = await supabase.from("usuarios")
+      .select("slug, business_name, email, nombre_persona, activo, plan, estado_suscripcion, fecha_vencimiento")
       .eq("slug", payload.slug).maybeSingle();
 
     if (errorUsuario) throw errorUsuario;
-    if (!user) return res.json({ active: false, reason: "not_found" });
-    if (planVencido(user)) {
-      const { data: scheduled, error: scheduleError } = await supabase.from("plan_cancelaciones_programadas").select("usuario_id").eq("usuario_id", user.id).maybeSingle();
-      if (scheduleError) throw scheduleError;
-      if (scheduled) {
-        const { data: finished, error: finishError } = await supabase.rpc("finalizar_cancelacion_plan", { p_usuario_id: user.id });
-        if (finishError) throw finishError;
-        if (finished) invalidateCache(user.slug);
-        const refreshed = await supabase.from("usuarios").select("id, slug, business_name, email, nombre_persona, activo, plan, estado_suscripcion, fecha_vencimiento").eq("id", user.id).single();
-        if (refreshed.error) throw refreshed.error;
-        user = refreshed.data;
-      }
-    }
-    const vencida = planVencido(user);
-    if (!isActivo(user.activo) && !vencida) return res.json({ active: false, reason: "not_found" });
+    if (!user || !isActivo(user.activo)) return res.json({ active: false, reason: "not_found" });
 
     const diasRestantes = user.fecha_vencimiento ? diasHastaVencer(user.fecha_vencimiento) : null;
     res.json({
@@ -3198,21 +3188,15 @@ async function popularidadServiciosPublicos(slug) {
   const desde = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "America/Argentina/Buenos_Aires",
   }).format(new Date(Date.now() - 90 * 24 * 60 * 60 * 1000));
-  const rows = [];
-  for (let page = 0; page < 5; page++) {
-    const { data, error } = await supabase.from("turnos")
-      .select("servicio_id")
-      .eq("slug", slug)
-      .in("estado", ["confirmado", "completado"])
-      .gte("fecha", desde)
-      .order("fecha", { ascending: false })
-      .range(page * 1000, page * 1000 + 999);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if (!data || data.length < 1000) break;
-  }
+  const { data, error } = await supabase.from("turnos")
+    .select("servicio_id")
+    .eq("slug", slug)
+    .in("estado", ["confirmado", "completado"])
+    .gte("fecha", desde)
+    .limit(5000);
+  if (error) throw error;
   const counts = new Map();
-  for (const turno of rows) {
+  for (const turno of data || []) {
     if (turno.servicio_id) counts.set(turno.servicio_id, (counts.get(turno.servicio_id) || 0) + 1);
   }
   serviciosPopularidadCache.set(slug, { at: Date.now(), counts });
@@ -3291,7 +3275,7 @@ app.get("/servicios/:slug", async (req, res) => {
 
     // Sin filtro: comportamiento original
     const { data, error } = await supabase.from("servicios")
-      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, orden")
+      .select("id, nombre, descripcion, duracion, precio, capacidad, orden")
       .eq("slug", slug).is("owner_equipo_id",null).eq("activo", "true")
       .order("orden", { ascending: true }).order("created_at", { ascending: true });
     if (error) throw error;
@@ -4698,8 +4682,8 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
     }
     const estado = ausente ? "no_asistio" : completado ? "completado" : "confirmado";
     const { data: actualizado, error: updateError } = await branchPanel.from(req, "turnos")
-      .update({ estado, ausente }).eq("id", id).eq("slug", slug)
-      .in("estado", ["confirmado", "completado", "no_asistio"]).select("id, estado, pago_estado, monto_pagado, ausente").maybeSingle();
+      .update({ estado }).eq("id", id).eq("slug", slug)
+      .in("estado", ["confirmado", "completado", "no_asistio"]).select("id, estado, pago_estado, monto_pagado").maybeSingle();
     if (updateError) throw updateError;
     if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió mientras se actualizaba. Volvé a abrirlo." });
     invalidateCache(slug);
@@ -5099,6 +5083,23 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       capacidad      = srv.capacidad || capacidad;
     }
 
+    const medioCobro = req.body?.medio_cobro === undefined ? "efectivo" : String(req.body.medio_cobro);
+    if (!["none", "efectivo", "transferencia"].includes(medioCobro)) {
+      return res.status(400).json({ success: false, error: "Elegí un medio de pago válido." });
+    }
+    const tipoPagoManual = req.body?.tipo_pago_manual || null;
+    if (tipoPagoManual !== null && !["sena", "otro"].includes(tipoPagoManual)) {
+      return res.status(400).json({ success: false, error: "El tipo de pago parcial no es válido." });
+    }
+    let montoPagado = precio > 0 && medioCobro !== "none" ? precio : 0;
+    if (tipoPagoManual) {
+      const cents = Number(req.body?.sena_centavos);
+      if (!Number.isSafeInteger(cents) || cents <= 0 || cents >= Math.round(precio * 100)) {
+        return res.status(400).json({ success: false, error: "El pago parcial debe ser mayor a cero y menor al total." });
+      }
+      montoPagado = cents / 100;
+    }
+
     // Comisión de Turnits: los turnos cargados a mano también la suman. Solo
     // si el servicio tiene precio (un turno sin servicio/precio, ej. para
     // bloquear un horario, no genera cargo porque se cobraría el mínimo).
@@ -5139,16 +5140,19 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       hora,
       servicio_id:     servicio_id || null,
       servicio_nombre: servicioNombre,
-      duracion_reservada: duracion,
-      precio_cobrado:  total,
-      extras,
-      monto_extras:    montoExtras,
-      monto_pagado:    cobradoCentavos / 100,
+      precio_cobrado:  precio,
+      extras:          [],
+      monto_extras:    0,
+      // El formulario permite registrar el importe que ya se recibió. Por
+      // defecto marca el total en efectivo; las señas y saldos quedan fieles
+      // a lo indicado por el negocio.
+      monto_pagado:    montoPagado,
       estado:          "confirmado",
-      metodo_pago:     cobrado ? medio : "none",
-      pago_estado:     cobrado ? "aprobado" : "sin_pago",
-      ...(estadoPagoManual ? { ajuste_cobro: { tipo: estadoPagoManual, centavos: cobradoCentavos, solo_estado: true } } : {}),
-      ...(cobrado ? { fecha_pago: new Date().toISOString() } : {}),
+      metodo_pago:     montoPagado > 0 ? medioCobro : "none",
+      pago_estado:     montoPagado > 0 ? "aprobado" : "sin_pago",
+      duracion_reservada: duracion,
+      ...(tipoPagoManual === "sena" ? { tipo_cobro: "sena", porcentaje_sena: precio > 0 ? Math.round(montoPagado / precio * 100) : 30 } : {}),
+      ...(montoPagado > 0 ? { fecha_pago: new Date().toISOString() } : {}),
     };
 
     const comision = importeComisionTurnits > 0 ? {
@@ -5201,8 +5205,8 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const slug     = cleanSlug(req.params.slug);
     const ahoraArg = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
     const hoyISO   = ahoraArg.toISOString().split("T")[0];
-    // Cuando termina un turno confirmado, lo damos por completado. El
-    // negocio puede cambiarlo después a ausencia o cancelación si corresponde.
+    // Un turno confirmado queda completado al terminar su duración. Las
+    // ausencias y cancelaciones conservan su estado y siguen siendo editables.
     if (req.auth?.rol !== "empleado" || req.sucursalAdmin) {
       const horaAhora = new Intl.DateTimeFormat("en-GB", {
         timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -5215,11 +5219,11 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         .select("id, hora, duracion_reservada")
         .eq("slug", slug).eq("fecha", hoyISO).eq("estado", "confirmado");
       if (turnosHoyError) throw turnosHoyError;
-      const [ahoraHora, ahoraMinuto] = horaAhora.split(":").map(Number);
-      const minutosActuales = ahoraHora * 60 + ahoraMinuto;
       const idsTerminados = (turnosHoy || []).filter((turno) => {
         const [hora, minuto] = String(turno.hora || "00:00").slice(0, 5).split(":").map(Number);
-        return hora * 60 + minuto + (Number(turno.duracion_reservada) || 30) <= minutosActuales;
+        const fin = hora * 60 + minuto + (Number(turno.duracion_reservada) || 30);
+        const [ahoraHora, ahoraMinuto] = horaAhora.split(":").map(Number);
+        return fin <= ahoraHora * 60 + ahoraMinuto;
       }).map((turno) => turno.id);
       if (idsTerminados.length) {
         const { error: completarError } = await branchPanel.from(req, "turnos")
@@ -5864,7 +5868,7 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     }
  
     const { data: solicitud, error: fetchError } = await branchPanel.from(req, "reprogramaciones")
-      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id, equipo_id, sucursal_id, fecha, hora, estado)")
+      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id, fecha, hora, estado)")
       .eq("id", id).eq("slug", slugClean).eq("estado", "pendiente").maybeSingle();
     if (fetchError) throw fetchError;
     if (!solicitud) return res.status(404).json({ success: false, error: "Solicitud no encontrada o ya resuelta." });
@@ -7183,8 +7187,8 @@ app.put('/admin/promociones/:slug/:id',requireAuth,requirePromocionesPlan,promoc
 async function promocionesEstado(req,res) {
   const slug=cleanSlug(req.params.slug),activo=req.body?.activo;
   if(!UUID_REGEX.test(String(req.params.id)) || typeof activo !== 'boolean')return res.status(400).json({success:false,error:'Revisá la promoción y el estado elegido.'});
-  // Reactivating starts the promotion now and keeps it active until paused.
-  // Retain the legacy date columns because public booking still validates them.
+  // New activation starts immediately and stays active until paused. Keep legacy
+  // date columns populated because public booking flows still read them.
   const changes={activo,updated_at:new Date().toISOString(),...(activo ? {fecha_inicio:promoHoyArgentina(),fecha_fin:'2099-12-31'} : {})};
   let query=supabase.from('promociones').update(changes).eq('slug',slug).eq('id',req.params.id);
   if(req.empleado)query=query.eq('owner_equipo_id',req.empleado.id);
@@ -7266,7 +7270,15 @@ app.delete('/admin/equipo/:id/promociones/:promocionId',requireAuth,promocionesA
 }));
 
 // Solo se descuentan las comisiones registradas. Un valor nulo indica que falta el dato.
-registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today: promoHoyArgentina, invalidateCache });
+const camposCobroTurno = "metodo_pago, pago_estado, monto_pagado, comision_mp, comision_plataforma";
+function cobroTurno(turno) {
+  const cobrado = turno.pago_estado === "aprobado" ? Number(turno.monto_pagado || 0) : 0;
+  const faltaComisionMp = turno.metodo_pago === "mercadopago" && cobrado > 0 && turno.comision_mp == null;
+  const mp = Math.round(Number(turno.comision_mp || 0) * 100);
+  const turnits = Math.round(Number(turno.comision_plataforma || 0) * 100);
+  const bruto = Math.round(cobrado * 100);
+  return { bruto, mp, turnits, neto: bruto - mp - turnits, faltaComisionMp };
+}
 
 app.get("/finanzas/:slug", requireAuth, async (req, res) => {
   try {
@@ -7287,12 +7299,11 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       }
       return filas;
     };
-    const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo, cobroTurno] = await Promise.all([
-      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, estado, equipo_id, servicio_nombre," + camposIngreso + "," + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).order("id", { ascending: true })),
+    const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo] = await Promise.all([
+      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, fecha, precio_cobrado, estado, equipo_id, servicio_nombre, " + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).not("estado", "in", "(cancelado,pendiente)").order("id", { ascending: true })),
       cargarPaginas(() => branchPanel.from(req, "finanzas_gastos").select("id, descripcion, categoria, monto, fecha, tipo, recurrente, recurrencia_hasta, created_at").eq("slug", slug).lte("fecha", hasta).order("fecha", { ascending: true })),
       req.sucursalAdmin ? Promise.resolve({data:[],error:null}) : supabase.from("turnits_comisiones").select("importe, turno_id").eq("slug", slug).eq("periodo", desde).neq("estado", "anulada"),
       cargarPaginas(() => branchPanel.from(req, "equipo").select("id, nombre, apellido, es_dueño").eq("slug", slug).order("id")),
-      cargarCobroTurno(supabase, slug),
     ]);
     if (comisionesError) throw comisionesError;
     // Defensa adicional: ningún turno fuera del mes entra en ingresos ni comisiones.
@@ -7319,15 +7330,19 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     }
     const porCategoria = {};
     for (const g of gastos) porCategoria[g.categoria] = (porCategoria[g.categoria] || 0) + Number(g.monto || 0);
+    const comisionPorTurno = new Map();
+    for (const c of comisiones || []) {
+      if (c.turno_id) comisionPorTurno.set(c.turno_id, (comisionPorTurno.get(c.turno_id) || 0) + Math.round(Number(c.importe || 0) * 100));
+    }
     const colaboradores = new Map(equipo.filter(m => !m.es_dueño).map(m => [m.id, {
       id: m.id, nombre: [m.nombre, m.apellido].filter(Boolean).join(" "), servicios: new Map(),
     }]));
     let cobrado = 0, mp = 0, turnitsOnline = 0, turnosSinComisionMp = 0;
-    for (const turno of turnosDelPeriodo) {
+    for (const turno of turnos) {
       const cobro = cobroTurno(turno);
       cobrado += cobro.bruto;
       mp += cobro.mp;
-      turnitsOnline += cobro.turnitsOnline;
+      turnitsOnline += cobro.turnits;
       if (cobro.faltaComisionMp) turnosSinComisionMp++;
       const miembro = colaboradores.get(turno.equipo_id);
       if (!miembro || cobro.bruto <= 0) continue;
@@ -7335,7 +7350,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       const servicio = miembro.servicios.get(nombre) || { nombre, turnos: 0, cobrado: 0, neto: 0 };
       servicio.turnos++;
       servicio.cobrado += cobro.bruto;
-      servicio.neto += cobro.neto;
+      servicio.neto += cobro.neto - (comisionPorTurno.get(turno.id) || 0);
       miembro.servicios.set(nombre, servicio);
     }
     const detalleColaboradores = [...colaboradores.values()].filter(m => m.servicios.size).map(m => {
@@ -7349,7 +7364,6 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     });
     const comisionesMercadoPago = mp / 100;
     const comisionesTurnitsOnline = turnitsOnline / 100;
-    const retencionesMercadoPago = (mp + turnitsOnline) / 100;
     const comisionesTurnitsOffline = (comisiones || []).reduce((s, c) => s + Number(c.importe || 0), 0);
     const comisionesTurnits = comisionesTurnitsOnline + comisionesTurnitsOffline;
     const comisionesTotales = comisionesMercadoPago + comisionesTurnits;
@@ -7370,8 +7384,8 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const gastosVariables = gastos.filter(g => g.tipo === "variable" && !g.origen_recurrente).reduce((s, g) => s + Number(g.monto || 0), 0) + comisionesTotales;
     const ratioVariable = ingresosBrutos > 0 ? gastosVariables / ingresosBrutos : null;
     const puntoEquilibrio = ratioVariable !== null && ratioVariable < 1 ? gastosFijos / (1 - ratioVariable) : null;
-    res.json({ success: true, periodo: mes, desde, hasta, summary: {
-      importeEstimado, saldoPendiente, ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: (cobrado - mp - turnitsOnline) / 100, retencionesMercadoPago, comisionesTurnitsOnline, comisionesTurnitsOffline, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
+    res.json({ success: true, periodo: mes, summary: {
+      ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
       ticket, turnosAtendidos: atendidos.length, actividadDiaria: financeDailyActivity(atendidos, cobroTurno),
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
@@ -7577,6 +7591,37 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     const finMesAnteriorRef     = new Date(anioActual, mesActual - 1, 0);
     const diaLimiteMesAnterior = Math.min(diaHoyNum, finMesAnteriorRef.getDate());
     const finMesAnteriorComparable = `${inicioMesAnterior.slice(0, 8)}${String(diaLimiteMesAnterior).padStart(2, "0")}`;
+    const inicioMesAnteriorDate = new Date(inicioMesAnterior + "T00:00:00");
+    const finMesAnteriorDate    = new Date(finMesAnteriorComparable + "T23:59:59");
+    const finMesActualDate      = new Date(hoyISO + "T23:59:59");
+
+    const desde90 = new Date(ahoraArg); desde90.setDate(desde90.getDate() - 90);
+    const hasta7  = new Date(ahoraArg); hasta7.setDate(hasta7.getDate() + 7);
+    const resumenTurnosRango = async (desde, hasta) => {
+      const turnosRango = [];
+      for (let pagina = 0; pagina < 50; pagina++) {
+        const { data, error } = await branchPanel.from(req, "turnos")
+          .select("id, precio_cobrado, fecha, estado, servicio_nombre")
+          .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
+          .not("estado", "in", "(cancelado,pendiente)")
+          .order("id", { ascending: true })
+          .range(pagina * 1000, pagina * 1000 + 999);
+        if (error) throw error;
+        turnosRango.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      return {
+        turnos: turnosRango.length,
+        ingresos: turnosRango.reduce((total, t) => total + Number(t.precio_cobrado || 0), 0),
+        serviciosMasPedidos: calcularServiciosMasPedidos(turnosRango),
+        ventasPorMes: Object.entries(turnosRango.reduce((meses, t) => {
+          const mes = String(t.fecha || "").slice(0, 7);
+          meses[mes] = (meses[mes] || 0) + Number(t.precio_cobrado || 0);
+          return meses;
+        }, {})).map(([label, volumen]) => ({ label, volumen })),
+        diasConMasTurnos: calcularDiasConMasTurnos(turnosRango),
+      };
+    };
     const rangosCmp = rangosComparativos(hoyISO);
     rangosCmp.semana.actual.hasta = hoyISO;
     rangosCmp.semana.anterior.hasta = sumarDiasISO(hoyISO, -7);
@@ -7604,7 +7649,9 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     // de otras. Una sola tanda evita sumar un viaje a la base por cada widget.
     const [
       { data: turnosMes }, { data: serviciosNegocio }, { count: turnosMesAnteriorTotal },
-      turnosPago, todosLosTurnos, { data: referidosPropios }, cobroTurno, { movimientos },
+      { data: turnosPago }, { data: turnosSinPago, error: turnosSinPagoError },
+      { data: todosLosTurnos }, { data: referidosPropios },
+      mesActualResumen, mesAnteriorResumen, semActualResumen, semAnteriorResumen, anioActualResumen, anioAnteriorResumen, mesCompletoResumen,
     ] = await Promise.all([
       branchPanel.from(req, "turnos").select("*")
         // Contar también las reservas futuras ya agendadas en el mes actual.
@@ -7621,11 +7668,9 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         .eq("slug", slug).neq("estado", "cancelado").lte("fecha", hoyISO)),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
-      cargarCobroTurno(supabase, slug, now),
-      cobrosDelPeriodo(branchPanel, req, { slug,
-        desde: new Date(rangosCmp.anio.anterior.desde + "T00:00:00-03:00"),
-        hasta: new Date(sumarDiasISO(hoyISO, 1) + "T00:00:00-03:00"),
-      }),
+      ...[rangosCmp.mes.actual, rangosCmp.mes.anterior, rangosCmp.semana.actual, rangosCmp.semana.anterior, rangosCmp.anio.actual, rangosCmp.anio.anterior,
+        { desde: inicioMes, hasta: finMesActual }]
+        .map(({ desde, hasta }) => resumenTurnosRango(desde, hasta)),
     ]);
 
     const turnosData          = turnosMes || [];
@@ -7799,14 +7844,16 @@ const turnosHoyDetalle = turnosData
         desde, hasta,
         turnos: filas.filter(t => !["cancelado", "pendiente"].includes(t.estado)).length,
         clientes_nuevos: nuevosRango(desde, hasta),
-        ingresos: Object.entries(metricas.porDia).reduce((total, [fecha, dia]) =>
-          fecha >= desde && fecha <= hasta ? total + dia.volumen : total, 0),
-        ticket: atendidos.length ? atendidos.reduce((total, turno) => total + montoDelTurno(turno), 0) / 100 / atendidos.length : null,
+        ingresos: resumen.ingresos,
+        serviciosMasPedidos: resumen.serviciosMasPedidos,
       };
     };
-    const comparativas = Object.fromEntries(Object.entries(rangosCmp).map(([periodo, rangos]) => [
-      periodo, { actual: armarTramo(rangos.actual), anterior: armarTramo(rangos.anterior) },
-    ]));
+
+    const comparativas = {
+      mes:    { actual: armarTramo(rangosCmp.mes.actual, mesActualResumen), anterior: armarTramo(rangosCmp.mes.anterior, mesAnteriorResumen) },
+      semana: { actual: armarTramo(rangosCmp.semana.actual, semActualResumen), anterior: armarTramo(rangosCmp.semana.anterior, semAnteriorResumen) },
+      anio: { actual: armarTramo(rangosCmp.anio.actual, anioActualResumen), anterior: armarTramo(rangosCmp.anio.anterior, anioAnteriorResumen) },
+    };
 
     const serviciosMasPedidos = calcularServiciosMasPedidos(turnosParaMetricas);
     const diasRecurrentes     = calcularDiasRecurrentes(visitasReales);
@@ -7850,6 +7897,7 @@ const turnosHoyDetalle = turnosData
       ventasPorDia: pagosPorDia,
       ventasPorSem: metricas.porSemana,
       ventasPorMes: metricas.porMes,
+      ventasPorMesAnio: anioActualResumen.ventasPorMes,
       proximosDias,
       horarios: user.horarios,
       config: {
@@ -7966,7 +8014,7 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
     const duracionDefault = Number(userConfig?.duracion_turno) || 30;
 
     const { data: turnosPeriodo, error: turnosError } = await branchPanel.from(req, "turnos")
-      .select("id,estado,servicio_nombre,nombre,apellido," + camposIngreso + "," + camposCobroConComisiones)
+      .select("id, fecha, hora, estado, servicio_id, servicio_nombre, nombre, apellido, precio_cobrado, " + camposCobroTurno)
       .eq("slug", slug).eq("equipo_id", equipo_id)
       .gte("fecha", desde).lte("fecha", hasta)
       .neq("estado", "cancelado")
@@ -8058,7 +8106,7 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
     const turnos = [];
     for (let pagina = 0; pagina < 50; pagina++) {
       const { data: lote, error: turnosError } = await branchPanel.from(req, "turnos")
-        .select("id,equipo_id,estado," + camposIngreso + "," + camposCobroConComisiones)
+        .select("id, equipo_id, estado, precio_cobrado, " + camposCobroTurno)
         .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
         .neq("estado", "cancelado")
         .order("id", { ascending: true })
@@ -8068,7 +8116,6 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
       if (!lote || lote.length < 1000) break;
     }
 
-    const cobroTurno = await cargarCobroTurno(supabase, slug);
     const acumulado = new Map((equipo || []).map((m) => [m.id, { turnos: 0, facturacion: 0, netoCentavos: 0 }]));
     const sinAsignar = { turnos: 0, facturacion: 0, netoCentavos: 0 };
 
@@ -8878,11 +8925,11 @@ app.post("/api/card-payment/status",limiterBooking,async(req,res)=>{
 
 // A basket has one payment record and several appointments. Prices, staff and
 // availability are resolved again on the server; the client never sets totals.
-async function prepararReservaGrupo(req, { tickets = false } = {}) {
+async function prepararReservaGrupo(req) {
   const slug = cleanSlug(req.body?.slug || "");
   const requested = req.body?.reservas;
-  if (!slug || !Array.isArray(requested) || requested.length < 1 || requested.length > 100)
-    throw promoError("Elegí entre 1 y 100 turnos para reservar.");
+  if (!slug || !Array.isArray(requested) || requested.length < 1 || requested.length > 8)
+    throw promoError("Elegí entre 1 y 8 turnos para reservar.");
   const nombre = String(req.body?.nombre || "").trim();
   const telefono = cleanPhone(String(req.body?.telefono || ""));
   const email = String(req.body?.email || "").trim().toLowerCase();
@@ -8895,7 +8942,6 @@ async function prepararReservaGrupo(req, { tickets = false } = {}) {
   if(user.estado_suscripcion === "suspendido" || (diasRestantes !== null && diasRestantes <= 0))throw promoError("La agenda está pausada.");
   if(await agendaPausadaPorComisiones(slug,user.plan))throw promoError("La agenda está pausada por un saldo pendiente.");
   const items=[];
-  const sedesActivas = await sucursalesApp.sedesActivas(slug, user);
   let baseConfig=null, sellerId=null;
   for(const input of requested) {
     const servicioId=String(input?.servicio_id || "");
@@ -8915,14 +8961,11 @@ async function prepararReservaGrupo(req, { tickets = false } = {}) {
       if(ae)throw ae;
       if(!assignment)throw promoError("Un profesional ya no ofrece el servicio elegido.");
     }
-    const sede = sedeDelDia(empleado, fecha);
-    if (!sedesActivas.has(sede) || (input?.sucursal_id && sede !== input.sucursal_id))
-      throw promoError("Un profesional trabaja en otra sucursal en la fecha elegida.");
     const config=configNegocioParaEquipo(user,empleado);
     const itemSeller=usaCuentaMpPersonal(empleado) ? empleado.id : "negocio";
-    if(!tickets && sellerId !== null && itemSeller !== sellerId)throw promoError("Estos profesionales cobran en cuentas distintas. Reservalos por separado.");
+    if(sellerId !== null && itemSeller !== sellerId)throw promoError("Estos profesionales cobran en cuentas distintas. Reservalos por separado.");
     sellerId=itemSeller;
-    if(!tickets && baseConfig && (config.metodo_pago !== baseConfig.metodo_pago ||
+    if(baseConfig && (config.metodo_pago !== baseConfig.metodo_pago ||
        config.agenda_sin_pagos !== baseConfig.agenda_sin_pagos ||
        config.porcentaje_sena !== baseConfig.porcentaje_sena))
       throw promoError("Estos turnos tienen condiciones de pago distintas. Reservalos por separado.");
@@ -8939,7 +8982,7 @@ async function prepararReservaGrupo(req, { tickets = false } = {}) {
     const price=Math.round(Number(promo?.precio_final ?? service.precio ?? 0)*100)/100;
     if(!Number.isFinite(price) || price<0)throw promoError("El precio de un servicio no es válido.");
     items.push({servicio_id:servicioId,servicio_nombre:promo?.nombre || service.nombre,equipo_id:empleado?.id || null,
-      es_dueno:empleado?.es_dueño === true, sucursal_id:sede === "principal" ? null : sede,
+      es_dueno:empleado?.es_dueño === true,
       equipo_nombre:empleado ? `${empleado.nombre}${empleado.apellido ? " " + empleado.apellido : ""}` : null,
       fecha,hora,duracion:Number(promo?.duracion || service.duracion || config.duracion_turno || 30),
       capacidad:Number(promo?.capacidad || service.capacidad || config.capacidad_por_turno || 1),
@@ -8953,7 +8996,14 @@ async function prepararReservaGrupo(req, { tickets = false } = {}) {
     if(x.fecha===y.fecha && (x.equipo_id===y.equipo_id || (x.es_dueno && !y.equipo_id) || (y.es_dueno && !x.equipo_id)) && minute(x.hora)<minute(y.hora)+y.duracion && minute(y.hora)<minute(x.hora)+x.duracion)
       throw promoError("Dos turnos del carrito se superponen. Elegí otro horario.");
   }
-  if(!tickets && !mediosOfflinePermitidos(user) && !baseConfig?.mp_access_token)
+  const today=promoHoyArgentina();
+  const [byPhone,byEmail]=await Promise.all([
+    supabase.from("turnos").select("id").eq("slug",slug).gte("fecha",today).neq("estado","cancelado").eq("telefono",telefono).limit(1),
+    email ? supabase.from("turnos").select("id").eq("slug",slug).gte("fecha",today).neq("estado","cancelado").eq("email",email).limit(1) : Promise.resolve({data:[]})
+  ]);
+  if(byPhone.error || byEmail.error)throw byPhone.error || byEmail.error;
+  if(byPhone.data?.length || byEmail.data?.length)throw promoError("Ya tenés un turno activo con este negocio.");
+  if(!mediosOfflinePermitidos(user) && !baseConfig?.mp_access_token)
     throw promoError("El negocio debe conectar Mercado Pago para recibir reservas.");
   return {slug,user,items,config:baseConfig,sellerId,nombre,telefono,email,
     apellido:String(req.body?.apellido || "").trim().slice(0,80),total:Math.round(items.reduce((n,i)=>n+i.precio,0)*100)/100};
@@ -8967,9 +9017,9 @@ async function guardarGrupoPendiente(group,monto) {
     equipo_id:first.equipo_id,equipo_nombre:first.equipo_nombre,precio_servicio:group.total,
     metodo_pago:group.config.metodo_pago,monto,estado:"pendiente",reserva_items:group.items,
     consumidor_id:group.consumidorId || null
-  }).select("id,stock_vence_at").single();
+  }).select("id").single();
   if(error)throw error;
-  return data;
+  return data.id;
 }
 
 async function notificarReservaGrupo(slug,ids,paid,amount) {
@@ -8995,42 +9045,14 @@ app.post("/turnos/reservar-grupo",limiterBooking,async(req,res)=>{
     if(!group.config.agenda_sin_pagos && (group.config.metodo_pago === "sena" || group.config.metodo_pago === "total") && group.total>0)
       return res.status(409).json({success:false,error:"Estos turnos requieren un pago para confirmarse."});
     group.consumidorId=await consumidorReserva(req);
-    const {id:pendingId}=await guardarGrupoPendiente(group,0);
+    const pendingId=await guardarGrupoPendiente(group,0);
     const {data,error}=await supabase.rpc("confirmar_reserva_grupo",{p_pending_id:pendingId,p_payment_id:null,p_paid:false});
     if(error)throw error;
     await supabase.from("pagos_pendientes").update({estado:"aprobado"}).eq("id",pendingId);
     notificarReservaGrupo(group.slug,data,false,0).catch(e=>console.error("Aviso de grupo:",e.message));
     invalidateCache(group.slug);
     return res.json({success:true,turno_ids:data,comprobante_url:receiptAccess.url(SUCCESS_URL,{slug:group.slug,turnoId:data[0]})});
-  }catch(e){return res.status(errorStockProductos(e) ? 409 : e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion || errorStockProductos(e) ? e.message : "No se pudo confirmar el grupo de reservas."});}
-});
-
-app.post("/membresias/:slug/canjear-grupo", limiterBooking, async (req, res) => {
-  try {
-    const consumidorId = await consumidorReserva(req);
-    if (!consumidorId) return res.status(401).json({ success: false, error: "Iniciá sesión con tu cuenta de cliente." });
-    const { reservas, nombre, apellido, telefono } = req.body || {};
-    if (!Array.isArray(reservas) || reservas.some(item => !UUID_REGEX.test(item?.periodo_id || "") || item?.promocion_id)) {
-      throw promoError("Elegí un ticket de servicio para cada turno del carrito.");
-    }
-    const customer = await consumerAccounts.findById(consumidorId);
-    const group = await prepararReservaGrupo({ body: { slug: req.params.slug, reservas, nombre, apellido, telefono, email: customer.email } }, { tickets: true });
-    group.consumidorId = consumidorId;
-    group.total = 0;
-    group.items = group.items.map(item => ({ ...item, precio: 0, canje_membresia: true }));
-    const { id: pendingId } = await guardarGrupoPendiente(group, 0);
-    const { data: ids, error } = await supabase.rpc("confirmar_grupo_con_tickets", {
-      p_pending_id: pendingId, p_periodos: reservas.map(item => item.periodo_id),
-    });
-    if (error) throw error;
-    notificarReservaGrupo(group.slug, ids, false, 0).catch(error => console.error("Aviso canje múltiple:", error.code || error.name));
-    invalidateCache(group.slug);
-    res.json({ success: true, comprobante_url: receiptAccess.url(SUCCESS_URL, { slug: group.slug, turnoId: ids[0] }) });
-  } catch (error) {
-    const conflict = error.promoValidacion || error.code === "P0001" || errorStockProductos(error);
-    if (!conflict) console.error("Canje múltiple:", error.code || error.name);
-    res.status(conflict ? 409 : 500).json({ success: false, error: conflict ? error.message : "No se pudieron confirmar los turnos con tickets." });
-  }
+  }catch(e){return res.status(e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion ? e.message : "No se pudo confirmar el grupo de reservas."});}
 });
 
 app.post("/api/create-group-preference",limiterBooking,async(req,res)=>{
@@ -9048,153 +9070,20 @@ app.post("/api/create-group-preference",limiterBooking,async(req,res)=>{
     if(!token)throw promoError("El negocio debe reconectar Mercado Pago.");
     const amount=group.config.metodo_pago === "sena" ? Math.round(group.total*(group.config.porcentaje_sena || 30)/100) : group.total;
     group.consumidorId=await consumidorReserva(req);
-    const {id:pendingId,stock_vence_at}=await guardarGrupoPendiente(group,amount);
+    const pendingId=await guardarGrupoPendiente(group,amount);
     const fee=planCobraComision(group.user.plan,group.user.estado_suscripcion)
       ? calcularComisionTurnits(amount,group.user.plan,group.user.estado_suscripcion) : 0;
     const client=new MercadoPagoConfig({accessToken:token});
     const pref=new Preference(client);
     const body={items:[{title:`${group.items.length} turnos en ${group.user.business_name}`,unit_price:amount,quantity:1,currency_id:"ARS"}],
       payer:{name:group.nombre,...(group.apellido ? {surname:group.apellido} : {}),...(group.email ? {email:group.email} : {}),phone:{number:group.telefono}},
-      external_reference:pendingId,...vencimientoStock(stock_vence_at),metadata:{slug:group.slug},notification_url:`${API_URL}/webhook/mp`,
+      external_reference:pendingId,metadata:{slug:group.slug},notification_url:`${API_URL}/webhook/mp`,
       back_urls:{success:receiptAccess.url(SUCCESS_URL,{slug:group.slug,pendingId}),failure:receiptAccess.url(ERROR_URL,{slug:group.slug,pendingId}),pending:receiptAccess.url(PENDIENTE_URL,{slug:group.slug,pendingId})},auto_return:"approved"};
     if(fee>0)body.marketplace_fee=fee;
     const response=await pref.create({body});
     await supabase.from("pagos_pendientes").update({preference_id:response.id}).eq("id",pendingId);
     return res.json({success:true,payment_url:response.init_point,monto:amount});
-  }catch(e){console.error("Error en pago grupal:",e.message);return res.status(errorStockProductos(e) ? 409 : e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion || errorStockProductos(e) ? e.message : "No se pudo iniciar el pago de los turnos."});}
-});
-
-async function ticketsDisponiblesMembresia(slug, consumidorId) {
-  const now = new Date().toISOString();
-  const { data: periods, error } = await supabase.from("membresia_periodos")
-    .select("id,membresia_id,nombre,servicios,productos,profesional_ids,vence_at")
-    .eq("slug", slug).eq("consumidor_id", consumidorId).eq("estado", "activo")
-    .lte("empieza_at", now).gt("vence_at", now).order("vence_at");
-  if (error) throw error;
-  if (!periods.length) return [];
-  const { data: holds, error: holdsError } = await supabase.from("membresia_canje")
-    .select("periodo_id,servicio_id,usa_servicio,productos").in("periodo_id", periods.map(period => period.id))
-    .is("devuelto_at", null).or(`turno_id.not.is.null,vence_at.gt.${now}`);
-  if (holdsError) throw holdsError;
-  for (const hold of holds) {
-    const plan = periods.find(period => period.id === hold.periodo_id);
-    if (hold.usa_servicio) plan.servicios[hold.servicio_id] = Math.max(0, (plan.servicios[hold.servicio_id] ?? 0) - 1);
-    for (const [id, units] of Object.entries(hold.productos)) {
-      plan.productos[id] = Math.max(0, (plan.productos[id] ?? 0) - units);
-    }
-  }
-  return periods;
-}
-
-registerBookingAccountMenu({
-  app, supabase, auth: browse.auth, cleanSlug, limiterAuth,
-  limiterRead: rateLimit({ windowMs: 60000, max: 45, standardHeaders: true, legacyHeaders: false }),
-  tickets: ticketsDisponiblesMembresia, rescheduleUrl: armarReprogramarUrl, validPhone: validInternationalPhone,
-});
-
-app.get("/membresias/:slug/tickets", async (req, res) => {
-  res.set("Cache-Control", "no-store");
-  try {
-    const id = await consumidorReserva(req);
-    if (!id) return res.status(401).json({ success: false, error: "Iniciá sesión con tu cuenta de cliente." });
-    return res.json({ success: true, planes: await ticketsDisponiblesMembresia(cleanSlug(req.params.slug), id) });
-  } catch (error) {
-    return res.status(error.status || 500).json({ success: false, error: "No pudimos consultar tus tickets." });
-  }
-});
-
-app.post("/membresias/:slug/canjear", limiterBooking, async (req, res) => {
-  let pendingId;
-  let paymentOpened = false;
-  try {
-    const consumidorId = await consumidorReserva(req);
-    if (!consumidorId) return res.status(401).json({ success: false, error: "Iniciá sesión con tu cuenta de cliente." });
-    const slug = cleanSlug(req.params.slug);
-    const { periodo_id, servicio_id, equipo_id, fecha, hora, extra_ids, extra_cantidades, tickets_servicio, tickets_productos } = req.body || {};
-    if (!UUID_REGEX.test(periodo_id || "") || typeof tickets_servicio !== "boolean" ||
-        !tickets_productos || typeof tickets_productos !== "object" || Array.isArray(tickets_productos) ||
-        (!tickets_servicio && !Object.keys(tickets_productos).length)) throw promoError("Elegí al menos un ticket para canjear.");
-    const customer = await consumerAccounts.findById(consumidorId);
-    const group = await prepararReservaGrupo({ body: {
-      slug, nombre: req.body.nombre, apellido: req.body.apellido, telefono: req.body.telefono,
-      email: customer.email, reservas: [{ servicio_id, equipo_id, fecha, hora, sucursal_id: req.body.sucursal_id }],
-    } });
-    group.consumidorId = consumidorId;
-    const item = group.items[0];
-    const { extras } = await resolverExtras(slug, item.servicio_id, extra_ids, extra_cantidades, item.equipo_id);
-    const redeemed = Object.entries(tickets_productos);
-    if (redeemed.some(([id, units]) =>
-      !Number.isInteger(units) || units < 1 || units > (extras.find(extra => extra.id === id)?.cantidad ?? 0)
-    ) || (Array.isArray(extra_ids) && new Set(extra_ids).size !== extras.length)) throw promoError("Revisá los productos elegidos.");
-    item.extras = extras.map(extra => {
-      const tickets = tickets_productos[extra.id] ?? 0;
-      return { ...extra, tickets, precio: Math.round(extra.precio_unitario * (extra.cantidad - tickets) * 100) / 100 };
-    });
-    item.monto_extras = item.extras.reduce((sum, extra) => sum + extra.precio, 0);
-    item.precio = Math.round(((tickets_servicio ? 0 : item.precio) + item.monto_extras) * 100) / 100;
-    item.canje_membresia = true;
-    group.total = item.precio;
-    let ctx;
-    if (group.total > 0) {
-      ctx = group.sellerId === "negocio" ? { user: group.user, member: null } : await quoteGatewayContext(slug, group.sellerId);
-      try { await quoteGatewayToken(ctx); }
-      catch { throw promoError("El negocio debe conectar Mercado Pago para cobrar el saldo."); }
-    }
-    // La parte cubierta no integra el cobro ni la base de la comisión.
-    group.config = { ...group.config, metodo_pago: "total" };
-    const cobroPendiente = await guardarGrupoPendiente(group, group.total);
-    pendingId = cobroPendiente.id;
-    const { error } = await supabase.rpc("reservar_tickets_membresia", {
-      p_periodo_id: periodo_id, p_pending_id: pendingId, p_usa_servicio: tickets_servicio, p_productos: tickets_productos,
-    });
-    if (error) {
-      if (error.code === "P0001") throw promoError(error.message);
-      throw error;
-    }
-
-    if (group.total === 0) {
-      const { data: ids, error: bookingError } = await supabase.rpc("confirmar_reserva_grupo", {
-        p_pending_id: pendingId, p_payment_id: null, p_paid: false,
-      });
-      if (bookingError) {
-        if (bookingError.code === "P0001") throw promoError(bookingError.message);
-        throw bookingError;
-      }
-      await supabase.from("pagos_pendientes").update({ estado: "aprobado" }).eq("id", pendingId);
-      notificarReservaGrupo(slug, ids, false, 0).catch(error => console.error("Aviso canje:", error.code || error.name));
-      invalidateCache(slug);
-      return res.json({ success: true, comprobante_url: receiptAccess.url(SUCCESS_URL, { slug, turnoId: ids[0] }) });
-    }
-    const fee = planCobraComision(group.user.plan, group.user.estado_suscripcion)
-      ? calcularComisionTurnits(group.total, group.user.plan, group.user.estado_suscripcion) : 0;
-    const preference = await new Preference(new MercadoPagoConfig({ accessToken: await quoteGatewayToken(ctx) })).create({
-      body: {
-        items: [{ title: `Saldo del turno · ${item.servicio_nombre}`, unit_price: group.total, quantity: 1, currency_id: "ARS" }],
-        payer: { email: group.email, name: group.nombre }, external_reference: pendingId,
-        metadata: { slug, tipo: "canje_membresia" }, notification_url: `${API_URL}/webhook/mp?membresia_reserva=${pendingId}`,
-        back_urls: {
-          success: receiptAccess.url(SUCCESS_URL, { slug, pendingId }),
-          pending: receiptAccess.url(PENDIENTE_URL, { slug, pendingId }),
-          failure: receiptAccess.url(ERROR_URL, { slug, pendingId }),
-        },
-        expires: true, expiration_date_to: new Date(Math.min(Date.now() + 15 * 60_000, cobroPendiente.stock_vence_at ? Date.parse(cobroPendiente.stock_vence_at) : Infinity)).toISOString(), auto_return: "approved",
-        ...(fee > 0 ? { marketplace_fee: fee } : {}),
-      },
-      requestOptions: { idempotencyKey: pendingId },
-    });
-    paymentOpened = true;
-    await supabase.from("pagos_pendientes").update({ preference_id: preference.id }).eq("id", pendingId);
-    return res.json({ success: true, payment_url: preference.init_point, monto: group.total });
-  } catch (error) {
-    if (!paymentOpened && pendingId) {
-      await supabase.from("pagos_pendientes").update({ estado: "rechazado" }).eq("id", pendingId);
-      await supabase.from("membresia_canje").update({ devuelto_at: new Date().toISOString() }).eq("pago_pendiente_id", pendingId).is("turno_id", null);
-    }
-    if (!error.promoValidacion && !error.status) console.error("Canje de membresía:", error.code || error.name);
-    return res.status(error.status || (error.promoValidacion || errorStockProductos(error) ? 409 : 500)).json({
-      success: false, error: error.promoValidacion || errorStockProductos(error) ? error.message : "No pudimos confirmar el canje. Revisá tus tickets.",
-    });
-  }
+  }catch(e){console.error("Error en pago grupal:",e.message);return res.status(e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion ? e.message : "No se pudo iniciar el pago de los turnos."});}
 });
 
 app.post("/api/create-preference", limiterBooking, async (req, res) => {
@@ -10453,11 +10342,6 @@ app.post("/webhook/mp", async (req, res) => {
       }
 
       if(Array.isArray(meta.reserva_items)) {
-        const claim = meta.reserva_items[0]?.canje_membresia === true;
-        if (claim && (!leidoConTokenVendedor || finalPayData.currency_id !== "ARS" ||
-          finalPayData.metadata?.tipo !== "canje_membresia" || finalPayData.external_reference !== pendiente.id)) {
-          return res.sendStatus(503);
-        }
         if(["refunded","charged_back"].includes(finalPayData.status)) {
           await supabase.from("turnos").update({pago_estado:finalPayData.status === "refunded" ? "reembolsado" : "contracargo"}).eq("grupo_reserva_id",pendiente.id);
           return res.sendStatus(200);
@@ -10470,24 +10354,6 @@ app.post("/webhook/mp", async (req, res) => {
             p_pending_id:pendiente.id,p_payment_id:String(paymentId),p_paid:true
           });
           if(groupError){
-            if (!claim && errorStockProductos(groupError)) {
-              try { return res.sendStatus(leidoConTokenVendedor && await devolverPagoSinStock(tokenVendedor,paymentId,pendiente.id) ? 200 : 503); }
-              catch (error) { console.error("Devolución por stock:",error.message);return res.sendStatus(503); }
-            }
-            if (claim && (groupError.code === "P0001" || errorStockProductos(groupError))) {
-              const refund = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`, {
-                method: "POST", headers: {
-                  Authorization: `Bearer ${tokenVendedor}`, "Content-Type": "application/json",
-                  "X-Idempotency-Key": `refund-membership-${pendiente.id}-${paymentId}`,
-                }, body: "{}", signal: AbortSignal.timeout(20000),
-              }).catch(() => null);
-              if (!refund?.ok) return res.sendStatus(503);
-              await supabase.from("membresia_canje").update({ devuelto_at: new Date().toISOString() })
-                .eq("pago_pendiente_id", pendiente.id).is("turno_id", null);
-              await supabase.from("pagos_pendientes").update({ estado: "rechazado", payment_id: String(paymentId) }).eq("id", pendiente.id);
-              return res.sendStatus(200);
-            }
-            if (claim) return res.sendStatus(503);
             console.error("Pago grupal aprobado sin turnos:",pendiente.id,groupError.message);
             enviarMailConflictoTurno({adminEmail:userNegocio?.email,nombreCliente:meta.nombre,fechaHora:"varios turnos",slug,payment_id:paymentId,monto:meta.monto});
             crearNotificacion({slug,tipo:"sistema",titulo:"Pago grupal requiere atención",mensaje:`El pago ${paymentId} se aprobó pero un horario del carrito ya no estaba disponible. Revisá el cobro y contactá al cliente.`,data:{payment_id:paymentId,seccion:"agenda"}});
@@ -10502,9 +10368,7 @@ app.post("/webhook/mp", async (req, res) => {
         return res.sendStatus(200);
       }
 
-      try {
-        await procesarPagoConfirmado({
-  stock_pago_id: pendiente?.id || null,
+      await procesarPagoConfirmado({
   consumidor_id: pendiente?.consumidor_id || null,
   browse_turno_id: pendiente?.browse_turno_id || null,
   estado_original: finalPayData.status,
