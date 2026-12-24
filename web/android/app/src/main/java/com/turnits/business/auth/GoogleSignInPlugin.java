@@ -16,7 +16,6 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
 
 import java.util.concurrent.Executor;
 
@@ -59,14 +58,10 @@ public final class GoogleSignInPlugin extends Plugin {
                         call.reject("Google no devolvió una credencial válida.");
                         return;
                     }
-                    try {
-                        GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(((CustomCredential) credential).getData());
-                        JSObject response = new JSObject();
-                        response.put("credential", google.getIdToken());
-                        call.resolve(response);
-                    } catch (GoogleIdTokenParsingException error) {
-                        call.reject("No pudimos leer la credencial de Google.", error);
-                    }
+                    GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(((CustomCredential) credential).getData());
+                    JSObject response = new JSObject();
+                    response.put("credential", google.getIdToken());
+                    call.resolve(response);
                 }
 
                 @Override
