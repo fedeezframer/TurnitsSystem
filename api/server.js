@@ -2127,14 +2127,15 @@ const appleRoute = "/auth/ios/apple";
 function appleRequest(req, res, next) {
   res.setHeader("Cache-Control", "no-store");
   const origin = req.headers.origin;
-  const web = req.path.startsWith("/auth/apple");
+  const androidWeb = req.path.startsWith("/auth/android/apple");
+  const web = req.path.startsWith("/auth/apple") || androidWeb;
   const origins = (process.env.APPLE_WEB_ORIGINS || "https://turnits.com,https://www.turnits.com").split(",").map(v => v.trim());
-  if ((web ? !origin || !origins.includes(origin) || !origin.startsWith("https://") : origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
+  if ((androidWeb ? origin !== "capacitor://localhost" : web ? !origin || !origins.includes(origin) || !origin.startsWith("https://") : origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
     return res.status(403).json({ success: false, error: "Origen no autorizado." });
   }
   if (web) {
     req.appleAudience = process.env.APPLE_WEB_CLIENT_ID;
-    req.appleRedirect = origin + "/login";
+    req.appleRedirect = androidWeb ? "https://turnits.com/login" : origin + "/login";
     if (!req.appleAudience) return res.status(503).json({ success:false, error:"Apple todavía no está disponible en la web." });
   }
   if (!appleSignInConfigured()) {
@@ -2143,7 +2144,7 @@ function appleRequest(req, res, next) {
   return next();
 }
 
-app.post([appleRoute + "/challenge", "/auth/apple/challenge"], limiterAuth, appleRequest, (req, res) => {
+app.post([appleRoute + "/challenge", "/auth/apple/challenge", "/auth/android/apple/challenge"], limiterAuth, appleRequest, (req, res) => {
   const now = Date.now();
   for (const [nonce, item] of appleChallenges) if (item.expiry <= now) appleChallenges.delete(nonce);
   if (appleChallenges.size >= 2000) return res.status(503).json({ success: false, error: "Probá de nuevo en un momento." });
@@ -2163,7 +2164,7 @@ async function appleIdentity(req) {
   catch { return null; }
 }
 
-app.post([appleRoute, "/auth/apple"], limiterAuth, appleRequest, async (req, res) => {
+app.post([appleRoute, "/auth/apple", "/auth/android/apple"], limiterAuth, appleRequest, async (req, res) => {
   try {
     const subject = await appleIdentity(req);
     if (!subject) return res.status(401).json({ success: false, error: "Volvé a iniciar sesión con Apple." });
@@ -2197,7 +2198,7 @@ app.post([appleRoute, "/auth/apple"], limiterAuth, appleRequest, async (req, res
   }
 });
 
-app.post([appleRoute + "/link", "/auth/apple/link"], limiterAuth, appleRequest, requireAuth, async (req, res) => {
+app.post([appleRoute + "/link", "/auth/apple/link", "/auth/android/apple/link"], limiterAuth, appleRequest, requireAuth, async (req, res) => {
   try {
     const { rol, negocioId, equipoId, slug } = req.auth;
     const usuario_id = rol === "owner" ? negocioId : null;
