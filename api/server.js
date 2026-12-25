@@ -2486,6 +2486,7 @@ app.get("/verify-session", async (req, res) => {
     });
   } catch (e) {
     if (["JsonWebTokenError","TokenExpiredError","NotBeforeError"].includes(e.name)) return res.json({ active: false, reason: "invalid_token" });
+    console.error("[verify-session] verification failed", { name: e?.name || "Error", code: e?.code || null, message: String(e?.message || "unknown").slice(0, 240) });
     res.status(503).json({ error: "No se pudo verificar la sesión en este momento." });
   }
 });
