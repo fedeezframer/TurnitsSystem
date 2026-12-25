@@ -109,7 +109,6 @@ const TURNITS_COMISION_TASA = 0.02;
 //    Suscripción mensual; los accesos otorgados sin vencimiento se conservan.
 const PLANES_VALIDOS = ["gratis", "basico", "premium"];
 const esPlanVip = (plan) => plan === "premium";
-const planTieneFuncionesPremium = (plan) => plan === "basico" || plan === "premium";
 const planCobraComision = plan => !planTieneFuncionesPremium(plan);
 // Meta del logro "Facturaste $500 USD" (Tus logros, panel > Inicio). Se
 // fija en pesos porque es lo que factura el negocio; ~USD 500 al tipo de
@@ -752,13 +751,6 @@ function ahoraArgentinaEnMinutos() {
 
 function horarioDeReprogramacionVigente(fecha, hora) {
   return fechaHoraArgentinaEnMinutos(fecha, hora) > ahoraArgentinaEnMinutos();
-}
-
-function cumpleAnticipacionReserva(fecha, hora, anticipacionMinutos) {
-  const valor = Number(anticipacionMinutos);
-  return Number.isInteger(valor) && valor >= 1
-    ? Math.min(valor, ANTICIPACION_MINUTOS_MAX)
-    : ANTICIPACION_MINUTOS_DEFAULT;
 }
 
 function cumpleAnticipacionReserva(fecha, hora, anticipacionMinutos) {
@@ -7273,7 +7265,6 @@ app.delete('/admin/equipo/:id/promociones/:promocionId',requireAuth,promocionesA
 }));
 
 // Solo se descuentan las comisiones registradas. Un valor nulo indica que falta el dato.
-const camposCobroTurno = "metodo_pago, pago_estado, monto_pagado, comision_mp, comision_plataforma";
 function cobroTurno(turno) {
   const cobrado = turno.pago_estado === "aprobado" ? Number(turno.monto_pagado || 0) : 0;
   const faltaComisionMp = turno.metodo_pago === "mercadopago" && cobrado > 0 && turno.comision_mp == null;
@@ -10371,7 +10362,8 @@ app.post("/webhook/mp", async (req, res) => {
         return res.sendStatus(200);
       }
 
-      await procesarPagoConfirmado({
+      try {
+        await procesarPagoConfirmado({
   consumidor_id: pendiente?.consumidor_id || null,
   browse_turno_id: pendiente?.browse_turno_id || null,
   estado_original: finalPayData.status,
@@ -10399,8 +10391,8 @@ app.post("/webhook/mp", async (req, res) => {
   extras: meta.extras || [],
   monto_extras: meta.monto_extras || 0,
   comision_mp: comisionMp,
-  comision_plataforma: comisionPlataforma
-});
+          comision_plataforma: comisionPlataforma
+        });
 
       } catch (error) {
         if (!errorStockProductos(error) || estado !== "aprobado") throw error;
