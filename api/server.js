@@ -2004,7 +2004,7 @@ function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto,
   const origins = new Set((env.GOOGLE_ALLOWED_ORIGINS || 'https://turnits.com,https://www.turnits.com').split(',').map(v => v.trim()).filter(Boolean));
   function onlyOrigin(req, res, next) {
     const origin = req.headers.origin;
-    const allowed = isNative(req) ? !origin || origin === 'capacitor://localhost' : origins.has(origin);
+    const allowed = isNative(req) ? !origin || origin === 'capacitor://localhost' || origin === 'https://localhost' : origins.has(origin);
     if (!allowed || !req.is('application/json')) return res.status(403).json({success:false,error:'Origen no autorizado.'});
     res.setHeader('Cache-Control', 'no-store');
     return next();
@@ -2126,7 +2126,7 @@ function appleRequest(req, res, next) {
   const androidWeb = req.path.startsWith("/auth/android/apple");
   const web = req.path.startsWith("/auth/apple") || androidWeb;
   const origins = (process.env.APPLE_WEB_ORIGINS || "https://turnits.com,https://www.turnits.com").split(",").map(v => v.trim());
-  if ((androidWeb ? origin !== "capacitor://localhost" : web ? !origin || !origins.includes(origin) || !origin.startsWith("https://") : origin && origin !== "capacitor://localhost") || !req.is("application/json")) {
+  if ((androidWeb ? !["capacitor://localhost", "https://localhost"].includes(origin) : web ? !origin || !origins.includes(origin) || !origin.startsWith("https://") : origin && !["capacitor://localhost", "https://localhost"].includes(origin)) || !req.is("application/json")) {
     return res.status(403).json({ success: false, error: "Origen no autorizado." });
   }
   if (web) {
