@@ -14,7 +14,9 @@ export function securityHeaders(req, res, next) {
   next();
 }
 export function allowedOrigins(env = process.env) {
-  const origins = new Set(["https://turnits.com", "https://www.turnits.com", "https://turnits-web.onrender.com", "https://localhost"]);
+  // The Capacitor WebView uses this origin for authenticated panel requests
+  // (session verification, Otturn, and the rest of the native app API).
+  const origins = new Set(["https://turnits.com", "https://www.turnits.com", "https://turnits-web.onrender.com", "https://localhost", "capacitor://localhost"]);
   for (const value of [env.WEB_URL, env.PANEL_URL, env.API_URL,
     ...(env.PANEL_ORIGINS || "").split(","), ...(env.PUBLIC_WIDGET_ORIGINS || "").split(",")]) {
     if (!value?.trim()) continue;
