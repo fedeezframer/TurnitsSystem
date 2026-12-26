@@ -7645,8 +7645,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     // de otras. Una sola tanda evita sumar un viaje a la base por cada widget.
     const [
       { data: turnosMes }, { data: serviciosNegocio }, { count: turnosMesAnteriorTotal },
-      { data: turnosPago }, { data: turnosSinPago, error: turnosSinPagoError },
-      { data: todosLosTurnos }, { data: referidosPropios },
+      turnosPago, todosLosTurnos, { data: referidosPropios },
       mesActualResumen, mesAnteriorResumen, semActualResumen, semAnteriorResumen, anioActualResumen, anioAnteriorResumen, mesCompletoResumen,
     ] = await Promise.all([
       branchPanel.from(req, "turnos").select("*")
@@ -7854,7 +7853,7 @@ const turnosHoyDetalle = turnosData
     //    (fecha en horario de Argentina).
     const nuevosRango = (desde, hasta) =>
       primerasFechas.filter(fecha => fecha >= desde && fecha <= hasta).length;
-    const armarTramo = ({ desde, hasta }) => {
+    const armarTramo = ({ desde, hasta }, resumen) => {
       const filas = turnosPago.filter(t => t.fecha >= desde && t.fecha <= hasta);
       const atendidos = visitasReales.filter(t => t.fecha >= desde && t.fecha <= hasta);
       return {
