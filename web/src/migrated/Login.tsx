@@ -76,6 +76,7 @@ function loadGoogleScript(): Promise<void> {
 }
 export { GOOGLE_CLIENT_ID, googleIdentity, loadGoogleScript }
 let nativeGoogleInitialization: Promise<void> | null = null
+let nativeAppleInitialization: Promise<void> | null = null
 const keys = [
     "access_token",
     "auth_token",
@@ -253,6 +254,8 @@ export default function LoginApp(props: Props) {
     const [googleAttempt, setGoogleAttempt] = React.useState(0)
     const [nativeGoogleReady, setNativeGoogleReady] = React.useState(false)
     const [nativeGoogleError, setNativeGoogleError] = React.useState("")
+    const [nativeAppleReady, setNativeAppleReady] = React.useState(false)
+    const [nativeAppleError, setNativeAppleError] = React.useState("")
     const isAndroidNative = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
     React.useEffect(() => {
         if (!isAndroidNative) return
@@ -262,6 +265,11 @@ export default function LoginApp(props: Props) {
                 webClientId: GOOGLE_CLIENT_ID,
                 skipAuthOnlyAuthorizationAfterSignIn: true,
             },
+            apple: {
+                clientId: "com.turnits.business.web",
+                redirectUrl: `${apiUrl.replace(/\/+$/, "")}/auth/android/apple/callback`,
+                useProperTokenExchange: true,
+            },
         })
         nativeGoogleInitialization.then(
             () => active && setNativeGoogleReady(true),
@@ -270,8 +278,16 @@ export default function LoginApp(props: Props) {
                 if (active) setNativeGoogleError(error instanceof Error ? error.message : "No pudimos preparar Google.")
             }
         )
+        nativeAppleInitialization ||= nativeGoogleInitialization
+        nativeAppleInitialization.then(
+            () => active && setNativeAppleReady(true),
+            (error) => {
+                nativeAppleInitialization = null
+                if (active) setNativeAppleError(error instanceof Error ? error.message : "No pudimos preparar Apple.")
+            }
+        )
         return () => { active = false }
-    }, [isAndroidNative])
+    }, [isAndroidNative, apiUrl])
     React.useEffect(() => {
         if (canvas || recover || appConfig.nativeBusinessApp) return
         let active = true
@@ -511,6 +527,67 @@ export default function LoginApp(props: Props) {
         } catch (error) {
             if ((error as { code?: string })?.code !== "USER_CANCELLED")
                 setNativeGoogleError(error instanceof Error ? error.message : "No pudimos conectar con Google.")
+        }
+    }
+    async function authenticateNativeApple() {
+        if (!nativeAppleReady || loading) return
+        setNativeAppleError("")
+        try {
+            const challengeResponse = await fetch(`${apiUrl.replace(/\/+$/, "")}/auth/apple/challenge`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: "{}",
+                cache: "no-store",
+            })
+            const challenge = await challengeResponse.json().catch(() => null)
+            if (!challengeResponse.ok || !challenge?.success || !challenge.nonce)
+                throw new Error(challenge?.error || "No pudimos preparar el acceso con Apple.")
+            const login = await SocialLogin.login({
+                provider: "apple",
+                options: { scopes: ["email", "name"], nonce: challenge.nonce },
+            })
+            const credential = login.provider === "apple" ? login.result.idToken : null
+            if (!credential) throw new Error("Apple no devolvió una credencial válida.")
+            await authenticateApple(credential, challenge.nonce)
+        } catch (error) {
+            if ((error as { code?: string })?.code !== "USER_CANCELLED")
+                setNativeAppleError(error instanceof Error ? error.message : "No pudimos conectar con Apple.")
+        }
+    }
+    async function authenticateApple(credential: string, nonce: string) {
+        if (busy.current) return
+        busy.current = true
+        setLoading(true)
+        setMessage("")
+        setSuccess(false)
+        const controller = new AbortController()
+        request.current = controller
+        const timeout = window.setTimeout(() => controller.abort(), 60000)
+        try {
+            const response = await fetch(`${apiUrl.replace(/\/+$/, "")}/auth/apple`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ credential, nonce, tipo_cuenta: accountType }),
+                signal: controller.signal,
+                cache: "no-store",
+            })
+            const result = await response.json().catch(() => null)
+            if (result?.code === "apple_registration_required") {
+                window.location.assign(registrationHref)
+                return
+            }
+            if (!response.ok || !result?.success)
+                throw new Error(result?.error || "No pudimos iniciar sesión con Apple.")
+            finishLogin(result)
+        } catch (error) {
+            setNativeAppleError(controller.signal.aborted
+                ? "La conexión tardó demasiado. Volvé a intentar."
+                : error instanceof Error ? error.message : "No pudimos conectar con Apple.")
+        } finally {
+            window.clearTimeout(timeout)
+            request.current = null
+            busy.current = false
+            setLoading(false)
         }
     }
     googleCallback.current = (credential, nonce) => {
@@ -860,6 +937,15 @@ export default function LoginApp(props: Props) {
                                 {loading ? "Conectando…" : "Continuar con Google"}
                             </button>
                             {nativeGoogleError && <p className="tt-login-v2-google-status" role="status">{nativeGoogleError}</p>}
+                            <button
+                                className="tt-login-v2-google-host"
+                                type="button"
+                                disabled={!nativeAppleReady || loading}
+                                onClick={() => void authenticateNativeApple()}
+                            >
+                                {loading ? "Conectando…" : "Continuar con Apple"}
+                            </button>
+                            {nativeAppleError && <p className="tt-login-v2-google-status" role="status">{nativeAppleError}</p>}
                         </div>
                     )}
                     {!recover && !appConfig.nativeBusinessApp && (

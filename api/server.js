@@ -1956,6 +1956,176 @@ async function verifyGoogle(credential, audience) {
   return ticket.getPayload();
 }
 registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto, JWT_EXPIRY, isActivo, diasHastaVencer, planTieneFuncionesPremium, verificarPassword, chequearBloqueoLogin, registrarIntentoFallidoLogin, limpiarIntentosLogin, verifyGoogle });
+
+// Apple Sign in for Android uses Apple's form_post callback and returns the
+// exchanged tokens to the app through its registered custom URL scheme.
+const appleChallenges = new Map();
+let appleKeysCache = { expiresAt: 0, keys: [] };
+function appleCallbackUrl(env = process.env) {
+  const base = (env.API_URL || API_URL).replace(/\/+$/, "");
+  return `${base}/auth/android/apple/callback`;
+}
+function appleClientSecret(env = process.env) {
+  const teamId = env.APPLE_SIGN_IN_TEAM_ID || env.APPLE_TEAM_ID;
+  const keyId = env.APPLE_SIGN_IN_KEY_ID || env.APPLE_KEY_ID;
+  const privateKey = env.APPLE_SIGN_IN_PRIVATE_KEY_BASE64
+    ? Buffer.from(env.APPLE_SIGN_IN_PRIVATE_KEY_BASE64, "base64").toString("utf8")
+    : env.APPLE_PRIVATE_KEY;
+  const clientId = env.APPLE_WEB_CLIENT_ID;
+  if (!teamId || !keyId || !clientId || !privateKey) return null;
+  return jwt.sign({}, privateKey.replace(/\\n/g, "\n"), {
+    algorithm: "ES256",
+    keyid: keyId,
+    issuer: teamId,
+    subject: clientId,
+    audience: "https://appleid.apple.com",
+    expiresIn: "5m",
+  });
+}
+async function appleSigningKeys() {
+  if (appleKeysCache.expiresAt > Date.now()) return appleKeysCache.keys;
+  const response = await fetch("https://appleid.apple.com/auth/keys", { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error("apple_keys_unavailable");
+  const body = await response.json();
+  if (!Array.isArray(body.keys)) throw new Error("apple_keys_unavailable");
+  appleKeysCache = { keys: body.keys, expiresAt: Date.now() + 60 * 60 * 1000 };
+  return body.keys;
+}
+async function verifyAppleIdentityToken(token, nonce, env = process.env) {
+  if (typeof token !== "string" || token.length > 16000) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  let header, claims;
+  try {
+    header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch { return null; }
+  if (header.alg !== "RS256" || typeof header.kid !== "string") return null;
+  const keys = await appleSigningKeys();
+  const jwk = keys.find(key => key.kid === header.kid && key.kty === "RSA");
+  if (!jwk) return null;
+  const signingKey = crypto.createPublicKey({ key: jwk, format: "jwk" });
+  const signature = Buffer.from(parts[2], "base64url");
+  const validSignature = crypto.verify("RSA-SHA256", Buffer.from(`${parts[0]}.${parts[1]}`), signingKey, signature);
+  const aud = claims.aud;
+  if (!validSignature || claims.iss !== "https://appleid.apple.com" ||
+      !(aud === env.APPLE_WEB_CLIENT_ID || (Array.isArray(aud) && aud.includes(env.APPLE_WEB_CLIENT_ID))) ||
+      typeof claims.exp !== "number" || claims.exp <= Date.now() / 1000 ||
+      typeof claims.sub !== "string" || !claims.sub || claims.nonce !== nonce) return null;
+  return claims;
+}
+function registerAppleAndroidRoutes({ app, limiterAuth, supabase, jwt, crypto, isActivo, diasHastaVencer, planTieneFuncionesPremium, limpiarIntentosLogin, env = process.env }) {
+  const origins = new Set(["https://localhost", ...(env.GOOGLE_ALLOWED_ORIGINS || "https://turnits.com,https://www.turnits.com").split(",").map(v => v.trim()).filter(Boolean)]);
+  function onlyNativeOrigin(req, res, next) {
+    if (!origins.has(req.headers.origin) || !req.is("application/json")) return res.status(403).json({ success: false, error: "Origen no autorizado." });
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  }
+  app.post("/auth/apple/challenge", limiterAuth, onlyNativeOrigin, (_req, res) => {
+    if (!env.APPLE_WEB_CLIENT_ID) return res.status(503).json({ success: false, error: "El acceso con Apple todavía no está configurado." });
+    for (const [key, expiry] of appleChallenges) if (expiry < Date.now()) appleChallenges.delete(key);
+    if (appleChallenges.size >= 2000) return res.status(503).json({ success: false, error: "Probá de nuevo en un momento." });
+    const nonce = crypto.randomBytes(32).toString("hex");
+    appleChallenges.set(nonce, Date.now() + 5 * 60 * 1000);
+    return res.json({ success: true, nonce });
+  });
+  app.post("/auth/android/apple/callback", express.urlencoded({ extended: false, limit: "16kb" }), limiterAuth, async (req, res) => {
+    const { code, state, error } = req.body || {};
+    if (typeof state !== "string" || state.length > 200) return res.status(400).type("text").send("Solicitud de Apple inválida.");
+    if (error) return res.status(302).set("Location", `turnits://apple-login?state=${encodeURIComponent(state)}&error=${encodeURIComponent(String(error).slice(0, 100))}`).end();
+    if (typeof code !== "string" || code.length > 4096) return res.status(400).type("text").send("Apple no devolvió un código válido.");
+    const clientSecret = appleClientSecret(env);
+    if (!clientSecret) return res.status(503).type("text").send("Falta configurar Sign in with Apple en el servidor.");
+    try {
+      const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: appleCallbackUrl(env), client_id: env.APPLE_WEB_CLIENT_ID, client_secret: clientSecret });
+      const tokenResponse = await fetch("https://appleid.apple.com/auth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString() });
+      const tokens = await tokenResponse.json().catch(() => null);
+      if (!tokenResponse.ok || !tokens?.id_token || !tokens?.access_token) return res.status(401).type("text").send("Apple no pudo validar el acceso. Volvé a intentar.");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      const callback = new URL("turnits://apple-login");
+      callback.searchParams.set("success", "true");
+      callback.searchParams.set("state", state);
+      callback.searchParams.set("access_token", tokens.access_token);
+      callback.searchParams.set("refresh_token", tokens.refresh_token || "");
+      callback.searchParams.set("id_token", tokens.id_token);
+      return res.status(302).set("Location", callback.toString()).end();
+    } catch (callbackError) {
+      console.error("Error en callback de Apple:", callbackError.code || callbackError.name || "unknown");
+      return res.status(502).type("text").send("No pudimos completar el acceso con Apple.");
+    }
+  });
+  app.post("/auth/apple", limiterAuth, onlyNativeOrigin, async (req, res) => {
+    try {
+      if (!env.APPLE_WEB_CLIENT_ID || !env.JWT_SECRET) return res.status(503).json({ success: false, error: "El acceso con Apple todavía no está configurado." });
+      const { credential, nonce, tipo_cuenta, refresh_token } = req.body || {};
+      if (tipo_cuenta && !["usuario", "negocio"].includes(tipo_cuenta)) return res.status(400).json({ success: false, error: "Elegí el tipo de cuenta." });
+      if (tipo_cuenta === "usuario") return res.status(400).json({ success: false, error: "El acceso Apple está disponible para cuentas de negocio." });
+      if (refresh_token !== undefined && (typeof refresh_token !== "string" || refresh_token.length > 4096)) return res.status(400).json({ success: false, error: "La credencial de Apple no es válida." });
+      if (typeof nonce !== "string" || !appleChallenges.has(nonce) || appleChallenges.get(nonce) < Date.now()) return res.status(401).json({ success: false, error: "Volvé a seleccionar tu cuenta de Apple." });
+      let apple;
+      try { apple = await verifyAppleIdentityToken(credential, nonce, env); }
+      catch (verifyError) {
+        if (verifyError.message === "apple_keys_unavailable") return res.status(503).json({ success: false, error: "Apple no está disponible en este momento." });
+        throw verifyError;
+      }
+      if (!apple) return res.status(401).json({ success: false, error: "La credencial de Apple no es válida." });
+      const email = typeof apple.email === "string" ? apple.email.trim().toLowerCase() : "";
+      const bindingQuery = supabase.from("apple_login_accounts").select("apple_sub,slug,usuario_id,equipo_id,refresh_token_encrypted").eq("apple_sub", apple.sub);
+      const { data: bindings, error: bindingError } = await bindingQuery;
+      if (bindingError) throw bindingError;
+      const binding = bindings[0];
+      let user = null, member = null;
+      if (binding) {
+        const table = binding.usuario_id ? "usuarios" : "equipo";
+        const id = binding.usuario_id || binding.equipo_id;
+        const { data, error } = await supabase.from(table).select("*").eq("id", id).maybeSingle();
+        if (error) throw error;
+        if (binding.usuario_id) user = data; else member = data;
+      } else {
+        if (!email || apple.email_verified !== true && apple.email_verified !== "true") return res.status(403).json({ success: false, code: "apple_email_unverified", error: "Apple no confirmó el correo de esta cuenta. Ingresá con tu acceso habitual." });
+        const { data: owner, error: ownerError } = await supabase.from("usuarios").select("*").eq("email", email).maybeSingle();
+        if (ownerError) throw ownerError;
+        if (owner) user = owner;
+        else {
+          const { data: employee, error: employeeError } = await supabase.from("equipo").select("*").eq("login_email", email).eq("es_dueño", false).maybeSingle();
+          if (employeeError) throw employeeError;
+          member = employee;
+        }
+        if (!user && !member) return res.status(404).json({ success: false, code: "apple_registration_required", error: "Completá el registro de tu cuenta para empezar." });
+      }
+      let payload, result;
+      if (user) {
+        const days = user.fecha_vencimiento ? diasHastaVencer(user.fecha_vencimiento) : null;
+        const expired = days !== null && days <= 0;
+        if (!isActivo(user.activo) && !expired) return res.status(403).json({ success: false, error: "Este negocio está desactivado." });
+        payload = { slug: user.slug, negocioId: user.id, rol: "owner" };
+        result = { slug: user.slug, email: user.email, business_name: user.business_name, nombre_persona: user.nombre_persona, apellido: user.apellido || "", plan: user.plan || "gratis", suscripcion: { estado: expired ? "suspendido" : user.estado_suscripcion || "trial", fecha_vencimiento: user.fecha_vencimiento, dias_restantes: days, vencida: expired } };
+        if (expired && user.plan === "basico") result.redirect = "renovar";
+      } else if (member && !member.es_dueño && member.login_activado && isActivo(member.activo)) {
+        const { data: business, error } = await supabase.from("usuarios").select("activo,plan,fecha_vencimiento").eq("slug", member.slug).maybeSingle();
+        if (error) throw error;
+        if (!business || !isActivo(business.activo) || !planTieneFuncionesPremium(business.plan) || (business.fecha_vencimiento && diasHastaVencer(business.fecha_vencimiento) <= 0)) return res.status(403).json({ success: false, error: "El acceso del equipo no está habilitado para este negocio." });
+        payload = { slug: member.slug, equipoId: member.id, rol: "empleado" };
+        result = { slug: member.slug, email: member.login_email, rol: "empleado", equipo_id: member.id, nombre_persona: `${member.nombre}${member.apellido ? " " + member.apellido : ""}` };
+      } else return res.status(403).json({ success: false, error: "El acceso a esta cuenta está desactivado." });
+      if (!appleChallenges.delete(nonce)) return res.status(401).json({ success: false, error: "Volvé a seleccionar tu cuenta de Apple." });
+      if (!binding) {
+        const encryptedRefreshToken = refresh_token && MP_TOKEN_ENC_KEY ? encryptMpSecret(refresh_token) : "";
+        const { error } = await supabase.from("apple_login_accounts").insert({ apple_sub: apple.sub, slug: user?.slug || member?.slug, usuario_id: user?.id || null, equipo_id: member?.id || null, refresh_token_encrypted: encryptedRefreshToken });
+        if (error?.code === "23505") return res.status(409).json({ success: false, error: "Esta cuenta de Apple ya está conectada a otra cuenta. Usá esa cuenta o tu acceso habitual." });
+        if (error) throw error;
+        limpiarIntentosLogin(email);
+      }
+      const token = jwt.sign(payload, env.JWT_SECRET, { expiresIn: JWT_EXPIRY });
+      return res.json({ success: true, ...result, token });
+    } catch (error) {
+      console.error("Error de login Apple:", error.code || error.name || "unknown");
+      return res.status(500).json({ success: false, error: "No pudimos completar el acceso con Apple. Probá de nuevo." });
+    }
+  });
+}
+registerAppleAndroidRoutes({ app, limiterAuth, supabase, jwt, crypto, isActivo, diasHastaVencer, planTieneFuncionesPremium, limpiarIntentosLogin });
 app.post("/login", limiterAuth, async (req, res) => {
   try {
     const rawSlug  = cleanSlug(req.body.slug || "");
