@@ -237,6 +237,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const nearBottom=useRef(true)
  const launcher=useRef<HTMLButtonElement>(null)
  const dragStart=useRef<{x:number;y:number;left:number;top:number;moved:boolean}|null>(null)
+  const dragFrame=useRef<number|null>(null)
+  const pendingPosition=useRef<{left:number;top:number}|null>(null)
  const wasDragged=useRef(false)
  useEffect(()=>{try{const raw=localStorage.getItem("turnits.otturn.launcher.position");if(raw){const saved=JSON.parse(raw);if(Number.isFinite(saved.left)&&Number.isFinite(saved.top))setPosition({left:Math.max(8,Math.min(innerWidth-74,saved.left)),top:Math.max(8,Math.min(innerHeight-74,saved.top))})}}catch{}},[])
  useEffect(()=>{const clamp=()=>setPosition(current=>current?{left:Math.max(8,Math.min(window.innerWidth-74,current.left)),top:Math.max(8,Math.min(window.innerHeight-74,current.top))}:current);window.addEventListener("resize",clamp);return()=>window.removeEventListener("resize",clamp)},[])
@@ -254,11 +256,18 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!start.moved&&Math.hypot(dx,dy)<5)return
   start.moved=true
   const next={left:Math.max(8,Math.min(window.innerWidth-74,start.left+dx)),top:Math.max(8,Math.min(window.innerHeight-74,start.top+dy))}
-  setPosition(next)
+    pendingPosition.current=next
+    if(dragFrame.current===null)dragFrame.current=requestAnimationFrame(()=>{
+     const position=pendingPosition.current,button=launcher.current
+     if(position&&button){button.style.left=`${position.left}px`;button.style.top=`${position.top}px`;button.style.right="auto";button.style.bottom="auto"}
+     dragFrame.current=null
+    })
  }
  const pointerUp=()=>{
   const start=dragStart.current;if(!start)return
-  if(start.moved){wasDragged.current=true;const rect=launcher.current?.getBoundingClientRect();if(rect){const next={left:rect.left,top:rect.top};try{localStorage.setItem("turnits.otturn.launcher.position",JSON.stringify(next))}catch{}}}
+    if(dragFrame.current!==null){cancelAnimationFrame(dragFrame.current);dragFrame.current=null}
+    if(start.moved){wasDragged.current=true;const rect=launcher.current?.getBoundingClientRect(),next=pendingPosition.current??(rect?{left:rect.left,top:rect.top}:null);if(next){setPosition(next);try{localStorage.setItem("turnits.otturn.launcher.position",JSON.stringify(next))}catch{}}}
+    pendingPosition.current=null
   dragStart.current=null
  }
  useEffect(()=>{if(!open)return
