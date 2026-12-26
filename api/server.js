@@ -7660,7 +7660,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         .not("estado", "in", "(cancelado,pendiente)"),
       cargarTurnosIngresos(),
       leerPaginas(() => branchPanel.from(req, "turnos")
-        .select("id,consumidor_id,telefono,email,estado," + camposIngreso + "," + camposCobroTurno)
+        .select("id,consumidor_id,telefono,email,estado,fecha_pago," + camposIngreso + "," + camposCobroTurno)
         .eq("slug", slug).neq("estado", "cancelado").lte("fecha", hoyISO)),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
@@ -7734,6 +7734,27 @@ const turnosHoyDetalle = turnosData
         tipo_cobro:     t.tipo_cobro || null,
     }));
 
+    // El resumen del panel usa los cobros aprobados y los movimientos
+    // manuales registrados en ajuste_cobro. Mantener la fuente en los
+    // turnos históricos también conserva el total acumulado de ventas.
+    const movimientos = (todosLosTurnos || []).flatMap((turno) => {
+      const pagos = [];
+      const ajuste = turno.ajuste_cobro;
+      if (turno.pago_estado === "aprobado" && Number(turno.monto_pagado) > 0 && turno.fecha_pago) {
+        const importe = ajuste?.corrige_sena
+          ? (ajuste.base_centavos ?? ajuste.centavos)
+          : Math.round(Number(turno.monto_pagado) * 100);
+        if (Number.isFinite(importe) && importe > 0) {
+          pagos.push({ momento: turno.fecha_pago, centavos: importe });
+        }
+      }
+      for (const pago of ajuste?.pagos || []) {
+        if (pago.fecha && Number.isFinite(pago.centavos)) {
+          pagos.push({ momento: pago.fecha, centavos: pago.centavos });
+        }
+      }
+      return pagos;
+    });
     const metricas = agruparPagos(movimientos);
     const mesKey    = `${anioActual}-${String(mesActual).padStart(2, "0")}`;
     const pagosHoy  = metricas.porDia[hoyISO] || { volumen: 0, cantidad: 0, aprobado: 0, pendiente: 0, rechazado: 0 };
