@@ -240,6 +240,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const dragFrame=useRef<number|null>(null)
   const pendingPosition=useRef<{left:number;top:number}|null>(null)
  const wasDragged=useRef(false)
+ useEffect(()=>{
+  const preventPageScroll=(event:TouchEvent)=>{if(dragStart.current)event.preventDefault()}
+  document.addEventListener("touchmove",preventPageScroll,{passive:false})
+  return()=>{document.removeEventListener("touchmove",preventPageScroll);document.body.classList.remove("otturn-launcher-dragging")}
+ },[])
  useEffect(()=>{try{const raw=localStorage.getItem("turnits.otturn.launcher.position");if(raw){const saved=JSON.parse(raw);if(Number.isFinite(saved.left)&&Number.isFinite(saved.top))setPosition({left:Math.max(8,Math.min(innerWidth-74,saved.left)),top:Math.max(8,Math.min(innerHeight-74,saved.top))})}}catch{}},[])
  useEffect(()=>{const clamp=()=>setPosition(current=>current?{left:Math.max(8,Math.min(window.innerWidth-74,current.left)),top:Math.max(8,Math.min(window.innerHeight-74,current.top))}:current);window.addEventListener("resize",clamp);return()=>window.removeEventListener("resize",clamp)},[])
  const openChat=()=>{setClosing(false);setMounted(true);setOpen(true)}
@@ -248,6 +253,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(open)return
   const rect=event.currentTarget.getBoundingClientRect()
   dragStart.current={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top,moved:false}
+  document.body.classList.add("otturn-launcher-dragging")
   event.currentTarget.setPointerCapture(event.pointerId)
  }
  const pointerMove=(event:React.PointerEvent<HTMLButtonElement>)=>{
@@ -269,6 +275,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     if(start.moved){wasDragged.current=true;const rect=launcher.current?.getBoundingClientRect(),next=pendingPosition.current??(rect?{left:rect.left,top:rect.top}:null);if(next){setPosition(next);try{localStorage.setItem("turnits.otturn.launcher.position",JSON.stringify(next))}catch{}}}
     pendingPosition.current=null
   dragStart.current=null
+  document.body.classList.remove("otturn-launcher-dragging")
  }
  useEffect(()=>{if(!open)return
   const previous=document.body.style.overflow
