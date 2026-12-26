@@ -4,6 +4,8 @@ import * as React from "react"
 import { Link } from "react-router"
 import { safeMessagesReturn } from "../shared/consultation-session.js"
 import { planRecoveryPath } from "../shared/session-startup"
+import { Capacitor } from "@capacitor/core"
+import { SocialLogin } from "@capgo/capacitor-social-login"
 
 
 type Props = {
@@ -73,6 +75,7 @@ function loadGoogleScript(): Promise<void> {
     return googleScriptPromise
 }
 export { GOOGLE_CLIENT_ID, googleIdentity, loadGoogleScript }
+let nativeGoogleInitialization: Promise<void> | null = null
 const keys = [
     "access_token",
     "auth_token",
@@ -248,6 +251,27 @@ export default function LoginApp(props: Props) {
     const [googleReady, setGoogleReady] = React.useState(false)
     const [googleError, setGoogleError] = React.useState("")
     const [googleAttempt, setGoogleAttempt] = React.useState(0)
+    const [nativeGoogleReady, setNativeGoogleReady] = React.useState(false)
+    const [nativeGoogleError, setNativeGoogleError] = React.useState("")
+    const isAndroidNative = appConfig.nativeBusinessApp && Capacitor.getPlatform() === "android"
+    React.useEffect(() => {
+        if (!isAndroidNative) return
+        let active = true
+        nativeGoogleInitialization ||= SocialLogin.initialize({
+            google: {
+                webClientId: GOOGLE_CLIENT_ID,
+                skipAuthOnlyAuthorizationAfterSignIn: true,
+            },
+        })
+        nativeGoogleInitialization.then(
+            () => active && setNativeGoogleReady(true),
+            (error) => {
+                nativeGoogleInitialization = null
+                if (active) setNativeGoogleError(error instanceof Error ? error.message : "No pudimos preparar Google.")
+            }
+        )
+        return () => { active = false }
+    }, [isAndroidNative])
     React.useEffect(() => {
         if (canvas || recover || appConfig.nativeBusinessApp) return
         let active = true
@@ -460,6 +484,33 @@ export default function LoginApp(props: Props) {
             request.current = null
             busy.current = false
             setLoading(false)
+        }
+    }
+    async function authenticateNativeGoogle() {
+        if (!nativeGoogleReady || loading) return
+        setNativeGoogleError("")
+        try {
+            const challengeResponse = await fetch(`${apiUrl.replace(/\/+$/, "")}/auth/google/challenge`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: "{}",
+                cache: "no-store",
+            })
+            const challenge = await challengeResponse.json().catch(() => null)
+            if (!challengeResponse.ok || !challenge?.success || !challenge.nonce)
+                throw new Error(challenge?.error || "No pudimos preparar el acceso con Google.")
+            const login = await SocialLogin.login({
+                provider: "google",
+                options: { nonce: challenge.nonce },
+            })
+            const credential = login.provider === "google" && login.result.responseType === "online"
+                ? login.result.idToken
+                : null
+            if (!credential) throw new Error("Google no devolvió una credencial válida.")
+            await authenticateGoogle(credential, challenge.nonce)
+        } catch (error) {
+            if ((error as { code?: string })?.code !== "USER_CANCELLED")
+                setNativeGoogleError(error instanceof Error ? error.message : "No pudimos conectar con Google.")
         }
     }
     googleCallback.current = (credential, nonce) => {
@@ -797,6 +848,20 @@ export default function LoginApp(props: Props) {
                             </a>
                         ) : null}
                     </div>
+                    {!recover && isAndroidNative && (
+                        <div className="tt-login-v2-google-area">
+                            <div className="tt-login-v2-google-divider"><span>o</span></div>
+                            <button
+                                className="tt-login-v2-google-host"
+                                type="button"
+                                disabled={!nativeGoogleReady || loading}
+                                onClick={() => void authenticateNativeGoogle()}
+                            >
+                                {loading ? "Conectando…" : "Continuar con Google"}
+                            </button>
+                            {nativeGoogleError && <p className="tt-login-v2-google-status" role="status">{nativeGoogleError}</p>}
+                        </div>
+                    )}
                     {!recover && !appConfig.nativeBusinessApp && (
                         <div className="tt-login-v2-google-area">
                             <>

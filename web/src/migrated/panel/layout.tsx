@@ -29,6 +29,7 @@ import { CopyTurnosButton } from "./inicio"
 import { PerfilNegocio } from "./profile-section"
 import { MisServiciosPanel, ProductosPanel, PromocionesPanel, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, CobrosNegocio, FinanzasPanel, ThemeEditor, EquipoSecciones } from "./section-components"
 import { ChatIcon } from "../../components/ChatChrome"
+import { PanelAssistant } from "./PanelAssistant"
 import "./design-refresh.css"
 import "./panel-controls.css"
 
@@ -653,6 +654,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
             </AnimatePresence>
 
             {!appConfig.nativeBusinessApp && <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /></OwnerOnly>}
+            {(appConfig.nativeBusinessApp || import.meta.env.VITE_OTTURN_ENABLED === "true") && !branchAdmin && <PanelAssistant baseUrl={baseUrl} />}
             {/* Botón flotante de notificaciones + overlay (fuera del menú) */}
             <NotificacionesFlotantes
                 baseUrl={baseUrl}

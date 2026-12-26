@@ -1846,7 +1846,10 @@ app.post("/turnos/check-cliente", limiterBooking, async (req, res) => {
 // Acceso Google integrado en el servidor principal.
 function registerGoogleRoutes({ app, limiterAuth, supabase, jwt, bcrypt, crypto, JWT_EXPIRY, isActivo, diasHastaVencer, planTieneFuncionesPremium, verificarPassword, chequearBloqueoLogin, registrarIntentoFallidoLogin, limpiarIntentosLogin, verifyGoogle, env = process.env }) {
   const challenges = new Map();
-  const origins = new Set((env.GOOGLE_ALLOWED_ORIGINS || 'https://turnits.com,https://www.turnits.com').split(',').map(v => v.trim()).filter(Boolean));
+  const origins = new Set([
+    'https://localhost',
+    ...(env.GOOGLE_ALLOWED_ORIGINS || 'https://turnits.com,https://www.turnits.com').split(',').map(v => v.trim()).filter(Boolean),
+  ]);
   function onlyOrigin(req, res, next) {
     if (!origins.has(req.headers.origin) || !req.is('application/json')) return res.status(403).json({success:false,error:'Origen no autorizado.'});
     res.setHeader('Cache-Control', 'no-store');
