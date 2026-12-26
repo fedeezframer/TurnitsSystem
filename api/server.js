@@ -2470,6 +2470,7 @@ app.get("/verify-session", async (req, res) => {
     if (!user || !isActivo(user.activo)) return res.json({ active: false, reason: "not_found" });
 
     const diasRestantes = user.fecha_vencimiento ? diasHastaVencer(user.fecha_vencimiento) : null;
+    const vencida = diasRestantes !== null && diasRestantes <= 0;
     res.json({
       active:         true,
       slug:           user.slug,
