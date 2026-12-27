@@ -933,6 +933,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    const data=await response.json()
    if(!response.ok||!data.success)throw Error(data.error||"No pude crear el turno.")
    say("Turno creado para "+[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")+" · "+draft.date+" · "+draft.time+".")
+   try{sessionStorage.setItem("turnits.otturn.created_turn_id",String(data.turno_id))}catch{}
    window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno_id}}));setDraft({})
   }catch(error){say(error instanceof Error?error.message:"No se pudo crear el turno.")}
   finally{setBusy(false)}
