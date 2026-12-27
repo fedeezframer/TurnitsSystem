@@ -343,7 +343,8 @@ export function wantsNewBooking(value: string) {
     /\b(?:agend(?:a|e)(?:me|le|lo|la)?s?|agendar|reserv(?:a|e)(?:me|le|lo|la)?s?|reservar)\b/.test(text) ||
     /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text) ||
     /\b(?:quiere|quieren|necesita|necesitan|busca|buscan|pide|piden)\b.{0,40}\b(?:un\s+)?turnos?\b/.test(text) ||
-    /^\s*[\p{L}][\p{L}'’-]{0,39}\s+y\s+[\p{L}][\p{L}'’-]{0,39},\s*(?:corte|servicio|turno)\b.*\b(?:\d{1,2}|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/u.test(text)
+    /^\s*[\p{L}][\p{L}'’-]{0,39}\s+y\s+[\p{L}][\p{L}'’-]{0,39},\s*(?:corte|servicio|turno)\b.*\b(?:\d{1,2}|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/u.test(text) ||
+    /^\s*[\p{L}][\p{L}'’-]{0,39}\s+y\s+[\p{L}][\p{L}'’-]{0,39}\s+quieren\b.{0,70}\b(?:corte|servicio|turno)\b.{0,90}\b(?:\d{1,2}|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/u.test(text)
   )
 }
 

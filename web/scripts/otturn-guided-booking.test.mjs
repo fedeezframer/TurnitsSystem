@@ -138,3 +138,14 @@ test("entiende dos clientes al principio aunque no diga agendar",()=>{
  assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-30")
  assert.equal(sequentialBookingForClient("Hugo","Corte de Pelo","2026-12-30","17:00",40),"agendalo a Hugo para Corte de Pelo el 2026-12-30 a las 17:40")
 })
+test("reconoce dos clientes que quieren un servicio con dos horas explícitas",()=>{
+ const q="lauti y yuyo quieren corte de pelo a las 17hs y 18hs para el martes"
+ const services=[{nombre:"Corte de Pelo"}]
+ assert.equal(wantsNewBooking(q),true)
+ assert.deepEqual(bookingClientsFromText(q,services),["lauti","yuyo"])
+ assert.equal(bookingClientFromText(q,services),"lauti")
+ assert.equal(sequentialBookingClientFromText(q),"yuyo")
+ assert.equal(timeFromText(q),"17:00")
+ assert.equal(secondBookingTimeFromText(q),"18:00")
+ assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
+})
