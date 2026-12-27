@@ -219,7 +219,10 @@ function AgendaPanel(props: any) {
                 params.set("estados", "1")
             }
             if (fechaConsulta) params.set("fecha", fechaConsulta)
-            if (turnoInicial) params.set("turno_id", turnoInicial)
+            let turnoPendiente: string | undefined
+            try { turnoPendiente = sessionStorage.getItem("turnits.otturn.created_turn_id") || undefined } catch {}
+            const turnoFoco = turnoPendiente || turnoInicial
+            if (turnoFoco) params.set("turno_id", turnoFoco)
             const res = await fetch(api + "/agenda/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""), {
                 headers: { Authorization: `Bearer ${token}` },
                 cache: "no-store",
@@ -236,6 +239,9 @@ function AgendaPanel(props: any) {
             if (data.success && requestId === agendaRequestId.current) {
                 setToday(data.hoy || AgendaPanel_hoyISO())
                 const diasActualizados = data.dias || []
+                if (turnoPendiente && diasActualizados.some((dia: any) => dia.turnos?.some((turno: any) => turno.id === turnoPendiente))) {
+                    try { if (sessionStorage.getItem("turnits.otturn.created_turn_id") === turnoPendiente) sessionStorage.removeItem("turnits.otturn.created_turn_id") } catch {}
+                }
                 setDias(diasActualizados)
                 setModal((actual: any) => {
                     if (!actual) return actual
