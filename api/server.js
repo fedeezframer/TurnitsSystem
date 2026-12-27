@@ -3135,8 +3135,8 @@ const slotsDisponiblesHandler = async (req, res) => {
       const capacidad = promocionSlots?.capacidad || servicioBase?.capacidad || user.capacidad_por_turno || 1;
       const intervalosDia = obtenerIntervalosDia(configAgenda.horarios, configAgenda.excepciones, fecha);
       if (!intervalosDia) continue;
-      const slotsGenerados = [];
-      intervalosDia.forEach(([ini, fin]) => { for (let cursor = ini; cursor + duracionSolicitada <= fin; cursor += duracionSolicitada) slotsGenerados.push(cursor); });
+      const slotsGenerados = new Set();
+      intervalosDia.forEach(([ini, fin]) => { for (let cursor = ini; cursor + duracionSolicitada <= fin; cursor += duracionSolicitada) slotsGenerados.add(cursor); });
       let queryTurnosDia = supabase.from("turnos").select("hora, estado, servicio_id, duracion_reservada")
         .eq("slug", slug).eq("fecha", fecha).in("estado", ["confirmado", "pendiente"]);
       if (req.turnoReprogramado) queryTurnosDia = queryTurnosDia.neq("id", req.turnoReprogramado.id);
@@ -3148,6 +3148,14 @@ const slotsDisponiblesHandler = async (req, res) => {
         const inicio = toMin(String(t.hora || "").slice(0, 5));
         return { inicio, fin: inicio + (t.duracion_reservada || t.servicio_id && duracionPorServicio[t.servicio_id] || user.duracion_turno || 30) };
       });
+      // Turnos manuales pueden empezar fuera de la grilla online. Agregar
+      // sus finales evita redondear de más y permite liberar el primer minuto
+      // exacto posterior al último turno manual superpuesto.
+      for (const [ini, fin] of intervalosDia) {
+        for (const rango of rangosOcupados) {
+          if (rango.fin >= ini && rango.fin + duracionSolicitada <= fin) slotsGenerados.add(rango.fin);
+        }
+      }
       const anticipacion = Number(configAgenda.anticipacion_minutos) || ANTICIPACION_MINUTOS_DEFAULT;
       for (const slotInicio of slotsGenerados) {
         if (!cumpleAnticipacionReserva(fecha, fromMin(slotInicio), anticipacion)) continue;
