@@ -109,6 +109,12 @@ export function containsName(text: string, name: string) {
   return !!escaped && new RegExp("(^|[^a-z0-9])"+escaped+"(?=$|[^a-z0-9])").test(normalizeOtturn(text))
 }
 
+export function requiresClientIdentityConfirmation(text:string,requestedName:string,client:{nombre:string;apellido?:string}):boolean {
+  const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ")
+  return !!client.apellido && !/\s/.test(requestedName.trim()) && normalizeOtturn(client.nombre)===normalizeOtturn(requestedName) &&
+    normalizeOtturn(fullName)!==normalizeOtturn(requestedName) && !containsName(text,fullName)
+}
+
 export function nameFromReply(value: string): string | undefined {
   const cleaned = value.trim().replace(/[¡!¿?.,]+$/g, "").trim()
     .replace(/^(?:se llama|a nombre de|el nombre es|la nombre es|de|para)\s+/i, "")
@@ -179,12 +185,12 @@ export function sequentialBookingClientFromText(value:string):string|undefined {
 
 export function secondBookingTimeFromText(value:string):string|undefined {
   const text=normalizeOtturn(value)
-  const matches=[...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(hs?|horas?)\b/g)]
+  const matches=[...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(?:(hs?|horas?)\b|de la (manana|tarde|noche)\b)/g)]
   if(matches.length<2)return
   const match=matches[1]
   let hour=Number(match[1])
-  const prefix=text.slice(Math.max(0,(match.index||0)-16),match.index||0)
-  if(/de la (?:tarde|noche)\s*$/.test(prefix)&&hour<12)hour+=12
+  const period=match[4]||text.slice(Math.max(0,(match.index||0)-16),match.index||0).match(/de la (?:tarde|noche)\s*$/)?.[0]
+  if(period&&/tarde|noche/.test(period)&&hour<12)hour+=12
   if(hour>23)return
   return String(hour).padStart(2,"0")+":"+String(Number(match[2]||0)).padStart(2,"0")
 }

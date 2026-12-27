@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, isAtOrAfterTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, bookingClientsFromText, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, sequentialBookingForClient } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, isAtOrAfterTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, requiresClientIdentityConfirmation, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, bookingClientsFromText, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, sequentialBookingForClient } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -841,6 +841,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
        const full=[c.nombre,c.apellido].filter(Boolean).join(" ")
        return containsName(prompt,full) || (!!replyName && (normalize(full)===normalize(replyName) || normalize(c.nombre)===normalize(replyName)))
      })
+     if(matches.length===1&&replyName&&requiresClientIdentityConfirmation(prompt,replyName,matches[0])){
+       next.client=undefined;next.candidates=matches;next.awaitingClient=true;setDraft(next)
+       const fullName=[matches[0].nombre,matches[0].apellido].filter(Boolean).join(" ")
+       setMessages(items=>[...items,{role:"assistant",text:"Encontré a "+fullName+". ¿Es ese cliente?",clientOptions:matches}]);return
+     }
      if(matches.length===1){next.client=matches[0];next.candidates=undefined;next.awaitingClient=false}
      else if(matches.length>1){next.client=undefined;next.candidates=matches;next.awaitingClient=true;setDraft(next);setMessages(items=>[...items,{role:"assistant",text:"Encontré más de un cliente con ese nombre. Elegí uno de la lista o indicá su teléfono:",clientOptions:matches}]);return}
      else if(replyName){

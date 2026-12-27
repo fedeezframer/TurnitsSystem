@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bookingClientFromText, bookingClientsAfterService, bookingClientsFromText, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, isAtOrAfterTime, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { bookingClientFromText, bookingClientsAfterService, bookingClientsFromText, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, isAtOrAfterTime, relativeBookingDirection, relativeBookingTime, requiresClientIdentityConfirmation, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
 import { serviceQueryIntent, shouldAnswerDepositIntent } from "../src/migrated/panel/otturn-service-queries.ts"
 
 test("pedido completo después de elegir agendar", () => {
@@ -148,4 +148,13 @@ test("reconoce dos clientes que quieren un servicio con dos horas explícitas",(
  assert.equal(timeFromText(q),"17:00")
  assert.equal(secondBookingTimeFromText(q),"18:00")
  assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
+})
+test("respeta la segunda hora escrita y confirma un apellido inferido",()=>{
+ const q="joaco y pipo quieren corte de pelo para el martes a las 10 de la mañana y 10:30hs"
+ assert.equal(timeFromText(q),"10:00")
+ assert.equal(secondBookingTimeFromText(q),"10:30")
+ assert.equal(sequentialBookingForClient("Pipo","Corte de Pelo","2026-12-29","10:00",40,"10:30"),"agendalo a Pipo para Corte de Pelo el 2026-12-29 a las 10:30")
+ assert.equal(requiresClientIdentityConfirmation("Joaco quiere corte","Joaco",{nombre:"Joaco",apellido:"Mall"}),true)
+ assert.equal(requiresClientIdentityConfirmation("Joaco Mall quiere corte","Joaco Mall",{nombre:"Joaco",apellido:"Mall"}),false)
+ assert.equal(requiresClientIdentityConfirmation("Joaco quiere corte","Joaco",{nombre:"Joaco"}),false)
 })
