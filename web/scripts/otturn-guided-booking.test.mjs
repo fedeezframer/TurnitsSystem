@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bookingClientFromText, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { bookingClientFromText, sequentialBookingFollowup, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { serviceQueryIntent, shouldAnswerDepositIntent } from "../src/migrated/panel/otturn-service-queries.ts"
 
 test("pedido completo después de elegir agendar", () => {
   const q="para jose un corte de pelo a las 2 de la tarde mañana"
@@ -50,4 +51,18 @@ test("entiende cliente al principio y no toma la mañana como mañana de fecha",
  assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-31")
  assert.equal(timeFromText(q),"08:00")
  assert.deepEqual(paymentFromText(q),{method:"efectivo",kind:"sena",cents:800000})
+})
+test("prioriza una reserva con agendes sobre una consulta de seña",()=>{
+ const q="hola, tengo 2 turnos nuevos, necesito q agendes corte de pelo para Dani a las 7 de la tarde el miercoles y a Marcos el mismo dia para el turno q le sigue, ambos me pagaron la seña"
+ assert.equal(wantsNewBooking(q),true)
+ assert.equal(serviceQueryIntent(q),undefined)
+ assert.equal(shouldAnswerDepositIntent(q,"deposit",false,false),false)
+ assert.equal(bookingClientFromText(q,[{nombre:"Corte de Pelo"}]),"Dani")
+ assert.equal(matchOtturnServices(q,[{nombre:"Corte de Pelo"}])[0].nombre,"Corte de Pelo")
+ assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-30")
+ assert.equal(timeFromText(q),"19:00")
+ assert.equal(paymentFromText(q)?.kind,"sena")
+ const followup=sequentialBookingFollowup(q,"Corte de Pelo","2026-12-30","19:00",40)
+ assert.equal(followup,"agendalo a Marcos para Corte de Pelo el 2026-12-30 a las 19:40, también pagó la seña")
+ assert.equal(bookingClientFromText(followup,[{nombre:"Corte de Pelo"}]),"Marcos")
 })

@@ -139,6 +139,28 @@ export function bookingClientFromText(value:string,services:{nombre:string}[]=[]
   return nameFromReply(name)
 }
 
+export function sequentialBookingClientFromText(value:string):string|undefined {
+  const match=value.match(/\by\s+a\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:el|ese) mismo dia\b)/iu)
+  const name=match?.[1]?.trim()
+  if(!name||!/\b(?:turno|horario)\s+que\s+(?:le\s+)?sigue\b/.test(everydayOtturn(value)))return
+  return nameFromReply(name)
+}
+
+export function sequentialBookingFollowup(value:string,serviceName:string,date:string,time:string,duration:number):string|undefined {
+  const client=sequentialBookingClientFromText(value)
+  return client?sequentialBookingForClient(client,serviceName,date,time,duration):undefined
+}
+
+export function sequentialBookingForClient(client:string,serviceName:string,date:string,time:string,duration:number):string|undefined {
+  if(!client||!Number.isFinite(duration)||duration<=0)return
+  const [hour,minute]=time.split(":").map(Number)
+  if(!Number.isInteger(hour)||!Number.isInteger(minute))return
+  const followingMinutes=hour*60+minute+Math.round(duration)
+  if(followingMinutes>=24*60)return
+  const followingTime=String(Math.floor(followingMinutes/60)).padStart(2,"0")+":"+String(followingMinutes%60).padStart(2,"0")
+  return `agendalo a ${client} para ${serviceName} el ${date} a las ${followingTime}, también pagó la seña`
+}
+
 export function matchOtturnServices<T extends {nombre:string}>(message:string, services:T[]):T[] {
   const ignored = new Set(["de","del","con","para","por","una","uno","un","el","la","los","las","que","quiero","servicio","servicios","corte-y"])
   const words = (s:string) => normalizeOtturn(s).match(/[a-z0-9]+/g)?.filter(w=>w.length>2&&!ignored.has(w)) || []
@@ -254,7 +276,7 @@ export function unclearRequestReply(intent?: string, assistantOffline = false) {
 export function wantsNewBooking(value: string) {
   const text = everydayOtturn(value)
   return !asksForExplanation(text) && !/\bno (?:quiero|necesito|me (?:agendes|reserves)|agendes|reserves)\b/.test(text) && (
-    /\b(?:agend[aá](?:me|le|lo)?|agendar|reserv[aá](?:me|le|lo)?|reservar)\b/.test(text) ||
+    /\b(?:agend(?:a|e)(?:me|le|lo|la)?s?|agendar|reserv(?:a|e)(?:me|le|lo|la)?s?|reservar)\b/.test(text) ||
     /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
   )
 }
