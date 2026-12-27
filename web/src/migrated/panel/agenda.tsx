@@ -213,15 +213,15 @@ function AgendaPanel(props: any) {
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const params = new URLSearchParams()
+            let turnoPendiente: string | undefined
+            try { turnoPendiente = sessionStorage.getItem("turnits.otturn.created_turn_id") || undefined } catch {}
+            const turnoFoco = turnoPendiente || turnoInicial
             if (historial) params.set("historial", "1")
             if (!calendario || fechaConsulta) {
                 params.set("vista", "turnos")
                 params.set("estados", "1")
             }
             if (fechaConsulta && !turnoPendiente) params.set("fecha", fechaConsulta)
-            let turnoPendiente: string | undefined
-            try { turnoPendiente = sessionStorage.getItem("turnits.otturn.created_turn_id") || undefined } catch {}
-            const turnoFoco = turnoPendiente || turnoInicial
             if (turnoFoco) params.set("turno_id", turnoFoco)
             const res = await fetch(api + "/agenda/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""), {
                 headers: { Authorization: `Bearer ${token}` },
