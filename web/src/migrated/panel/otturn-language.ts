@@ -141,8 +141,17 @@ export function bookingClientsAfterService(value:string,services:{nombre:string}
   }
 }
 
+export function bookingClientsFromText(value:string,services:{nombre:string}[]=[]):[string,string]|undefined {
+  const pair=value.match(/(?:^|[,;]\s*)([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})\s+(?:quiere|quieren|necesita|necesitan|pide|piden)\b/iu)
+  if(pair){
+    const first=nameFromReply(pair[1]),second=nameFromReply(pair[2])
+    if(first&&second)return [first,second]
+  }
+  return bookingClientsAfterService(value,services)
+}
+
 export function bookingClientFromText(value:string,services:{nombre:string}[]=[]):string|undefined {
-  const pair=bookingClientsAfterService(value,services)
+  const pair=bookingClientsFromText(value,services)
   if(pair)return pair[0]
   const pattern="([\\p{L}][\\p{L} '\\u2019-]{0,60}?)"
   const stop="(?=\\s+(?:un|una|el|la|a las?|para|y otro|y otra|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\\b|[,.;!?]|$)"
@@ -157,6 +166,8 @@ export function bookingClientFromText(value:string,services:{nombre:string}[]=[]
 }
 
 export function sequentialBookingClientFromText(value:string):string|undefined {
+  const namedPair=value.match(/(?:^|[,;]\s*)([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})\s+(?:quiere|quieren|necesita|necesitan|pide|piden)\b/iu)
+  if(namedPair){const second=nameFromReply(namedPair[2]);if(second)return second}
   const match=value.match(/\by\s+a\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:el|ese) mismo dia\b)/iu)
   const name=match?.[1]?.trim()
   if(name&&/\b(?:turno|horario)\s+que\s+(?:le\s+)?sigue\b/.test(everydayOtturn(value)))return nameFromReply(name)
@@ -328,7 +339,8 @@ export function wantsNewBooking(value: string) {
   const text = everydayOtturn(value)
   return !asksForExplanation(text) && !/\bno (?:quiero|necesito|me (?:agendes|reserves)|agendes|reserves)\b/.test(text) && (
     /\b(?:agend(?:a|e)(?:me|le|lo|la)?s?|agendar|reserv(?:a|e)(?:me|le|lo|la)?s?|reservar)\b/.test(text) ||
-    /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
+    /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text) ||
+    /\b(?:quiere|quieren|necesita|necesitan|busca|buscan|pide|piden)\b.{0,40}\b(?:un\s+)?turnos?\b/.test(text)
   )
 }
 

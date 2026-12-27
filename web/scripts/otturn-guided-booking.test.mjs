@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bookingClientFromText, bookingClientsAfterService, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, isAtOrAfterTime, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { bookingClientFromText, bookingClientsAfterService, bookingClientsFromText, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, isAtOrAfterTime, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
 import { serviceQueryIntent, shouldAnswerDepositIntent } from "../src/migrated/panel/otturn-service-queries.ts"
 
 test("pedido completo después de elegir agendar", () => {
@@ -108,4 +108,16 @@ test("recorta artículos de los dos clientes cuando comparten servicio",()=>{
  assert.equal(bookingClientFromText(q,services),"nico")
  assert.equal(sequentialBookingClientFromText(q),undefined)
  assert.equal(sequentialBookingForClient("chichi","Corte de Pelo","2026-12-29","15:00",40),"agendalo a chichi para Corte de Pelo el 2026-12-29 a las 15:40, también pagó la seña")
+})
+test("entiende dos clientes antes del verbo de reserva",()=>{
+ const q="nico y hugo quieren turno para cortar el pelo el dia 30 para las 6 de la tarde, ambos turnos deben estar seguidos"
+ const services=[{nombre:"Corte de Pelo"}]
+ assert.equal(wantsNewBooking(q),true)
+ assert.deepEqual(bookingClientsFromText(q,services),["nico","hugo"])
+ assert.equal(bookingClientFromText(q,services),"nico")
+ assert.equal(sequentialBookingClientFromText(q),"hugo")
+ assert.equal(matchOtturnServices(q,services)[0].nombre,"Corte de Pelo")
+ assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-30")
+ assert.equal(timeFromText(q),"18:00")
+ assert.equal(sequentialBookingForClient("hugo","Corte de Pelo","2026-12-30","18:00",40),"agendalo a hugo para Corte de Pelo el 2026-12-30 a las 18:40, también pagó la seña")
 })
