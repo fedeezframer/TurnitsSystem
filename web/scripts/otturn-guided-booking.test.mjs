@@ -42,3 +42,12 @@ test("un monto de seña pagada no se interpreta como porcentaje a cambiar",()=>{
  assert.equal(payment?.method,"transferencia")
  assert.equal(bookingClientFromText(q,[{nombre:"Corte de pelo"}]),"Dani")
 })
+test("entiende cliente al principio y no toma la mañana como mañana de fecha",()=>{
+ const q="agendame un turno, Dani quiere corte de pelo para el jueves a las 8 de la mañana, me pagó una seña de 8k en efectivo"
+ assert.equal(wantsNewBooking(q),true)
+ assert.equal(bookingClientFromText(q,[{nombre:"Corte de pelo"}]),"Dani")
+ assert.equal(matchOtturnServices(q,[{nombre:"Corte de pelo"}])[0].nombre,"Corte de pelo")
+ assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-31")
+ assert.equal(timeFromText(q),"08:00")
+ assert.deepEqual(paymentFromText(q),{method:"efectivo",kind:"sena",cents:800000})
+})

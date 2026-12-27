@@ -28,7 +28,7 @@ function todayInArgentina(now: Date) {
   return new Date(Date.UTC(part("year"), part("month")-1, part("day")))
 }
 export function dateFromText(value: string, now = new Date()): string | undefined {
-  const text = everydayOtturn(value), today = todayInArgentina(now)
+  const text = everydayOtturn(value).replace(/\bde la manana\b/g,""), today = todayInArgentina(now)
   const result = new Date(today)
   const relative=text.match(/\b(?:dentro de|en)\s+(un|uno|dos|tres|cuatro|cinco|\d{1,2})\s+dias?\b/)
   if(relative){
@@ -129,8 +129,9 @@ export function isBookingConfirmation(value:string):boolean {
 export function bookingClientFromText(value:string,services:{nombre:string}[]=[]):string|undefined {
   const pattern="([\\p{L}][\\p{L} '\\u2019-]{0,60}?)"
   const stop="(?=\\s+(?:un|una|el|la|a las?|para|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\\b|[,.;!?]|$)"
+  const subject=value.match(new RegExp("(?:^|[,;]\\s*)"+pattern+"\\s+(?:quiere|necesita|pide|pidio|solicita|solicito)\\b","iu"))
   const explicit=value.match(new RegExp("\\bagend(?:a(?:lo|la|me)?|ar|alo|ala)\\s+a\\s+"+pattern+"(?=\\s+para\\b)","iu"))
-  const match=explicit||value.match(new RegExp("\\b(?:a nombre de|para)\\s+"+pattern+stop,"iu"))
+  const match=subject||explicit||value.match(new RegExp("\\b(?:a nombre de|para)\\s+"+pattern+stop,"iu"))
   if(!match)return
   const name=match[1].trim()
   if(/^(?:hoy|ma[ñn]ana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|las?\b)/iu.test(name))return
