@@ -2715,8 +2715,8 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
       const capacidad = promocionSlots?.capacidad || servicioBase?.capacidad || user.capacidad_por_turno || 1;
       const intervalosDia = obtenerIntervalosDia(configAgenda.horarios, configAgenda.excepciones, fecha);
       if (!intervalosDia) continue;
-      const slotsGenerados = [];
-      intervalosDia.forEach(([ini, fin]) => { for (let cursor = ini; cursor + duracionSolicitada <= fin; cursor += duracionSolicitada) slotsGenerados.push(cursor); });
+      const slotsGenerados = new Set();
+      intervalosDia.forEach(([ini, fin]) => { for (let cursor = ini; cursor + duracionSolicitada <= fin; cursor += duracionSolicitada) slotsGenerados.add(cursor); });
       let queryTurnosDia = supabase.from("turnos").select("hora, estado, servicio_id, duracion_reservada")
         .eq("slug", slug).eq("fecha", fecha).in("estado", ["confirmado", "pendiente"]);
       if (miembro?.es_dueño) queryTurnosDia = queryTurnosDia.or(`equipo_id.eq.${miembro.id},equipo_id.is.null`);
@@ -2727,6 +2727,14 @@ app.get("/slots-disponibles/:slug", async (req, res) => {
         const inicio = toMin(String(t.hora || "").slice(0, 5));
         return { inicio, fin: inicio + (t.duracion_reservada || t.servicio_id && duracionPorServicio[t.servicio_id] || user.duracion_turno || 30) };
       });
+      // Turnos manuales pueden empezar fuera de la grilla online. Agregar
+      // sus finales evita redondear de más: 17:00 y 17:20, ambos de 40 min,
+      // liberan exactamente las 18:00.
+      for (const [ini, fin] of intervalosDia) {
+        for (const rango of rangosOcupados) {
+          if (rango.fin >= ini && rango.fin + duracionSolicitada <= fin) slotsGenerados.add(rango.fin);
+        }
+      }
       const anticipacion = Number(configAgenda.anticipacion_minutos) || ANTICIPACION_MINUTOS_DEFAULT;
       for (const slotInicio of slotsGenerados) {
         if (!cumpleAnticipacionReserva(fecha, fromMin(slotInicio), anticipacion)) continue;
@@ -3892,7 +3900,7 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
 
     const emailClean = email?.trim().toLowerCase();
 
-    let capacidad      = user.capacidad_por_turno || 1;
+
     let servicioNombre = null;
     let precioCobrado  = 0;
     if (servicio_id) {
@@ -4361,7 +4369,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 // ══════════════════════════════════════════════════════════════
 // TURNOS — CARGA MANUAL (turnos acordados por fuera de la app)
 // POST /admin/turnos/manual
-// Body: { slug, nombre, fecha, hora, servicio_id?, forzar? }
+// Body: { slug, nombre, fecha, hora, servicio_id? }
 //
 // Es para que el negocio anote en su agenda un turno que cerró por
 // WhatsApp, en persona, por teléfono, etc. Solo lleva nombre, día,
@@ -4372,13 +4380,12 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 // Ocupa el horario como cualquier turno confirmado, así que el link
 // público deja de ofrecer ese slot.
 //
-// Si el horario ya está lleno responde 409 { conflicto: true }; el
-// panel le pregunta al dueño y, si confirma, reenvía con forzar:true
-// (el dueño puede querer sobreagendar a propósito).
+// Los turnos manuales pueden solaparse. La disponibilidad pública calcula
+// cada intervalo ocupado y mantiene bloqueados esos horarios para clientes.
 // ══════════════════════════════════════════════════════════════
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
-    const { nombre, fecha, hora, servicio_id, forzar } = req.body || {};
+    const { nombre, fecha, hora, servicio_id } = req.body || {};
     let { equipo_id } = req.body || {};
     const slugClean = cleanSlug(req.body?.slug || req.auth?.slug || "");
     if (!slugClean) return res.status(400).json({ success: false, error: "Falta el negocio." });
@@ -4437,7 +4444,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     let servicioNombre = null;
     let precio         = 0;
     let duracion       = user.duracion_turno      || 30;
-    let capacidad      = user.capacidad_por_turno || 1;
+
     if (servicio_id) {
       const { data: srvBase, error: srvError } = await branchPanel.from(req, "servicios")
         .select("nombre, precio, duracion, capacidad").eq("id", servicio_id).eq("slug", slugClean).maybeSingle();
@@ -4454,7 +4461,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       servicioNombre = srv.nombre;
       precio         = Number(srv.precio || 0);
       duracion       = srv.duracion  || duracion;
-      capacidad      = srv.capacidad || capacidad;
+
     }
 
     const medioCobro = req.body?.medio_cobro === undefined ? "efectivo" : String(req.body.medio_cobro);
@@ -4487,32 +4494,6 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
           error: validacionComision.codigo === "comision_vencida"
             ? "Tenés un saldo de Turnits vencido y no podés agendar turnos. Pagalo desde Comisiones y deudas."
             : "Alcanzaste el límite de saldo de Turnits y no podés agendar turnos. Pagá lo acumulado desde Comisiones y deudas.",
-        });
-      }
-    }
-
-    // Chequeo de solapamiento (misma lógica que /slots-disponibles).
-    if (forzar !== true) {
-      const toMin = (t) => { const [h, m] = String(t).slice(0, 5).split(":").map(Number); return h * 60 + m; };
-      let queryTurnosDia = branchPanel.from(req, "turnos").select("hora, servicio_id")
-          .eq("slug", slugClean).eq("fecha", fecha).in("estado", ["confirmado", "pendiente"]);
-      if (miembroManual?.es_dueño) queryTurnosDia = queryTurnosDia.or(`equipo_id.eq.${miembroManual.id},equipo_id.is.null`);
-      else if (miembroManual) queryTurnosDia = queryTurnosDia.eq("equipo_id", miembroManual.id);
-      const [{ data: turnosDia }, { data: todosServicios }] = await Promise.all([
-        queryTurnosDia,
-        branchPanel.from(req, "servicios").select("id, duracion").eq("slug", slugClean),
-      ]);
-      const duracionPorServicio = Object.fromEntries((todosServicios || []).map((s) => [s.id, s.duracion]));
-      const ini = toMin(hora), fin = ini + duracion;
-      const solapados = (turnosDia || []).filter((t) => {
-        const tIni = toMin(t.hora);
-        const tFin = tIni + ((t.servicio_id && duracionPorServicio[t.servicio_id]) || user.duracion_turno || 30);
-        return ini < tFin && fin > tIni;
-      }).length;
-      if (solapados >= capacidad) {
-        return res.status(409).json({
-          success: false, conflicto: true,
-          error: "Ya hay un turno en ese horario. ¿Querés agendarlo igual?",
         });
       }
     }
