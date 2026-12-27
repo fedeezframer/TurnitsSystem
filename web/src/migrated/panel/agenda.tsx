@@ -218,7 +218,7 @@ function AgendaPanel(props: any) {
                 params.set("vista", "turnos")
                 params.set("estados", "1")
             }
-            if (fechaConsulta) params.set("fecha", fechaConsulta)
+            if (fechaConsulta && !turnoPendiente) params.set("fecha", fechaConsulta)
             let turnoPendiente: string | undefined
             try { turnoPendiente = sessionStorage.getItem("turnits.otturn.created_turn_id") || undefined } catch {}
             const turnoFoco = turnoPendiente || turnoInicial
@@ -240,6 +240,7 @@ function AgendaPanel(props: any) {
                 setToday(data.hoy || AgendaPanel_hoyISO())
                 const diasActualizados = data.dias || []
                 if (turnoPendiente && diasActualizados.some((dia: any) => dia.turnos?.some((turno: any) => turno.id === turnoPendiente))) {
+                    setFechaConsulta("")
                     try { if (sessionStorage.getItem("turnits.otturn.created_turn_id") === turnoPendiente) sessionStorage.removeItem("turnits.otturn.created_turn_id") } catch {}
                 }
                 setDias(diasActualizados)
