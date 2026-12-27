@@ -126,7 +126,24 @@ export function isBookingConfirmation(value:string):boolean {
   return /^(?:confirmar|confirmo|exacto agendame|exacto agendalo|exacto agendala|dale agendame|dale agendalo|si agendame|sí agendame)$/.test(text)
 }
 
+export function bookingClientsAfterService(value:string,services:{nombre:string}[]):[string,string]|undefined {
+  const text=everydayOtturn(value)
+  for(const service of services){
+    const serviceName=normalizeOtturn(service.nombre)
+    const at=text.indexOf(serviceName)
+    if(at<0)continue
+    const tail=text.slice(at+serviceName.length)
+    const pair=tail.match(/\ba\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=\s*(?:[,.;!?]|$)|\s+(?:el|la|a las?)\b)/iu)
+    if(pair){
+      const first=nameFromReply(pair[1]),second=nameFromReply(pair[2])
+      if(first&&second)return [first,second]
+    }
+  }
+}
+
 export function bookingClientFromText(value:string,services:{nombre:string}[]=[]):string|undefined {
+  const pair=bookingClientsAfterService(value,services)
+  if(pair)return pair[0]
   const pattern="([\\p{L}][\\p{L} '\\u2019-]{0,60}?)"
   const stop="(?=\\s+(?:un|una|el|la|a las?|para|y otro|y otra|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\\b|[,.;!?]|$)"
   const subject=value.match(new RegExp("(?:^|[,;]\\s*)"+pattern+"\\s+(?:quiere|necesita|pide|pidio|solicita|solicito)\\b","iu"))
@@ -157,6 +174,10 @@ export function secondBookingTimeFromText(value:string):string|undefined {
   if(/de la (?:tarde|noche)\s*$/.test(prefix)&&hour<12)hour+=12
   if(hour>23)return
   return String(hour).padStart(2,"0")+":"+String(Number(match[2]||0)).padStart(2,"0")
+}
+
+export function startsFromTime(value:string):boolean {
+  return /\b(?:a partir de|desde)\s+(?:las?\s+)?\d{1,2}/.test(everydayOtturn(value))
 }
 
 export function sequentialBookingFollowup(value:string,serviceName:string,date:string,time:string,duration:number):string|undefined {

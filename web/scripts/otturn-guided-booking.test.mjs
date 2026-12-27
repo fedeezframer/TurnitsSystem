@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bookingClientFromText, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { bookingClientFromText, bookingClientsAfterService, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
 import { serviceQueryIntent, shouldAnswerDepositIntent } from "../src/migrated/panel/otturn-service-queries.ts"
 
 test("pedido completo después de elegir agendar", () => {
@@ -80,4 +80,14 @@ test("conserva dos clientes y dos horas mientras se completa el día",()=>{
  assert.equal(secondBookingTimeFromText(q),"18:00")
  assert.equal(dateFromText(answer,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
  assert.equal(sequentialBookingForClient("pola","Corte de Pelo","2026-12-29","17:00",40,"18:00","transferencia"),"agendalo a pola para Corte de Pelo el 2026-12-29 a las 18:00, también pagó la seña en transferencia")
+})
+test("separa dos nombres después del servicio y toma desde como hora mínima",()=>{
+ const q="agendame dos turnos seguidos para corte de pelo a Mati y Joaco, el martes a partir de las 16hs"
+ const services=[{nombre:"Corte de Pelo"}]
+ assert.deepEqual(bookingClientsAfterService(q,services),["mati","joaco"])
+ assert.equal(bookingClientFromText(q,services),"mati")
+ assert.equal(startsFromTime(q),true)
+ assert.equal(timeFromText(q),"16:00")
+ assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
+ assert.equal(sequentialBookingForClient("Joaco","Corte de Pelo","2026-12-29","16:00",40),"agendalo a Joaco para Corte de Pelo el 2026-12-29 a las 16:40, también pagó la seña")
 })
