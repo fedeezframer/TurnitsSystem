@@ -158,17 +158,28 @@ export function paymentFromText(value:string): OtturnPayment | undefined {
   else if(/^(?:un )?parcial[.!]?$/.test(q.trim()))payment.kind="otro"
   if(/(?:\$\s*-\s*\d|\b(?:pago|pagaron|cobre|cobro|abono)\s+-\s*\d)/.test(q))
     return {...payment,kind:"otro",cents:0}
-  const amount=q.match(/\$\s*(\d[\d.,]*)(?:\s*(mil))?/) ||
-    q.match(/\b(\d[\d.,]*)\s*(mil)?\s*pesos\b/) ||
-    q.match(/\b(?:pago|pagaron|pague|cobre|cobro|abono|abonaron|abon[oó])\s+(?:(?:unos|aproximadamente)\s+)?(\d[\d.,]*)(?:\s*(mil|lucas))?(?![\w:])/) ||
-    (payment.kind==="sena"||payment.kind==="otro"?q.match(/\b(\d[\d.,]*)\s*(mil)\b/) : null)
+  let amount=q.match(/\$\s*(\d[\d.,]*)(?:\s*(mil|lucas|k))?/) ||
+    q.match(/\b(\d[\d.,]*)\s*(mil|lucas|k)?\s*pesos\b/) ||
+    q.match(/\b(?:pago|pagaron|pague|cobre|cobro|abono|abonaron|dejo|dejaron|transfiri|transfirio|deposito|depositaron)\s+(?:(?:unos|aproximadamente|como)\s+)?(\d[\d.,]*)(?:\s*(mil|lucas|k))?(?![\w:])/) ||
+    (payment.kind==="sena"||payment.kind==="otro"?q.match(/\b(\d[\d.,]*)\s*(mil|lucas|k)\b/) : null)
+  if(!amount){
+    const palabras:Record<string,number>={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,quince:15,veinte:20,veinticinco:25,treinta:30,cuarenta:40,cincuenta:50,cien:100}
+    const enPalabras=q.match(/\b(un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|cien)\s+(mil|lucas)\b/)
+    if(enPalabras&&(enPalabras[2]==="lucas"||/\b(pago|pagaron|pague|cobre|cobro|abono|abonaron|dejo|dejaron|transfiri|transfirio|deposito|depositaron|pesos)\b/.test(q)))
+      amount=[enPalabras[0],String(palabras[enPalabras[1]]),enPalabras[2]] as RegExpMatchArray
+  }
   if(amount && (!payment.kind||payment.kind==="total"))payment.kind="otro"
   if(amount && payment.kind && payment.kind!=="total"){
     payment.cents=0
     let raw=amount[1].replace(/[.,]+$/,"")
+    const unidad=(amount[2]||"").toLowerCase()
+    const valorNumerico=Number(raw.replace(/[.,]/g,""))
+    // En el habla cotidiana se escribe a veces "5000mil" queriendo decir
+    // cinco mil. Si la cifra ya incluye los miles, no volver a multiplicarla.
+    const factor=unidad==="mil"&&valorNumerico>=1000?1:unidad?1000:1
     if(/[,\.]\d{2}$/.test(raw)&&!/[.,]\d{3}$/.test(raw)){
       const split=raw.match(/^(.*)[,.](\d{2})$/)
-      if(split){const n=Number(split[1].replace(/[.,]/g,""))*100+Number(split[2]);if(Number.isSafeInteger(n)&&n>0)payment.cents=n*(amount[2]?1000:1)}
+      if(split){const n=Number(split[1].replace(/[.,]/g,""))*100+Number(split[2]);if(Number.isSafeInteger(n)&&n>0)payment.cents=n*(factor)}
     }else{const n=Number(raw.replace(/[.,]/g,""))*100*(amount[2]?1000:1);if(Number.isSafeInteger(n)&&n>0)payment.cents=n}
   }
   return Object.keys(payment).length?payment:undefined
