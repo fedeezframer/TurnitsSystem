@@ -871,16 +871,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    if(relativeDirection&&next.requestedTime&&!relativeTime){setDraft(next);say("No encontré otro horario disponible "+(relativeDirection==="earlier"?"antes de ":"después de ")+next.requestedTime+". Elegí uno de los horarios sugeridos.");return}
    if(relativeTime){next.time=relativeTime;next.requestedTime=undefined}
    if(next.earliestTime){
-    const earliest=next.options.map(slot=>slot.hora).filter(time=>time>=next.earliestTime!).sort()[0]
-    if(!earliest){next.requestedTime=next.earliestTime;next.time=undefined;next.showOptions=false;setDraft(next);say("No encontré un horario libre desde las "+next.earliestTime+". Probá con otra hora o día.");return}
-    next.time=earliest
+    // En turnos manuales, “a partir de” fija el inicio que pidió el negocio.
+    // La grilla de slots corresponde a reservas online y no debe moverlo.
+    next.time=next.earliestTime
    }
    if(next.preferLatest&&next.options?.length){
      next.time=[...next.options].sort((a,b)=>b.hora.localeCompare(a.hora))[0].hora
      next.preferLatest=false
-   }
-   if(next.time&&!next.options?.some(s=>s.hora===next.time)){
-     next.requestedTime=next.time;next.time=undefined;next.showOptions=true;setDraft(next);say("Ese horario no está disponible. Te sugiero estas alternativas.");return
    }
    if(!next.time){
      next.showOptions=!!next.options?.length;setDraft(next)
