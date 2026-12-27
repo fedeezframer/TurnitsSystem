@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, bookingClientsAfterService, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, sequentialBookingForClient } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, isAtOrAfterTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, bookingClientsAfterService, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, sequentialBookingForClient } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -872,8 +872,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    if(relativeTime){next.time=relativeTime;next.requestedTime=undefined}
    if(next.earliestTime){
     const earliest=next.options.map(slot=>slot.hora).filter(time=>time>=next.earliestTime!).sort()[0]
-    if(!earliest){next.requestedTime=next.earliestTime;next.time=undefined;next.showOptions=true;setDraft(next);say("No encontré un horario libre desde las "+next.earliestTime+". Elegí una alternativa.");return}
-    next.time=earliest;next.earliestTime=undefined
+    if(!earliest){next.requestedTime=next.earliestTime;next.time=undefined;next.showOptions=false;setDraft(next);say("No encontré un horario libre desde las "+next.earliestTime+". Probá con otra hora o día.");return}
+    next.time=earliest
    }
    if(next.preferLatest&&next.options?.length){
      next.time=[...next.options].sort((a,b)=>b.hora.localeCompare(a.hora))[0].hora
@@ -919,9 +919,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   }catch(error){say(error instanceof Error?error.message:"No se pudo confirmar el cambio.")}finally{setBusy(false)}
  }
  const hasHistory=!!draft.options?.some(s=>s.demanda_historica!==null)
- const recommended=[...(draft.options||[])].sort((a,b)=>(hasHistory?((a.demanda_historica??Infinity)-(b.demanda_historica??Infinity)):0)||(a.ocupados/a.capacidad)-(b.ocupados/b.capacidad)||a.hora.localeCompare(b.hora)).slice(0,3)
+ const selectableOptions=(draft.options||[]).filter(option=>isAtOrAfterTime(option.hora,draft.earliestTime))
+ const recommended=[...selectableOptions].sort((a,b)=>(hasHistory?((a.demanda_historica??Infinity)-(b.demanda_historica??Infinity)):0)||(a.ocupados/a.capacidad)-(b.ocupados/b.capacidad)||a.hora.localeCompare(b.hora)).slice(0,3)
  const chooseTime=async(time:string)=>{
   const next={...draft,time,showOptions:false,preferLatest:false}
+  if(!isAtOrAfterTime(time,next.earliestTime)){setDraft(current=>({...current,showOptions:true}));say("Ese horario es anterior a las "+next.earliestTime+". Elegí uno desde esa hora en adelante.");return}
   if(next.followupClient&&next.service&&next.date)
    next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined)
   if(next.payment?.kind==="sena" && next.service){
@@ -1041,7 +1043,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      {busy&&<motion.div key="thinking" className="otturn-thinking" role="status" aria-label="Otturn está pensando" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}}><OtturnMark thinking/><span>Otturn está pensando</span><span className="otturn-thinking-dots">…</span></motion.div>}
      {draft.showOptions&&draft.options?.length&&!draft.time&&<motion.div key="slots" className="panel-assistant-options otturn-suggestions" aria-label="Horarios sugeridos" initial={{opacity:0,y:10,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:-8,scale:.96}} transition={{duration:.22}}>
       <span>{hasHistory?"Menor demanda en las últimas 4 semanas":"Menor ocupación actual"}</span>
-      {(showAll?[...draft.options].sort((a,b)=>a.hora.localeCompare(b.hora)):recommended).map(option=><button key={option.hora} onClick={()=>chooseTime(option.hora)}>{option.hora}</button>)}
+     {(showAll?[...selectableOptions].sort((a,b)=>a.hora.localeCompare(b.hora)):recommended).map(option=><button key={option.hora} onClick={()=>chooseTime(option.hora)}>{option.hora}</button>)}
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>

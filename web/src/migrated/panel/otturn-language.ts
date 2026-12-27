@@ -133,7 +133,7 @@ export function bookingClientsAfterService(value:string,services:{nombre:string}
     const at=text.indexOf(serviceName)
     if(at<0)continue
     const tail=text.slice(at+serviceName.length)
-    const pair=tail.match(/\ba\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=\s*(?:[,.;!?]|$)|\s+(?:el|la|a las?)\b)/iu)
+    const pair=tail.match(/\b(?:a|para)\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=\s*(?:[,.;!?]|$)|\s+(?:el|la|a las?)\b)/iu)
     if(pair){
       const first=nameFromReply(pair[1]),second=nameFromReply(pair[2])
       if(first&&second)return [first,second]
@@ -177,7 +177,11 @@ export function secondBookingTimeFromText(value:string):string|undefined {
 }
 
 export function startsFromTime(value:string):boolean {
-  return /\b(?:a partir de|desde)\s+(?:las?\s+)?\d{1,2}/.test(everydayOtturn(value))
+  return /\b(?:a\s*partir\s*de|desde)\s+(?:las?\s+)?\d{1,2}/.test(everydayOtturn(value))
+}
+
+export function isAtOrAfterTime(time:string,minimum?:string):boolean {
+  return !minimum||time>=minimum
 }
 
 export function sequentialBookingFollowup(value:string,serviceName:string,date:string,time:string,duration:number):string|undefined {

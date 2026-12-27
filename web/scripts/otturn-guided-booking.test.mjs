@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bookingClientFromText, bookingClientsAfterService, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { bookingClientFromText, bookingClientsAfterService, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, isAtOrAfterTime, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
 import { serviceQueryIntent, shouldAnswerDepositIntent } from "../src/migrated/panel/otturn-service-queries.ts"
 
 test("pedido completo después de elegir agendar", () => {
@@ -90,4 +90,14 @@ test("separa dos nombres después del servicio y toma desde como hora mínima",(
  assert.equal(timeFromText(q),"16:00")
  assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
  assert.equal(sequentialBookingForClient("Joaco","Corte de Pelo","2026-12-29","16:00",40),"agendalo a Joaco para Corte de Pelo el 2026-12-29 a las 16:40, también pagó la seña")
+})
+test("separa nombres con para y rechaza opciones antes de apartir de",()=>{
+ const q="agendame dos turnos de corte de pelo para el pola y mati, que esten seguidos apartir de las 14hs del martes"
+ const services=[{nombre:"Corte de Pelo"}]
+ assert.deepEqual(bookingClientsAfterService(q,services),["pola","mati"])
+ assert.equal(bookingClientFromText(q,services),"pola")
+ assert.equal(startsFromTime(q),true)
+ assert.equal(timeFromText(q),"14:00")
+ assert.equal(isAtOrAfterTime("09:00","14:00"),false)
+ assert.equal(isAtOrAfterTime("14:00","14:00"),true)
 })
