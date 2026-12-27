@@ -2,7 +2,7 @@ import { panelDestination, navigationRequest, explainDestination, type PanelDest
 import { financeReply, barGeometry, type FinanceAction, type FinanceVisual } from "./otturn-finance"
 import { dialogueHelp, nextBookingDays } from "./otturn-dialog"
 import { asksAvailability, availabilitySummary } from "./otturn-availability"
-import { serviceQueryIntent } from "./otturn-service-queries"
+import { serviceQueryIntent, shouldAnswerDepositIntent } from "./otturn-service-queries"
 import { serviceStatusIntent } from "./otturn-service-status"
 import { productIntent, productSalesQuery, soldQuantity, stockAfterSale, type Product, type ProductIntent } from "./otturn-products"
 import { financeFollowup } from "./otturn-followup"
@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -655,7 +655,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    setMessages(items=>[...items,{role:"assistant",text:understanding?.reply||"Elegí una opción para continuar.",interactive}])
    return
   }
-  if(understanding?.intent==="deposit" && understanding.reply && !draft.active && !move.active){
+  if(shouldAnswerDepositIntent(prompt,understanding?.intent,!!draft.active,!!move.active) && understanding?.reply){
    say(understanding.reply);return
   }
   if (understanding?.intent === "unsupported" && !wantsMove && !move.active) {
@@ -938,7 +938,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   }catch(error){say(error instanceof Error?error.message:"No se pudo crear el turno.")}
   finally{setBusy(false)}
  }
- const submit=async()=>{const value=normalize(text);if(value==="confirmar"&&draft.client&&draft.service&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method&&(draft.payment.kind==="total"||!!draft.payment.cents)))){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
+ const submit=async()=>{const value=normalize(text);if(isBookingConfirmation(value)&&draft.client&&draft.service&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method&&(draft.payment.kind==="total"||!!draft.payment.cents)))){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
  return <div className={"panel-assistant"+(open?" is-open":"")+(closing?" is-closing":"")}>
   {mounted&&<div className={"panel-assistant-expansion"+(closing?" is-closing":"")} aria-hidden="true" />}
   {mounted&&<section ref={list} tabIndex={0} className={"panel-assistant-window"+(closing?" is-closing":"")} aria-label="Asistente de Turnits"

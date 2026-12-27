@@ -28,7 +28,7 @@ function todayInArgentina(now: Date) {
   return new Date(Date.UTC(part("year"), part("month")-1, part("day")))
 }
 export function dateFromText(value: string, now = new Date()): string | undefined {
-  const text = normalizeOtturn(value), today = todayInArgentina(now)
+  const text = everydayOtturn(value), today = todayInArgentina(now)
   const result = new Date(today)
   const relative=text.match(/\b(?:dentro de|en)\s+(un|uno|dos|tres|cuatro|cinco|\d{1,2})\s+dias?\b/)
   if(relative){
@@ -116,9 +116,14 @@ export function nameFromReply(value: string): string | undefined {
   const normalized = normalizeOtturn(cleaned)
   if (!cleaned || cleaned.length > 80 || !/^[\p{L}][\p{L}\s'’-]*$/u.test(cleaned) ||
       cleaned.split(/\s+/).length > 4 ||
-      /\b(hola|otturn|turno|turnos|domingo|lunes|martes|miercoles|jueves|viernes|sabado|hoy|manana|cancelar|agendar|quiero|necesito|como|que|por|favor)\b/.test(normalized))
+      /\b(hola|otturn|turno|turnos|domingo|lunes|martes|miercoles|jueves|viernes|sabado|hoy|manana|cancelar|agendar|agendame|exacto|confirmo|dale|ok|oka|quiero|necesito|como|que|por|favor)\b/.test(normalized))
     return undefined
   return cleaned
+}
+
+export function isBookingConfirmation(value:string):boolean {
+  const text=everydayOtturn(value).trim().replace(/[¡!¿?.,]/g,"").replace(/\s+/g," ")
+  return /^(?:confirmar|confirmo|exacto agendame|exacto agendalo|exacto agendala|dale agendame|dale agendalo|si agendame|sí agendame)$/.test(text)
 }
 
 export function bookingClientFromText(value:string):string|undefined {
@@ -179,8 +184,8 @@ export function paymentFromText(value:string): OtturnPayment | undefined {
     const factor=unidad==="mil"&&valorNumerico>=1000?1:unidad?1000:1
     if(/[,\.]\d{2}$/.test(raw)&&!/[.,]\d{3}$/.test(raw)){
       const split=raw.match(/^(.*)[,.](\d{2})$/)
-      if(split){const n=Number(split[1].replace(/[.,]/g,""))*100+Number(split[2]);if(Number.isSafeInteger(n)&&n>0)payment.cents=n*(factor)}
-    }else{const n=Number(raw.replace(/[.,]/g,""))*100*(amount[2]?1000:1);if(Number.isSafeInteger(n)&&n>0)payment.cents=n}
+      if(split){const n=Number(split[1].replace(/[.,]/g,""))*100+Number(split[2]);if(Number.isSafeInteger(n)&&n>0)payment.cents=n*factor}
+    }else{const n=valorNumerico*100*factor;if(Number.isSafeInteger(n)&&n>0)payment.cents=n}
   }
   return Object.keys(payment).length?payment:undefined
 }
