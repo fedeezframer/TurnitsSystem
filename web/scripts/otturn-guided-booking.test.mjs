@@ -24,3 +24,13 @@ test("comprende una reserva coloquial completa y confirmaciones cortas",()=>{
  assert.equal(nameFromReply("exacto agendame"),undefined)
  assert.equal(isBookingConfirmation("exacto agendame"),true)
 })
+test("separa el cliente del servicio cuando aparecen con a y para",()=>{
+ const services=[{nombre:"Corte de pelo"}]
+ const q="agendalo a Dani para corte de pelo a las 7 de la tarde el jueves q viene, me pago 9k en transferencia"
+ assert.equal(bookingClientFromText(q,services),"Dani")
+ assert.equal(bookingClientFromText("agendame un turno para corte de pelo a las 19",services),undefined)
+ assert.equal(matchOtturnServices(q,services)[0].nombre,"Corte de pelo")
+ assert.equal(timeFromText(q),"19:00")
+ assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-31")
+ assert.equal(paymentFromText(q)?.cents,900000)
+})

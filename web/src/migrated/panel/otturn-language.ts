@@ -126,11 +126,15 @@ export function isBookingConfirmation(value:string):boolean {
   return /^(?:confirmar|confirmo|exacto agendame|exacto agendalo|exacto agendala|dale agendame|dale agendalo|si agendame|sí agendame)$/.test(text)
 }
 
-export function bookingClientFromText(value:string):string|undefined {
-  const match=value.match(/\b(?:a nombre de|para)\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:un|una|el|la|a las?|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\b|[,.;!?]|$)/iu)
+export function bookingClientFromText(value:string,services:{nombre:string}[]=[]):string|undefined {
+  const pattern="([\\p{L}][\\p{L} '\\u2019-]{0,60}?)"
+  const stop="(?=\\s+(?:un|una|el|la|a las?|para|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\\b|[,.;!?]|$)"
+  const explicit=value.match(new RegExp("\\bagend(?:a(?:lo|la|me)?|ar|alo|ala)\\s+a\\s+"+pattern+"(?=\\s+para\\b)","iu"))
+  const match=explicit||value.match(new RegExp("\\b(?:a nombre de|para)\\s+"+pattern+stop,"iu"))
   if(!match)return
   const name=match[1].trim()
   if(/^(?:hoy|ma[ñn]ana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|las?\b)/iu.test(name))return
+  if(services.some(service=>normalizeOtturn(service.nombre)===normalizeOtturn(name)))return
   return nameFromReply(name)
 }
 
