@@ -79,7 +79,7 @@ test("conserva dos clientes y dos horas mientras se completa el día",()=>{
  assert.equal(timeFromText(q),"17:00")
  assert.equal(secondBookingTimeFromText(q),"18:00")
  assert.equal(dateFromText(answer,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
- assert.equal(sequentialBookingForClient("pola","Corte de Pelo","2026-12-29","17:00",40,"18:00","transferencia"),"agendalo a pola para Corte de Pelo el 2026-12-29 a las 18:00, también pagó la seña en transferencia")
+ assert.equal(sequentialBookingForClient("pola","Corte de Pelo","2026-12-29","17:00",40,"18:00","transferencia",true),"agendalo a pola para Corte de Pelo el 2026-12-29 a las 18:00, también pagó la seña en transferencia")
 })
 test("separa dos nombres después del servicio y toma desde como hora mínima",()=>{
  const q="agendame dos turnos seguidos para corte de pelo a Mati y Joaco, el martes a partir de las 16hs"
@@ -89,7 +89,7 @@ test("separa dos nombres después del servicio y toma desde como hora mínima",(
  assert.equal(startsFromTime(q),true)
  assert.equal(timeFromText(q),"16:00")
  assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
- assert.equal(sequentialBookingForClient("Joaco","Corte de Pelo","2026-12-29","16:00",40),"agendalo a Joaco para Corte de Pelo el 2026-12-29 a las 16:40, también pagó la seña")
+ assert.equal(sequentialBookingForClient("Joaco","Corte de Pelo","2026-12-29","16:00",40),"agendalo a Joaco para Corte de Pelo el 2026-12-29 a las 16:40")
 })
 test("separa nombres con para y rechaza opciones antes de apartir de",()=>{
  const q="agendame dos turnos de corte de pelo para el pola y mati, que esten seguidos apartir de las 14hs del martes"
@@ -107,7 +107,7 @@ test("recorta artículos de los dos clientes cuando comparten servicio",()=>{
  assert.deepEqual(bookingClientsAfterService(q,services),["nico","chichi"])
  assert.equal(bookingClientFromText(q,services),"nico")
  assert.equal(sequentialBookingClientFromText(q),undefined)
- assert.equal(sequentialBookingForClient("chichi","Corte de Pelo","2026-12-29","15:00",40),"agendalo a chichi para Corte de Pelo el 2026-12-29 a las 15:40, también pagó la seña")
+ assert.equal(sequentialBookingForClient("chichi","Corte de Pelo","2026-12-29","15:00",40),"agendalo a chichi para Corte de Pelo el 2026-12-29 a las 15:40")
 })
 test("entiende dos clientes antes del verbo de reserva",()=>{
  const q="nico y hugo quieren turno para cortar el pelo el dia 30 para las 6 de la tarde, ambos turnos deben estar seguidos"
@@ -119,5 +119,10 @@ test("entiende dos clientes antes del verbo de reserva",()=>{
  assert.equal(matchOtturnServices(q,services)[0].nombre,"Corte de Pelo")
  assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-30")
  assert.equal(timeFromText(q),"18:00")
- assert.equal(sequentialBookingForClient("hugo","Corte de Pelo","2026-12-30","18:00",40),"agendalo a hugo para Corte de Pelo el 2026-12-30 a las 18:40, también pagó la seña")
+ assert.equal(sequentialBookingForClient("hugo","Corte de Pelo","2026-12-30","18:00",40),"agendalo a hugo para Corte de Pelo el 2026-12-30 a las 18:40")
+})
+test("no inventa que pagaron seña en el segundo turno",()=>{
+ const q="tomi y chacho quieren agendar turno para corte de pelo a las 17hs ambos turnos seguidos el dia 30"
+ const followup=sequentialBookingFollowup(q,"Corte de Pelo","2027-01-01","17:00",40)
+ assert.equal(followup,"agendalo a chacho para Corte de Pelo el 2027-01-01 a las 17:40")
 })

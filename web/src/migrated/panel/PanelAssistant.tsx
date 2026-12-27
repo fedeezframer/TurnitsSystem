@@ -865,7 +865,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      hora:s.hora.slice(0,5),equipo_id:s.equipo_id||null,disponibles:s.disponibles,capacidad:Number(s.capacidad)||1,ocupados:Number(s.ocupados)||0,demanda_historica:typeof s.demanda_historica==="number"?s.demanda_historica:null
    }))
    if(next.followupClient&&next.service&&next.date&&next.time)
-    next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,next.time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined)
+    next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,next.time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined,next.payment?.kind==="sena")
    const relativeDirection=relativeBookingDirection(prompt)
    const relativeTime=relativeBookingTime(prompt,next.options.map(slot=>slot.hora),next.requestedTime)
    if(relativeDirection&&next.requestedTime&&!relativeTime){setDraft(next);say("No encontré otro horario disponible "+(relativeDirection==="earlier"?"antes de ":"después de ")+next.requestedTime+". Elegí uno de los horarios sugeridos.");return}
@@ -925,7 +925,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const next={...draft,time,showOptions:false,preferLatest:false}
   if(!isAtOrAfterTime(time,next.earliestTime)){setDraft(current=>({...current,showOptions:true}));say("Ese horario es anterior a las "+next.earliestTime+". Elegí uno desde esa hora en adelante.");return}
   if(next.followupClient&&next.service&&next.date)
-   next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined)
+   next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined,next.payment?.kind==="sena")
   if(next.payment?.kind==="sena" && next.service){
    setBusy(true)
    try{next.payment=await resolveDeposit(next.payment,next.service,next.options?.find(s=>s.hora===time)?.equipo_id)}

@@ -197,17 +197,17 @@ export function isAtOrAfterTime(time:string,minimum?:string):boolean {
 
 export function sequentialBookingFollowup(value:string,serviceName:string,date:string,time:string,duration:number):string|undefined {
   const client=sequentialBookingClientFromText(value)
-  return client?sequentialBookingForClient(client,serviceName,date,time,duration):undefined
+  return client?sequentialBookingForClient(client,serviceName,date,time,duration,undefined,undefined,paymentFromText(value)?.kind==="sena"):undefined
 }
 
-export function sequentialBookingForClient(client:string,serviceName:string,date:string,time:string,duration:number,explicitTime?:string,method?:"efectivo"|"transferencia"):string|undefined {
+export function sequentialBookingForClient(client:string,serviceName:string,date:string,time:string,duration:number,explicitTime?:string,method?:"efectivo"|"transferencia",paidDeposit=false):string|undefined {
   if(!client||!Number.isFinite(duration)||duration<=0)return
   const [hour,minute]=time.split(":").map(Number)
   if(!Number.isInteger(hour)||!Number.isInteger(minute))return
   const followingMinutes=hour*60+minute+Math.round(duration)
   if(followingMinutes>=24*60)return
   const followingTime=explicitTime||String(Math.floor(followingMinutes/60)).padStart(2,"0")+":"+String(followingMinutes%60).padStart(2,"0")
-  return `agendalo a ${client} para ${serviceName} el ${date} a las ${followingTime}, también pagó la seña${method?" en "+method:""}`
+  return `agendalo a ${client} para ${serviceName} el ${date} a las ${followingTime}${paidDeposit?", también pagó la seña"+(method?" en "+method:""):""}`
 }
 
 export function matchOtturnServices<T extends {nombre:string}>(message:string, services:T[]):T[] {
