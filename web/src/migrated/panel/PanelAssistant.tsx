@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, sequentialBookingClientFromText, sequentialBookingForClient } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, sequentialBookingClientFromText, secondBookingTimeFromText, sequentialBookingForClient } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -29,7 +29,7 @@ type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:stri
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null;equipo_nombre?:string|null}
 type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
-type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; requestedTime?:string; options?:Slot[]; followup?:string; followupClient?:string }
+type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; requestedTime?:string; options?:Slot[]; followup?:string; followupClient?:string; followupTime?:string }
 
 type HintIconName = "calendar"|"service"|"phone"|"mail"|"money"|"person"|"spark"|"arrow"
 function HintIcon({name}:{name:HintIconName}) {
@@ -796,6 +796,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   setBusy(true)
   try {
    const next:Draft={...draft,active:true,showOptions:false}
+   next.followupClient=sequentialBookingClientFromText(prompt)||next.followupClient
+   next.followupTime=secondBookingTimeFromText(prompt)||next.followupTime
    const payment=paymentFromText(prompt) || (understanding?.payment?paymentFromText(understanding.payment):undefined) || (next.payment && /^(?:\$\s*)?\d[\d.,]*(?:\s*pesos)?$/.test(q)?paymentFromText("otro importe "+prompt+" pesos"):undefined)
    if(payment){
      next.payment=payment.method==="none"?payment:{...next.payment,...payment}
@@ -859,9 +861,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    next.options=(availability.slots||[]).filter((s:any)=>!s.lleno&&s.disponibles>0).map((s:any)=>({
      hora:s.hora.slice(0,5),equipo_id:s.equipo_id||null,disponibles:s.disponibles,capacidad:Number(s.capacidad)||1,ocupados:Number(s.ocupados)||0,demanda_historica:typeof s.demanda_historica==="number"?s.demanda_historica:null
    }))
-   next.followupClient=sequentialBookingClientFromText(prompt)
    if(next.followupClient&&next.service&&next.date&&next.time)
-    next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,next.time,Number(next.service.duracion||0))
+    next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,next.time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined)
    const relativeDirection=relativeBookingDirection(prompt)
    const relativeTime=relativeBookingTime(prompt,next.options.map(slot=>slot.hora),next.requestedTime)
    if(relativeDirection&&next.requestedTime&&!relativeTime){setDraft(next);say("No encontré otro horario disponible "+(relativeDirection==="earlier"?"antes de ":"después de ")+next.requestedTime+". Elegí uno de los horarios sugeridos.");return}
@@ -914,7 +915,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const chooseTime=async(time:string)=>{
   const next={...draft,time,showOptions:false,preferLatest:false}
   if(next.followupClient&&next.service&&next.date)
-   next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,time,Number(next.service.duracion||0))
+   next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined)
   if(next.payment?.kind==="sena" && next.service){
    setBusy(true)
    try{next.payment=await resolveDeposit(next.payment,next.service,next.options?.find(s=>s.hora===time)?.equipo_id)}

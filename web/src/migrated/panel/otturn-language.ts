@@ -128,7 +128,7 @@ export function isBookingConfirmation(value:string):boolean {
 
 export function bookingClientFromText(value:string,services:{nombre:string}[]=[]):string|undefined {
   const pattern="([\\p{L}][\\p{L} '\\u2019-]{0,60}?)"
-  const stop="(?=\\s+(?:un|una|el|la|a las?|para|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\\b|[,.;!?]|$)"
+  const stop="(?=\\s+(?:un|una|el|la|a las?|para|y otro|y otra|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\\b|[,.;!?]|$)"
   const subject=value.match(new RegExp("(?:^|[,;]\\s*)"+pattern+"\\s+(?:quiere|necesita|pide|pidio|solicita|solicito)\\b","iu"))
   const explicit=value.match(new RegExp("\\bagend(?:a(?:lo|la|me)?|ar|alo|ala)\\s+a\\s+"+pattern+"(?=\\s+para\\b)","iu"))
   const match=subject||explicit||value.match(new RegExp("\\b(?:a nombre de|para)\\s+"+pattern+stop,"iu"))
@@ -142,8 +142,21 @@ export function bookingClientFromText(value:string,services:{nombre:string}[]=[]
 export function sequentialBookingClientFromText(value:string):string|undefined {
   const match=value.match(/\by\s+a\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:el|ese) mismo dia\b)/iu)
   const name=match?.[1]?.trim()
-  if(!name||!/\b(?:turno|horario)\s+que\s+(?:le\s+)?sigue\b/.test(everydayOtturn(value)))return
-  return nameFromReply(name)
+  if(name&&/\b(?:turno|horario)\s+que\s+(?:le\s+)?sigue\b/.test(everydayOtturn(value)))return nameFromReply(name)
+  const next=value.match(/\by\s+(?:el\s+)?(?:otro|otra)\s+para\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,40})(?=\s*[,.;!?]|\s+\d|$)/iu)?.[1]
+  return next?nameFromReply(next):undefined
+}
+
+export function secondBookingTimeFromText(value:string):string|undefined {
+  const text=normalizeOtturn(value)
+  const matches=[...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(hs?|horas?)\b/g)]
+  if(matches.length<2)return
+  const match=matches[1]
+  let hour=Number(match[1])
+  const prefix=text.slice(Math.max(0,(match.index||0)-16),match.index||0)
+  if(/de la (?:tarde|noche)\s*$/.test(prefix)&&hour<12)hour+=12
+  if(hour>23)return
+  return String(hour).padStart(2,"0")+":"+String(Number(match[2]||0)).padStart(2,"0")
 }
 
 export function sequentialBookingFollowup(value:string,serviceName:string,date:string,time:string,duration:number):string|undefined {
@@ -151,14 +164,14 @@ export function sequentialBookingFollowup(value:string,serviceName:string,date:s
   return client?sequentialBookingForClient(client,serviceName,date,time,duration):undefined
 }
 
-export function sequentialBookingForClient(client:string,serviceName:string,date:string,time:string,duration:number):string|undefined {
+export function sequentialBookingForClient(client:string,serviceName:string,date:string,time:string,duration:number,explicitTime?:string,method?:"efectivo"|"transferencia"):string|undefined {
   if(!client||!Number.isFinite(duration)||duration<=0)return
   const [hour,minute]=time.split(":").map(Number)
   if(!Number.isInteger(hour)||!Number.isInteger(minute))return
   const followingMinutes=hour*60+minute+Math.round(duration)
   if(followingMinutes>=24*60)return
-  const followingTime=String(Math.floor(followingMinutes/60)).padStart(2,"0")+":"+String(followingMinutes%60).padStart(2,"0")
-  return `agendalo a ${client} para ${serviceName} el ${date} a las ${followingTime}, también pagó la seña`
+  const followingTime=explicitTime||String(Math.floor(followingMinutes/60)).padStart(2,"0")+":"+String(followingMinutes%60).padStart(2,"0")
+  return `agendalo a ${client} para ${serviceName} el ${date} a las ${followingTime}, también pagó la seña${method?" en "+method:""}`
 }
 
 export function matchOtturnServices<T extends {nombre:string}>(message:string, services:T[]):T[] {

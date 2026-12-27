@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bookingClientFromText, sequentialBookingFollowup, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { bookingClientFromText, sequentialBookingFollowup, sequentialBookingForClient, sequentialBookingClientFromText, secondBookingTimeFromText, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
 import { serviceQueryIntent, shouldAnswerDepositIntent } from "../src/migrated/panel/otturn-service-queries.ts"
 
 test("pedido completo después de elegir agendar", () => {
@@ -70,4 +70,14 @@ test("elige el horario disponible anterior al que no estaba libre",()=>{
  assert.equal(relativeBookingDirection("bueno el horario de antes"),"earlier")
  assert.equal(relativeBookingTime("bueno el horario de antes",["19:00","19:20","20:00"],"19:40"),"19:20")
  assert.equal(relativeBookingTime("el horario de antes",["20:00"],"19:40"),undefined)
+})
+test("conserva dos clientes y dos horas mientras se completa el día",()=>{
+ const q="agendame dos corte de pelo, uno para guille y otro para el pola, 17hs y 18hs, hace q ambos turnos esten seguidos"
+ const answer="a los dos agendamelos para el martes"
+ assert.equal(bookingClientFromText(q,[{nombre:"Corte de Pelo"}]),"guille")
+ assert.equal(sequentialBookingClientFromText(q),"pola")
+ assert.equal(timeFromText(q),"17:00")
+ assert.equal(secondBookingTimeFromText(q),"18:00")
+ assert.equal(dateFromText(answer,new Date("2026-12-27T15:00:00Z")),"2026-12-29")
+ assert.equal(sequentialBookingForClient("pola","Corte de Pelo","2026-12-29","17:00",40,"18:00","transferencia"),"agendalo a pola para Corte de Pelo el 2026-12-29 a las 18:00, también pagó la seña en transferencia")
 })
