@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { bookingClientFromText, sequentialBookingFollowup, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
+import { bookingClientFromText, sequentialBookingFollowup, relativeBookingDirection, relativeBookingTime, wantsNewBooking, timeFromText, dateFromText, matchOtturnServices, nameFromReply, isBookingConfirmation, paymentFromText } from "../src/migrated/panel/otturn-language.ts"
 import { serviceQueryIntent, shouldAnswerDepositIntent } from "../src/migrated/panel/otturn-service-queries.ts"
 
 test("pedido completo después de elegir agendar", () => {
@@ -65,4 +65,9 @@ test("prioriza una reserva con agendes sobre una consulta de seña",()=>{
  const followup=sequentialBookingFollowup(q,"Corte de Pelo","2026-12-30","19:00",40)
  assert.equal(followup,"agendalo a Marcos para Corte de Pelo el 2026-12-30 a las 19:40, también pagó la seña")
  assert.equal(bookingClientFromText(followup,[{nombre:"Corte de Pelo"}]),"Marcos")
+})
+test("elige el horario disponible anterior al que no estaba libre",()=>{
+ assert.equal(relativeBookingDirection("bueno el horario de antes"),"earlier")
+ assert.equal(relativeBookingTime("bueno el horario de antes",["19:00","19:20","20:00"],"19:40"),"19:20")
+ assert.equal(relativeBookingTime("el horario de antes",["20:00"],"19:40"),undefined)
 })

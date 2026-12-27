@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, sequentialBookingClientFromText, sequentialBookingForClient } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, sequentialBookingClientFromText, sequentialBookingForClient } from "./otturn-language"
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
 
@@ -29,7 +29,7 @@ type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:stri
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null;equipo_nombre?:string|null}
 type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
-type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; options?:Slot[]; followup?:string; followupClient?:string }
+type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; requestedTime?:string; options?:Slot[]; followup?:string; followupClient?:string }
 
 type HintIconName = "calendar"|"service"|"phone"|"mail"|"money"|"person"|"spark"|"arrow"
 function HintIcon({name}:{name:HintIconName}) {
@@ -842,7 +842,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
        next.client={nombre:replyName,nuevo:true};next.candidates=undefined;next.awaitingClient=false
      }
    }
-   if(clock){next.time=clock;next.preferLatest=false}
+   if(clock){next.time=clock;next.requestedTime=undefined;next.preferLatest=false}
    if(!next.client){
      next.awaitingClient=true;setDraft(next)
      setMessages(items=>[...items,{role:"assistant",text:"Paso 1 · Cliente. Elegí uno de la lista o escribí el nombre completo de un cliente nuevo.",clientOptions:clients.slice(0,5),newClientAllowed:true}]);return
@@ -862,12 +862,16 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    next.followupClient=sequentialBookingClientFromText(prompt)
    if(next.followupClient&&next.service&&next.date&&next.time)
     next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,next.time,Number(next.service.duracion||0))
+   const relativeDirection=relativeBookingDirection(prompt)
+   const relativeTime=relativeBookingTime(prompt,next.options.map(slot=>slot.hora),next.requestedTime)
+   if(relativeDirection&&next.requestedTime&&!relativeTime){setDraft(next);say("No encontré otro horario disponible "+(relativeDirection==="earlier"?"antes de ":"después de ")+next.requestedTime+". Elegí uno de los horarios sugeridos.");return}
+   if(relativeTime){next.time=relativeTime;next.requestedTime=undefined}
    if(next.preferLatest&&next.options?.length){
      next.time=[...next.options].sort((a,b)=>b.hora.localeCompare(a.hora))[0].hora
      next.preferLatest=false
    }
    if(next.time&&!next.options?.some(s=>s.hora===next.time)){
-     next.time=undefined;next.showOptions=true;setDraft(next);say("Ese horario no está disponible. Te sugiero estas alternativas.");return
+     next.requestedTime=next.time;next.time=undefined;next.showOptions=true;setDraft(next);say("Ese horario no está disponible. Te sugiero estas alternativas.");return
    }
    if(!next.time){
      next.showOptions=!!next.options?.length;setDraft(next)

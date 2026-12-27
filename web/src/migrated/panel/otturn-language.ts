@@ -243,6 +243,19 @@ export function relativeMinutes(value:string):number|undefined {
   if(!Number.isInteger(minutes)||minutes<=0||minutes>1440)return undefined
   return /antes|temprano/.test(m[3])?-minutes:minutes
 }
+export function relativeBookingDirection(value:string):"earlier"|"later"|undefined {
+  const q=everydayOtturn(value)
+  const earlier=/\b(?:el|la|un|una)?\s*(?:horario|hora|turno)?\s*(?:de antes|anterior|mas temprano|previo)\b/.test(q)
+  const later=/\b(?:el|la|un|una)?\s*(?:horario|hora|turno)?\s*(?:de despues|siguiente|mas tarde|posterior)\b/.test(q)
+  return earlier?"earlier":later?"later":undefined
+}
+export function relativeBookingTime(value:string,availableTimes:string[],referenceTime?:string):string|undefined {
+  const direction=relativeBookingDirection(value)
+  if(!referenceTime||!direction)return
+  const earlier=direction==="earlier"
+  const candidates=availableTimes.filter(time=>earlier?time<referenceTime:time>referenceTime).sort((a,b)=>earlier?b.localeCompare(a):a.localeCompare(b))
+  return candidates[0]
+}
 export function shiftBookingTime(date:string,time:string,minutes:number):{date:string;time:string}|undefined {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}/.test(time))return undefined
   const value=new Date(date+"T"+time.slice(0,5)+":00Z")
