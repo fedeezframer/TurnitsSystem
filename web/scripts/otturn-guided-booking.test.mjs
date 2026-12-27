@@ -101,3 +101,11 @@ test("separa nombres con para y rechaza opciones antes de apartir de",()=>{
  assert.equal(isAtOrAfterTime("09:00","14:00"),false)
  assert.equal(isAtOrAfterTime("14:00","14:00"),true)
 })
+test("recorta artículos de los dos clientes cuando comparten servicio",()=>{
+ const q="agendame dos turnos de corte de pelo para nico y el chichi el martes a partir de las 15hs"
+ const services=[{nombre:"Corte de Pelo"}]
+ assert.deepEqual(bookingClientsAfterService(q,services),["nico","chichi"])
+ assert.equal(bookingClientFromText(q,services),"nico")
+ assert.equal(sequentialBookingClientFromText(q),undefined)
+ assert.equal(sequentialBookingForClient("chichi","Corte de Pelo","2026-12-29","15:00",40),"agendalo a chichi para Corte de Pelo el 2026-12-29 a las 15:40, también pagó la seña")
+})

@@ -133,7 +133,7 @@ export function bookingClientsAfterService(value:string,services:{nombre:string}
     const at=text.indexOf(serviceName)
     if(at<0)continue
     const tail=text.slice(at+serviceName.length)
-    const pair=tail.match(/\b(?:a|para)\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=\s*(?:[,.;!?]|$)|\s+(?:el|la|a las?)\b)/iu)
+    const pair=tail.match(/\b(?:a|para)\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})\s+y\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})(?=\s*(?:[,.;!?]|$)|\s+(?:el|la|a las?)\b)/iu)
     if(pair){
       const first=nameFromReply(pair[1]),second=nameFromReply(pair[2])
       if(first&&second)return [first,second]
