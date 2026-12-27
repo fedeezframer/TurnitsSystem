@@ -126,3 +126,15 @@ test("no inventa que pagaron seña en el segundo turno",()=>{
  const followup=sequentialBookingFollowup(q,"Corte de Pelo","2027-01-01","17:00",40)
  assert.equal(followup,"agendalo a chacho para Corte de Pelo el 2027-01-01 a las 17:40")
 })
+test("entiende dos clientes al principio aunque no diga agendar",()=>{
+ const q="Tiago y Hugo, corte de pelo para las 17hs y el horario siguiente, ambos seguidos para el miercoles"
+ const services=[{nombre:"Corte de Pelo"}]
+ assert.equal(wantsNewBooking(q),true)
+ assert.deepEqual(bookingClientsFromText(q,services),["Tiago","Hugo"])
+ assert.equal(bookingClientFromText(q,services),"Tiago")
+ assert.equal(sequentialBookingClientFromText(q),"Hugo")
+ assert.equal(matchOtturnServices(q,services)[0].nombre,"Corte de Pelo")
+ assert.equal(timeFromText(q),"17:00")
+ assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-30")
+ assert.equal(sequentialBookingForClient("Hugo","Corte de Pelo","2026-12-30","17:00",40),"agendalo a Hugo para Corte de Pelo el 2026-12-30 a las 17:40")
+})

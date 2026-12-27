@@ -142,7 +142,8 @@ export function bookingClientsAfterService(value:string,services:{nombre:string}
 }
 
 export function bookingClientsFromText(value:string,services:{nombre:string}[]=[]):[string,string]|undefined {
-  const pair=value.match(/(?:^|[,;]\s*)([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})\s+(?:quiere|quieren|necesita|necesitan|pide|piden)\b/iu)
+  const pair=value.match(/(?:^|[,;]\s*)([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})\s+(?:quiere|quieren|necesita|necesitan|pide|piden)\b/iu)||
+    value.match(/^\s*([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=,\s*(?:corte|servicio|turno)\b)/iu)
   if(pair){
     const first=nameFromReply(pair[1]),second=nameFromReply(pair[2])
     if(first&&second)return [first,second]
@@ -167,6 +168,7 @@ export function bookingClientFromText(value:string,services:{nombre:string}[]=[]
 
 export function sequentialBookingClientFromText(value:string):string|undefined {
   const namedPair=value.match(/(?:^|[,;]\s*)([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})\s+(?:quiere|quieren|necesita|necesitan|pide|piden)\b/iu)
+    ||value.match(/^\s*([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=,\s*(?:corte|servicio|turno)\b)/iu)
   if(namedPair){const second=nameFromReply(namedPair[2]);if(second)return second}
   const match=value.match(/\by\s+a\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:el|ese) mismo dia\b)/iu)
   const name=match?.[1]?.trim()
@@ -340,7 +342,8 @@ export function wantsNewBooking(value: string) {
   return !asksForExplanation(text) && !/\bno (?:quiero|necesito|me (?:agendes|reserves)|agendes|reserves)\b/.test(text) && (
     /\b(?:agend(?:a|e)(?:me|le|lo|la)?s?|agendar|reserv(?:a|e)(?:me|le|lo|la)?s?|reservar)\b/.test(text) ||
     /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text) ||
-    /\b(?:quiere|quieren|necesita|necesitan|busca|buscan|pide|piden)\b.{0,40}\b(?:un\s+)?turnos?\b/.test(text)
+    /\b(?:quiere|quieren|necesita|necesitan|busca|buscan|pide|piden)\b.{0,40}\b(?:un\s+)?turnos?\b/.test(text) ||
+    /^\s*[\p{L}][\p{L}'’-]{0,39}\s+y\s+[\p{L}][\p{L}'’-]{0,39},\s*(?:corte|servicio|turno)\b.*\b(?:\d{1,2}|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/u.test(text)
   )
 }
 
