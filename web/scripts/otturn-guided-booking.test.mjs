@@ -34,3 +34,11 @@ test("separa el cliente del servicio cuando aparecen con a y para",()=>{
  assert.equal(dateFromText(q,new Date("2026-12-27T15:00:00Z")),"2026-12-31")
  assert.equal(paymentFromText(q)?.cents,900000)
 })
+test("un monto de seña pagada no se interpreta como porcentaje a cambiar",()=>{
+ const q="agendalo a Dani para corte de pelo a las 4 de la tarde el jueves q viene, me pago una seña de 9k en transferencia"
+ const payment=paymentFromText(q)
+ assert.equal(payment?.kind,"sena")
+ assert.equal(payment?.cents,900000)
+ assert.equal(payment?.method,"transferencia")
+ assert.equal(bookingClientFromText(q,[{nombre:"Corte de pelo"}]),"Dani")
+})

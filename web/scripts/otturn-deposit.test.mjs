@@ -10,6 +10,7 @@ test("rechaza importes y porcentajes fuera de rango", () => {
   for(const q of ["Cambiá la seña a 10%","Cambiá la seña a 101%","Cambiá la seña a 50 pesos","Cambiá la seña a -50%"])
     assert.equal(depositPercentRequest(q).invalid,true,q)
   assert.equal(depositPercentRequest("¿Cuánto es la seña de 50%?"),undefined)
+  assert.equal(depositPercentRequest("agendalo a Dani para corte de pelo a las 4 de la tarde el jueves q viene, me pago una seña de 9k en transferencia"),undefined)
 })
 test("prepara una propuesta sin guardar", async () => {
   const calls=[]

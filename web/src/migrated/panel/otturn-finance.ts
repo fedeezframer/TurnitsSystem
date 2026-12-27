@@ -94,7 +94,9 @@ export function depositPercentRequest(text:string):{value?:number;invalid?:boole
   if(!/\bsena\b/.test(q))return
   const change=/\b(?:cambia\w*|cambie\w*|pone\w*|ponga\w*|dej\w*|subi\w*|baja\w*|ajust\w*|modific\w*|fij\w*|establec\w*|quiero)\b/.test(q)
   const target=q.match(/\b(?:a|al|en|sea|de)\s+(-?\d+(?:[.,]\d+)?)\s*(%|por ciento|pesos|\$)?/)
-  if(!change&&(!target||/[¿?]|\b(?:cuanto|cual|como|que porcentaje)\b/.test(q)))return
+  const explicitPercent=!!target&&!!target[2]&&/%|por ciento/.test(target[2])
+  if(!change&&!explicitPercent)return
+  if(!change&&/[¿?]|\b(?:cuanto|cual|como|que porcentaje)\b/.test(q))return
   if(!target)return {invalid:true}
   const value=Number(target[1].replace(",","."))
   if(target[2]==="pesos"||target[2]==="$"||!Number.isInteger(value)||value<20||value>100)return {invalid:true}
