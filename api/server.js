@@ -729,6 +729,13 @@ async function aplicarVarianteServicio(slug, servicioId, equipoId, servicio) {
 const ANTICIPACION_MINUTOS_DEFAULT = 30;
 const ANTICIPACION_MINUTOS_MAX = 43200; // 30 días
 
+function anticipacionEfectiva(anticipacionMinutos) {
+  const valor = Number(anticipacionMinutos);
+  return Number.isInteger(valor) && valor >= 1
+    ? Math.min(valor, ANTICIPACION_MINUTOS_MAX)
+    : ANTICIPACION_MINUTOS_DEFAULT;
+}
+
 function fechaHoraArgentinaEnMinutos(fecha, hora) {
   const [anio, mes, dia] = String(fecha || "").split("-").map(Number);
   const [horas, minutos] = String(hora || "").slice(0, 5).split(":").map(Number);
