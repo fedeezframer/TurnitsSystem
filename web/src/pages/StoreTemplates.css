@@ -168,8 +168,6 @@
 .bl-store-vitrina.bl-layout-compacta .bl-service-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .bl-store-vitrina.bl-layout-compacta .bl-service:first-child { grid-column: auto; grid-row: auto; }
 .bl-store-vitrina.bl-layout-inmersiva .bl-service:first-child { grid-column: 1/-1; }
-.bl-reveal-pending { opacity: 0; transform: translateY(28px); }
-.bl-store-catalogo .bl-section { transition: opacity .65s ease, transform .65s cubic-bezier(.2,.7,.2,1); }
 @keyframes bl-store-drift { from { transform: scale(1); } to { transform: scale(1.075); } }
 @keyframes bl-store-enter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 @media(max-width:760px) {
@@ -185,7 +183,6 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .bl-store-catalogo *, .bl-store-catalogo *::before, .bl-store-catalogo *::after { animation: none!important; transition: none!important; scroll-behavior: auto!important; }
-  .bl-reveal-pending { opacity: 1; transform: none; }
 }
 .bl-store-catalogo .bl-promo-discount { font: 700 clamp(20px,3.5vw,36px)/1 var(--store-heading-font,Georgia,serif); }
 .bl-store-catalogo .bl-promo-items { font-size: 14px; color: var(--store-muted); line-height: 1.35; }
@@ -236,4 +233,119 @@
     text-align: center;
   }
   .bl-page :is(.bl-final-cta, .bl-signup, .bl-footer) { text-align: center; }
+}
+
+.bl-store-catalogo .bl-store-header {
+  background: color-mix(in srgb, var(--store-bg) 86%, transparent);
+  backdrop-filter: blur(18px);
+}
+.bl-store-catalogo .bl-hero {
+  min-height: clamp(465px, 78svh, 860px);
+  padding-block: clamp(48px, 10svh, 104px);
+}
+.bl-store-catalogo .bl-store-hero-image::after {
+  background: radial-gradient(ellipse at 50% 68%, #080808bd, transparent 88%),
+    linear-gradient(180deg, #0808083d, #08080825 35%, #080808c4);
+}
+.bl-store-catalogo .bl-hero h1 {
+  max-width: min(16ch, 100%);
+  font-size: clamp(44px, 8cqi, 100px);
+  line-height: .99;
+}
+.bl-store-catalogo .bl-store-hero-actions :is(a, button) {
+  min-height: 45px;
+  padding-inline: 18px;
+  border-radius: 999px;
+}
+.bl-store-catalogo .bl-store-hero-actions button { backdrop-filter: blur(10px); }
+.bl-store-catalogo .bl-section-heading h2 { letter-spacing: -.055em; text-wrap: balance; }
+.bl-store-catalogo .bl-section-heading p { text-wrap: pretty; }
+.bl-store-catalogo .bl-service-rail {
+  justify-content: safe center;
+  gap: 16px;
+  padding-block: 8px 14px;
+}
+.bl-store-catalogo .bl-service-rail .bl-service {
+  scroll-snap-align: start;
+  border-radius: 22px;
+  padding: 10px;
+  gap: 9px;
+  box-shadow: 0 8px 14px color-mix(in srgb, var(--store-ink) 7%, transparent);
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+.bl-store-catalogo .bl-service-rail .bl-service:is(:hover, :focus-within) {
+  border-color: var(--store-accent);
+  box-shadow: 0 8px 14px color-mix(in srgb, var(--store-ink) 12%, transparent);
+}
+.bl-store-catalogo .bl-service-rail .bl-service > :is(img, .bl-service-placeholder) { border-radius: 14px; }
+.bl-store-catalogo .bl-service-rail .bl-service > div { padding-inline: 4px; }
+.bl-store-catalogo .bl-service-rail .bl-service strong { font-size: clamp(17px, 2.4cqi, 26px); }
+.bl-store-catalogo .bl-service-rail .bl-service > a { margin-top: auto; border-radius: 999px; min-height: 42px; }
+.bl-store-catalogo .bl-rail-controls { gap: 10px; }
+.bl-store-catalogo .bl-rail-controls button { width: 44px; height: 44px; }
+.bl-store-catalogo :is(.bl-promo, .bl-offer) { border-radius: 22px; }
+.bl-store-catalogo .bl-type-card { isolation: isolate; border-radius: 17px; }
+.bl-store-catalogo .bl-type-card:has(img)::after {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: linear-gradient(0deg, #000d, transparent 65%);
+}
+.bl-store-catalogo .bl-type-card span {
+  inset: auto 12px 12px; z-index: 1; padding: 0; background: transparent;
+  text-wrap: balance; font-size: 16px; text-align: left;
+}
+.bl-store-catalogo .bl-type-card:has(img) span { color: white; }
+.bl-store-catalogo .bl-availability {
+  box-sizing: border-box;
+  padding: clamp(16px, 4cqi, 42px);
+  border: 1px solid var(--store-border);
+  border-radius: 26px;
+  background: var(--store-surface);
+}
+@container storefront (max-width: 760px) {
+  .bl-page.bl-store-catalogo .bl-service-rail {
+    --service-card-width: min(280px, 76cqi);
+    padding-inline: calc((100% - var(--service-card-width)) / 2);
+    scroll-padding-inline: 0;
+  }
+  .bl-page.bl-store-catalogo.bl-layout-inmersiva .bl-service-rail .bl-service,
+  .bl-page.bl-store-catalogo .bl-service-rail .bl-service {
+    flex-basis: var(--service-card-width);
+    scroll-snap-align: center;
+  }
+  .bl-page.bl-store-catalogo .bl-hero h1 { font-size: clamp(38px, 10cqi, 70px); }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .bl-store-catalogo .bl-store-header::after {
+      content: ""; position: absolute; inset: auto 0 0; height: 2px;
+      background: var(--store-accent); transform-origin: left;
+      animation: bl-scroll-progress linear both;
+      animation-timeline: scroll(nearest block);
+    }
+    .bl-store-catalogo .bl-hero { view-timeline: --store-cover block; }
+    .bl-store-catalogo .bl-store-hero-image {
+      animation: bl-cover-scroll linear both;
+      animation-timeline: --store-cover;
+      animation-range: exit 0% exit 100%;
+    }
+    .bl-store-catalogo .bl-store-hero-image img { animation: none; }
+    .bl-store .bl-section-heading {
+      animation: bl-heading-scroll linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 100%;
+    }
+    .bl-page.bl-store-catalogo .bl-service-rail .bl-service > img {
+      animation: bl-service-scroll linear both;
+      animation-timeline: view(inline);
+      animation-range: cover 0% cover 100%;
+    }
+  }
+}
+@keyframes bl-scroll-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes bl-cover-scroll { from { transform: scale(1.02); } to { transform: translateY(15%) scale(1.13); } }
+@keyframes bl-heading-scroll { from { opacity: .65; translate: 0 22px; } to { opacity: 1; translate: 0; } }
+@keyframes bl-service-scroll {
+  0%, 100% { filter: saturate(.7); scale: .95; }
+  40%, 60% { filter: saturate(1); scale: 1; }
 }

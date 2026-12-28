@@ -8,7 +8,7 @@ const BusinessLandingPreview = React.lazy(() => import("../../pages/BusinessLand
 const sections: { key: StoreCopyKey; label: string; placeholder: string; max: number }[] = [
   { key: "ofertas_titulo", label: "Ofertas", placeholder: "Oferta de último momento", max: 90 },
   { key: "promos_titulo", label: "Promociones", placeholder: "Promociones disponibles", max: 90 },
-  { key: "servicios_titulo", label: "Servicios", placeholder: "Servicios más pedidos", max: 90 },
+  { key: "servicios_titulo", label: "Servicios", placeholder: "Servicios", max: 90 },
   { key: "categorias_titulo", label: "Tipos de servicios", placeholder: "Tipos de servicios", max: 90 },
   { key: "disponibilidad_titulo", label: "Disponibilidad", placeholder: "Nuestra disponibilidad", max: 90 },
 ];

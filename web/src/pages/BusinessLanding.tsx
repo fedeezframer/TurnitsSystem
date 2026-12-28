@@ -99,37 +99,46 @@ function LoopingWorkList({ children, active, duration }: { children: (group: num
 
 function StoreServiceRail({ children }: { children: React.ReactNode }) {
   const rail = React.useRef<HTMLDivElement>(null)
-  const paused = React.useRef(false)
+  const [overflowing, setOverflowing] = React.useState(false)
+  const count = React.Children.count(children)
   const reduced = useReducedMotion()
+  React.useEffect(() => {
+    const node = rail.current
+    if (!node) return
+    const measure = () => setOverflowing(node.scrollWidth > node.clientWidth + 2)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [count])
   const move = React.useCallback((direction: number) => {
     const node = rail.current
     if (!node) return
     const cards = Array.from(node.children) as HTMLElement[]
     if (!cards.length) return
-    const center = node.getBoundingClientRect().left + node.clientWidth / 2
+    const bounds = node.getBoundingClientRect()
+    const scale = bounds.width / node.offsetWidth || 1
+    const centered = getComputedStyle(cards[0]).scrollSnapAlign === "center"
+    const anchor = centered ? bounds.left + bounds.width / 2 : bounds.left
+    const position = (card: HTMLElement) => {
+      const rect = card.getBoundingClientRect()
+      return centered ? rect.left + rect.width / 2 : rect.left
+    }
     const current = cards.reduce((best, card, index) => {
-      const rect = card.getBoundingClientRect(), prev = cards[best].getBoundingClientRect()
-      return Math.abs(rect.left + rect.width / 2 - center) < Math.abs(prev.left + prev.width / 2 - center) ? index : best
+      return Math.abs(position(card) - anchor) < Math.abs(position(cards[best]) - anchor) ? index : best
     }, 0)
-    const next = cards[(current + direction + cards.length) % cards.length]
-    const rect = next.getBoundingClientRect()
-    node.scrollBy({ left: rect.left + rect.width / 2 - center, behavior: reduced ? "instant" : "smooth" })
+    const atStart = node.scrollLeft < 2
+    const atEnd = node.scrollWidth - node.clientWidth - node.scrollLeft < 2
+    const next = direction > 0 && atEnd ? 0 : direction < 0 && atStart ? cards.length - 1 : current + direction
+    const target = cards[Math.max(0, Math.min(next, cards.length - 1))]
+    node.scrollBy({ left: (position(target) - anchor) / scale, behavior: reduced ? "instant" : "smooth" })
   }, [reduced])
-  React.useEffect(() => {
-    if (reduced) return
-    const timer = window.setInterval(() => {
-      if (!paused.current && rail.current && rail.current.scrollWidth > rail.current.clientWidth + 2) move(1)
-    }, 6500)
-    return () => window.clearInterval(timer)
-  }, [move, reduced])
   return <div className="bl-service-rail-wrap">
-    <div className="bl-service-rail" ref={rail}
-      onPointerEnter={() => { paused.current = true }} onPointerLeave={() => { paused.current = false }}
-      onFocusCapture={() => { paused.current = true }} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) paused.current = false }}>
-      {children}
-    </div>
-    <div className="bl-rail-controls"><button type="button" aria-label="Servicio anterior" onClick={() => move(-1)}>‹</button>
-      <button type="button" aria-label="Servicio siguiente" onClick={() => move(1)}>›</button></div>
+    <div className="bl-service-rail" ref={rail}>{children}</div>
+    {overflowing && <div className="bl-rail-controls">
+      <button type="button" aria-label="Servicio anterior" onClick={() => move(-1)}>←</button>
+      <button type="button" aria-label="Servicio siguiente" onClick={() => move(1)}>→</button>
+    </div>}
   </div>
 }
 function StaticServiceList({ children }: { children: React.ReactNode }) {
@@ -208,26 +217,6 @@ export default function BusinessLanding({ preview }: {
   const [offerIndex, setOfferIndex] = React.useState(0)
   const reduceMotion = useReducedMotion()
   const pageRef = React.useRef<HTMLElement>(null)
-  React.useEffect(() => {
-    if (isPreview || state !== "ready" || negocio?.tema?.plantilla_tienda !== "catalogo" || reduceMotion || !("IntersectionObserver" in window)) return
-    const sections = pageRef.current?.querySelectorAll<HTMLElement>(".bl-wrap > .bl-section")
-    if (!sections) return
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.remove("bl-reveal-pending")
-          observer.unobserve(entry.target)
-        }
-      })
-    }, { threshold: .08 })
-    sections.forEach(section => {
-      if (section.getBoundingClientRect().top > window.innerHeight) {
-        section.classList.add("bl-reveal-pending")
-        observer.observe(section)
-      }
-    })
-    return () => { observer.disconnect(); sections.forEach(section => section.classList.remove("bl-reveal-pending")) }
-  }, [isPreview, state, negocio, reduceMotion, services.length, promos.length, members.length, offers.length])
   const [infoOpen, setInfoOpen] = React.useState(false)
   const scrollToSection = (event: React.MouseEvent<HTMLElement>) => {
     if (isPreview) return
@@ -419,6 +408,8 @@ export default function BusinessLanding({ preview }: {
   const color = appearance.acento
   const storeTemplate = appearance.plantilla_tienda
   const ServiceContainer = storeTemplate === "catalogo" ? StoreServiceRail : StaticServiceList
+  const hasReservationHistory = services.some(service => (service.reservas_90d ?? 0) > 0)
+  const serviceHeading = storeTemplate === "catalogo" && hasReservationHistory ? "Servicios más reservados" : "Servicios"
   const storeStyle = storeVariables(appearance.variante_tienda, appearance)
   const style = { "--bl-color": color, "--bl-ink": readableAccent(color), ...storeStyle,
     ...(storeTemplate === "original" ? {} : { "--bl-color": "var(--store-accent)", "--bl-ink": "var(--store-accent)" })
@@ -513,6 +504,7 @@ export default function BusinessLanding({ preview }: {
       onClickCapture={event => {
         if (!preview) return
         const target = event.target as HTMLElement
+        if (target.closest(".bl-rail-controls, .bl-offer-controls")) return
         const field = target.closest<HTMLElement>("[data-studio-field]")?.dataset.studioField
         const link = target.closest<HTMLAnchorElement>("a")
         if (field) preview.onFieldSelect(field)
@@ -646,7 +638,12 @@ export default function BusinessLanding({ preview }: {
           </Link>
         })}</div></section>}
 
-        {services.length > 0 && <section data-studio-field="servicios_titulo" id="bl-services" className="bl-section"><div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.servicios_titulo }}>{content.servicios_titulo || (storeTemplate === "catalogo" ? "Servicios más pedidos" : "Elegí lo que necesitás")}</h2><p>{storeTemplate === "catalogo" ? "Explorá los servicios del negocio" : "Servicios claros, precios a la vista y tu turno a un toque."}</p></div></div><ServiceContainer>{services.map(service => {
+        {services.length > 0 && <section data-studio-field="servicios_titulo" id="bl-services" className="bl-section">
+          <div className="bl-section-heading"><div>
+            <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{content.servicios_titulo || serviceHeading}</h2>
+            {storeTemplate === "catalogo" && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>}
+          </div></div>
+          <ServiceContainer>{services.map(service => {
           const discount = discountForService(service)
           const image = serviceImage(service)
           return <article className="bl-service" data-studio-field={"servicio:" + service.id} key={service.id}>

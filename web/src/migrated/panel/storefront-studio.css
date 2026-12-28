@@ -54,19 +54,12 @@
   .bl-preview.bl-store-catalogo .bl-availability .bl-list { grid-template-columns: minmax(0,1fr); }
   .bl-preview.bl-store-catalogo .bl-section { width: calc(100% - 32px); }
   .bl-preview.bl-store-catalogo .bl-hero { min-height: 490px; }
-  .bl-preview.bl-store-catalogo .bl-hero h1 { font-size: 36px; }
-  .bl-preview.bl-store-catalogo .bl-service-rail {
-    padding-inline: max(0px,calc((100% - 190px)/2));
-    scroll-padding-inline: max(0px,calc((100% - 190px)/2));
-  }
-  .bl-preview.bl-store-catalogo .bl-service-rail .bl-service { flex-basis: 190px; }
   .bl-preview.bl-store-catalogo .bl-type-card { flex-basis: 43%; }
   .bl-preview .bl-section { width: calc(100% - 36px); }
   .bl-preview .bl-review-list { display: flex; overflow-x: auto; }
   .bl-preview .bl-review { flex: 0 0 82%; }
 }
 @container studio-screen (max-width: 440px) {
-  .bl-preview.bl-store-catalogo .bl-hero h1 { font-size: 35px; }
   .bl-preview.bl-store-catalogo .bl-offer-body { padding: 10px; }
   .bl-preview .bl-contact { flex-direction: column; align-items: stretch; }
 }
