@@ -35,7 +35,6 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   latestContent.current = content;
   const [tab, setTab] = React.useState<"portada" | "secciones">("portada");
   const [device, setDevice] = React.useState<"desktop" | "mobile">("desktop");
-  const [wide, setWide] = React.useState(false);
   const [profile, setProfile] = React.useState<{ nombre?: string; descripcion?: string; banner_url?: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -119,13 +118,13 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   return <section className="studio">
     <div className="studio-heading"><div><h3>Editor visual de tienda</h3><p>Editá imágenes y textos mientras ves los cambios en la tienda real.</p></div>
       <span className="studio-live"><i /> Vista previa en vivo</span></div>
-    <div className={"studio-workspace" + (wide ? " is-wide" : "")}>
+    <div className="studio-workspace">
       <div className="studio-controls">
         <div className="studio-tabs" role="group" aria-label="Contenido de tienda">
           {([["portada", "Portada"], ["secciones", "Secciones"]] as const).map(([key, label]) =>
             <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
         </div>
-        {tab === "portada" && <div className="studio-fields">
+        {tab === "portada" && <div className="studio-fields studio-cover-fields">
           <label>Título principal<input id="studio-portada_titulo" maxLength={120} value={content.portada_titulo || ""} placeholder={profile?.nombre || "Usar nombre del negocio"} onChange={event => patch({ portada_titulo: event.target.value })} /></label>
           {textColor("portada_titulo", "título principal")}
           <label>Texto de portada<textarea maxLength={300} rows={3} value={content.portada_texto || ""} placeholder={profile?.descripcion || "Descripción del negocio"} onChange={event => patch({ portada_texto: event.target.value })} /></label>
@@ -141,7 +140,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
         <div className="studio-preview-toolbar"><strong>Vista previa</strong><div role="group" aria-label="Tamaño de pantalla">
           <button type="button" aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Computadora</button>
           <button type="button" aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")}>Móvil</button>
-        </div><button type="button" className="studio-expand" aria-pressed={wide} onClick={() => setWide(value => !value)}>{wide ? "Reducir" : "Ampliar"}</button></div>
+        </div></div>
         <div className={"studio-viewport studio-viewport-" + device} ref={viewport}>
           {slug && <div className="studio-screen" style={{ width: frameWidth, zoom: scale }}>
             <React.Suspense fallback={<p className="studio-note">Cargando vista previa…</p>}>

@@ -200,8 +200,6 @@ function ThemeEditor({
               <strong>{t.label}</strong><small>{t.description}</small>
             </button>)}
           </div>
-          <button type="button" className="te-store-original" aria-pressed={!tema.plantilla_tienda || tema.plantilla_tienda === "original"}
-            onClick={() => update({ plantilla_tienda: "original" })}>Diseño actual de Turnits</button>
           <h3 className="te-store-variant-title">Variantes de distribución</h3>
           <p>Elegí cómo se organiza la información de la plantilla.</p>
           <div className="te-store-templates" role="group" aria-label="Variantes de distribución">
@@ -216,7 +214,7 @@ function ThemeEditor({
           <p>Elegí la fuente para los títulos y textos del perfil público.</p>
           <div className="te-store-fonts" role="group" aria-label="Tipografía de la tienda">
             {STORE_FONTS.map(font => <button key={font.value} type="button" className={"te-store-font store-font-" + font.value}
-              aria-pressed={(tema.fuente_tienda || "editorial") === font.value}
+              aria-pressed={(tema.fuente_tienda || ThemeEditor_TEMA_DEFAULT.fuente_tienda) === font.value}
               onClick={() => update({ fuente_tienda: font.value })}>
               <span>{font.sample}</span><small>{font.label}</small>
             </button>)}

@@ -21,9 +21,9 @@ export const STORE_VARIANTS = [
   { value: "inmersiva", label: "Inmersiva", description: "Portada amplia y fotografías protagonistas." },
 ];
 export const STORE_FONTS = [
-  { value: "editorial", label: "Editorial", sample: "Tu próximo turno" },
-  { value: "moderna", label: "Moderna", sample: "Tu próximo turno" },
   { value: "suave", label: "Suave", sample: "Tu próximo turno" },
+  { value: "moderna", label: "Moderna", sample: "Tu próximo turno" },
+  { value: "editorial", label: "Editorial", sample: "Tu próximo turno" },
   { value: "clasica", label: "Clásica", sample: "Tu próximo turno" },
   { value: "expresiva", label: "Expresiva", sample: "Tu próximo turno" },
 ];
@@ -96,13 +96,13 @@ export function storeTheme(raw) {
     plantilla_tienda: STORE_TEMPLATES.find(t => t.value === raw?.plantilla_tienda)?.value ?? "original",
     variante_tienda: STORE_VARIANTS.find(v => v.value === variant)?.value ?? "equilibrada",
     contenido_tienda: storeContent(raw?.contenido_tienda),
-    fuente_tienda: STORE_FONTS.find(f => f.value === raw?.fuente_tienda)?.value ?? "editorial",
+    fuente_tienda: STORE_FONTS.find(f => f.value === raw?.fuente_tienda)?.value ?? DEFAULT_APPEARANCE.fuente_tienda,
   };
 }
 export const DEFAULT_APPEARANCE = {
   plantilla_tienda: "original",
   variante_tienda: "equilibrada",
-  fuente_tienda: "editorial",
+  fuente_tienda: "suave",
   contenido_tienda: {},
   forma_tarjetas: "original",
   forma_icono: "original",

@@ -47,8 +47,8 @@
 }
 
 /* Store typography and layout choices are independent of the business palette. */
-.bl-store { font-family: var(--store-body-font, Georgia, serif); }
-.bl-store :is(h1,h2,h3,.bl-service strong,.bl-promo strong,.bl-member-copy strong,.bl-store-wordmark) {
+.bl-page { font-family: var(--store-body-font, Inter, sans-serif); }
+.bl-page :is(h1,h2,h3,.bl-service strong,.bl-promo strong,.bl-member-copy strong,.bl-store-wordmark) {
   font-family: var(--store-heading-font, Georgia, serif);
 }
 .bl-business-info { display: flex; flex-direction: column; align-items: center; }

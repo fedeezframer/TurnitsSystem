@@ -509,7 +509,7 @@ export default function BusinessLanding({ preview }: {
   }
 
   return (
-    <main ref={pageRef} className={`bl-page${isPreview ? " bl-preview" : ""}${storeTemplate === "original" ? "" : ` bl-store bl-store-${storeTemplate} bl-layout-${appearance.variante_tienda} store-font-${appearance.fuente_tienda}`}`} style={style}
+    <main ref={pageRef} className={`bl-page store-font-${appearance.fuente_tienda}${isPreview ? " bl-preview" : ""}${storeTemplate === "original" ? "" : ` bl-store bl-store-${storeTemplate} bl-layout-${appearance.variante_tienda}`}`} style={style}
       onClickCapture={event => {
         if (!preview) return
         const target = event.target as HTMLElement
