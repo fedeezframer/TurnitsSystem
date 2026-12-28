@@ -22,8 +22,9 @@ export type MapBranch = {
   longitud?: number | null;
   equipo_ids?: string[];
   sin_equipo?: boolean;
+  foto_url?: string | null;
 };
-type Pin = { id: string; nombre: string; latitud: number; longitud: number };
+type Pin = { id: string; nombre: string; latitud: number; longitud: number; foto_url?: string | null };
 const DEFAULT_CENTER: L.LatLngTuple = [-31.4167, -64.1833];
 function canRenderStreets() {
   try {
@@ -35,7 +36,17 @@ function canRenderStreets() {
     return false;
   }
 }
-function pinIcon(selected: boolean, compact: boolean) {
+function pinIcon(selected: boolean, compact: boolean, photo?: string | null) {
+  if (photo && !compact) {
+    const marker = document.createElement("span");
+    marker.className = "tn-map-photo" + (selected ? " selected" : "");
+    const image = document.createElement("img");
+    image.src = photo;
+    image.alt = "";
+    image.onerror = () => { image.remove(); marker.textContent = "•"; };
+    marker.appendChild(image);
+    return L.divIcon({ className: "tn-map-pin-container", html: marker, iconSize: [42, 42], iconAnchor: [21, 21] });
+  }
   if (compact)
     return L.divIcon({
       className: "tn-profile-map-pin",
@@ -148,7 +159,7 @@ export function BranchMap({
     group.clearLayers();
     for (const pin of pins) {
       const marker = L.marker([pin.latitud, pin.longitud], {
-        icon: pinIcon(editing || pin.id === selected, compact || expanded),
+        icon: pinIcon(editing || pin.id === selected, compact || expanded, pin.foto_url),
         draggable: editing,
         keyboard: !compact,
         title: pin.nombre,
@@ -348,12 +359,14 @@ export function BranchSelection({
   onSelect,
   onChoose,
   accent = "#197128",
+  members = [],
 }: {
   branches: MapBranch[];
   selected: string;
   onSelect: (id: string) => void;
   onChoose: (id: string) => void;
   accent?: string;
+  members?: { id: string; nombre: string; foto_url?: string | null; color?: string }[];
 }) {
   const geo = useDeviceLocation(),
     sorted = React.useMemo(
@@ -367,6 +380,7 @@ export function BranchSelection({
         nombre: s.nombre,
         latitud: s.latitud!,
         longitud: s.longitud!,
+        foto_url: s.foto_url,
       })),
     [branches],
   );
@@ -385,7 +399,7 @@ export function BranchSelection({
       style={{ "--tn-map-accent": accent } as React.CSSProperties}
     >
       <div className="tn-map-actions">
-        <p>Elegí dónde querés atenderte.</p>
+        <p>Ubicaciones disponibles</p>
         <button
           type="button"
           className="tn-location-button"
@@ -411,10 +425,7 @@ export function BranchSelection({
           {geo.error}
         </p>
       )}
-      <p className="tn-map-note">
-        Tu ubicación se usa en este dispositivo para ordenar las sedes. Las
-        distancias son aproximadas, en línea recta.
-      </p>
+      {geo.position && <p className="tn-map-note">Distancias aproximadas en línea recta desde tu ubicación.</p>}
       {!pins.length && (
         <p className="tn-map-note">
           El negocio todavía no marcó sus sedes en el mapa. Elegí una de la
@@ -442,11 +453,14 @@ export function BranchSelection({
               disabled={!available}
               onClick={() => onChoose(s.id)}
             >
+              <span className="tn-branch-option-media">
+                {s.foto_url ? <img src={s.foto_url} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = "none"; }} /> :
+                  <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 20h34L37 9H11L7 20Zm4 0v19h26V20M19 39V26h10v13M7 20c0 6 8 6 8 0 0 6 9 6 9 0 0 6 9 6 9 0 0 6 8 6 8 0" /></svg>}
+              </span>
               <span className="tn-branch-option-title">
                 {s.nombre}
               </span>
-              {s.direccion && <span>{s.direccion}</span>}
-              <small>
+              <span className="tn-branch-option-meta"><small>
                 {!available
                   ? "Sin profesionales disponibles"
                   : s.distancia !== null
@@ -454,7 +468,13 @@ export function BranchSelection({
                     : validPoint(s)
                       ? "Ubicación disponible en el mapa"
                       : "Ubicación pendiente"}
-              </small>
+              </small><span className="tn-branch-member-stack" aria-hidden="true">
+                {members.filter(member => s.equipo_ids?.includes(member.id)).slice(0, 3).map(member =>
+                  <span key={member.id} style={{ background: member.color || "#52635b" }}>
+                    {member.foto_url ? <img src={member.foto_url} alt="" /> : member.nombre.slice(0, 1).toUpperCase()}
+                  </span>)}
+              </span></span>
+              {s.direccion && <span className="tn-branch-option-address">{s.direccion}</span>}
             </button>
           );
         })}

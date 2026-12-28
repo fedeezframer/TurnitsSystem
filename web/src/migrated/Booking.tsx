@@ -1,4 +1,5 @@
 import "./booking-transfer.css"
+import "./booking-redesign.css"
 import { InlineLoading } from "../components/LoadingRunner"
 import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
@@ -112,6 +113,7 @@ interface BasketItem {
     id: string
     servicio_id: string
     servicio_nombre: string
+    imagen?: string
     equipo_id: string | null
     equipo_nombre: string | null
     fecha: string
@@ -1776,6 +1778,7 @@ export default function BookingFlow(props: any) {
         activeBasketId.current = id
         const item: BasketItem = {
             id, servicio_id: servicioElegido.id, servicio_nombre: servicioElegido.nombre,
+            imagen: servicioElegido.imagen || undefined,
             equipo_id: equipoIdParaEnviar || null,
             sucursal_id: sucursalId || undefined,
             equipo_nombre: profesionalElegido ? `${profesionalElegido.nombre}${profesionalElegido.apellido ? ` ${profesionalElegido.apellido}` : ""}` : null,
@@ -2477,10 +2480,16 @@ export default function BookingFlow(props: any) {
         !mostrarListaEspera &&
         franjaGrupos.length > 1
 
-    const headerBlock = <BookingCheckoutHeader business={negocio} accent={accent} />
+    const headerBlock = <header className="bf-public-header">
+        <span className="bf-public-wordmark">{negocio?.business_name || slug}</span>
+        <BookingLogin api={api} slug={slug} accent={accent} iconOnly
+            onSession={token => { setBookingToken(token); setAccountRevision(value => value + 1) }}
+            onProfileChange={() => setAccountRevision(value => value + 1)} />
+    </header>
 
     return (
-        <div style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",fontFamily:"'DM Sans', -apple-system, sans-serif",...temaVars}}>
+        <div className="bf-booking-redesign" style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",fontFamily:"'DM Sans', -apple-system, sans-serif",...temaVars}}>
+            {headerBlock}
             {personal && stepId==="servicio" && !primaryPersonal && <p style={{margin:"12px auto",padding:"0 16px"}}>Elegí un servicio para reservar tu turno. La oferta de {personal.items.map(item=>item.nombre).join(" + ")} se suma por {formatearMoneda(personal.precio)}.</p>}
             {!personalKey && (stepId === "servicio" || stepId === "fecha") && listoParaServicios && !loadingPromos &&
                 <BookingPromos promociones={promociones.filter(promo => servicios.some(service => service.id === promo.servicio_id))}
@@ -2514,7 +2523,6 @@ export default function BookingFlow(props: any) {
             <style>{`@media(max-width:560px){.bf-basket-item-editor{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}.bf-basket-item-editor>label{min-width:0}}`}</style>
 
 
-            {!enCheckoutStep && headerBlock}
 
             <div
                 className={enCheckoutStep ? "bf-checkout-shell" : undefined}
@@ -2560,10 +2568,8 @@ export default function BookingFlow(props: any) {
                                   }
                         }
                     >
-                        {enCheckoutStep && headerBlock}
-
                         {sucursalId && stepId!=='sucursal' && <p className="bf-branch-name" style={{fontSize:12,fontWeight:500,margin:'0 0 12px',color:'var(--bf-text)'}}>{sucursales.find(s=>s.id===sucursalId)?.nombre}</p>}
-                        {stepId && (
+                        {stepId && stepId !== "sucursal" && (
                             <ProgressBar
                                 steps={steps}
                                 stepIndex={stepIndex}
@@ -2601,7 +2607,7 @@ export default function BookingFlow(props: any) {
                                     gap: 14,
                                 }}
                             >
-                                {stepId === "sucursal" && <div><StepTitle title="Elegí la sucursal" bottomGap={4}/><React.Suspense fallback={<BookingLoading/>}><BranchSelection branches={sucursales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense></div>}
+                                {stepId === "sucursal" && <div className="bf-branch-step"><StepTitle title="Elegí una sucursal" bottomGap={12}/><React.Suspense fallback={<BookingLoading/>}><BranchSelection branches={sucursales} members={profesionales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense></div>}
                                 {stepId === "profesional" && (
                                     <div>
                                         {stepIndex>0 && <div style={{marginBottom:14}}><BookingBackButton onClick={volverPaso}/></div>}
@@ -3192,10 +3198,11 @@ export default function BookingFlow(props: any) {
                         </span></span>
                     <strong style={{color:accent,fontSize:13,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:7}}><span aria-hidden="true" style={{width:19,height:19,display:"inline-block",backgroundColor:accent,mask:"url('/icons/shopping-cart.svg') center / contain no-repeat"}}/>Ver carrito ↑</strong>
                 </button>
-                <AnimatePresence>{basketOpen && <OverlayFade role="dialog" aria-modal="true" aria-label="Mis reservas" style={{position:"fixed",inset:0,zIndex:4000,background:"#fff",color:"#111827",overflowY:"auto",fontFamily:"'DM Sans', sans-serif"}}>
-                    <div style={{maxWidth:760,margin:"0 auto",padding:"24px 18px 120px"}}>
-                        <div style={{marginBottom:18}}><BookingBackButton onClick={() => setBasketOpen(false)}/></div>
-                        <div style={{marginBottom:20}}><h2 style={{margin:0,fontSize:24}}>Mis reservas</h2><p style={{margin:"5px 0 0",color:"#6b7280",fontSize:13}}>Elegí un horario para cada turno.</p></div>
+                <AnimatePresence>{basketOpen && <OverlayFade role="dialog" aria-modal="true" aria-label="Mis reservas" className="bf-cart-overlay">
+                    {headerBlock}
+                    <div className="bf-cart-content">
+                        <div className="bf-cart-back"><BookingBackButton onClick={() => setBasketOpen(false)}/></div>
+                        <h2 className="bf-cart-title">Mis reservas</h2>
                         {basket.length === 0 && <div style={{padding:20,border:"1px solid #e5e7eb",borderRadius:14}}>Terminá de elegir día y hora para agregar {servicioElegido?.nombre} al carrito.</div>}
                         {basket.map((item, index) => <BasketItemEditor key={item.id} item={item} index={index + 1}
                             api={api} slug={slug} minDate={getHoyBAISO()}
@@ -3210,10 +3217,14 @@ export default function BookingFlow(props: any) {
                             onRemove={() => removeBasketItem(item.id)}
                         />)}
                         {!pagoGrupoDisponible && <p style={{fontSize:13,color:"#6b7280"}}>Las reservas múltiples requieren tickets, reserva sin pago o pago online. Transferencia y efectivo se coordinan de a un turno.</p>}
-                        <button type="button" disabled={basket.length>=limiteCarrito || !pagoGrupoDisponible} onClick={addOtherService} style={{width:"100%",padding:15,border:`1px solid ${accent}`,borderRadius:12,background:"#fff",color:accent,fontWeight:700,fontSize:14,cursor:"pointer",opacity:basket.length>=limiteCarrito || !pagoGrupoDisponible ? .5 : 1}}>+ Agregar otro servicio</button>
-                        <div style={{display:"flex",justifyContent:"space-between",padding:"20px 2px",fontWeight:700}}><span>{ticketTotal ? "Total de la reserva" : "Total de los servicios"}</span><span>{ticketTotal ? `${ticketLabel}${ticketCharge ? ` + ${formatearMoneda(ticketCharge)}` : ""}` : formatearMoneda(basket.reduce((sum,item)=>sum+item.precio,0))}</span></div>
-                        <button type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}} style={{width:"100%",padding:15,border:0,borderRadius:12,background:accent,color:"#fff",fontWeight:700,cursor:"pointer"}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? canjeCarrito || (ticketTotal && !ticketCharge) ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
+                        <button className="bf-cart-add" type="button" disabled={basket.length>=limiteCarrito || !pagoGrupoDisponible} onClick={addOtherService}>Agregar otro servicio <span aria-hidden="true">+</span></button>
                     </div>
+                    <footer className="bf-cart-footer">
+                      <div className="bf-cart-footer-inner">
+                        <div className="bf-cart-total"><div><strong>Total</strong><small>Servicios: {basket.length}</small></div><strong>{ticketTotal ? `${ticketLabel}${ticketCharge ? ` + ${formatearMoneda(ticketCharge)}` : ""}` : formatearMoneda(basket.reduce((sum,item)=>sum+item.precio,0))}</strong></div>
+                        <button className="bf-cart-continue" type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? canjeCarrito || (ticketTotal && !ticketCharge) ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
+                      </div>
+                    </footer>
                 </OverlayFade>}</AnimatePresence>
             </>}
             <AnimatePresence>{cardSession && <BookingCardPayment session={cardSession} api={api} accent={accent} onClose={()=>setCardSession(null)} />}</AnimatePresence>
@@ -3780,21 +3791,28 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
         marginTop: 6, padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 10,
         color: "inherit", background: "#fff", font: "inherit", fontSize: 16,
     }
-    return <section className="bf-basket-item-editor" aria-label={`Turno ${index}: ${item.servicio_nombre}`}
-        style={{ boxSizing: "border-box", display: "grid", gap: 13, border: "1px solid #e5e7eb", borderRadius: 18,
-            padding: 18, marginBottom: 14, boxShadow: "0 3px 16px #1118270a" }}>
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, paddingBottom: 12, borderBottom: "1px solid #f0f1f3" }}>
-            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                <strong style={{ fontSize: 16 }}>{item.servicio_nombre}</strong>
-                {item.equipo_nombre && <div style={{ marginTop: 3, fontSize: 13, color: "#6b7280" }}>Con {item.equipo_nombre}</div>}
-            </div>
-            <button type="button" onClick={onRemove} aria-label={`Quitar turno ${index} de ${item.servicio_nombre}`}
-                style={{ flex: "0 0 44px", height: 44, display: "grid", placeItems: "center", border: 0, background: "transparent",
-                    color: "#cd3434", borderRadius: 9, padding: 0, cursor: "pointer" }}>
-                <span aria-hidden="true" style={{ display: "block", width: 22, height: 22, backgroundColor: "currentColor", mask: "url('/icons/trash.svg') center / contain no-repeat" }} />
-            </button>
-        </header>
-        <label style={{ fontSize: 13, fontWeight: 650 }}>Turno {index} · día
+    return <section className="bf-basket-item-editor" aria-label={`Turno ${index}: ${item.servicio_nombre}`}>
+      <div className="bf-cart-item">
+        <div className="bf-cart-item-image">{item.imagen
+          ? <img src={item.imagen} alt="" onError={event => { event.currentTarget.style.display = "none" }} />
+          : <span aria-hidden="true">✦</span>}</div>
+        <div className="bf-cart-item-copy">
+          <strong className="bf-cart-item-name">{item.servicio_nombre}</strong>
+          {item.equipo_nombre && <span className="bf-cart-item-person">Con {item.equipo_nombre}</span>}
+          <div className="bf-cart-datetime">
+            <div><span>Fecha</span><b>{item.fecha ? item.fecha.split("-").reverse().join("/") : "Sin elegir"}</b></div>
+            <div><span>Hora</span><b>{item.hora ? item.hora + "hs" : "Sin elegir"}</b></div>
+          </div>
+          <strong className="bf-cart-item-price">{formatearMoneda(item.precio)}</strong>
+        </div>
+        <button className="bf-cart-remove" type="button" onClick={onRemove} aria-label={`Quitar turno ${index} de ${item.servicio_nombre}`}>
+          <span aria-hidden="true" />
+        </button>
+      </div>
+      <details className="bf-cart-edit" open={!item.fecha || !item.hora ? true : undefined}>
+        <summary>Editar fecha y horario</summary>
+        <div className="bf-cart-edit-fields">
+        <label style={{ fontSize: 13, fontWeight: 650 }}>Día
             <input type="date" min={minDate} value={item.fecha} onChange={event => onChange({ fecha: event.target.value, hora: "" })} style={fieldStyle} />
         </label>
         <label style={{ fontSize: 13, fontWeight: 650 }}>Horario
@@ -3805,6 +3823,8 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
             {loading && <InlineLoading label="Cargando horarios…" size="small" />}
         </label>
         {error && <span role="alert" style={{ fontSize: 12, color: "#b91c1c" }}>{error}</span>}
+        </div>
+      </details>
     </section>
 }
 
