@@ -4620,7 +4620,7 @@ app.get("/admin/horarios-liberados/:slug", requireAuth, async (req, res) => {
       }
       return res.json({ success: true, ahora, horario: {
         id: turno.id, fecha: turno.fecha, hora, duracion, servicio_id: servicio.id, servicio: servicio.nombre,
-        equipo_id: miembro.id, profesional: [miembro.nombre, miembro.apellido].filter(Boolean).join(" "),
+        equipo_id: miembro.id, profesional: turno.equipo_id ? [miembro.nombre, miembro.apellido].filter(Boolean).join(" ") : null,
         sucursal_id: turno.sucursal_id, liberado_at: turno.liberado_at, vence_at: new Date(vence).toISOString(),
         oferta_id, oferta_cierre_at: oferta_id ? new Date(cierre).toISOString() : null,
       } });
