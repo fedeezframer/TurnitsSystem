@@ -7,9 +7,9 @@
 }
 .bl-store :is(.bl-service,.bl-member,.bl-promo,.bl-work,.bl-review) { color: var(--store-ink); }
 .bl-store :is(.bl-service-placeholder,.bl-promo-img,.bl-work-photo) { background: color-mix(in srgb,var(--store-accent) 14%,var(--store-surface)); }
-.bl-store :is(.bl-service>a,.bl-member-arrow,.bl-promo-today-badge,.bl-promo-quantity) { color: var(--store-on-accent); }
+.bl-store :is(.bl-promo-today-badge,.bl-promo-quantity) { color: var(--store-on-accent); }
 .bl-store :is(.bl-bar,.bl-final-cta,.bl-offer) { color: var(--store-on-accent); background: var(--store-accent); }
-.bl-store :is(.bl-reserve,.bl-final-cta a,.bl-offer-cta) { background: var(--store-surface); color: var(--store-ink) !important; }
+
 .bl-store .bl-logo { border-color: var(--store-surface); background: var(--store-surface); }
 .bl-store .bl-hero-pattern { background-image: radial-gradient(color-mix(in srgb,var(--store-accent) 22%,transparent) 1.5px,transparent 1.5px); }
 .bl-store .bl-service-list { gap: 16px; }
@@ -63,7 +63,7 @@
 .bl-store-header-actions, .bl-store-hero-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .bl-store-reserve, .bl-store-hero-actions a, .bl-store-hero-actions button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 37px; padding: 8px 13px;
-  border: 1px solid transparent; border-radius: 10px; background: var(--store-accent); color: var(--store-on-accent)!important;
+  border: 1px solid transparent; border-radius: 10px; background: var(--store-button); color: var(--store-on-button)!important;
   font: 600 14px/1.2 "Turnits Store Inter", Inter, sans-serif; cursor: pointer;
 }
 .bl-store-header-actions button { color: var(--store-ink)!important; }
@@ -78,7 +78,7 @@
 .bl-store-catalogo .bl-tagline { color: #ffffffe0; margin: 0; font-size: clamp(16px,2.3vw,23px); text-wrap: balance; }
 .bl-store-hero-actions { margin-top: 24px; flex-wrap: wrap; justify-content: center; }
 .bl-store-hero-actions button { background: #ffffff12; border-color: #ffffffb8; color: white!important; }
-.bl-store-hero-actions a { background: var(--store-accent); border-color: #ffffff38; }
+.bl-store-hero-actions a { background: var(--store-button); border-color: #ffffff38; }
 .bl-store-catalogo .bl-business-info:not([hidden]) {
   width: min(100%,650px); padding: 15px; border-radius: 14px; background: var(--store-bg); color: var(--store-ink);
 }
@@ -114,7 +114,6 @@
 .bl-store-catalogo .bl-offer-img { border-radius: 0; min-height: 180px; background: var(--store-border); }
 .bl-store-catalogo .bl-offer-body { padding: 16px; }
 .bl-store-catalogo .bl-offer-body strong { font-family: var(--store-heading-font); }
-.bl-store-catalogo .bl-offer-cta { background: var(--store-accent); color: var(--store-on-accent); }
 .bl-store-catalogo .bl-offer-timer { top: 9px; left: 9px; font: 600 11px "Turnits Store Inter", sans-serif; }
 .bl-store-catalogo .bl-promo-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .bl-store-catalogo .bl-promo {
@@ -123,7 +122,7 @@
 .bl-store-catalogo .bl-promo-img { height: 100%; min-height: 150px; aspect-ratio: auto; border-radius: 0; }
 .bl-store-catalogo .bl-promo-body { padding: 13px 12px 13px 0; }
 .bl-store-catalogo .bl-promo-body strong { font-size: clamp(17px,2.5vw,26px); }
-.bl-store-catalogo .bl-promo-cta { padding: 8px 12px; border-radius: 8px; background: var(--store-accent); color: var(--store-on-accent); }
+.bl-store-catalogo .bl-promo-cta { padding: 8px 12px; border-radius: 8px; background: var(--store-button); color: var(--store-on-button); }
 .bl-store-catalogo .bl-service-rail-wrap { width: 100%; }
 .bl-service-rail { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 5px 0 12px; }
 .bl-service-rail::-webkit-scrollbar { display: none; }
@@ -210,3 +209,7 @@
 }
 .bl-preview [data-studio-field] { cursor: pointer; outline: 1px solid transparent; outline-offset: -2px; }
 .bl-preview [data-studio-field]:hover { outline: 2px dashed #5ca66a; }
+
+.bl-page :is(.bl-reserve, .bl-final-cta a, .bl-offer-cta, .bl-service>a, .bl-member-arrow) {
+  background: var(--store-button); color: var(--store-on-button) !important;
+}

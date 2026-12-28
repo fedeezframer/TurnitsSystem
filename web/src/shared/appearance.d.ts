@@ -7,7 +7,7 @@ export const STORE_TEMPLATES: { value: Exclude<StoreTemplate, "original">; label
 export const STORE_VARIANTS: { value: StoreVariant; label: string; description: string }[];
 export const STORE_FONTS: { value: StoreFont; label: string; sample: string }[];
 
-export function storeVariables(variant?: StoreVariant, theme?: Partial<Record<"fondo" | "texto" | "acento", string>>): Record<string, string>;
+export function storeVariables(variant?: StoreVariant, theme?: Partial<Record<"fondo" | "texto" | "acento" | "primario", string>>): Record<string, string>;
 export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<Pick<BusinessAppearance, "plantilla_tienda" | "variante_tienda" | "fuente_tienda" | "contenido_tienda">>;
 export type StoreCopyKey = "portada_titulo" | "portada_texto" | "ofertas_titulo" | "promos_titulo" | "servicios_titulo" | "categorias_titulo" | "disponibilidad_titulo";
 export type StoreContent = {

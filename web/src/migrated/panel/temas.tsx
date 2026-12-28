@@ -233,7 +233,6 @@ function ThemeEditor({
               ["texto", "Texto general"],
               ["primario", "Botón principal"],
               ["acento", "Acento"],
-              ["secundario", "Secundario"],
             ] as const).map(([key, label]) => <label className="te-quote-color" key={key}>
               <span>{label}</span>
               <input type="color" value={tema[key]} onChange={event => update({ [key]: event.target.value })} />

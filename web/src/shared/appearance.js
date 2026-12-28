@@ -31,16 +31,20 @@ export function storeVariables(variant, theme = {}) {
   const background = /^#[0-9a-f]{6}$/i.test(theme.fondo || "") ? theme.fondo : "#ffffff";
   const ink = /^#[0-9a-f]{6}$/i.test(theme.texto || "") ? theme.texto : "#181818";
   const accent = /^#[0-9a-f]{6}$/i.test(theme.acento || "") ? theme.acento : "#292929";
-  const channels = accent.slice(1).match(/../g).map(hex => {
-    const n = parseInt(hex, 16) / 255;
-    return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-  const onAccent = luminance > 0.179 ? "#111111" : "#ffffff";
+  const button = /^#[0-9a-f]{6}$/i.test(theme.primario || "") ? theme.primario : accent;
+  const contrastText = color => {
+    const channels = color.slice(1).match(/../g).map(hex => {
+      const n = parseInt(hex, 16) / 255;
+      return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    return luminance > 0.179 ? "#111111" : "#ffffff";
+  };
   return { "--store-bg": background, "--store-surface": "color-mix(in srgb, " + background + " 96%, " + ink + ")",
     "--store-ink": ink, "--store-muted": "color-mix(in srgb, " + ink + " 68%, " + background + ")",
     "--store-border": "color-mix(in srgb, " + ink + " 18%, " + background + ")",
-    "--store-accent": accent, "--store-on-accent": onAccent };
+    "--store-accent": accent, "--store-on-accent": contrastText(accent),
+    "--store-button": button, "--store-on-button": contrastText(button) };
 }
 const STORE_COPY_LIMITS = { portada_titulo: 120, portada_texto: 300, ofertas_titulo: 90, promos_titulo: 90, servicios_titulo: 90, categorias_titulo: 90, disponibilidad_titulo: 90 };
 function storeContent(raw, strict = false) {

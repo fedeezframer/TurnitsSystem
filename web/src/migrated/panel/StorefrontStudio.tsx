@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { StoreContent, StoreCopyKey } from "../../shared/appearance.js";
 import type { ThemeEditor_Tema } from "./common";
+import { ImageDropzone } from "../../components/ImageDropzone";
 import "./storefront-studio.css";
 const BusinessLandingPreview = React.lazy(() => import("../../pages/BusinessLanding"));
 
@@ -24,16 +25,12 @@ function StudioImage({ label, value, fallback, busy, onUpload, onChange }: {
     setError(""); onChange(next);
   };
   return <div className="studio-image-control">
-    <div className="studio-image-thumb">{value || fallback ? <img src={value || fallback} alt="" /> : <span>Imagen</span>}</div>
-    <div className="studio-image-actions">
-      <strong>{label}</strong>
-      <label className="studio-upload"> {busy ? "Subiendo…" : "Subir imagen"}
-        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => {
-          const file = event.target.files?.[0]; event.target.value = ""; if (file) onUpload(file);
-        }} />
-      </label>
-      {value && <button type="button" className="studio-text-button" onClick={() => onChange("")}>Quitar</button>}
-    </div>
+    <strong>{label}</strong>
+    <ImageDropzone className="studio-image-thumb" label={label} disabled={busy} onFile={onUpload}>
+      {value || fallback ? <img src={value || fallback} alt="" /> : <span>＋ Elegí o arrastrá una imagen</span>}
+      {busy && <span className="studio-upload-progress" role="status">Subiendo…</span>}
+    </ImageDropzone>
+    {value && <button type="button" className="studio-text-button" disabled={busy} onClick={() => onChange("")}>Quitar</button>}
     <div className="studio-url"><input aria-label={"URL de " + label} type="url" value={url} placeholder="https://…" onChange={event => setUrl(event.target.value)} />
       <button type="button" onClick={applyUrl}>Aplicar</button></div>
     {error && <p className="studio-error" role="alert">{error}</p>}
@@ -63,9 +60,12 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     const isCover = key === "portada_titulo" || key === "portada_texto";
     const defaultColor = isCover && theme.plantilla_tienda === "catalogo" ? "#ffffff" : theme.texto;
     return <div className="studio-text-color">
-      <label><input type="color" value={colors[key] || defaultColor} onChange={event =>
-        patch({ colores_texto: { ...latestContent.current.colores_texto, [key]: event.target.value } })} />
-        Color de {label}
+      <label className="studio-color-picker">
+        <span className="studio-color-swatch" style={{ background: colors[key] || defaultColor }}>
+          <input type="color" value={colors[key] || defaultColor} onChange={event =>
+            patch({ colores_texto: { ...latestContent.current.colores_texto, [key]: event.target.value } })} />
+        </span>
+        <span>Color de {label}<small>{(colors[key] || defaultColor).toUpperCase()}</small></span>
       </label>
       {colors[key] && <button type="button" className="studio-text-button" onClick={() => {
         const next = { ...latestContent.current.colores_texto };

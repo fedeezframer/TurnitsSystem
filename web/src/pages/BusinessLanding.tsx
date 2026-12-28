@@ -419,7 +419,7 @@ export default function BusinessLanding({ preview }: {
   const color = appearance.acento
   const storeTemplate = appearance.plantilla_tienda
   const ServiceContainer = storeTemplate === "catalogo" ? StoreServiceRail : StaticServiceList
-  const storeStyle = storeTemplate === "original" ? {} : storeVariables(appearance.variante_tienda, appearance)
+  const storeStyle = storeVariables(appearance.variante_tienda, appearance)
   const style = { "--bl-color": color, "--bl-ink": readableAccent(color), ...storeStyle,
     ...(storeTemplate === "original" ? {} : { "--bl-color": "var(--store-accent)", "--bl-ink": "var(--store-accent)" })
   } as React.CSSProperties

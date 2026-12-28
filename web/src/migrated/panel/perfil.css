@@ -472,8 +472,6 @@
 .perfil-brand-banner .perfil-media-preview { background:#edf2ee; }
 .perfil-media-preview > img { width:100%; height:100%; object-fit:cover; border-radius:inherit; }
 .perfil-media-buttons { display:flex; gap:10px; }
-.perfil-media-buttons label { position:relative; overflow:hidden; cursor:pointer; }
-.perfil-media-buttons input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .perfil-media-actions { position:absolute; right:3%; bottom:6%; z-index:1; }
 .perfil-brand-avatar .perfil-media-actions { right:9%; bottom:5%; }
 .perfil-media-actions summary { display:flex; gap:8px; align-items:center; justify-content:center; min-height:38px; box-sizing:border-box; padding:6px 18px; list-style:none; cursor:pointer; border:2px solid #172019; border-radius:99px; background:white; color:#172019; font:inherit; font-weight:650; }
@@ -618,7 +616,6 @@
 .sucursal-photo-preview { position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border:1px solid #e1e9e1;border-radius:16px;background:#f1f7f1; }
 .sucursal-photo-preview > .sucursal-photo-empty { position:absolute;inset:0; }
 .sucursal-photo-preview > img { position:absolute;z-index:1;inset:0;display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit; }
-.sucursal-photo-input { padding:8px!important;border:1px dashed #cbd8cb!important;border-radius:11px!important;background:#f9fcf9!important;font-size:11px!important; }
 .sucursal-photo-hint { color:#748176;font-size:10px;font-weight:400; }
 .sucursal-avatar b { display:grid;place-items:center;width:20px;height:20px;border:1.5px solid #25813a;background:#fff;color:#176b24;font-size:0; }
 .sucursal-avatar b img { display:block;width:11px;height:11px;object-fit:contain; }

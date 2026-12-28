@@ -235,7 +235,7 @@
 .te-store-art-2 { background: linear-gradient(155deg, var(--store-accent), var(--store-surface)); }
 .te-store-lines { flex: none; }
 .te-store-lines b:first-child { height: 3px; width: 75%; }
-.te-store-lines b:last-child { height: 3px; width: 45%; background: var(--store-accent); }
+.te-store-lines b:last-child { height: 3px; width: 45%; background: var(--store-button); }
 .te-store-editorial .te-store-hero { justify-content: flex-start; }
 .te-store-editorial .te-store-items { grid-template-columns: 1fr; gap: 3px; }
 .te-store-editorial .te-store-item { flex-direction: row; align-items: center; }
