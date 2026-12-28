@@ -4,6 +4,9 @@
 .bl-page button{font:inherit}
 .bl-page :is(a,button):focus-visible{outline:3px solid var(--bl-color);outline-offset:3px}
 .bl-wrap{min-height:100dvh;display:flex;flex-direction:column}
+.bl-page :is(.bl-nav,.bl-work-list,.bl-type-rail,.bl-service-rail,.bl-review-list){scrollbar-width:none}
+.bl-page :is(.bl-nav,.bl-work-list,.bl-type-rail,.bl-service-rail,.bl-review-list)::-webkit-scrollbar{display:none}
+.bl-page [data-drifting]{scroll-snap-type:none;scroll-behavior:auto}
 .bl-sticky-header{position:sticky;top:0;z-index:30}
 .bl-subheader{background:var(--store-bg,#fff);border-bottom:1px solid var(--store-border,#e0e9e0)}
 .bl-subheader .bl-nav{justify-content:safe center;gap:clamp(7px,2vw,22px);padding:0}

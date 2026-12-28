@@ -122,7 +122,7 @@
 .bl-store-catalogo .bl-promo-body { padding: 13px 12px 13px 0; }
 .bl-store-catalogo .bl-promo-body strong { font-size: clamp(17px,2.5vw,26px); }
 .bl-store-catalogo .bl-promo-cta { padding: 8px 12px; border-radius: 8px; background: var(--store-button); color: var(--store-on-button); }
-.bl-type-rail { display: flex; gap: 9px; overflow-x: auto; scrollbar-width: thin; scroll-snap-type: x mandatory; }
+.bl-type-rail { display: flex; gap: 9px; overflow-x: auto; scroll-snap-type: x mandatory; }
 .bl-type-card { position: relative; flex: 0 0 calc((100% - 27px)/4); min-height: 130px; aspect-ratio: 1.2; overflow: hidden; border-radius: 10px; background: var(--store-border); scroll-snap-align: start; }
 .bl-type-card img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
 .bl-type-card:hover img { transform: scale(1.06); }

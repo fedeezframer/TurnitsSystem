@@ -63,39 +63,144 @@ type Review = PublicationReview & { created_at?: string }
 interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
 interface Branch { equipo_ids?: string[]; id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
-function LoopingWorkList({ children, active, duration }: { children: (group: number) => React.ReactNode; active: boolean; duration: number }) {
-  const list = React.useRef<HTMLDivElement>(null)
-  const paused = React.useRef(false)
+function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, children }: {
+  as?: "div" | "nav"; className: string; label: string; loop?: boolean; children: React.ReactNode
+}) {
+  const ref = React.useRef<HTMLElement | null>(null)
+  const reduced = useReducedMotion()
+  const [overflow, setOverflow] = React.useState(false)
+
   React.useEffect(() => {
-    const node = list.current
-    if (!node || !active) return
-    const group = node.querySelector<HTMLElement>(".bl-work-group")
-    if (!group) return
-    let width = group.getBoundingClientRect().width
+    const node = ref.current
+    if (!node) return
+    const group = loop ? node.querySelector<HTMLElement>(".bl-work-group") : null
+    const hoverPointer = window.matchMedia("(hover: hover)")
+    let cycle = 0
     let frame = 0
-    let last = 0
-    const center = () => { width = group.getBoundingClientRect().width; node.scrollLeft = width }
-    center()
-    const resize = new ResizeObserver(center)
-    resize.observe(group)
-    const tick = (time: number) => {
-      if (!paused.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && last && width)
-        node.scrollLeft += Math.min(time - last, 50) * width / (duration * 1000)
-      last = time
+    let visible = false
+    let starting = true
+    let held = false
+    let resumeAt = 0
+    let lastTime = 0
+    let remainder = 0
+    let direction = 1
+    let written = node.scrollLeft
+
+    const goTo = (left: number) => {
+      node.scrollTo({ left, behavior: "instant" })
+      written = node.scrollLeft
+    }
+    const measure = () => {
+      setOverflow(node.scrollWidth > node.clientWidth + 2)
+      cycle = group?.offsetWidth || 0
+      if (starting && cycle) {
+        goTo(cycle)
+        starting = false
+      }
+    }
+    const pause = () => {
+      resumeAt = performance.now() + 2600
+      remainder = 0
+      delete node.dataset.drifting
+    }
+    const startInteraction = () => { held = true; pause() }
+    const endInteraction = () => {
+      if (!held) return
+      held = false
+      pause()
+    }
+    const bounds = () => {
+      if (cycle && node.scrollLeft < cycle / 2) goTo(node.scrollLeft + cycle)
+      else if (cycle && node.scrollLeft >= cycle * 1.5) goTo(node.scrollLeft - cycle)
+    }
+    const onScroll = () => {
+      if (Math.abs(node.scrollLeft - written) > 1) {
+        pause()
+        written = node.scrollLeft
+      }
+      bounds()
+    }
+    const tick = (now: number) => {
+      frame = 0
+      if (!visible || reduced) return
+      const elapsed = lastTime ? Math.min(now - lastTime, 50) : 0
+      lastTime = now
+      const max = node.scrollWidth - node.clientWidth
+      const canMove = max > 2 && !document.hidden && !held && now >= resumeAt &&
+        !node.matches(":focus-within") && !(hoverPointer.matches && node.matches(":hover"))
+      if (canMove) {
+        remainder += elapsed * .012
+        const pixels = Math.floor(remainder)
+        if (pixels) {
+          node.dataset.drifting = "true"
+          remainder -= pixels
+          goTo(node.scrollLeft + pixels * direction)
+          if (!cycle && (node.scrollLeft >= max - 1 || node.scrollLeft < 1)) {
+            direction = node.scrollLeft >= max - 1 ? -1 : 1
+            resumeAt = now + 900
+          }
+        }
+      } else {
+        remainder = 0
+      }
       frame = requestAnimationFrame(tick)
     }
-    frame = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(frame); resize.disconnect() }
-  }, [active, duration])
-  const wrap = () => {
-    const node = list.current
-    const width = node?.querySelector<HTMLElement>(".bl-work-group")?.getBoundingClientRect().width || 0
-    if (!node || !width || !active) return
-    if (node.scrollLeft < width / 2) node.scrollLeft += width
-    else if (node.scrollLeft > width * 1.5) node.scrollLeft -= width
-  }
-  return <div ref={list} className="bl-work-list" onScroll={wrap} onPointerEnter={() => { paused.current = true }} onPointerLeave={() => { paused.current = false }} onPointerDown={() => { paused.current = true }} onPointerUp={() => { paused.current = false }} onFocusCapture={() => { paused.current = true }} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) paused.current = false }}><div className={`bl-work-track${active ? "" : " is-static"}`}>{(active ? [0, 1, 2] : [0]).map(group => <div className="bl-work-group" key={group}>{children(group)}</div>)}</div></div>
+    measure()
+    const resize = new ResizeObserver(measure)
+    resize.observe(node)
+    if (group) resize.observe(group)
+    const childrenChanged = new MutationObserver(measure)
+    childrenChanged.observe(node, { childList: true })
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      cancelAnimationFrame(frame)
+      lastTime = 0
+      if (visible && !reduced) {
+        resumeAt = performance.now() + 550
+        frame = requestAnimationFrame(tick)
+      }
+    }, { threshold: .15 })
+    observer.observe(node)
+    node.addEventListener("scroll", onScroll)
+    node.addEventListener("pointerdown", startInteraction)
+    node.addEventListener("wheel", pause, { passive: true })
+    node.addEventListener("focusin", pause)
+    window.addEventListener("pointerup", endInteraction)
+    window.addEventListener("pointercancel", endInteraction)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      resize.disconnect()
+      childrenChanged.disconnect()
+      delete node.dataset.drifting
+      node.removeEventListener("scroll", onScroll)
+      node.removeEventListener("pointerdown", startInteraction)
+      node.removeEventListener("wheel", pause)
+      node.removeEventListener("focusin", pause)
+      window.removeEventListener("pointerup", endInteraction)
+      window.removeEventListener("pointercancel", endInteraction)
+    }
+  }, [loop, reduced])
+
+  return <Element className={className} ref={node => { ref.current = node }} aria-label={label}
+    role={Element === "div" ? "region" : undefined} tabIndex={overflow ? 0 : undefined}
+    onKeyDown={event => {
+      if (event.target !== event.currentTarget || !overflow) return
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault()
+        event.currentTarget.scrollBy({ left: event.key === "ArrowLeft" ? -180 : 180, behavior: reduced ? "instant" : "smooth" })
+      }
+    }}>{children}</Element>
 }
+
+function LoopingWorkList({ children, active }: { children: (group: number) => React.ReactNode; active: boolean }) {
+  return <SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active}>
+    <div className={`bl-work-track${active ? "" : " is-static"}`}>
+      {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group}>{children(group)}</div>)}
+    </div>
+  </SlowHorizontalRail>
+}
+
 
 function StoreServiceRail({ children }: { children: React.ReactNode }) {
   const cards = React.Children.toArray(children)
@@ -681,9 +786,9 @@ export default function BusinessLanding({ preview }: {
           </div>
         </>}
         {sectionLinks.length > 0 && <div className="bl-subheader">
-          <nav className="bl-nav" aria-label="Explorar este negocio">
+          <SlowHorizontalRail as="nav" className="bl-nav" label="Explorar este negocio">
             {sectionLinks.map(([id, label]) => <a key={id} href={"#" + id}>{label}</a>)}
-          </nav>
+          </SlowHorizontalRail>
         </div>}
         </header>
 
@@ -811,18 +916,18 @@ export default function BusinessLanding({ preview }: {
 
         {storeTemplate === "catalogo" && services.length > 1 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
           <div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.categorias_titulo }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>
-          <div className="bl-type-rail">{services.map(service => {
+          <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios">{services.map(service => {
             const image = serviceImage(service)
             return <Link className="bl-type-card" key={service.id} to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`}>
               {image && <img src={image} alt="" loading="lazy" />}<span>{serviceTitle(service)}</span>
             </Link>
-          })}</div>
+          })}</SlowHorizontalRail>
         </section>}
 
         {publicationsBlocked && <section className="bl-section"><p>Bloqueaste las publicaciones de este negocio.</p><button type="button" onClick={() => setPublicationsBlocked(false)}>Desbloquear autor</button></section>}
-        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList active={works.length > 1} duration={Math.ceil(4 / works.length) * works.length * 12}>{group => Array.from({ length: works.length > 1 ? Math.ceil(4 / works.length) : 1 }, () => works).flat().map(({ url, post, description }, index) => {
+        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList active={works.length > 1}>{group => Array.from({ length: works.length > 1 ? Math.ceil(4 / works.length) : 1 }, () => works).flat().map(({ url, post, description }, index) => {
           const linked = services.find(service => service.id === post?.servicio_id)
-          const duplicate = group !== 1 || index >= works.length
+          const duplicate = works.length > 1 && (group !== 1 || index >= works.length)
           return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={() => setSelectedPublication({ slug, item: { url, post, description } })}><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></button><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
         })}</LoopingWorkList></section>}
 
@@ -835,7 +940,7 @@ export default function BusinessLanding({ preview }: {
           )} />
         </section>}
 
-        {showReviews && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</p></div></div><div className="bl-review-list">{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</div></section>}
+        {showReviews && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</p></div></div><SlowHorizontalRail className="bl-review-list" label="Reseñas de clientes">{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</SlowHorizontalRail></section>}
 
         <section className="bl-final-cta"><h2>¿Ya sabés cuándo venís?</h2><p>Elegí el servicio y reservá en pocos pasos.</p><Link to={`/agenda/${enc}`}>Encontrar mi turno</Link></section>
 
