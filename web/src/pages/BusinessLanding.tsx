@@ -14,9 +14,10 @@ import whatsappLogo from "../components/whatsapp-icon.svg"
 import repeatBookingIcon from "../components/iconmind_save-for-later-outline-thin.svg"
 import arrowUpRightIcon from "../components/bi_arrow-up-short.svg"
 import { enlacesPublicos } from "../shared/socials.js"
-import { bookingTheme } from "../shared/appearance.js"
+import { bookingTheme, storeVariables } from "../shared/appearance.js"
 import { promoAppliesOn, promoDaysLabel } from "../shared/promotions.js"
 import "./BusinessLanding.css"
+import "./StoreTemplates.css"
 
 // Página pública del negocio: turnits.com/{slug}
 // Reúne lo que más impacta en la reserva (Offer por subasta, combos y
@@ -346,8 +347,13 @@ export default function BusinessLanding() {
   if (state === "paused") return <AgendaClosed />
   if (state === "loading") return <BrandPreloader />
 
-  const color = bookingTheme(negocio?.tema, negocio?.plan !== "gratis").acento
-  const style = { "--bl-color": color, "--bl-ink": readableAccent(color) } as React.CSSProperties
+  const appearance = bookingTheme(negocio?.tema, negocio?.plan !== "gratis")
+  const color = appearance.acento
+  const storeTemplate = appearance.plantilla_tienda
+  const storeStyle = storeTemplate === "original" ? {} : storeVariables(appearance.variante_tienda)
+  const style = { "--bl-color": color, "--bl-ink": readableAccent(color), ...storeStyle,
+    ...(storeTemplate === "original" ? {} : { "--bl-color": "var(--store-accent)", "--bl-ink": "var(--store-accent)" })
+  } as React.CSSProperties
   const name = title || "Negocio"
   const logo = !logoFailed && (perfil?.foto_perfil_url || negocio?.logo_url)
   const banner = !bannerFailed && perfil?.banner_url
@@ -423,7 +429,7 @@ export default function BusinessLanding() {
   }
 
   return (
-    <main className="bl-page" style={style} onClick={scrollToSection}>
+    <main className={`bl-page${storeTemplate === "original" ? "" : ` bl-store bl-store-${storeTemplate}`}`} style={style} onClick={scrollToSection}>
       <div className="bl-wrap">
         <header style={{ position: "sticky", top: 0, zIndex: 30 }}>
           <div style={{ background: "linear-gradient(110deg, color-mix(in srgb, var(--bl-color) 10%, white), white 55%)", color: "var(--bl-ink)" }}>

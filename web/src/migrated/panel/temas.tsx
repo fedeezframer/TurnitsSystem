@@ -19,9 +19,26 @@ import { UploadPlaceholderIcon } from "./inicio";
 import { useQuoteMode } from "../../shared/agenda-mode";
 import {
   CARD_SHAPES,
+  STORE_TEMPLATES,
+  STORE_VARIANTS,
+  storeVariables,
   appearanceChanges,
 } from "../../shared/appearance.js";
 import "./temas.css";
+
+function StorePreview({ template, variant }: {
+  template: Exclude<ThemeEditor_Tema["plantilla_tienda"], "original" | undefined>
+  variant: NonNullable<ThemeEditor_Tema["variante_tienda"]>
+}) {
+  return <span aria-hidden="true" className={"te-store-preview te-store-" + template} style={storeVariables(variant) as React.CSSProperties}>
+    <span className="te-store-bar"><i /><b /><b /></span>
+    <span className="te-store-hero"><i /><span><b /><b /></span></span>
+    <span className="te-store-heading" />
+    <span className="te-store-items">{[0, 1, 2].map(i => <span className="te-store-item" key={i}>
+      <i className={"te-store-art te-store-art-" + i} /><span className="te-store-lines"><b /><b /></span>
+    </span>)}</span>
+  </span>
+}
 
 function ThemeEditor({
   baseUrl = appConfig.apiUrl,
@@ -169,6 +186,29 @@ function ThemeEditor({
         style={!enabled ? TurnitsLockedStyle : undefined}
         className="te-fields"
       >
+        {!quoteMode && <section className="te-section">
+          <h3>Plantillas de tienda</h3>
+          <p>Elegí el diseño de tu perfil público. La vista previa muestra cómo se organizan los servicios.</p>
+          <div className="te-store-templates" role="group" aria-label="Plantillas de tienda">
+            {STORE_TEMPLATES.map(t => <button type="button" key={t.value} className="te-store-option"
+              aria-pressed={tema.plantilla_tienda === t.value}
+              onClick={() => update({ plantilla_tienda: t.value })}>
+              <StorePreview template={t.value} variant={tema.variante_tienda || "clara"} />
+              <strong>{t.label}</strong><small>{t.description}</small>
+            </button>)}
+          </div>
+          <button type="button" className="te-store-original" aria-pressed={!tema.plantilla_tienda || tema.plantilla_tienda === "original"}
+            onClick={() => update({ plantilla_tienda: "original" })}>Diseño actual de Turnits</button>
+          <h3 className="te-store-variant-title">Variantes de color</h3>
+          <p>Probá las variantes en las vistas previas y guardá los cambios cuando estés listo.</p>
+          <div className="te-store-variants" role="group" aria-label="Variantes de color">
+            {STORE_VARIANTS.map(v => <button type="button" key={v.value} className="te-store-variant"
+              aria-pressed={(tema.variante_tienda || "clara") === v.value}
+              onClick={() => update({ variante_tienda: v.value, ...(tema.plantilla_tienda === "original" ? { plantilla_tienda: "catalogo" as const } : {}) })}>
+              <span aria-hidden="true" style={{ background: v.background, borderColor: v.border }}><i style={{ background: v.accent }} /></span>{v.label}
+            </button>)}
+          </div>
+        </section>}
         <section className="te-section">
           <h3>Colores</h3>
           <p>{quoteMode ? "Elegí una paleta o ajustá los colores principales." : "Elegí una paleta clara para tu negocio."}</p>
