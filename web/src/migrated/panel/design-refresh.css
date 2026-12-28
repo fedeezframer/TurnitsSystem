@@ -220,6 +220,18 @@
   margin-bottom: 20px !important;
 }
 
+.turnits-panel-menu-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.turnits-panel-menu-nav > * { flex: 0 0 auto; min-width: 0; }
+.turnits-panel-menu-nav > button, .turnits-panel-menu-group > button { width: 100%; min-height: 40px; }
+.turnits-mobile-menu-nav { flex: 0 0 auto; }
+.turnits-nav-scroll { scrollbar-width: none; }
+.turnits-nav-scroll::-webkit-scrollbar { display: none; }
+
 .turnits-panel-nav-button {
   width: 100%;
   justify-content: flex-start !important;

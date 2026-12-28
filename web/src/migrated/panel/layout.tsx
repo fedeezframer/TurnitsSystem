@@ -259,7 +259,7 @@ function TurnitsPanel_Inner(props: any) {
         <NavSubsection key={view} label={label} icon={icon} selected={selected} onClick={open} />
 
     const renderNavItems = () => navItemsVisibles.map((item) => (item.id === "servicios" || item.id === "agenda" || item.id === "horarios" || item.id === "pagos" || item.id === "perfil" || (item.id === "equipo" && !branchAdmin)) ? (
-        <div key={item.id} style={{width:"100%",padding:0,margin:0,background:"transparent"}}>
+        <div key={item.id} className="turnits-panel-menu-group">
             <NavButton item={item} active={seccionActiva === item.id} accentColor={accentColor} onClick={() => setMenuExpandido(current => current === item.id ? null : item.id)} navIconos={navIconos} showChevron chevronDown={menuExpandido === item.id} />
             <NavSubmenu open={menuExpandido === item.id}>
                 {item.id === "perfil" ? <>
@@ -468,23 +468,19 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     
 
                     <nav
-                        className="turnits-nav-scroll"
+                        className="turnits-panel-menu-nav turnits-nav-scroll"
                         // Si la pantalla es baja, el menú scrollea por dentro y el
                         // footer (plan, soporte, cerrar sesión) siempre queda visible.
                         data-lenis-prevent="true"
                         onWheel={(e) => e.stopPropagation()}
                         style={{
                             position: "relative",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 2,
                             flex: 1,
                             minHeight: 0,
                             overflowY: "auto",
                             overflowX: "hidden",
                         }}
                     >
-                        <style>{`.turnits-nav-scroll{scrollbar-width:none;-ms-overflow-style:none}.turnits-nav-scroll::-webkit-scrollbar{display:none}.turnits-nav-scroll>*{min-height:40px}`}</style>
                         {renderNavItems()}
                     </nav>
 
