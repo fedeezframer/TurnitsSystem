@@ -1,5 +1,6 @@
 import "./booking-transfer.css"
 import "./booking-redesign.css"
+import { CartDatePicker, CartTimePicker } from "../components/BookingCartPickers"
 import { InlineLoading } from "../components/LoadingRunner"
 import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
@@ -3794,21 +3795,10 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
           <strong className="bf-cart-item-name">{item.servicio_nombre}</strong>
           {item.equipo_nombre && <span className="bf-cart-item-person">Con {item.equipo_nombre}</span>}
           <div className="bf-cart-datetime">
-            <label className="bf-cart-picker"><span>Fecha</span>
-              <b aria-hidden="true">{item.fecha ? item.fecha.split("-").reverse().join("/") : "Elegir"}</b>
-              <input aria-label={`Fecha del turno ${index}`} type="date" min={minDate} value={item.fecha}
-                onClick={event => { try { event.currentTarget.showPicker?.() } catch { /* Native date input remains available. */ } }}
-                onChange={event => onChange({ fecha: event.target.value, hora: "" })} />
-            </label>
-            <label className="bf-cart-picker"><span>Hora</span>
-              <b aria-hidden="true">{item.hora ? item.hora + "hs" : "Elegir"}</b>
-              <select aria-label={`Hora del turno ${index}`} value={item.hora} disabled={!item.fecha || loading}
-                onChange={event => onChange({ hora: event.target.value })}>
-                <option value="">Elegí hora</option>
-                {item.hora && !available.some(slot => slot.hora === item.hora) && <option value={item.hora}>{item.hora}</option>}
-                {available.map(slot => <option key={`${slot.hora}-${slot.equipo_id || ""}`} value={slot.hora}>{slot.hora}</option>)}
-              </select>
-            </label>
+            <CartDatePicker value={item.fecha} minDate={minDate} index={index}
+              onChange={date => { if (date !== item.fecha) onChange({ fecha: date, hora: "" }) }} />
+            <CartTimePicker value={item.hora} times={available.map(slot => slot.hora)} index={index}
+              disabled={!item.fecha} loading={loading} error={error} onChange={hora => onChange({ hora })} />
           </div>
           <strong className="bf-cart-item-price">{formatearMoneda(item.precio)}</strong>
         </div>

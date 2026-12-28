@@ -102,19 +102,21 @@
 .bf-cart-item-image { position: relative; aspect-ratio: 1; overflow: hidden; background: #e4e9e3; display: grid; place-items: center; color: #637465; border-radius: 3px; }
 .bf-cart-item-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .bf-cart-item-image > span { font-size: 32px; }
-.bf-cart-item-copy { min-width: 0; overflow-wrap: anywhere; font-family: Georgia, "Times New Roman", serif; }
+.bf-cart-item-copy { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; font-family: Georgia, "Times New Roman", serif; }
 .bf-cart-item-name, .bf-cart-item-price { display: block; font-size: clamp(19px, 5vw, 25px); line-height: 1.12; font-weight: 700; }
 .bf-cart-item-name { padding-right: 22px; }
 .bf-cart-item-person { display: block; margin-top: 3px; font-size: 14px; }
 .bf-cart-datetime { display: flex; flex-wrap: wrap; gap: 8px; margin: 13px 0 7px; }
-.bf-cart-picker { position: relative; display: grid; gap: 4px; font-size: 14px; cursor: pointer; }
-.bf-cart-picker b { border: 1px solid #d7ddd7; border-radius: 10px; padding: 6px 7px; font-size: 14px; white-space: nowrap; }
-.bf-cart-picker input, .bf-cart-picker select {
-  position: absolute; inset: 20px 0 0; width: 100%; height: calc(100% - 20px);
-  opacity: 0; cursor: pointer; border: 0; font-size: 16px;
+@container (max-width: 240px) {
+  .bf-cart-datetime { gap: 6px; }
+  .bf-cart-datetime .bf-picker-trigger { gap: 4px; padding: 6px; font-size: 12px; }
+  .bf-cart-datetime .bf-picker-chevron { display: none; }
+  .bf-cart-datetime .bf-picker-trigger > svg:first-child { width: 15px; height: 15px; }
 }
-.bf-cart-picker:focus-within b { outline: 2px solid #526253; outline-offset: 2px; }
-.bf-cart-picker:has(select:disabled) { opacity: .6; }
+@container (max-width: 180px) {
+  .bf-cart-datetime .bf-picker-trigger { gap: 3px; padding: 5px; font-size: 11px; }
+  .bf-cart-datetime .bf-picker-trigger > svg:first-child { width: 13px; height: 13px; }
+}
 .bf-cart-remove { position: absolute; top: -5px; right: -5px; width: 28px; height: 34px; display: grid; place-items: center; border: 0; background: transparent; color: #d42e2e; cursor: pointer; }
 .bf-cart-remove span { width: 19px; height: 19px; background: currentColor; mask: url('/icons/trash.svg') center / contain no-repeat; }
 .bf-cart-status { margin: 8px 0 0; font-size: 12px; color: #526253; }
