@@ -97,50 +97,6 @@ function LoopingWorkList({ children, active, duration }: { children: (group: num
   return <div ref={list} className="bl-work-list" onScroll={wrap} onPointerEnter={() => { paused.current = true }} onPointerLeave={() => { paused.current = false }} onPointerDown={() => { paused.current = true }} onPointerUp={() => { paused.current = false }} onFocusCapture={() => { paused.current = true }} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) paused.current = false }}><div className={`bl-work-track${active ? "" : " is-static"}`}>{(active ? [0, 1, 2] : [0]).map(group => <div className="bl-work-group" key={group}>{children(group)}</div>)}</div></div>
 }
 
-function StoreServiceRail({ children }: { children: React.ReactNode }) {
-  const rail = React.useRef<HTMLDivElement>(null)
-  const [overflowing, setOverflowing] = React.useState(false)
-  const count = React.Children.count(children)
-  const reduced = useReducedMotion()
-  React.useEffect(() => {
-    const node = rail.current
-    if (!node) return
-    const measure = () => setOverflowing(node.scrollWidth > node.clientWidth + 2)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [count])
-  const move = React.useCallback((direction: number) => {
-    const node = rail.current
-    if (!node) return
-    const cards = Array.from(node.children) as HTMLElement[]
-    if (!cards.length) return
-    const bounds = node.getBoundingClientRect()
-    const scale = bounds.width / node.offsetWidth || 1
-    const centered = getComputedStyle(cards[0]).scrollSnapAlign === "center"
-    const anchor = centered ? bounds.left + bounds.width / 2 : bounds.left
-    const position = (card: HTMLElement) => {
-      const rect = card.getBoundingClientRect()
-      return centered ? rect.left + rect.width / 2 : rect.left
-    }
-    const current = cards.reduce((best, card, index) => {
-      return Math.abs(position(card) - anchor) < Math.abs(position(cards[best]) - anchor) ? index : best
-    }, 0)
-    const atStart = node.scrollLeft < 2
-    const atEnd = node.scrollWidth - node.clientWidth - node.scrollLeft < 2
-    const next = direction > 0 && atEnd ? 0 : direction < 0 && atStart ? cards.length - 1 : current + direction
-    const target = cards[Math.max(0, Math.min(next, cards.length - 1))]
-    node.scrollBy({ left: (position(target) - anchor) / scale, behavior: reduced ? "instant" : "smooth" })
-  }, [reduced])
-  return <div className="bl-service-rail-wrap">
-    <div className="bl-service-rail" ref={rail}>{children}</div>
-    {overflowing && <div className="bl-rail-controls">
-      <button type="button" aria-label="Servicio anterior" onClick={() => move(-1)}>←</button>
-      <button type="button" aria-label="Servicio siguiente" onClick={() => move(1)}>→</button>
-    </div>}
-  </div>
-}
 function StaticServiceList({ children }: { children: React.ReactNode }) {
   return <div className="bl-service-list">{children}</div>
 }
@@ -407,7 +363,6 @@ export default function BusinessLanding({ preview }: {
   const content = appearance.contenido_tienda
   const color = appearance.acento
   const storeTemplate = appearance.plantilla_tienda
-  const ServiceContainer = storeTemplate === "catalogo" ? StoreServiceRail : StaticServiceList
   const hasReservationHistory = services.some(service => (service.reservas_90d ?? 0) > 0)
   const serviceHeading = storeTemplate === "catalogo" && hasReservationHistory ? "Servicios más reservados" : "Servicios"
   const storeStyle = storeVariables(appearance.variante_tienda, appearance)
@@ -499,12 +454,22 @@ export default function BusinessLanding({ preview }: {
     )
   }
 
+  const navigation = (
+    <nav className="bl-nav" hidden={!services.length && !works.length && !memberships.length && !rankedPromos.length && !(reviews.cantidad >= 5 && reviewItems.length)} aria-label="Explorar este negocio">
+      {services.length > 0 && <a href="#bl-services">Servicios</a>}
+      {rankedPromos.length > 0 && <a href="#bl-promos">Promociones</a>}
+      {works.length > 0 && <a href="#bl-works">Trabajos</a>}
+      {memberships.length > 0 && <a href="#bl-memberships">Suscripciones</a>}
+      {reviews.cantidad >= 5 && reviewItems.length > 0 && <a href="#bl-reviews">Reseñas</a>}
+    </nav>
+  )
+
   return (
     <main ref={pageRef} className={`bl-page store-font-${appearance.fuente_tienda}${isPreview ? " bl-preview" : ""}${storeTemplate === "original" ? "" : ` bl-store bl-store-${storeTemplate} bl-layout-${appearance.variante_tienda}`}`} style={style}
       onClickCapture={event => {
         if (!preview) return
         const target = event.target as HTMLElement
-        if (target.closest(".bl-rail-controls, .bl-offer-controls")) return
+        if (target.closest(".bl-offer-controls")) return
         const field = target.closest<HTMLElement>("[data-studio-field]")?.dataset.studioField
         const link = target.closest<HTMLAnchorElement>("a")
         if (field) preview.onFieldSelect(field)
@@ -542,24 +507,27 @@ export default function BusinessLanding({ preview }: {
           </div>
         </header>}
 
+        {storeTemplate === "catalogo" && navigation}
         <section data-studio-field="portada" className={`bl-hero${banner ? " bl-hero-with-banner" : ""}`}>
-          {storeTemplate === "catalogo" ? <div className="bl-store-hero-image" aria-hidden="true">
+          {storeTemplate === "catalogo" ? <div className="bl-store-hero-image" aria-hidden="true" hidden={!heroImage}>
             {heroImage && <img src={heroImage} alt="" onError={event => { event.currentTarget.style.display = "none" }} />}
           </div> : <>
             {(content.portada_imagen || banner) ? <img className="bl-hero-banner" src={content.portada_imagen || banner} alt="" onError={() => setBannerFailed(true)} /> : <div className="bl-hero-pattern" aria-hidden="true" />}
             <div className="bl-logo">{logo ? <img src={logo} alt={`Logo de ${name}`} onError={() => setLogoFailed(true)} /> : <span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>
           </>}
+          <div className="bl-hero-copy">
           <h1 style={{ color: content.colores_texto?.portada_titulo }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{storeTemplate === "catalogo" ? heroTitle : content.portada_titulo || name}</h1>
           {storeTemplate === "catalogo" ? <>
             {heroSubtitle && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{heroSubtitle}</p>}
             <div className="bl-store-hero-actions">
+              {services.length > 0 ? <a href="#bl-services">Explorar servicios</a> : <Link to={`/agenda/${enc}`}>Reservar</Link>}
               <button type="button" aria-expanded={infoOpen} aria-controls="bl-business-info" onClick={() => {
                 setInfoOpen(value => !value)
                 if (!infoOpen) window.setTimeout(() => document.getElementById("bl-business-info")?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "center" }), 30)
               }}>Ver información</button>
-              <Link to={`/agenda/${enc}`}>Reservar</Link>
             </div>
           </> : (content.portada_texto || tagline) && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{content.portada_texto || tagline}</p>}
+          </div>
           <div id="bl-business-info" className="bl-business-info" hidden={storeTemplate === "catalogo" && !infoOpen}>
           {locationsOpen && <BusinessLocations branches={branches} onClose={() => setLocationsOpen(false)} />}
           <div className="bl-info">
@@ -590,13 +558,7 @@ export default function BusinessLanding({ preview }: {
           Reservar lo mismo
         </Link>}
 
-        <nav className="bl-nav" aria-label="Explorar este negocio">
-          {services.length > 0 && <a href="#bl-services">Servicios</a>}
-          {works.length > 0 && <a href="#bl-works">Trabajos</a>}
-          {memberships.length > 0 && <a href="#bl-memberships">Suscripciones</a>}
-          {rankedPromos.length > 0 && <a href="#bl-promos">Promociones</a>}
-          {reviews.cantidad >= 5 && reviewItems.length > 0 && <a href="#bl-reviews">Reseñas</a>}
-        </nav>
+        {storeTemplate !== "catalogo" && navigation}
 
         {liveOffers.length > 0 && <section data-studio-field="ofertas_titulo" id="bl-offers" className="bl-section bl-last-minute"><div className="bl-section-heading"><div><span className="bl-kicker">Solo por tiempo limitado</span><h2 style={{ color: content.colores_texto?.ofertas_titulo }}>{content.ofertas_titulo || "Oferta de último momento"}</h2><p>Un horario libre, un mejor precio. Reservalo antes de que termine.</p></div></div>
           <div className="bl-offer-slider" onMouseEnter={() => setOfferPaused(true)} onMouseLeave={() => setOfferPaused(false)} onFocusCapture={() => setOfferPaused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOfferPaused(false) }}>
@@ -643,14 +605,14 @@ export default function BusinessLanding({ preview }: {
             <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{content.servicios_titulo || serviceHeading}</h2>
             {storeTemplate === "catalogo" && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>}
           </div></div>
-          <ServiceContainer>{services.map(service => {
+          <StaticServiceList>{services.map(service => {
           const discount = discountForService(service)
           const image = serviceImage(service)
           return <article className="bl-service" data-studio-field={"servicio:" + service.id} key={service.id}>
-            {image ? <img src={image} alt="" loading="lazy" /> : <span className="bl-service-placeholder" aria-hidden="true">✦</span>}
+            {storeTemplate === "catalogo" ? <Link className="bl-product-photo" to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`} tabIndex={-1} aria-hidden="true">{image ? <img src={image} alt="" loading="lazy" /> : <span className="bl-service-placeholder" />}</Link> : image ? <img src={image} alt="" loading="lazy" /> : <span className="bl-service-placeholder" aria-hidden="true">✦</span>}
             <div><strong>{serviceTitle(service)}</strong><span className="bl-service-price"><b>{discount?.dias_semana != null ? "Desde " : ""}{money(discount?.precio_final ?? service.precio)}</b>{discount && <s>{money(service.precio)}</s>}</span></div><span className="bl-service-duration">{service.duracion} min</span><Link to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`} aria-label={`Reservar ${service.nombre}`}>{storeTemplate === "catalogo" ? "Reservar" : <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" />}</Link>
           </article>
-        })}</ServiceContainer></section>}
+        })}</StaticServiceList></section>}
 
         {storeTemplate === "catalogo" && services.length > 1 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
           <div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.categorias_titulo }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>

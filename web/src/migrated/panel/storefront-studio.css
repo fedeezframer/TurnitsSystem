@@ -46,14 +46,10 @@
 .studio-screen .bl-preview { min-height: 0; }
 .studio-screen .bl-preview .bl-wrap { min-height: 100%; }
 .studio-screen .bl-preview .bl-store-header { padding-inline: 20px; }
-.studio-screen .bl-preview.bl-store-catalogo .bl-hero { min-height: 50cqw; }
-.studio-screen .bl-preview.bl-store-catalogo.bl-layout-compacta .bl-hero { min-height: 38cqw; }
-.studio-screen .bl-preview.bl-store-catalogo.bl-layout-inmersiva .bl-hero { min-height: 65cqw; }
 @container studio-screen (max-width: 760px) {
   .bl-preview.bl-store-catalogo .bl-promo-grid,
   .bl-preview.bl-store-catalogo .bl-availability .bl-list { grid-template-columns: minmax(0,1fr); }
   .bl-preview.bl-store-catalogo .bl-section { width: calc(100% - 32px); }
-  .bl-preview.bl-store-catalogo .bl-hero { min-height: 490px; }
   .bl-preview.bl-store-catalogo .bl-type-card { flex-basis: 43%; }
   .bl-preview .bl-section { width: calc(100% - 36px); }
   .bl-preview .bl-review-list { display: flex; overflow-x: auto; }
