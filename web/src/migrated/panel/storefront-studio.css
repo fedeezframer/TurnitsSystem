@@ -20,7 +20,7 @@
 .studio-preview-toolbar > div { background: #edf2ed; border-radius: 9px; padding: 3px; }
 .studio-fields { display: grid; gap: 13px; margin-top: 16px; }
 .studio-fields > label, .studio-image-actions { display: grid; gap: 6px; color: #334438; font-size: 13px; font-weight: 600; }
-.studio-fields :is(input:not([type=file]),textarea,select) {
+.studio-fields :is(input:not([type=file],[type=color]),textarea,select) {
   box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #ccd9ce; border-radius: 9px;
   background: white; color: #25382a; padding: 9px 10px; font: 400 14px/1.4 "Inter Display",sans-serif;
 }
@@ -41,7 +41,6 @@
 .studio-error { color: #a52c2c; font-size: 12px; }
 .studio-viewport { position: relative; width: 100%; height: 660px; overflow: hidden; margin: 12px auto 0; border-radius: 10px; background: #e7ede7; box-shadow: 0 0 0 1px #d7e1d7; }
 .studio-viewport-mobile { max-width: 390px; }
-.studio-viewport iframe { display: block; position: absolute; top: 0; left: 0; border: 0; transform-origin: top left; background: white; }
 @media (max-width: 850px) {
   .studio-workspace { grid-template-columns: minmax(0,1fr); }
   .studio-preview { position: static; }
@@ -88,3 +87,7 @@
   .bl-preview.bl-store-catalogo .bl-offer-body { padding: 10px; }
   .bl-preview .bl-contact { flex-direction: column; align-items: stretch; }
 }
+
+.studio-section-field, .studio-section-field > label { display: grid; gap: 6px; }
+.studio-text-color, .studio-text-color label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.studio-text-color input { width: 30px; height: 25px; padding: 1px; cursor: pointer; }

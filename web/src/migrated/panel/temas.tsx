@@ -3,7 +3,6 @@ import * as React from "react";
 import { appConfig } from "../../config";
 import {
   ThemeEditor_cardBase,
-  ThemeEditor_PALETAS,
   ThemeEditor_Tema,
   ThemeEditor_getSlug,
   ThemeEditor_getToken,
@@ -11,7 +10,6 @@ import {
   TurnitsResolveAccountPlan,
   ThemeEditor_temaCompleto,
   TurnitsGlobalSaveManager_get,
-  ThemeEditor_mismoTema,
   TurnitsLockedStyle,
 } from "./common";
 import { TurnitsPlanRequirement } from "./shared";
@@ -19,6 +17,7 @@ import { UploadPlaceholderIcon } from "./inicio";
 import { useQuoteMode } from "../../shared/agenda-mode";
 import {
   CARD_SHAPES,
+  DEFAULT_BOOKING_THEME,
   STORE_TEMPLATES,
   STORE_VARIANTS,
   STORE_FONTS,
@@ -228,41 +227,23 @@ function ThemeEditor({
           onUploadState={busy => TurnitsGlobalSaveManager_get()?.setBlocker("tema", busy ? "Esperá a que termine de subir la imagen." : "")} />}
         <section className="te-section">
           <h3>Colores</h3>
-          <p>{quoteMode ? "Elegí una paleta o ajustá los colores principales." : "Elegí una paleta clara para tu negocio."}</p>
-          <div className="te-palettes">
-            {ThemeEditor_PALETAS.map((p) => (
-              <button
-                key={p.nombre}
-                type="button"
-                className="te-palette"
-                aria-pressed={ThemeEditor_mismoTema(
-                  { ...tema, ...p.tema },
-                  tema,
-                )}
-                onClick={() => update(p.tema)}
-              >
-                <span aria-hidden="true" className="te-palette-dots">
-                  <i style={{ background: p.tema.primario }} />
-                  <i style={{ background: p.tema.acento }} />
-                  <i style={{ background: p.tema.fondo }} />
-                </span>
-                {p.nombre}
-              </button>
-            ))}
-          </div>
-        </section>
-        {quoteMode && <section className="te-section">
           <div className="te-quote-colors">
             {([
-              ["fondo", "Fondo de la agenda"],
-              ["texto", "Texto"],
+              ["fondo", "Fondo"],
+              ["texto", "Texto general"],
               ["primario", "Botón principal"],
+              ["acento", "Acento"],
+              ["secundario", "Secundario"],
             ] as const).map(([key, label]) => <label className="te-quote-color" key={key}>
               <span>{label}</span>
-              <input type="color" value={tema[key]} aria-label={label} onChange={(event) => update({ [key]: event.target.value })} />
+              <input type="color" value={tema[key]} onChange={event => update({ [key]: event.target.value })} />
             </label>)}
           </div>
-        </section>}
+          <button type="button" className="te-store-original" onClick={() => update({
+            ...DEFAULT_BOOKING_THEME,
+            contenido_tienda: { ...tema.contenido_tienda, colores_texto: {} },
+          })}>Restablecer colores a Neutro</button>
+        </section>
         {!quoteMode && (
           [
             [

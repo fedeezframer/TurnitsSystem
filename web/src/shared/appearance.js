@@ -21,11 +21,11 @@ export const STORE_VARIANTS = [
   { value: "inmersiva", label: "Inmersiva", description: "Portada amplia y fotografías protagonistas." },
 ];
 export const STORE_FONTS = [
-  { value: "editorial", label: "Editorial", sample: "Corte de pelo" },
-  { value: "moderna", label: "Moderna", sample: "Corte de pelo" },
-  { value: "suave", label: "Suave", sample: "Corte de pelo" },
-  { value: "clasica", label: "Clásica", sample: "Corte de pelo" },
-  { value: "expresiva", label: "Expresiva", sample: "Corte de pelo" },
+  { value: "editorial", label: "Editorial", sample: "Tu próximo turno" },
+  { value: "moderna", label: "Moderna", sample: "Tu próximo turno" },
+  { value: "suave", label: "Suave", sample: "Tu próximo turno" },
+  { value: "clasica", label: "Clásica", sample: "Tu próximo turno" },
+  { value: "expresiva", label: "Expresiva", sample: "Tu próximo turno" },
 ];
 export function storeVariables(variant, theme = {}) {
   const background = /^#[0-9a-f]{6}$/i.test(theme.fondo || "") ? theme.fondo : "#ffffff";
@@ -52,6 +52,21 @@ function storeContent(raw, strict = false) {
     if (!Object.hasOwn(raw, key)) continue;
     if (typeof raw[key] !== "string" || raw[key].length > limit) { fail(); continue; }
     result[key] = raw[key].trim();
+  }
+  if (Object.hasOwn(raw, "colores_texto")) {
+    const colors = raw.colores_texto;
+    if (!colors || typeof colors !== "object" || Array.isArray(colors)) {
+      fail();
+    } else {
+      result.colores_texto = {};
+      for (const [key, color] of Object.entries(colors)) {
+        if (!Object.hasOwn(STORE_COPY_LIMITS, key) || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) {
+          fail();
+          continue;
+        }
+        result.colores_texto[key] = color.toLowerCase();
+      }
+    }
   }
   const image = value => typeof value === "string" && value.length <= 2048 && (!value || /^https:\/\/[^\s]+$/i.test(value));
   if (Object.hasOwn(raw, "portada_imagen")) {

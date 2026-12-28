@@ -69,16 +69,16 @@
 .bl-store-header-actions button { color: var(--store-ink)!important; }
 .bl-store-catalogo .bl-hero {
   min-height: clamp(420px, 63vh, 720px); justify-content: center; gap: 13px;
-  padding: 45px 22px; background: #202622; color: #fff;
+  padding: 45px 22px; background: #202020; color: #fff;
 }
-.bl-store-hero-image { position: absolute; inset: 0; overflow: hidden; z-index: -1; background: linear-gradient(135deg,#17231d,#546157); }
+.bl-store-hero-image { position: absolute; inset: 0; overflow: hidden; z-index: -1; background: linear-gradient(135deg,#171717,#616161); }
 .bl-store-hero-image img { width: 100%; height: 100%; object-fit: cover; object-position: center; animation: bl-store-drift 22s ease-in-out infinite alternate; }
-.bl-store-hero-image::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,#101711a6,#10171180 45%,#101711b8); }
+.bl-store-hero-image::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,#101010a6,#10101080 45%,#101010b8); }
 .bl-store-catalogo .bl-hero h1 { max-width: 840px; margin: 0; font-size: clamp(37px,7vw,76px); line-height: 1.08; text-wrap: balance; }
 .bl-store-catalogo .bl-tagline { color: #ffffffe0; margin: 0; font-size: clamp(16px,2.3vw,23px); text-wrap: balance; }
 .bl-store-hero-actions { margin-top: 24px; flex-wrap: wrap; justify-content: center; }
 .bl-store-hero-actions button { background: #ffffff12; border-color: #ffffffb8; color: white!important; }
-.bl-store-hero-actions a { background: #171b18; border-color: #ffffff38; }
+.bl-store-hero-actions a { background: var(--store-accent); border-color: #ffffff38; }
 .bl-store-catalogo .bl-business-info:not([hidden]) {
   width: min(100%,650px); padding: 15px; border-radius: 14px; background: var(--store-bg); color: var(--store-ink);
 }

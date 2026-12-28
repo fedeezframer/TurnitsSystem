@@ -1,12 +1,10 @@
 import * as React from "react";
-import type { StoreContent } from "../../shared/appearance.js";
+import type { StoreContent, StoreCopyKey } from "../../shared/appearance.js";
 import type { ThemeEditor_Tema } from "./common";
 import "./storefront-studio.css";
 const BusinessLandingPreview = React.lazy(() => import("../../pages/BusinessLanding"));
 
-type Service = { id: string; nombre: string; imagen_url?: string | null; descripcion?: string };
-type CopyKey = "portada_titulo" | "portada_texto" | "ofertas_titulo" | "promos_titulo" | "servicios_titulo" | "categorias_titulo" | "disponibilidad_titulo";
-const sections: { key: CopyKey; label: string; placeholder: string; max: number }[] = [
+const sections: { key: StoreCopyKey; label: string; placeholder: string; max: number }[] = [
   { key: "ofertas_titulo", label: "Ofertas", placeholder: "Oferta de último momento", max: 90 },
   { key: "promos_titulo", label: "Promociones", placeholder: "Promociones disponibles", max: 90 },
   { key: "servicios_titulo", label: "Servicios", placeholder: "Servicios más pedidos", max: 90 },
@@ -49,12 +47,10 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   const content = theme.contenido_tienda || {};
   const latestContent = React.useRef(content);
   latestContent.current = content;
-  const [tab, setTab] = React.useState<"portada" | "secciones" | "servicios">("portada");
+  const [tab, setTab] = React.useState<"portada" | "secciones">("portada");
   const [device, setDevice] = React.useState<"desktop" | "mobile">("desktop");
   const [wide, setWide] = React.useState(false);
   const [profile, setProfile] = React.useState<{ nombre?: string; descripcion?: string; banner_url?: string } | null>(null);
-  const [services, setServices] = React.useState<Service[]>([]);
-  const [serviceId, setServiceId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [scale, setScale] = React.useState(1);
@@ -62,11 +58,25 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   const focusField = React.useRef("");
   const frameWidth = device === "desktop" ? 1100 : 390;
   const patch = (next: Partial<StoreContent>) => onChange({ ...latestContent.current, ...next });
+  const textColor = (key: StoreCopyKey, label: string) => {
+    const colors = content.colores_texto || {};
+    const isCover = key === "portada_titulo" || key === "portada_texto";
+    const defaultColor = isCover && theme.plantilla_tienda === "catalogo" ? "#ffffff" : theme.texto;
+    return <div className="studio-text-color">
+      <label><input type="color" value={colors[key] || defaultColor} onChange={event =>
+        patch({ colores_texto: { ...latestContent.current.colores_texto, [key]: event.target.value } })} />
+        Color de {label}
+      </label>
+      {colors[key] && <button type="button" className="studio-text-button" onClick={() => {
+        const next = { ...latestContent.current.colores_texto };
+        delete next[key];
+        patch({ colores_texto: next });
+      }}>Restablecer</button>}
+    </div>;
+  };
   const selectField = (field: string) => {
         if (field === "portada") { focusField.current = "portada_titulo"; setTab("portada"); }
-        else if (field.startsWith("servicio:")) {
-          focusField.current = "servicio"; setServiceId(field.slice(9)); setTab("servicios");
-        } else if (sections.some(section => section.key === field)) {
+        else if (sections.some(section => section.key === field)) {
           focusField.current = field; setTab("secciones");
         }
         window.requestAnimationFrame(() => {
@@ -81,7 +91,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     const target = document.getElementById("studio-" + focusField.current);
     target?.focus(); target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     focusField.current = "";
-  }, [tab, serviceId]);
+  }, [tab]);
   React.useEffect(() => {
     const node = viewport.current;
     if (!node) return;
@@ -99,16 +109,6 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     const load = (path: string) => fetch(api + path, { signal: controller.signal, cache: "no-store" }).then(response => response.json());
     const encoded = encodeURIComponent(slug);
     load("/perfil/" + encoded).then(data => { if (!controller.signal.aborted && data.success) setProfile(data.perfil); }).catch(() => {});
-    load("/servicios/" + encoded)
-      .then(async data => {
-        if (controller.signal.aborted || !data.success || !Array.isArray(data.servicios)) return;
-        let team: { id: string }[] = [];
-        try { team = (await load("/equipo/" + encoded)).equipo || []; } catch {}
-        const extras = await Promise.all(team.map(member => load("/servicios/" + encoded + "?equipo_id=" + encodeURIComponent(member.id)).catch(() => ({ servicios: [] }))));
-        if (controller.signal.aborted) return;
-        const all = [...new Map<string, Service>([...data.servicios, ...extras.flatMap(item => item.servicios || [])].map((item: Service) => [item.id, item])).values()];
-        setServices(all); setServiceId(previous => previous || all[0]?.id || "");
-      }).catch(() => {});
     return () => controller.abort();
   }, [api, slug]);
   const upload = async (file: File, apply: (url: string) => void) => {
@@ -127,43 +127,25 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     } catch (e: any) { setError(e.message || "No se pudo subir la imagen."); }
     finally { setBusy(false); onUploadState(false); }
   };
-  const service = services.find(item => item.id === serviceId);
-  const serviceOverride = content.servicios?.[serviceId] || {};
-  const patchService = (next: { titulo?: string; imagen?: string }) => {
-    if (!serviceId) return;
-    const current = latestContent.current;
-    patch({ servicios: { ...current.servicios, [serviceId]: { ...current.servicios?.[serviceId], ...next } } });
-  };
   return <section className="studio">
     <div className="studio-heading"><div><h3>Editor visual de tienda</h3><p>Editá imágenes y textos mientras ves los cambios en la tienda real.</p></div>
       <span className="studio-live"><i /> Vista previa en vivo</span></div>
     <div className={"studio-workspace" + (wide ? " is-wide" : "")}>
       <div className="studio-controls">
         <div className="studio-tabs" role="group" aria-label="Contenido de tienda">
-          {([["portada", "Portada"], ["secciones", "Secciones"], ["servicios", "Servicios"]] as const).map(([key, label]) =>
+          {([["portada", "Portada"], ["secciones", "Secciones"]] as const).map(([key, label]) =>
             <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
         </div>
         {tab === "portada" && <div className="studio-fields">
           <label>Título principal<input id="studio-portada_titulo" maxLength={120} value={content.portada_titulo || ""} placeholder={profile?.nombre || "Usar nombre del negocio"} onChange={event => patch({ portada_titulo: event.target.value })} /></label>
+          {textColor("portada_titulo", "título principal")}
           <label>Texto de portada<textarea maxLength={300} rows={3} value={content.portada_texto || ""} placeholder={profile?.descripcion || "Descripción del negocio"} onChange={event => patch({ portada_texto: event.target.value })} /></label>
+          {textColor("portada_texto", "texto de portada")}
           <StudioImage label="Imagen de portada" value={content.portada_imagen} fallback={profile?.banner_url} busy={busy} onUpload={file => void upload(file, url => patch({ portada_imagen: url }))} onChange={url => patch({ portada_imagen: url })} />
         </div>}
         {tab === "secciones" && <div className="studio-fields">{sections.map(section =>
-          <label key={section.key}>{section.label}<input id={"studio-" + section.key} maxLength={section.max} value={content[section.key] || ""} placeholder={section.placeholder}
-            onChange={event => patch({ [section.key]: event.target.value })} /></label>)}</div>}
-        {tab === "servicios" && <div className="studio-fields">
-          {services.length ? <>
-            <label>Servicio<select id="studio-servicio" value={serviceId} onChange={event => setServiceId(event.target.value)}>
-              {services.map(item => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></label>
-            {service && <>
-              <label>Nombre visible<input maxLength={100} value={serviceOverride.titulo || ""} placeholder={service.nombre} onChange={event => patchService({ titulo: event.target.value })} /></label>
-              <StudioImage key={serviceId} label="Imagen del servicio" value={serviceOverride.imagen} busy={busy}
-                fallback={service.imagen_url || service.descripcion?.match(/^\[img:(.*?)\]/s)?.[1]}
-                onUpload={file => void upload(file, url => patchService({ imagen: url }))} onChange={url => patchService({ imagen: url })} />
-            </>}
-            <p className="studio-note">Estos cambios se muestran en la tienda. El servicio y su precio en la agenda se mantienen.</p>
-          </> : <p className="studio-note">No hay servicios disponibles para editar.</p>}
-        </div>}
+          <div className="studio-section-field" key={section.key}><label>{section.label}<input id={"studio-" + section.key} maxLength={section.max} value={content[section.key] || ""} placeholder={section.placeholder}
+            onChange={event => patch({ [section.key]: event.target.value })} /></label>{textColor(section.key, section.label.toLowerCase())}</div>)}</div>}
         {error && <p className="studio-error" role="alert">{error}</p>}
         <p className="studio-note">Los cambios se publican al guardar desde el panel.</p>
       </div>
