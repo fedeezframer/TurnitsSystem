@@ -570,7 +570,7 @@ export function crearSucursales({
       if (!esPremium && req.body?.id !== "principal")
         fail("Sucursales requiere Premium vigente.", 403);
       const b = req.body || {};
-      if (!hasPremium && b.id !== "principal")
+      if (!esPremium && b.id !== "principal")
         fail("Las sucursales adicionales requieren Premium vigente.", 403);
       if (
         (b.id !== null && b.id !== "principal" && !UUID.test(b.id)) ||
@@ -588,7 +588,7 @@ export function crearSucursales({
         fail("Revisá el nombre, la dirección y los miembros de la sucursal.");
       if (b.admin_equipo_id && !b.miembros.includes(b.admin_equipo_id))
         fail("El encargado debe estar asignado a la sucursal.");
-      if (!hasPremium) {
+      if (!esPremium) {
         const current = await rows(slug);
         const members = current.equipo.filter((e) => sedesDelProfesional(e).includes("principal")).map((e) => e.id);
         if (b.nombre !== "Local" || b.activo !== current.principal.activo ||
@@ -649,7 +649,7 @@ export function crearSucursales({
         if (!existing || existing.es_principal)
           fail("Sucursal no encontrada.", 404);
       }
-      if (!hasPremium) {
+      if (!esPremium) {
         const current = await rows(slug);
         const location = {
           nombre: "Local",

@@ -41,3 +41,13 @@ test("completion collects the balance and attendance changes preserve existing r
     assert.equal(montoDelTurno({ ...manual, ajuste_cobro: completo, ...cambio }), 1000000);
   }
 });
+
+test("legacy durations and corrected payments use the same calculation across views", () => {
+  const cobro = crearCobroTurno([{ id: "corte", duracion: 45 }], 30, Date.parse("2026-12-12T20:40:00Z"));
+  const legado = { ...turno, servicio_id: "corte", duracion_reservada: null, metodo_pago: "transferencia",
+    ajuste_cobro: { estado_pago: { tipo: "total", centavos: 1000000 } } };
+  assert.equal(cobro(legado).finalizado, false);
+  assert.equal(cobro(legado).bruto, 1000000);
+  const posterior = crearCobroTurno([{ id: "corte", duracion: 45 }], 30, Date.parse("2026-12-12T20:45:00Z"));
+  assert.equal(posterior(legado).finalizado, true);
+});

@@ -1227,7 +1227,7 @@ app.get("/comisiones-turnits/:slug", requireAuth, async (req, res) => {
     for (const turno of turnosMes || []) {
       comisionTurnitsOnline += Number(turno.comision_plataforma || 0);
       if (turno.estado === "cancelado" || turno.estado === "pendiente") continue;
-      const montoCobrado = pagoAprobado(turno) / 100;
+      const montoCobrado = cobroTurno(turno).bruto / 100;
       ingresoBruto += cobroTurno(turno).bruto / 100;
       if (montoCobrado === 0) continue;
       if (turno.metodo_pago === "mercadopago") {
@@ -5228,10 +5228,13 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         .eq("slug", slug).eq("estado", "confirmado").lt("fecha", hoyISO);
       if (vencidosError) throw vencidosError;
       const { data: turnosHoy, error: turnosHoyError } = await branchPanel.from(req, "turnos")
-        .select("id, hora, duracion_reservada")
+        .select("id, hora, duracion_reservada, servicio_id")
         .eq("slug", slug).eq("fecha", hoyISO).eq("estado", "confirmado");
       if (turnosHoyError) throw turnosHoyError;
+      const cobroLegado = (turnosHoy || []).some(t => !(Number(t.duracion_reservada) > 0))
+        ? await cargarCobroTurno(supabase, slug) : null;
       const idsTerminados = (turnosHoy || []).filter((turno) => {
+        if (!(Number(turno.duracion_reservada) > 0)) return cobroLegado({ ...turno, fecha: hoyISO }).finalizado;
         const [hora, minuto] = String(turno.hora || "00:00").slice(0, 5).split(":").map(Number);
         const fin = hora * 60 + minuto + (Number(turno.duracion_reservada) || 30);
         const [ahoraHora, ahoraMinuto] = horaAhora.split(":").map(Number);
@@ -7281,15 +7284,8 @@ app.delete('/admin/equipo/:id/promociones/:promocionId',requireAuth,promocionesA
   invalidateCache(slug);res.json({success:true});
 }));
 
-// Solo se descuentan las comisiones registradas. Un valor nulo indica que falta el dato.
-function cobroTurno(turno) {
-  const cobrado = turno.pago_estado === "aprobado" ? Number(turno.monto_pagado || 0) : 0;
-  const faltaComisionMp = turno.metodo_pago === "mercadopago" && cobrado > 0 && turno.comision_mp == null;
-  const mp = Math.round(Number(turno.comision_mp || 0) * 100);
-  const turnits = Math.round(Number(turno.comision_plataforma || 0) * 100);
-  const bruto = Math.round(cobrado * 100);
-  return { bruto, mp, turnits, neto: bruto - mp - turnits, faltaComisionMp };
-}
+// Cálculo compartido de cobros, comisiones y fin del turno.
+const cobroTurno = crearCobroTurno([], 30);
 
 app.get("/finanzas/:slug", requireAuth, async (req, res) => {
   try {
@@ -7310,11 +7306,12 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       }
       return filas;
     };
-    const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo] = await Promise.all([
-      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, fecha, precio_cobrado, estado, equipo_id, servicio_nombre, " + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).not("estado", "in", "(cancelado,pendiente)").order("id", { ascending: true })),
+    const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo, cobroTurno] = await Promise.all([
+      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, estado, equipo_id, servicio_nombre," + camposIngreso + "," + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).not("estado", "in", "(cancelado,pendiente)").order("id", { ascending: true })),
       cargarPaginas(() => branchPanel.from(req, "finanzas_gastos").select("id, descripcion, categoria, monto, fecha, tipo, recurrente, recurrencia_hasta, created_at").eq("slug", slug).lte("fecha", hasta).order("fecha", { ascending: true })),
       req.sucursalAdmin ? Promise.resolve({data:[],error:null}) : supabase.from("turnits_comisiones").select("importe, turno_id").eq("slug", slug).eq("periodo", desde).neq("estado", "anulada"),
       cargarPaginas(() => branchPanel.from(req, "equipo").select("id, nombre, apellido, es_dueño").eq("slug", slug).order("id")),
+      cargarCobroTurno(supabase, slug),
     ]);
     if (comisionesError) throw comisionesError;
     // Defensa adicional: ningún turno fuera del mes entra en ingresos ni comisiones.
@@ -7660,7 +7657,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     // de otras. Una sola tanda evita sumar un viaje a la base por cada widget.
     const [
       { data: turnosMes }, { data: serviciosNegocio }, { count: turnosMesAnteriorTotal },
-      turnosPago, todosLosTurnos, { data: referidosPropios },
+      turnosPago, todosLosTurnos, { data: referidosPropios }, cobroTurno,
       mesActualResumen, mesAnteriorResumen, semActualResumen, semAnteriorResumen, anioActualResumen, anioAnteriorResumen, mesCompletoResumen,
     ] = await Promise.all([
       branchPanel.from(req, "turnos").select("*")
@@ -7678,6 +7675,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         .eq("slug", slug).neq("estado", "cancelado").lte("fecha", hoyISO)),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
+      cargarCobroTurno(supabase, slug),
       ...[rangosCmp.mes.actual, rangosCmp.mes.anterior, rangosCmp.semana.actual, rangosCmp.semana.anterior, rangosCmp.anio.actual, rangosCmp.anio.anterior,
         { desde: inicioMes, hasta: finMesActual }]
         .map(({ desde, hasta }) => resumenTurnosRango(desde, hasta)),
@@ -8045,7 +8043,7 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
     const duracionDefault = Number(userConfig?.duracion_turno) || 30;
 
     const { data: turnosPeriodo, error: turnosError } = await branchPanel.from(req, "turnos")
-      .select("id, fecha, hora, estado, servicio_id, servicio_nombre, nombre, apellido, precio_cobrado, " + camposCobroTurno)
+      .select("id, estado, servicio_nombre, nombre, apellido," + camposIngreso + "," + camposCobroTurno)
       .eq("slug", slug).eq("equipo_id", equipo_id)
       .gte("fecha", desde).lte("fecha", hasta)
       .neq("estado", "cancelado")
@@ -8137,7 +8135,7 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
     const turnos = [];
     for (let pagina = 0; pagina < 50; pagina++) {
       const { data: lote, error: turnosError } = await branchPanel.from(req, "turnos")
-        .select("id, equipo_id, estado, precio_cobrado, " + camposCobroTurno)
+        .select("id, equipo_id, estado," + camposIngreso + "," + camposCobroTurno)
         .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
         .neq("estado", "cancelado")
         .order("id", { ascending: true })

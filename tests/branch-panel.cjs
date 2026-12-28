@@ -136,6 +136,12 @@ class Query {
     return r[k];
   }
   or(expr) {
+    if (expr.startsWith("sucursales_ids.cs.")) {
+      const sede = expr.match(/^sucursales_ids\.cs\.\{([^}]+)\}/)?.[1];
+      this.filters.push(r => Array.isArray(r.sucursales_ids) && r.sucursales_ids.includes(sede) ||
+        r.sucursales_ids == null && (r.sucursal_id || "principal") === sede);
+      return this;
+    }
     this.filters.push(
       (r) =>
         r.owner_equipo_id == null ||
@@ -259,6 +265,8 @@ const cleanSlug = (s) =>
     jwt: { verify: (t) => JSON.parse(t) },
     planTieneFuncionesPremium: (p) => ["basico", "premium"].includes(p),
     diasHastaVencer: () => 30,
+    permiteRecuperarPlan: () => false,
+    planVencido: () => false,
     mediosOfflinePermitidos: () => true,
     FINANZAS_CATEGORIAS: new Set(["otros"]),
     fechaISOValida: (s) => /^\d{4}-\d{2}-\d{2}$/.test(s),
@@ -282,6 +290,7 @@ const cleanSlug = (s) =>
     ctx,
   );
   requireAuth = ctx.auth;
+  vm.runInContext(source.slice(source.indexOf("function comisionIntegranteValida("), source.indexOf('app.post(["/admin/equipo"')), ctx);
   function register(start, end) {
     vm.runInContext(
       source.slice(
@@ -662,7 +671,7 @@ const cleanSlug = (s) =>
   assert.equal(db.sucursales.find((s) => s.es_principal).direccion, localReq.body.direccion);
   const publicLocal = await call("GET /sucursales/:slug", req("GET", "/sucursales/fede", { slug }));
   assert.equal(publicLocal.body.sucursales.length, 1);
-  assert.equal(publicLocal.body.sucursales[0].nombre, "Local");
+  assert.equal(publicLocal.body.sucursales[0].nombre, "Principal");
   const extraReq = req("PUT", "/admin/sucursales/fede", { slug }, { ...localReq.body, id: north });
   extraReq.headers.authorization = ownerReq.headers.authorization;
   assert.equal((await call("PUT /admin/sucursales/:slug", extraReq)).code, 403);
