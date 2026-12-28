@@ -122,10 +122,9 @@
 .bl-store-catalogo .bl-promo-body { padding: 13px 12px 13px 0; }
 .bl-store-catalogo .bl-promo-body strong { font-size: clamp(17px,2.5vw,26px); }
 .bl-store-catalogo .bl-promo-cta { padding: 8px 12px; border-radius: 8px; background: var(--store-button); color: var(--store-on-button); }
-.bl-type-rail { display: flex; gap: 9px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.bl-type-rail { display: flex; justify-content: safe center; gap: 9px; overflow-x: auto; scroll-snap-type: x mandatory; }
 .bl-type-card { position: relative; flex: 0 0 calc((100% - 27px)/4); min-height: 130px; aspect-ratio: 1.2; overflow: hidden; border-radius: 10px; background: var(--store-border); scroll-snap-align: start; }
 .bl-type-card img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
-.bl-category-reset { display:block; margin:0 auto 10px; padding:7px 12px; border:1px solid var(--store-border); border-radius:999px; background:var(--store-surface); color:var(--store-ink); cursor:pointer; }
 .bl-type-card:hover img { transform: scale(1.06); }
 .bl-type-card span { position: absolute; top: 8px; left: 8px; padding: 5px 8px; border-radius: 6px; background: var(--store-bg); color: var(--store-ink); font-family: var(--store-heading-font); }
 .bl-store-catalogo .bl-availability .bl-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -270,14 +269,15 @@
   --service-card-width: clamp(174px, 48cqi, 276px);
   position: relative;
   display: flex;
+  justify-content: safe center;
   gap: clamp(12px, 3cqi, 34px);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
-  padding: 8px max(0px, calc((100% - var(--service-card-width)) / 2)) 24px;
-  cursor: grab;
+  padding-block: 8px 24px;
 }
+.bl-service-rail[data-loop] { justify-content: flex-start; padding-inline: max(0px, calc((100% - var(--service-card-width)) / 2)); cursor: grab; }
 .bl-service-rail::-webkit-scrollbar { display: none; }
 .bl-service-rail[data-dragging] { scroll-snap-type: none; cursor: grabbing; user-select: none; }
 .bl-service-slide {
@@ -355,4 +355,7 @@
 @container storefront (max-width: 760px) {
   .bl-store-catalogo .bl-service-rail-wrap { width: 100cqi; margin-inline: calc((100% - 100cqi) / 2); }
   .bl-store-catalogo .bl-promo-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.bl-page .bl-availability .bl-section-heading {
+  flex-direction: column; justify-content: center; align-items: center; gap: 9px; text-align: center;
 }

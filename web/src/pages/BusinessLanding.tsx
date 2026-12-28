@@ -1,6 +1,7 @@
 import { readableAccent } from "../shared/readable-accent"
 import { PublicationDialog, usePublicationBlock, type Publication, type PublicationReview } from "../components/PublicationDialog"
-import BusinessLocations from "../components/BusinessLocations"
+import BusinessLocations, { BusinessLocationContent } from "../components/BusinessLocations"
+import PublicOverlay from "../components/PublicOverlay"
 import { MembershipCatalog, type Membership } from "./MembershipCatalog"
 import BookingLogin, { readBookingToken } from "../components/BookingLogin"
 import * as React from "react"
@@ -194,19 +195,33 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
     }}>{children}</Element>
 }
 
-function LoopingWorkList({ children, active }: { children: (group: number) => React.ReactNode; active: boolean }) {
-  return <SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active}>
+function LoopingWorkList({ children, count }: { children: (group: number) => React.ReactNode; count: number }) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [active, setActive] = React.useState(false)
+  React.useLayoutEffect(() => {
+    const container = ref.current
+    const group = container?.querySelector<HTMLElement>("[data-work-source]")
+    if (!container || !group) return
+    const measure = () => setActive(count > 1 && group.offsetWidth > container.clientWidth + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    observer.observe(group)
+    return () => observer.disconnect()
+  }, [count, active])
+  return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active}>
     <div className={`bl-work-track${active ? "" : " is-static"}`}>
-      {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group}>{children(group)}</div>)}
+      {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group} data-work-source={group === 1 || undefined}>{children(group)}</div>)}
     </div>
-  </SlowHorizontalRail>
+  </SlowHorizontalRail></div>
 }
 
 
 function StoreServiceRail({ children }: { children: React.ReactNode }) {
   const cards = React.Children.toArray(children)
   const count = cards.length
-  const edge = count > 1 ? 2 : 0
+  const [loop, setLoop] = React.useState(false)
+  const edge = loop && count > 1 ? 2 : 0
   const rail = React.useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
   const [visible, setVisible] = React.useState(false)
@@ -232,11 +247,11 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
     if (!step) return
     const position = (node.scrollLeft - start) / step
     Array.from(node.children).forEach((element, index) => {
-      const distance = Math.min(Math.abs(index - position), 2)
+      const distance = edge ? Math.min(Math.abs(index - position), 2) : 0
       const slide = element as HTMLElement
       slide.style.setProperty("--service-depth", String(distance))
     })
-  }, [getMetrics])
+  }, [edge, getMetrics])
 
   const goTo = React.useCallback((index: number, behavior: ScrollBehavior) => {
     const metrics = getMetrics()
@@ -249,10 +264,10 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
 
   const move = React.useCallback((direction: number) => {
     const metrics = getMetrics()
-    if (!metrics || !metrics.step || count < 2) return
+    if (!metrics || !metrics.step || !edge) return
     const index = Math.round((metrics.node.scrollLeft - metrics.start) / metrics.step)
     goTo(index + direction, reduced ? "instant" : "smooth")
-  }, [count, getMetrics, goTo, reduced])
+  }, [edge, getMetrics, goTo, reduced])
 
   const onScroll = () => {
     paint()
@@ -274,8 +289,16 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
     const node = rail.current
     if (!node) return
     goTo(edge, "instant")
-    const size = new ResizeObserver(() => goTo(edge, "instant"))
+    const measure = () => {
+      const metrics = getMetrics()
+      const first = node.firstElementChild as HTMLElement | null
+      if (!metrics || !first) return
+      setLoop(count > 1 && first.offsetWidth + metrics.step * (count - 1) > node.clientWidth + 1)
+    }
+    measure()
+    const size = new ResizeObserver(measure)
     size.observe(node)
+    if (node.firstElementChild) size.observe(node.firstElementChild)
     const visibility = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: .4 })
     visibility.observe(node)
     return () => {
@@ -284,10 +307,10 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
       window.clearTimeout(settle.current)
       settle.current = 0
     }
-  }, [edge, goTo])
+  }, [count, edge, getMetrics, goTo])
 
   React.useEffect(() => {
-    if (reduced || count < 2 || !visible) return
+    if (reduced || !edge || !visible) return
     const timer = window.setInterval(() => {
       const node = rail.current
       const hovering = window.matchMedia("(hover: hover)").matches && node?.matches(":hover")
@@ -295,7 +318,7 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
         !hovering && !node.matches(":focus-within")) move(1)
     }, 3000)
     return () => window.clearInterval(timer)
-  }, [count, move, reduced, visible])
+  }, [edge, move, reduced, visible])
 
   const finishDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const state = pointer.current
@@ -309,7 +332,7 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
   }
 
   return <div className="bl-service-rail-wrap">
-    <div className="bl-service-rail" ref={rail} onScroll={onScroll} tabIndex={count > 1 ? 0 : undefined}
+    <div className="bl-service-rail" ref={rail} onScroll={onScroll} tabIndex={edge ? 0 : undefined} data-loop={edge ? "true" : undefined}
       role="region" aria-label="Carrusel de servicios"
       onTouchStart={() => { touching.current = true }}
       onTouchEnd={() => { touching.current = false; onScroll() }}
@@ -322,7 +345,7 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
         }
       }}
       onPointerDown={event => {
-        if (count < 2 || event.pointerType !== "mouse" || event.button !== 0) return
+        if (!edge || event.pointerType !== "mouse" || event.button !== 0) return
         pointer.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft, dragging: false }
       }}
       onPointerMove={event => {
@@ -409,7 +432,6 @@ export default function BusinessLanding({ preview }: {
     }
   }, [memberships.length, isPreview])
   const [services, setServices] = React.useState<Service[]>([])
-  const [categoryId, setCategoryId] = React.useState<string | null>(null)
   const [memberServiceIds, setMemberServiceIds] = React.useState<Record<string, string[]>>({})
   const [members, setMembers] = React.useState<Member[]>([])
   const [branches, setBranches] = React.useState<Branch[]>([])
@@ -463,7 +485,7 @@ export default function BusinessLanding({ preview }: {
   React.useEffect(() => {
     if (!slug) return
     const controller = new AbortController()
-    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMemberServiceIds({}); setMembers([]); setBranches([]); setLocationsOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
+    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMemberServiceIds({}); setMembers([]); setBranches([]); setLocationsOpen(false); setInfoOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
     const s = encodeURIComponent(slug)
     getJson(`/negocio/${s}`, controller.signal).then(data => {
       if (controller.signal.aborted) return
@@ -635,8 +657,6 @@ export default function BusinessLanding({ preview }: {
     if (group) group.services.push(service)
     else categories.set(service.categoria.id, { category: service.categoria, services: [service] })
   }
-  const selectedCategory = storeTemplate === "catalogo" && categoryId ? categories.get(categoryId) : undefined
-  const listedServices = selectedCategory?.services || services
   const hasReservationHistory = services.some(service => (service.reservas_90d ?? 0) > 0)
   const serviceHeading = storeTemplate === "catalogo" && hasReservationHistory ? "Servicios más pedidos" : "Servicios"
   const storeStyle = storeVariables(appearance.variante_tienda, appearance)
@@ -684,6 +704,9 @@ export default function BusinessLanding({ preview }: {
     }
   }
   const whatsappLink = socials.find((red: any) => red.key === "whatsapp")?.url || (perfil?.telefono_publico ? `https://wa.me/${String(perfil.telefono_publico).replace(/\D/g, "")}` : "")
+  const infoBranches = branches.length ? branches : address.length || perfil?.latitud != null
+    ? [{ id: "principal", nombre: name, direccion: address.join(", "), latitud: perfil?.latitud, longitud: perfil?.longitud }]
+    : []
   const timeUntil = (date: string, time: string) => {
     const target = Date.parse(`${date}T${time}:00-03:00`)
     const minutes = Math.max(0, Math.ceil((target - now) / 60000))
@@ -755,8 +778,6 @@ export default function BusinessLanding({ preview }: {
         if (target.closest(".bl-offer-controls")) return
         const field = target.closest<HTMLElement>("[data-studio-field]")?.dataset.studioField
         const link = target.closest<HTMLAnchorElement>("a")
-        const category = target.closest<HTMLElement>("[data-category-filter]")
-        if (category) setCategoryId(category.dataset.categoryFilter || null)
         if (field) preview.onFieldSelect(field)
         if (link || target.closest("button")) {
           event.preventDefault(); event.stopPropagation()
@@ -816,14 +837,11 @@ export default function BusinessLanding({ preview }: {
           {storeTemplate === "catalogo" ? <>
             {heroSubtitle && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{heroSubtitle}</p>}
             <div className="bl-store-hero-actions">
-              <button type="button" aria-expanded={infoOpen} aria-controls="bl-business-info" onClick={() => {
-                setInfoOpen(value => !value)
-                if (!infoOpen) window.setTimeout(() => document.getElementById("bl-business-info")?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "center" }), 30)
-              }}>Ver información</button>
+              <button type="button" aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}>Ver información</button>
               <Link to={`/agenda/${enc}`}>Reservar</Link>
             </div>
           </> : (content.portada_texto || tagline) && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{content.portada_texto || tagline}</p>}
-          <div id="bl-business-info" className="bl-business-info" hidden={storeTemplate === "catalogo" && !infoOpen}>
+          {storeTemplate !== "catalogo" && <div id="bl-business-info" className="bl-business-info">
           {locationsOpen && <BusinessLocations branches={branches} onClose={() => setLocationsOpen(false)} />}
           <div className="bl-info">
             {branches.length > 1 ? <button type="button" className="bl-info-item" aria-haspopup="dialog" aria-expanded={locationsOpen}
@@ -845,8 +863,33 @@ export default function BusinessLanding({ preview }: {
           {socials.length > 0 && <div className="bl-socials">{socials.map((red: any) => <a key={red.key} href={red.url} target="_blank" rel="noopener noreferrer" aria-label={red.label}><SocialIcon name={red.key} /></a>)}</div>}
           <button className="bl-share" type="button" onClick={sharePage}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m0 0L7.5 7.5M12 3l4.5 4.5M5 13.5v5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-5" /></svg>Compartir página</button>
           {shareStatus && <span className="bl-share-status" role="status">{shareStatus}</span>}
-          </div>
+          </div>}
         </section>
+
+        {infoOpen && <PublicOverlay title={name} fullViewport onClose={() => setInfoOpen(false)}>
+          <div className="bl-information-grid">
+            <section className="bl-information-locations">
+              <h3>Ubicaciones</h3>
+              {infoBranches.length ? <BusinessLocationContent branches={infoBranches} /> : <p>El negocio todavía no publicó sus ubicaciones.</p>}
+            </section>
+            <section className="bl-information-contact">
+              {(perfil?.descripcion || content.portada_texto) && <div><h3>Sobre el negocio</h3><p>{perfil?.descripcion || content.portada_texto}</p></div>}
+              {(socials.length > 0 || whatsappLink) && <div>
+                <h3>Contacto y redes</h3>
+                <div className="bl-information-socials">
+                  {socials.map(red => <a key={red.key} href={red.url} target="_blank" rel="noopener noreferrer"><SocialIcon name={red.key} />{red.label}</a>)}
+                  {whatsappLink && !socials.some(red => red.key === "whatsapp") && <a href={whatsappLink} target="_blank" rel="noopener noreferrer"><SocialIcon name="whatsapp" />WhatsApp</a>}
+                </div>
+              </div>}
+              {showReviews && <a href="#bl-reviews" onClick={() => setInfoOpen(false)}>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</a>}
+              <div className="bl-information-actions">
+                <Link className="bl-store-reserve" to={`/agenda/${enc}`}>Reservar</Link>
+                <button className="bl-share" type="button" onClick={sharePage}>Compartir página</button>
+              </div>
+              {shareStatus && <span role="status">{shareStatus}</span>}
+            </section>
+          </div>
+        </PublicOverlay>}
 
         {bookingToken && repeatLink && <Link className="bl-repeat-booking" to={repeatLink}>
           <i className="bl-mask-icon" style={maskedIcon(repeatBookingIcon)} aria-hidden="true" />
@@ -904,12 +947,10 @@ export default function BusinessLanding({ preview }: {
 
         {services.length > 0 && <section data-studio-field="servicios_titulo" id="bl-services" className="bl-section">
           <div className="bl-section-heading"><div>
-            <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{selectedCategory?.category.titulo || content.servicios_titulo || serviceHeading}</h2>
-            {selectedCategory ? (selectedCategory.category.descripcion && <p>{selectedCategory.category.descripcion}</p>) :
-              (storeTemplate === "catalogo" && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>)}
+            <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{content.servicios_titulo || serviceHeading}</h2>
+            {storeTemplate === "catalogo" && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>}
           </div></div>
-          {selectedCategory && <button className="bl-category-reset" type="button" data-category-filter="" onClick={() => setCategoryId(null)}>Ver todos los servicios</button>}
-          <ServiceContainer key={selectedCategory?.category.id || "todos"}>{listedServices.map(service => {
+          <ServiceContainer>{services.map(service => {
           const discount = discountForService(service)
           const image = serviceImage(service)
           if (storeTemplate === "catalogo") return <article className="bl-service bl-coverflow-card" key={service.id}>
@@ -934,17 +975,16 @@ export default function BusinessLanding({ preview }: {
           <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios">{[...categories.values()].map(group => {
             const { id, titulo } = group.category
             const image = group.services.map(serviceImage).find(Boolean)
-            return <a className="bl-type-card" key={id} href="#bl-services" data-category-filter={id}
-              aria-current={selectedCategory?.category.id === id || undefined} onClick={() => setCategoryId(id)}>
+            return <Link className="bl-type-card" key={id} to={`/agenda/${enc}?categoria_id=${encodeURIComponent(id)}`}>
               {image && <img src={image} alt="" loading="lazy" />}<span>{titulo}</span>
-            </a>
+            </Link>
           })}</SlowHorizontalRail>
         </section>}
 
         {publicationsBlocked && <section className="bl-section"><p>Bloqueaste las publicaciones de este negocio.</p><button type="button" onClick={() => setPublicationsBlocked(false)}>Desbloquear autor</button></section>}
-        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList active={works.length > 1}>{group => Array.from({ length: works.length > 1 ? Math.ceil(4 / works.length) : 1 }, () => works).flat().map(({ url, post, description }, index) => {
+        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList count={works.length}>{group => works.map(({ url, post, description }, index) => {
           const linked = services.find(service => service.id === post?.servicio_id)
-          const duplicate = works.length > 1 && (group !== 1 || index >= works.length)
+          const duplicate = group !== 1
           return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={() => setSelectedPublication({ slug, item: { url, post, description } })}><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></button><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
         })}</LoopingWorkList></section>}
 

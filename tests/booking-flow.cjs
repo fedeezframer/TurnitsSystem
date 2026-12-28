@@ -20,6 +20,11 @@ check({branchCount:1,professionalCount:1,serviceResolved:true},['fecha','hora','
 check({branchPinned:true,serviceResolved:true},['profesional','fecha','hora','checkout']);
 check({branchPinned:true,professionalPinned:true,serviceResolved:true},['fecha','hora','checkout']);
 check({offer:true},['checkout']);
+check({serviceFirst:true},['servicio','sucursal','profesional','fecha','hora','checkout']);
+check({serviceFirst:true,branchCount:1,branchPinned:true,professionalCount:1},['servicio','fecha','hora','checkout']);
+check({serviceFirst:true,branchCount:0},['servicio','profesional','fecha','hora','checkout']);
+assert.equal(resolveBookingStep('sucursal',['servicio','profesional','fecha','hora','checkout'],true),'profesional');
+assert.equal(resolveBookingStep('sucursal',['servicio','fecha','hora','checkout'],true),'fecha');
 assert.equal(resolveBookingStep('servicio',['sucursal','profesional','fecha','hora','checkout']),'fecha');
 assert.equal(resolveBookingStep('profesional',['sucursal','servicio','fecha','hora','checkout']),'servicio');
 assert.equal(resolveBookingStep('',['profesional','fecha','hora','checkout']),'profesional');

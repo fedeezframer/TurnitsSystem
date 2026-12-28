@@ -99,6 +99,7 @@ interface BookingPromo {
  id:string;nombre:string;tipo:"combo"|"descuento";servicio_id:string;precio_original:number;precio_final:number;duracion:number;fecha_inicio:string;fecha_fin:string;items:{id:string;tipo:string;nombre:string;cantidad:number}[]
 }
 interface Servicio {
+    categoria?: { id: string; titulo: string; descripcion: string } | null
     precio_original?: number
     promo_id?: string
     id: string
@@ -823,6 +824,8 @@ export default function BookingFlow(props: any) {
     const primaryPersonal=personal?.items.find(i=>i.tipo==="servicio")
     const repetirReserva = bookingQuery.get("repetir") === "1"
     const bookingServiceId = personalKey ? primaryPersonal?.id || "" : bookingQuery.get("servicio_id") || ""
+    const requestedCategoryId = !bookingServiceId && !browseOfferId && !personalKey ? bookingQuery.get("categoria_id") || "" : ""
+    const categoryFirst = !!requestedCategoryId
     const requestedPromoId = bookingQuery.get("promo_id") || ""
     const linkHorario = bookingQuery.get("horario_liberado") === "1" && !browseOfferId && !personalKey
     const horarioLinkAplicado = React.useRef(false)
@@ -869,6 +872,37 @@ export default function BookingFlow(props: any) {
     const [loadingServicios, setLoadingServicios] = React.useState(false)
     const [errorServicios, setErrorServicios] = React.useState("")
     const [servicioId, setServicioId] = React.useState<string | null>(null)
+    const [categoryCatalog, setCategoryCatalog] = React.useState<{ services: Servicio[]; loading: boolean; error: string }>({ services: [], loading: true, error: "" })
+    const serviceScopeId = categoryFirst ? servicioId : bookingServiceId
+
+    React.useEffect(() => {
+        if (!requestedCategoryId || !slug) return
+        const controller = new AbortController()
+        const { signal } = controller
+        const load = async (path: string) => {
+            const res = await fetch(api + path, { signal })
+            const data = await res.json()
+            if (!res.ok || !data.success) throw new Error("No pudimos cargar los servicios de esta categoría.")
+            return data
+        }
+        const encoded = encodeURIComponent(slug)
+        setCategoryCatalog({ services: [], loading: true, error: "" })
+        Promise.all([load("/servicios/" + encoded), load("/equipo/" + encoded)]).then(async ([general, team]) => {
+            const lists = await Promise.all((team.equipo as Profesional[]).map(person =>
+                load("/servicios/" + encoded + "?equipo_id=" + encodeURIComponent(person.id))))
+            if (signal.aborted) return
+            const catalog = new Map<string, Servicio>()
+            for (const entry of [...general.servicios, ...lists.flatMap(list => list.servicios)]) {
+                if (entry.categoria?.id !== requestedCategoryId || catalog.has(entry.id)) continue
+                const { imagen, descripcion } = parseDesc(entry.descripcion || "")
+                catalog.set(entry.id, { ...entry, imagen: entry.imagen_url || imagen, descripcion })
+            }
+            setCategoryCatalog({ services: [...catalog.values()], loading: false, error: "" })
+        }).catch(error => {
+            if (!signal.aborted) setCategoryCatalog({ services: [], loading: false, error: error.message || "No pudimos cargar la categoría." })
+        })
+        return () => controller.abort()
+    }, [api, requestedCategoryId, slug])
 
     const hoyBA = React.useMemo(() => getHoyBA(), [])
     const [verMasDias, setVerMasDias] = React.useState(false)
@@ -1149,21 +1183,30 @@ export default function BookingFlow(props: any) {
             setLoadingProf(false)
             return
         }
+        if (categoryFirst && !serviceScopeId) {
+            setProfesionales([])
+            setSucursales([])
+            setSucursalId("")
+            setEquipoId(null)
+            setErrorSedes("")
+            setLoadingProf(false)
+            return
+        }
         let alive = true
         Promise.all([
-            fetch(`${api}/equipo/${slug}${bookingServiceId ? "?servicio_id="+encodeURIComponent(bookingServiceId) : ""}`).then(async r=>{const d=await r.json();if(!r.ok || !d.success || !Array.isArray(d.equipo))throw new Error('equipo');return d}),
+            fetch(`${api}/equipo/${slug}${serviceScopeId ? "?servicio_id="+encodeURIComponent(serviceScopeId) : ""}`).then(async r=>{const d=await r.json();if(!r.ok || !d.success || !Array.isArray(d.equipo))throw new Error('equipo');return d}),
             fetch(`${api}/sucursales/${slug}`).then(async r=>{const d=await r.json();if(!r.ok || !d.success || !Array.isArray(d.sucursales))throw new Error('sucursales');return d}),
         ]).then(([data,sedes]) => {
                 if (!alive) return
                 const lista = data?.success ? data.equipo || [] : []
-                const availableBranches=(sedes.sucursales || []).filter((s:MapBranch)=>!bookingServiceId || !lista.length || s.equipo_ids?.some(id=>lista.some((p:Profesional)=>p.id===id)))
+                const availableBranches=(sedes.sucursales || []).filter((s:MapBranch)=>!serviceScopeId || !lista.length || s.equipo_ids?.some(id=>lista.some((p:Profesional)=>p.id===id)))
                 const branches=availableBranches.map((s:MapBranch)=>({...s,sin_equipo:s.id==='principal' && lista.length===0}))
                 const requestedBranch=branches.find((s:MapBranch)=>s.id===bookingQuery.get("sucursal_id") && (s.equipo_ids?.length||s.sin_equipo))
                 const requestedMember=!browseOfferId && lista.find((p:Profesional)=>p.id===bookingQuery.get("equipo_id") && (!requestedBranch || requestedBranch.equipo_ids?.includes(p.id)))
                 const opciones = requestedMember
                     ? branches.filter((s: MapBranch) => s.equipo_ids?.includes(requestedMember.id))
                     : branches
-                const branch = requestedBranch || onlyBookableBranch(opciones)
+                const branch = categoryFirst && !serviceScopeId ? undefined : requestedBranch || onlyBookableBranch(opciones)
                 setSucursales(opciones)
                 setSucursalId(branch?.id || '')
                 setProfesionales(lista)
@@ -1174,7 +1217,7 @@ export default function BookingFlow(props: any) {
         return () => {
             alive = false
         }
-    }, [api, slug, isCanvas, bookingServiceId, bookingQuery, browseOfferId])
+    }, [api, slug, isCanvas, serviceScopeId, bookingQuery, browseOfferId, categoryFirst])
 
     const branchPreselected=React.useRef(false)
     React.useEffect(()=>{
@@ -1190,7 +1233,8 @@ export default function BookingFlow(props: any) {
     const pinnedBranch = pinnedProfessional || (!!onlyBranch && onlyBranch.id === sucursalId) || sucursales.some(b=>b.id===bookingQuery.get("sucursal_id") && b.id===sucursalId && (b.equipo_ids?.length||b.sin_equipo))
     const requiereProfesional = profesionalesVisibles.length > 1
     const listoParaServicios =
-        !loadingProf && !errorSedes && (!profesionalesVisibles.length || !!equipoId) && (!sucursales.length || !!sucursalId)
+        (!categoryFirst || !!servicioId) && !loadingProf && !errorSedes &&
+        (!profesionalesVisibles.length || !!equipoId) && (!sucursales.length || !!sucursalId)
     React.useEffect(()=>{
         if(!loadingProf && !browseOfferId && profesionalesVisibles.length===1 && equipoId!==profesionalesVisibles[0].id)setEquipoId(profesionalesVisibles[0].id)
     },[loadingProf,browseOfferId,profesionalesVisibles,equipoId])
@@ -1262,9 +1306,9 @@ export default function BookingFlow(props: any) {
 
     const tieneCombos = promociones.some(p=>p.tipo==="combo" && servicios.some(s=>s.id===p.servicio_id))
     React.useEffect(()=>{
-        if(!listoParaServicios || loadingServicios || loadingPromos || servicioId || browseOfferId || tieneCombos)return
+        if(categoryFirst || !listoParaServicios || loadingServicios || loadingPromos || servicioId || browseOfferId || tieneCombos)return
         if(servicios.length===1)setServicioId(servicios[0].id)
-    },[listoParaServicios,loadingServicios,loadingPromos,servicioId,browseOfferId,tieneCombos,servicios])
+    },[categoryFirst,listoParaServicios,loadingServicios,loadingPromos,servicioId,browseOfferId,tieneCombos,servicios])
 
     React.useEffect(() => {
         if (isCanvas || browseOfferId || !habilitarExtras || !servicioId) {
@@ -1345,9 +1389,9 @@ export default function BookingFlow(props: any) {
     )
 
     React.useEffect(() => {
-        if (browseOfferId || isCanvas || !negocio || !slug || !servicioId) return
+        if (browseOfferId || isCanvas || !negocio || !slug || !servicioId || (categoryFirst && !listoParaServicios)) return
 
-        const clave = `${slug}|${servicioId}|${equipoId || "negocio"}|${promocionId || ""}`
+        const clave = `${slug}|${servicioId}|${equipoId || "negocio"}|${promocionId || ""}|${sucursalId}`
         if (consultadosRef.current.clave !== clave) {
             consultadosRef.current = { clave, fechas: new Set() }
             setDiasLlenos([])
@@ -1445,6 +1489,8 @@ export default function BookingFlow(props: any) {
         promocionId,
         sucursalId,
         buscarProximoTurno,
+        categoryFirst,
+        listoParaServicios,
     ])
 
     React.useEffect(() => {
@@ -1759,12 +1805,12 @@ export default function BookingFlow(props: any) {
     }
 
     const servicioResuelto = !!servicioId && servicios.some(s=>s.id===servicioId) && (servicioId===bookingServiceId || (servicios.length===1 && !tieneCombos))
-    const steps = bookingSteps({offer:!!offerQuote,branchCount:sucursales.length,branchPinned:!!pinnedBranch,professionalCount:profesionalesVisibles.length,professionalPinned:!!pinnedProfessional,serviceResolved:servicioResuelto}).filter(step=>!(personal?.fecha && step==="fecha") && !(personal?.hora && hora===personal.hora && step==="hora"))
+    const steps = bookingSteps({offer:!!offerQuote,branchCount:sucursales.length,branchPinned:!!pinnedBranch,professionalCount:profesionalesVisibles.length,professionalPinned:!!pinnedProfessional,serviceResolved:!categoryFirst && servicioResuelto,serviceFirst:categoryFirst}).filter(step=>!(personal?.fecha && step==="fecha") && !(personal?.hora && hora===personal.hora && step==="hora"))
     const [stepId, setStepId] = React.useState("")
     React.useEffect(()=>{
         if(loadingProf || (browseOfferId && offerLoading))return
-        if(!steps.includes(stepId))setStepId(resolveBookingStep(stepId,steps))
-    },[steps,stepId,loadingProf,browseOfferId,offerLoading])
+        if(!steps.includes(stepId))setStepId(resolveBookingStep(stepId,steps,categoryFirst))
+    },[steps,stepId,loadingProf,browseOfferId,offerLoading,categoryFirst])
     const stepIndex = Math.max(0, steps.indexOf(stepId))
     const enCheckoutStep = stepId === "checkout"
     const proximoDia = buscarProximoTurno
@@ -1868,15 +1914,21 @@ export default function BookingFlow(props: any) {
         const profesionalDelLink = !browseOfferId ? bookingQuery.get("equipo_id") : null
         const elegido = profesionalDelLink && sede.equipo_ids?.includes(profesionalDelLink) ? profesionalDelLink : null
         if (id!==sucursalId) {
-            setSucursalId(id);setEquipoId(elegido);setEquipoIdReservado(null);setServicioId(null);setPromocionId(null);setExtrasSeleccionados([]);setFecha('');setHora('');setServicios([]);browsePreselect.current=false
+            setSucursalId(id);setEquipoId(elegido);setEquipoIdReservado(null);setPromocionId(null);setExtrasSeleccionados([]);setFecha('');setHora('');setServicios([]);browsePreselect.current=false
+            if (!categoryFirst) setServicioId(null)
         }
-        if (avanzar && stepId==='sucursal') setStepId(!elegido && profesionales.filter(p=>sede.equipo_ids?.includes(p.id)).length>1 ? "profesional" : "servicio")
+        if (avanzar && stepId==='sucursal') {
+            const chooseStaff = !elegido && profesionales.filter(p=>sede.equipo_ids?.includes(p.id)).length > 1
+            setStepId(chooseStaff ? "profesional" : categoryFirst ? "fecha" : "servicio")
+        }
     }
     function elegirProfesional(p: Profesional) {
+        if (categoryFirst && equipoId === p.id) { irSiguientePaso(); return }
         setEquipoId(p.id)
         setEquipoIdReservado(null)
         setPromocionId(null)
-        setServicios([]);setServicioId(null);browsePreselect.current=false
+        setServicios([]);browsePreselect.current=false
+        if (!categoryFirst) setServicioId(null)
         setFecha("")
         setHora("")
         setExtrasSeleccionados([])
@@ -1895,7 +1947,7 @@ export default function BookingFlow(props: any) {
         setEquipoId(null)
         setEquipoIdReservado(null)
         setPromocionId(null)
-        setServicioId(null)
+        if (!categoryFirst) setServicioId(null)
         setFecha("")
         setHora("")
         setServicios([])
@@ -1906,6 +1958,22 @@ export default function BookingFlow(props: any) {
         setPromocionId(p.id);setServicioId(p.servicio_id);setExtrasSeleccionados([]);setFecha("");setHora("");setEquipoIdReservado(null);irAPaso("fecha")
     }
     function elegirServicio(svc: Servicio) {
+        if (categoryFirst) {
+            if (servicioId === svc.id) { irSiguientePaso(); return }
+            setLoadingProf(true)
+            setErrorSedes("")
+            setServicioId(svc.id)
+            setSucursalId("")
+            setEquipoId(null)
+            setEquipoIdReservado(null)
+            setServicios([])
+            setPromocionId(null)
+            setExtrasSeleccionados([])
+            setFecha("")
+            setHora("")
+            setStepId("sucursal")
+            return
+        }
         if(loadingPromos)return
         const nuevo = servicioId === svc.id && promoElegida?.tipo !== "combo" ? null : svc.id
         if (nuevo !== servicioId) setExtrasSeleccionados([])
@@ -2492,7 +2560,7 @@ export default function BookingFlow(props: any) {
         <div className="bf-booking-redesign" style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",fontFamily:"'DM Sans', -apple-system, sans-serif",...temaVars}}>
             {headerBlock}
             {personal && stepId==="servicio" && !primaryPersonal && <p style={{margin:"12px auto",padding:"0 16px"}}>Elegí un servicio para reservar tu turno. La oferta de {personal.items.map(item=>item.nombre).join(" + ")} se suma por {formatearMoneda(personal.precio)}.</p>}
-            {!personalKey && (stepId === "servicio" || stepId === "fecha") && listoParaServicios && !loadingPromos &&
+            {!personalKey && !categoryFirst && (stepId === "servicio" || stepId === "fecha") && listoParaServicios && !loadingPromos &&
                 <BookingPromos promociones={promociones.filter(promo => servicios.some(service => service.id === promo.servicio_id))}
                     servicios={servicios} accent={accent} icono={iconoVerCombo} onSelect={elegirPromo} />}
         <div style={{display:"flex",flex:1,width:"100%",alignItems:enCheckoutStep ? "flex-start" : "center",justifyContent:"center",padding:enCheckoutStep ? 0 : "20px 0",boxSizing:"border-box"}}>
@@ -2568,7 +2636,7 @@ export default function BookingFlow(props: any) {
                                   }
                         }
                     >
-                        {sucursalId && stepId!=='sucursal' && <p className="bf-branch-name" style={{fontSize:12,fontWeight:500,margin:'0 0 12px',color:'var(--bf-text)'}}>{sucursales.find(s=>s.id===sucursalId)?.nombre}</p>}
+                        {sucursalId && stepId!=='sucursal' && (!categoryFirst || stepId!=="servicio") && <p className="bf-branch-name" style={{fontSize:12,fontWeight:500,margin:'0 0 12px',color:'var(--bf-text)'}}>{sucursales.find(s=>s.id===sucursalId)?.nombre}</p>}
                         {stepId && stepId !== "sucursal" && (
                             <ProgressBar
                                 steps={steps}
@@ -2607,7 +2675,11 @@ export default function BookingFlow(props: any) {
                                     gap: 14,
                                 }}
                             >
-                                {stepId === "sucursal" && <div className="bf-branch-step"><StepTitle title="Elegí una sucursal" bottomGap={12}/><React.Suspense fallback={<BookingLoading/>}><BranchSelection branches={sucursales} members={profesionales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense></div>}
+                                {stepId === "sucursal" && <div className="bf-branch-step">
+                                    {categoryFirst && <BookingBackButton onClick={volverPaso} />}
+                                    <StepTitle title="Elegí una sucursal" bottomGap={12}/>
+                                    {loadingProf ? <BookingLoading/> : <React.Suspense fallback={<BookingLoading/>}><BranchSelection branches={sucursales} members={profesionales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense>}
+                                </div>}
                                 {stepId === "profesional" && (
                                     <div>
                                         {stepIndex>0 && <div style={{marginBottom:14}}><BookingBackButton onClick={volverPaso}/></div>}
@@ -2666,14 +2738,15 @@ export default function BookingFlow(props: any) {
                                 )}
 
                                 {stepId === "servicio" &&
-                                    listoParaServicios && (
+                                    (categoryFirst || listoParaServicios) && (
                                         <div>
                                             {stepIndex > 0 && (
                                                 <BookingBackButton
                                                     onClick={volverPaso}
                                                 />
                                             )}
-                                            <StepTitle title="Elegí un servicio" />
+                                            <StepTitle title={categoryCatalog.services[0]?.categoria?.titulo || "Elegí un servicio"}
+                                                hint={categoryFirst ? categoryCatalog.services[0]?.categoria?.descripcion : undefined} />
                                             {errorPromos && <p role="status" style={{fontSize:12,color:"var(--bf-text-muted)"}}>{errorPromos}</p>}
                                             <div className="bf-services-grid"
                                                 style={{
@@ -2684,11 +2757,11 @@ export default function BookingFlow(props: any) {
                                                     rowGap: 26,
                                                 }}
                                             >
-                                                {loadingServicios || loadingPromos ? (
+                                                {(categoryFirst ? categoryCatalog.loading : loadingServicios || loadingPromos) ? (
                                                     <div style={{ gridColumn: "1 / -1" }}>
                                                         <BookingLoading h={220} />
                                                     </div>
-                                                ) : errorServicios ? (
+                                                ) : (categoryFirst ? categoryCatalog.error : errorServicios) ? (
                                                     <div
                                                         style={{
                                                             ...statusStyle,
@@ -2696,9 +2769,9 @@ export default function BookingFlow(props: any) {
                                                                 "1 / -1",
                                                         }}
                                                     >
-                                                        {errorServicios}
+                                                        {categoryFirst ? categoryCatalog.error : errorServicios}
                                                     </div>
-                                                ) : servicios.length === 0 ? (
+                                                ) : (categoryFirst ? categoryCatalog.services : servicios).length === 0 ? (
                                                     <div
                                                         style={{
                                                             ...statusStyle,
@@ -2706,15 +2779,14 @@ export default function BookingFlow(props: any) {
                                                                 "1 / -1",
                                                         }}
                                                     >
-                                                        Este negocio no tiene
-                                                        servicios configurados.
+                                                        {categoryFirst ? "Esta categoría no tiene servicios disponibles." : "Este negocio no tiene servicios configurados."}
                                                     </div>
                                                 ) : (
-                                                    servicios.map((svc) => (
+                                                    (categoryFirst ? categoryCatalog.services : servicios).map((svc) => (
                                                         <ServicioCard
                                                             key={svc.id}
                                                             ticket={eligibleForRedemption && ticketsCompatibles.some(plan => plan.servicios[svc.id] > 0)}
-                                                            svc={descuentoServicio(svc.id) ? {...svc,precio:descuentoServicio(svc.id)!.precio_final,precio_original:svc.precio,promo_id:descuentoServicio(svc.id)!.id} : svc}
+                                                            svc={!categoryFirst && descuentoServicio(svc.id) ? {...svc,precio:descuentoServicio(svc.id)!.precio_final,precio_original:svc.precio,promo_id:descuentoServicio(svc.id)!.id} : svc}
                                                             isSelected={
                                                                 servicioId ===
                                                                 svc.id && promoElegida?.tipo !== "combo"
