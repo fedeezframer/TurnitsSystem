@@ -14,7 +14,7 @@ import whatsappLogo from "../components/whatsapp-icon.svg"
 import repeatBookingIcon from "../components/iconmind_save-for-later-outline-thin.svg"
 import arrowUpRightIcon from "../components/bi_arrow-up-short.svg"
 import { enlacesPublicos } from "../shared/socials.js"
-import { bookingTheme, storeVariables, type BusinessAppearance } from "../shared/appearance.js"
+import { bookingTheme, storeVariables } from "../shared/appearance.js"
 import { promoAppliesOn, promoDaysLabel } from "../shared/promotions.js"
 import "./BusinessLanding.css"
 import "./StoreTemplates.css"
@@ -160,20 +160,12 @@ function offerLink(slug: string, offer: Offer) {
   return `/agenda/${encodeURIComponent(slug)}?${params}`
 }
 
-export default function BusinessLanding() {
-  const slug = (useParams().slug || "").trim().toLowerCase()
-  const isPreview = new URLSearchParams(window.location.search).get("turnits_preview") === "1" && window.parent !== window
-  const [previewTheme, setPreviewTheme] = React.useState<BusinessAppearance | null>(null)
-  React.useEffect(() => {
-    if (!isPreview) return
-    const receive = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== window.parent || event.data?.type !== "turnits-store-preview") return
-      if (event.data.theme && typeof event.data.theme === "object") setPreviewTheme(event.data.theme)
-    }
-    window.addEventListener("message", receive)
-    window.parent.postMessage({ type: "turnits-store-preview-ready" }, window.location.origin)
-    return () => window.removeEventListener("message", receive)
-  }, [isPreview])
+export default function BusinessLanding({ preview }: {
+  preview?: { slug: string; theme: NonNullable<Parameters<typeof bookingTheme>[0]>; onFieldSelect: (field: string) => void }
+} = {}) {
+  const params = useParams()
+  const slug = (preview?.slug || params.slug || "").trim().toLowerCase()
+  const isPreview = !!preview
   const [state, setState] = React.useState<"loading" | "ready" | "missing" | "paused">("loading")
   const [negocio, setNegocio] = React.useState<any>(null)
   const [perfil, setPerfil] = React.useState<any>(null)
@@ -184,10 +176,10 @@ export default function BusinessLanding() {
   const [memberships, setMemberships] = React.useState<Membership[]>([])
   const [promos, setPromos] = React.useState<Promo[]>([])
   React.useEffect(() => {
-    if (memberships.length && window.location.hash === "#bl-memberships") {
+    if (!isPreview && memberships.length && window.location.hash === "#bl-memberships") {
       document.getElementById("bl-memberships")?.scrollIntoView()
     }
-  }, [memberships.length])
+  }, [memberships.length, isPreview])
   const [services, setServices] = React.useState<Service[]>([])
   const [memberServiceIds, setMemberServiceIds] = React.useState<Record<string, string[]>>({})
   const [members, setMembers] = React.useState<Member[]>([])
@@ -217,7 +209,7 @@ export default function BusinessLanding() {
   const reduceMotion = useReducedMotion()
   const pageRef = React.useRef<HTMLElement>(null)
   React.useEffect(() => {
-    if (state !== "ready" || negocio?.tema?.plantilla_tienda !== "catalogo" || reduceMotion || !("IntersectionObserver" in window)) return
+    if (isPreview || state !== "ready" || negocio?.tema?.plantilla_tienda !== "catalogo" || reduceMotion || !("IntersectionObserver" in window)) return
     const sections = pageRef.current?.querySelectorAll<HTMLElement>(".bl-wrap > .bl-section")
     if (!sections) return
     const observer = new IntersectionObserver(entries => {
@@ -235,9 +227,10 @@ export default function BusinessLanding() {
       }
     })
     return () => { observer.disconnect(); sections.forEach(section => section.classList.remove("bl-reveal-pending")) }
-  }, [state, negocio, reduceMotion, services.length, promos.length, members.length, offers.length])
+  }, [isPreview, state, negocio, reduceMotion, services.length, promos.length, members.length, offers.length])
   const [infoOpen, setInfoOpen] = React.useState(false)
   const scrollToSection = (event: React.MouseEvent<HTMLElement>) => {
+    if (isPreview) return
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]')
     if (!link || !event.currentTarget.contains(link)) return
@@ -417,11 +410,11 @@ export default function BusinessLanding() {
     if (offers.length && offers.some(o => Date.parse(o.cierre) <= serverNow)) loadOffers()
   }, [serverNow > 0 && offers.some(o => Date.parse(o.cierre) <= serverNow), loadOffers])
 
-  if (!slug || state === "missing") return <MissingPage />
-  if (state === "paused") return <AgendaClosed />
-  if (state === "loading") return <BrandPreloader />
+  if (!slug || state === "missing") return isPreview ? <p role="status">No se encontró la tienda.</p> : <MissingPage />
+  if (state === "paused") return isPreview ? <p role="status">La tienda está pausada.</p> : <AgendaClosed />
+  if (state === "loading") return isPreview ? <p role="status">Cargando tienda…</p> : <BrandPreloader />
 
-  const appearance = bookingTheme(previewTheme || negocio?.tema, !!previewTheme || negocio?.plan !== "gratis")
+  const appearance = bookingTheme(preview?.theme || negocio?.tema, isPreview || negocio?.plan !== "gratis")
   const content = appearance.contenido_tienda
   const color = appearance.acento
   const storeTemplate = appearance.plantilla_tienda
@@ -518,12 +511,20 @@ export default function BusinessLanding() {
   return (
     <main ref={pageRef} className={`bl-page${isPreview ? " bl-preview" : ""}${storeTemplate === "original" ? "" : ` bl-store bl-store-${storeTemplate} bl-layout-${appearance.variante_tienda} store-font-${appearance.fuente_tienda}`}`} style={style}
       onClickCapture={event => {
-        if (!isPreview) return
+        if (!preview) return
         const target = event.target as HTMLElement
         const field = target.closest<HTMLElement>("[data-studio-field]")?.dataset.studioField
         const link = target.closest<HTMLAnchorElement>("a")
-        if (field) window.parent.postMessage({ type: "turnits-store-preview-field", field }, window.location.origin)
-        if (link && !link.getAttribute("href")?.startsWith("#")) { event.preventDefault(); event.stopPropagation() }
+        if (field) preview.onFieldSelect(field)
+        if (link || target.closest("button")) {
+          event.preventDefault(); event.stopPropagation()
+          const href = link?.getAttribute("href")
+          if (href?.startsWith("#")) {
+            const targetSection = pageRef.current?.querySelector<HTMLElement>(href)
+            const viewport = pageRef.current?.closest<HTMLElement>(".studio-viewport")
+            if (targetSection && viewport) viewport.scrollTop += targetSection.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+          }
+        }
       }} onClick={scrollToSection}>
       <div className="bl-wrap">
         {storeTemplate === "catalogo" ? <header className="bl-store-header">

@@ -2,6 +2,7 @@ import * as React from "react";
 import type { StoreContent } from "../../shared/appearance.js";
 import type { ThemeEditor_Tema } from "./common";
 import "./storefront-studio.css";
+const BusinessLandingPreview = React.lazy(() => import("../../pages/BusinessLanding"));
 
 type Service = { id: string; nombre: string; imagen_url?: string | null; descripcion?: string };
 type CopyKey = "portada_titulo" | "portada_texto" | "ofertas_titulo" | "promos_titulo" | "servicios_titulo" | "categorias_titulo" | "disponibilidad_titulo";
@@ -57,23 +58,11 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [scale, setScale] = React.useState(1);
-  const [frameHeight, setFrameHeight] = React.useState(660);
-  const [frameReady, setFrameReady] = React.useState(false);
-  const frame = React.useRef<HTMLIFrameElement>(null);
   const viewport = React.useRef<HTMLDivElement>(null);
   const focusField = React.useRef("");
   const frameWidth = device === "desktop" ? 1100 : 390;
   const patch = (next: Partial<StoreContent>) => onChange({ ...latestContent.current, ...next });
-  const send = React.useCallback(() => {
-    frame.current?.contentWindow?.postMessage({ type: "turnits-store-preview", theme }, window.location.origin);
-  }, [theme]);
-  React.useEffect(() => { if (frameReady) send(); }, [send, frameReady]);
-  React.useEffect(() => {
-    const receive = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === "turnits-store-preview-ready") { setFrameReady(true); send(); }
-      if (event.data?.type === "turnits-store-preview-field" && typeof event.data.field === "string") {
-        const field = event.data.field as string;
+  const selectField = (field: string) => {
         if (field === "portada") { focusField.current = "portada_titulo"; setTab("portada"); }
         else if (field.startsWith("servicio:")) {
           focusField.current = "servicio"; setServiceId(field.slice(9)); setTab("servicios");
@@ -86,11 +75,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
           target?.focus(); target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
           focusField.current = "";
         });
-      }
-    };
-    window.addEventListener("message", receive);
-    return () => window.removeEventListener("message", receive);
-  }, [send]);
+  };
   React.useEffect(() => {
     if (!focusField.current) return;
     const target = document.getElementById("studio-" + focusField.current);
@@ -102,7 +87,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     if (!node) return;
     const resize = () => {
       const nextScale = Math.max(.1, Math.min(1, node.clientWidth / frameWidth));
-      setScale(nextScale); setFrameHeight(node.clientHeight / nextScale);
+      setScale(nextScale);
     };
     resize();
     const observer = new ResizeObserver(resize); observer.observe(node);
@@ -188,9 +173,11 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
           <button type="button" aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")}>Móvil</button>
         </div><button type="button" className="studio-expand" aria-pressed={wide} onClick={() => setWide(value => !value)}>{wide ? "Reducir" : "Ampliar"}</button></div>
         <div className={"studio-viewport studio-viewport-" + device} ref={viewport}>
-          {slug && <iframe ref={frame} title="Vista previa de la tienda" src={"/" + encodeURIComponent(slug) + "?turnits_preview=1"}
-            onLoad={() => { setFrameReady(true); send(); }}
-            style={{ width: frameWidth, height: frameHeight, transform: "scale(" + scale + ")" }} />}
+          {slug && <div className="studio-screen" style={{ width: frameWidth, zoom: scale }}>
+            <React.Suspense fallback={<p className="studio-note">Cargando vista previa…</p>}>
+              <BusinessLandingPreview preview={{ slug, theme, onFieldSelect: selectField }} />
+            </React.Suspense>
+          </div>}
         </div>
         <p className="studio-note">Tocá una sección de la vista previa para editarla.</p>
       </div>

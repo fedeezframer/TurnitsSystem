@@ -56,3 +56,35 @@
   border: 1px solid #cbd9cd; border-radius: 8px; background: #eef5ed; color: #2b5032;
   padding: 7px 10px; cursor: pointer; font: 600 12px "Inter Display",sans-serif;
 }
+
+/* The preview renders the storefront in the panel without a framed document. */
+.studio-viewport { overflow: auto; overscroll-behavior: contain; }
+.studio-screen { container-type: inline-size; container-name: studio-screen; transform-origin: top left; }
+.studio-screen .bl-preview { min-height: 0; }
+.studio-screen .bl-preview .bl-wrap { min-height: 100%; }
+.studio-screen .bl-preview .bl-store-header { padding-inline: 20px; }
+.studio-screen .bl-preview.bl-store-catalogo .bl-hero { min-height: 50cqw; }
+.studio-screen .bl-preview.bl-store-catalogo.bl-layout-compacta .bl-hero { min-height: 38cqw; }
+.studio-screen .bl-preview.bl-store-catalogo.bl-layout-inmersiva .bl-hero { min-height: 65cqw; }
+@container studio-screen (max-width: 760px) {
+  .bl-preview.bl-store-catalogo .bl-promo-grid,
+  .bl-preview.bl-store-catalogo .bl-availability .bl-list { grid-template-columns: minmax(0,1fr); }
+  .bl-preview.bl-store-catalogo .bl-section { width: calc(100% - 32px); }
+  .bl-preview.bl-store-catalogo .bl-hero { min-height: 490px; }
+  .bl-preview.bl-store-catalogo .bl-hero h1 { font-size: 36px; }
+  .bl-preview.bl-store-catalogo .bl-service-rail {
+    padding-inline: max(0px,calc((100% - 190px)/2));
+    scroll-padding-inline: max(0px,calc((100% - 190px)/2));
+  }
+  .bl-preview.bl-store-catalogo .bl-service-rail .bl-service { flex-basis: 190px; }
+  .bl-preview.bl-store-catalogo .bl-type-card { flex-basis: 43%; }
+  .bl-preview .bl-nav { justify-content: flex-start; }
+  .bl-preview .bl-section { width: calc(100% - 36px); }
+  .bl-preview .bl-review-list { display: flex; overflow-x: auto; }
+  .bl-preview .bl-review { flex: 0 0 82%; }
+}
+@container studio-screen (max-width: 440px) {
+  .bl-preview.bl-store-catalogo .bl-hero h1 { font-size: 35px; }
+  .bl-preview.bl-store-catalogo .bl-offer-body { padding: 10px; }
+  .bl-preview .bl-contact { flex-direction: column; align-items: stretch; }
+}
