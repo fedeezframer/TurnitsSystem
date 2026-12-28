@@ -13,27 +13,16 @@ const sections: { key: StoreCopyKey; label: string; placeholder: string; max: nu
   { key: "disponibilidad_titulo", label: "Disponibilidad", placeholder: "Nuestra disponibilidad", max: 90 },
 ];
 
-function StudioImage({ label, value, fallback, busy, onUpload, onChange }: {
-  label: string; value?: string; fallback?: string; busy: boolean; onUpload: (file: File) => void; onChange: (url: string) => void
+function StudioImage({ label, value, fallback, busy, onUpload, onRemove }: {
+  label: string; value?: string; fallback?: string; busy: boolean; onUpload: (file: File) => void; onRemove: () => void
 }) {
-  const [url, setUrl] = React.useState(value || "");
-  const [error, setError] = React.useState("");
-  React.useEffect(() => { setUrl(value || ""); setError(""); }, [value]);
-  const applyUrl = () => {
-    const next = url.trim();
-    if (next && !/^https:\/\/[^\s]+$/i.test(next)) { setError("Usá un enlace HTTPS válido."); return; }
-    setError(""); onChange(next);
-  };
   return <div className="studio-image-control">
     <strong>{label}</strong>
     <ImageDropzone className="studio-image-thumb" label={label} disabled={busy} onFile={onUpload}>
       {value || fallback ? <img src={value || fallback} alt="" /> : <span>＋ Elegí o arrastrá una imagen</span>}
       {busy && <span className="studio-upload-progress" role="status">Subiendo…</span>}
     </ImageDropzone>
-    {value && <button type="button" className="studio-text-button" disabled={busy} onClick={() => onChange("")}>Quitar</button>}
-    <div className="studio-url"><input aria-label={"URL de " + label} type="url" value={url} placeholder="https://…" onChange={event => setUrl(event.target.value)} />
-      <button type="button" onClick={applyUrl}>Aplicar</button></div>
-    {error && <p className="studio-error" role="alert">{error}</p>}
+    {value && <button type="button" className="studio-text-button" disabled={busy} onClick={onRemove}>Quitar</button>}
   </div>;
 }
 
@@ -141,13 +130,12 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
           {textColor("portada_titulo", "título principal")}
           <label>Texto de portada<textarea maxLength={300} rows={3} value={content.portada_texto || ""} placeholder={profile?.descripcion || "Descripción del negocio"} onChange={event => patch({ portada_texto: event.target.value })} /></label>
           {textColor("portada_texto", "texto de portada")}
-          <StudioImage label="Imagen de portada" value={content.portada_imagen} fallback={profile?.banner_url} busy={busy} onUpload={file => void upload(file, url => patch({ portada_imagen: url }))} onChange={url => patch({ portada_imagen: url })} />
+          <StudioImage label="Imagen de portada" value={content.portada_imagen} fallback={profile?.banner_url} busy={busy} onUpload={file => void upload(file, url => patch({ portada_imagen: url }))} onRemove={() => patch({ portada_imagen: "" })} />
         </div>}
         {tab === "secciones" && <div className="studio-fields">{sections.map(section =>
           <div className="studio-section-field" key={section.key}><label>{section.label}<input id={"studio-" + section.key} maxLength={section.max} value={content[section.key] || ""} placeholder={section.placeholder}
             onChange={event => patch({ [section.key]: event.target.value })} /></label>{textColor(section.key, section.label.toLowerCase())}</div>)}</div>}
         {error && <p className="studio-error" role="alert">{error}</p>}
-        <p className="studio-note">Los cambios se publican al guardar desde el panel.</p>
       </div>
       <div className="studio-preview">
         <div className="studio-preview-toolbar"><strong>Vista previa</strong><div role="group" aria-label="Tamaño de pantalla">
