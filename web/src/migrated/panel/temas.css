@@ -7,17 +7,6 @@
 .te-editor p {
   margin: 0;
 }
-.te-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.te-heading h2 {
-  font-size: 18px;
-  color: #172033;
-}
-.te-heading p,
 .te-section p {
   color: #64748b;
   font-size: 12px;
@@ -282,7 +271,6 @@
 .te-store-variant > .te-store-preview { display: flex; border: 1px solid var(--store-border); }
 
 @media (max-width: 760px) {
-  .te-heading { flex-direction: column; text-align: center; }
   .te-section, .te-store-option, .te-store-variant { text-align: center; }
   .te-store-font { align-items: center; }
 }

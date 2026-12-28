@@ -177,13 +177,7 @@ function ThemeEditor({
         } as React.CSSProperties
       }
     >
-      <div className="te-heading">
-        <div>
-          <h2>Apariencia</h2>
-          <p>{quoteMode ? "Personalizá los colores de tu agenda de consultas." : "Colores y formas de tu agenda y tu perfil público."}</p>
-        </div>
-        {!enabled && <TurnitsPlanRequirement />}
-      </div>
+      {!enabled && <TurnitsPlanRequirement />}
       <fieldset
         disabled={!enabled}
         style={!enabled ? TurnitsLockedStyle : undefined}
