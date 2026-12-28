@@ -22,7 +22,7 @@ import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
-import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, pagoAprobado, compararCobroOriginal, resumenCobroTurno } from "./booking-income.js";
+import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, compararCobroOriginal, resumenCobroTurno } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
@@ -7609,7 +7609,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
       const turnosRango = [];
       for (let pagina = 0; pagina < 50; pagina++) {
         const { data, error } = await branchPanel.from(req, "turnos")
-          .select("id, precio_cobrado, fecha, estado, servicio_nombre")
+          .select("id, fecha, estado, servicio_nombre," + camposCobroTurno + ",ajuste_cobro")
           .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
           .not("estado", "in", "(cancelado,pendiente)")
           .order("id", { ascending: true })
@@ -7620,11 +7620,11 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
       }
       return {
         turnos: turnosRango.length,
-        ingresos: turnosRango.reduce((total, t) => total + Number(t.precio_cobrado || 0), 0),
+        ingresos: turnosRango.reduce((total, t) => total + montoDelTurno(t) / 100, 0),
         serviciosMasPedidos: calcularServiciosMasPedidos(turnosRango),
         ventasPorMes: Object.entries(turnosRango.reduce((meses, t) => {
           const mes = String(t.fecha || "").slice(0, 7);
-          meses[mes] = (meses[mes] || 0) + Number(t.precio_cobrado || 0);
+          meses[mes] = (meses[mes] || 0) + montoDelTurno(t) / 100;
           return meses;
         }, {})).map(([label, volumen]) => ({ label, volumen })),
         diasConMasTurnos: calcularDiasConMasTurnos(turnosRango),
