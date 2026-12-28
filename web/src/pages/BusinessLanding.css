@@ -4,6 +4,13 @@
 .bl-page button{font:inherit}
 .bl-page :is(a,button):focus-visible{outline:3px solid var(--bl-color);outline-offset:3px}
 .bl-wrap{min-height:100dvh;display:flex;flex-direction:column}
+.bl-sticky-header{position:sticky;top:0;z-index:30}
+.bl-subheader{background:var(--store-bg,#fff);border-bottom:1px solid var(--store-border,#e0e9e0)}
+.bl-subheader .bl-nav{justify-content:safe center;gap:clamp(7px,2vw,22px);padding:0}
+.bl-page .bl-subheader .bl-nav a{min-height:42px;display:flex;align-items:center;padding:0 8px;border:0;border-radius:0;background:transparent;color:var(--store-ink,#536257)}
+.bl-subheader .bl-nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.bl-page:has(.bl-subheader) .bl-section{scroll-margin-top:166px}
+.bl-store-catalogo:has(.bl-subheader) .bl-section{scroll-margin-top:112px}
 .bl-mask-icon{display:inline-block;flex:none;width:17px;height:17px;background:currentColor;mask-repeat:no-repeat;mask-position:center;mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain}
 
 .bl-bar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:18px;min-height:64px;padding:10px max(20px,calc((100vw - 1160px)/2));background:var(--bl-ink);color:#fff;box-shadow:0 5px 18px #142a1830}

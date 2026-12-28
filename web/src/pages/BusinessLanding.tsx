@@ -622,6 +622,15 @@ export default function BusinessLanding({ preview }: {
     )
   }
 
+  const showReviews = reviews.cantidad >= 3 && reviewItems.length > 0
+  const sectionLinks = ([
+    ["bl-services", "Servicios", services.length > 0],
+    ["bl-works", "Trabajos", works.length > 0],
+    ["bl-memberships", "Suscripciones", memberships.length > 0],
+    ["bl-promos", "Promociones", rankedPromos.length > 0],
+    ["bl-reviews", "Reseñas", showReviews],
+  ] as const).filter(([, , visible]) => visible)
+
   return (
     <main ref={pageRef} className={`bl-page store-font-${appearance.fuente_tienda}${isPreview ? " bl-preview" : ""}${storeTemplate === "original" ? "" : ` bl-store bl-store-${storeTemplate} bl-layout-${appearance.variante_tienda}`}`} style={style}
       onClickCapture={event => {
@@ -637,18 +646,25 @@ export default function BusinessLanding({ preview }: {
           if (href?.startsWith("#")) {
             const targetSection = pageRef.current?.querySelector<HTMLElement>(href)
             const viewport = pageRef.current?.closest<HTMLElement>(".studio-viewport")
-            if (targetSection && viewport) viewport.scrollTop += targetSection.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+            if (targetSection && viewport) {
+              const headerHeight = pageRef.current?.querySelector("header")?.getBoundingClientRect().height ?? 0
+              const page = pageRef.current
+              const scale = page ? page.getBoundingClientRect().width / page.offsetWidth || 1 : 1
+              const distance = targetSection.getBoundingClientRect().top - viewport.getBoundingClientRect().top - headerHeight
+              viewport.scrollTop += distance / scale - 12
+            }
           }
         }
       }} onClick={scrollToSection}>
       <div className="bl-wrap">
-        {storeTemplate === "catalogo" ? <header className="bl-store-header">
+        <header className="bl-sticky-header">
+        {storeTemplate === "catalogo" ? <div className="bl-store-header">
           <span className="bl-store-wordmark">{name}</span>
           <div className="bl-store-header-actions">
             <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" iconOnly onSession={setBookingToken} />
             <Link className="bl-store-reserve" to={`/agenda/${enc}`}>Reservar ahora</Link>
           </div>
-        </header> : <header style={{ position: "sticky", top: 0, zIndex: 30 }}>
+        </div> : <>
           <div style={{ background: "linear-gradient(110deg, color-mix(in srgb, var(--bl-color) 10%, white), white 55%)", color: "var(--bl-ink)" }}>
             <div style={{ width: "min(calc(100% - 34px), 1160px)", margin: "0 auto", padding: "9px 0", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px 16px" }}>
               <img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" style={{ width: "clamp(68px, 24vw, 108px)", height: 28, objectFit: "contain", objectPosition: "left" }} />
@@ -663,7 +679,13 @@ export default function BusinessLanding({ preview }: {
               </motion.div>
             </AnimatePresence>
           </div>
-        </header>}
+        </>}
+        {sectionLinks.length > 0 && <div className="bl-subheader">
+          <nav className="bl-nav" aria-label="Explorar este negocio">
+            {sectionLinks.map(([id, label]) => <a key={id} href={"#" + id}>{label}</a>)}
+          </nav>
+        </div>}
+        </header>
 
         <section data-studio-field="portada" className={`bl-hero${banner ? " bl-hero-with-banner" : ""}`}>
           {storeTemplate === "catalogo" ? <div className="bl-store-hero-image" aria-hidden="true">
@@ -696,10 +718,10 @@ export default function BusinessLanding({ preview }: {
                 <span>{address.map((line, i) => <React.Fragment key={i}>{i > 0 && <br />}{line}</React.Fragment>)}</span>
               </a>
             )}
-            {reviewItems.length > 0 && <a className="bl-info-item bl-reviews" href="#bl-reviews" aria-label={`${reviews.cantidad} reseñas, calificación ${reviews.promedio.toLocaleString("es-AR")} de 5`}>
+            {showReviews && <a className="bl-info-item bl-reviews" href="#bl-reviews" aria-label={`${reviews.cantidad} reseñas, calificación ${reviews.promedio.toLocaleString("es-AR")} de 5`}>
               <strong className="bl-review-score">{reviews.promedio.toLocaleString("es-AR")}</strong>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.500 2.900 6 6.600.8-4.900 4.500 1.300 6.500L12 17l-5.900 3.300 1.300-6.500L2.500 9.300l6.600-.8z" /></svg>
-              <span>{reviews.cantidad} {reviews.cantidad === 1 ? "reseña" : "reseñas"}</span>
+              <span>{reviews.cantidad} reseñas</span>
             </a>}
           </div>
           {socials.length > 0 && <div className="bl-socials">{socials.map((red: any) => <a key={red.key} href={red.url} target="_blank" rel="noopener noreferrer" aria-label={red.label}><SocialIcon name={red.key} /></a>)}</div>}
@@ -712,14 +734,6 @@ export default function BusinessLanding({ preview }: {
           <i className="bl-mask-icon" style={maskedIcon(repeatBookingIcon)} aria-hidden="true" />
           Reservar lo mismo
         </Link>}
-
-        <nav className="bl-nav" aria-label="Explorar este negocio">
-          {services.length > 0 && <a href="#bl-services">Servicios</a>}
-          {works.length > 0 && <a href="#bl-works">Trabajos</a>}
-          {memberships.length > 0 && <a href="#bl-memberships">Suscripciones</a>}
-          {rankedPromos.length > 0 && <a href="#bl-promos">Promociones</a>}
-          {reviews.cantidad >= 5 && reviewItems.length > 0 && <a href="#bl-reviews">Reseñas</a>}
-        </nav>
 
         {liveOffers.length > 0 && <section data-studio-field="ofertas_titulo" id="bl-offers" className="bl-section bl-last-minute"><div className="bl-section-heading"><div><span className="bl-kicker">Solo por tiempo limitado</span><h2 style={{ color: content.colores_texto?.ofertas_titulo }}>{content.ofertas_titulo || "Oferta de último momento"}</h2><p>Un horario libre, un mejor precio. Reservalo antes de que termine.</p></div></div>
           <div className="bl-offer-slider" onMouseEnter={() => setOfferPaused(true)} onMouseLeave={() => setOfferPaused(false)} onFocusCapture={() => setOfferPaused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOfferPaused(false) }}>
@@ -821,7 +835,7 @@ export default function BusinessLanding({ preview }: {
           )} />
         </section>}
 
-        {reviewItems.length > 0 && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} {reviews.cantidad === 1 ? "reseña" : "reseñas"}</p></div></div><div className="bl-review-list">{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</div></section>}
+        {showReviews && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</p></div></div><div className="bl-review-list">{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</div></section>}
 
         <section className="bl-final-cta"><h2>¿Ya sabés cuándo venís?</h2><p>Elegí el servicio y reservá en pocos pasos.</p><Link to={`/agenda/${enc}`}>Encontrar mi turno</Link></section>
 

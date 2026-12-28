@@ -55,7 +55,7 @@
 .bl-business-info[hidden] { display: none; }
 .bl-store-editorial .bl-business-info { align-items: flex-start; }
 .bl-store-header {
-  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between;
   gap: 12px; min-height: 52px; padding: 5px max(20px,calc((100vw - 1160px)/2));
   border-bottom: 1px solid var(--store-border); background: var(--store-bg); color: var(--store-ink);
 }
@@ -88,7 +88,6 @@
 .bl-store-catalogo .bl-wrap > * { order: 12; }
 .bl-store-catalogo .bl-wrap > header { order: 0; }
 .bl-store-catalogo .bl-wrap > .bl-hero { order: 1; }
-.bl-store-catalogo .bl-wrap > .bl-nav { order: 2; }
 .bl-store-catalogo .bl-wrap > .bl-repeat-booking { order: 3; }
 .bl-store-catalogo .bl-wrap > .bl-last-minute { order: 4; }
 .bl-store-catalogo .bl-wrap > .bl-promotions { order: 5; }
@@ -249,12 +248,6 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .bl-store-catalogo .bl-store-header::after {
-      content: ""; position: absolute; inset: auto 0 0; height: 2px;
-      background: var(--store-accent); transform-origin: left;
-      animation: bl-scroll-progress linear both;
-      animation-timeline: scroll(nearest block);
-    }
     .bl-store-catalogo .bl-hero { view-timeline: --store-cover block; }
     .bl-store-catalogo .bl-store-hero-image {
       animation: bl-cover-scroll linear both;
@@ -269,7 +262,6 @@
     }
   }
 }
-@keyframes bl-scroll-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes bl-cover-scroll { from { transform: scale(1.02); } to { transform: translateY(15%) scale(1.13); } }
 @keyframes bl-heading-scroll { from { opacity: .65; translate: 0 22px; } to { opacity: 1; translate: 0; } }
 
