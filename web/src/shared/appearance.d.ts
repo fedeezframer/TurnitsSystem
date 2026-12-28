@@ -1,15 +1,18 @@
 export type CardShape = "original" | "rectas" | "suaves" | "redondeadas";
 export type IconShape = "original" | "cuadrado" | "redondeado" | "circular";
 export type StoreTemplate = "original" | "catalogo" | "editorial" | "vitrina";
-export type StoreVariant = "clara" | "calida" | "oscura";
+export type StoreVariant = "equilibrada" | "compacta" | "inmersiva";
+export type StoreFont = "editorial" | "moderna" | "suave" | "clasica" | "expresiva";
 export const STORE_TEMPLATES: { value: Exclude<StoreTemplate, "original">; label: string; description: string }[];
-export const STORE_VARIANTS: { value: StoreVariant; label: string; background: string; surface: string; ink: string; muted: string; border: string; accent: string; onAccent: string }[];
+export const STORE_VARIANTS: { value: StoreVariant; label: string; description: string }[];
+export const STORE_FONTS: { value: StoreFont; label: string; sample: string }[];
 
-export function storeVariables(variant?: StoreVariant): Record<string, string>;
-export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<Pick<BusinessAppearance, "plantilla_tienda" | "variante_tienda">>;
+export function storeVariables(variant?: StoreVariant, theme?: Partial<Record<"fondo" | "texto" | "acento", string>>): Record<string, string>;
+export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<Pick<BusinessAppearance, "plantilla_tienda" | "variante_tienda" | "fuente_tienda">>;
 export type BusinessAppearance = {
   plantilla_tienda?: StoreTemplate;
   variante_tienda?: StoreVariant;
+  fuente_tienda?: StoreFont;
   forma_tarjetas?: CardShape;
   forma_icono?: IconShape;
 };

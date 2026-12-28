@@ -21,16 +21,19 @@ import {
   CARD_SHAPES,
   STORE_TEMPLATES,
   STORE_VARIANTS,
+  STORE_FONTS,
   storeVariables,
   appearanceChanges,
 } from "../../shared/appearance.js";
 import "./temas.css";
+import "../../shared/store-fonts.css";
 
-function StorePreview({ template, variant }: {
+function StorePreview({ template, variant, theme }: {
   template: Exclude<ThemeEditor_Tema["plantilla_tienda"], "original" | undefined>
   variant: NonNullable<ThemeEditor_Tema["variante_tienda"]>
+  theme: ThemeEditor_Tema
 }) {
-  return <span aria-hidden="true" className={"te-store-preview te-store-" + template} style={storeVariables(variant) as React.CSSProperties}>
+  return <span aria-hidden="true" className={"te-store-preview te-store-" + template + " te-layout-" + variant} style={storeVariables(variant, theme) as React.CSSProperties}>
     <span className="te-store-bar"><i /><b /><b /></span>
     <span className="te-store-hero"><i /><span><b /><b /></span></span>
     <span className="te-store-heading" />
@@ -193,19 +196,29 @@ function ThemeEditor({
             {STORE_TEMPLATES.map(t => <button type="button" key={t.value} className="te-store-option"
               aria-pressed={tema.plantilla_tienda === t.value}
               onClick={() => update({ plantilla_tienda: t.value })}>
-              <StorePreview template={t.value} variant={tema.variante_tienda || "clara"} />
+              <StorePreview template={t.value} variant={tema.variante_tienda || "equilibrada"} theme={tema} />
               <strong>{t.label}</strong><small>{t.description}</small>
             </button>)}
           </div>
           <button type="button" className="te-store-original" aria-pressed={!tema.plantilla_tienda || tema.plantilla_tienda === "original"}
             onClick={() => update({ plantilla_tienda: "original" })}>Diseño actual de Turnits</button>
-          <h3 className="te-store-variant-title">Variantes de color</h3>
-          <p>Probá las variantes en las vistas previas y guardá los cambios cuando estés listo.</p>
-          <div className="te-store-variants" role="group" aria-label="Variantes de color">
+          <h3 className="te-store-variant-title">Variantes de distribución</h3>
+          <p>Elegí cómo se organiza la información de la plantilla.</p>
+          <div className="te-store-templates" role="group" aria-label="Variantes de distribución">
             {STORE_VARIANTS.map(v => <button type="button" key={v.value} className="te-store-variant"
-              aria-pressed={(tema.variante_tienda || "clara") === v.value}
+              aria-pressed={(tema.variante_tienda || "equilibrada") === v.value}
               onClick={() => update({ variante_tienda: v.value, ...(tema.plantilla_tienda === "original" ? { plantilla_tienda: "catalogo" as const } : {}) })}>
-              <span aria-hidden="true" style={{ background: v.background, borderColor: v.border }}><i style={{ background: v.accent }} /></span>{v.label}
+              <StorePreview template={tema.plantilla_tienda && tema.plantilla_tienda !== "original" ? tema.plantilla_tienda : "catalogo"} variant={v.value} theme={tema} />
+              <strong>{v.label}</strong><small>{v.description}</small>
+            </button>)}
+          </div>
+          <h3 className="te-store-variant-title">Tipografía de la tienda</h3>
+          <p>Elegí la fuente para los títulos y textos del perfil público.</p>
+          <div className="te-store-fonts" role="group" aria-label="Tipografía de la tienda">
+            {STORE_FONTS.map(font => <button key={font.value} type="button" className={"te-store-font store-font-" + font.value}
+              aria-pressed={(tema.fuente_tienda || "editorial") === font.value}
+              onClick={() => update({ fuente_tienda: font.value })}>
+              <span>{font.sample}</span><small>{font.label}</small>
             </button>)}
           </div>
         </section>}

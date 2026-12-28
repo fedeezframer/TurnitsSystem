@@ -251,3 +251,32 @@
 .te-store-variant { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; }
 .te-store-variant > span { width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid; border-radius: 50%; }
 .te-store-variant i { width: 10px; height: 10px; border-radius: 50%; }
+
+.te-store-variant {
+  display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 7px; padding: 9px;
+}
+.te-store-variant > .te-store-preview { width: 100%; height: 150px; border-radius: 8px; }
+.te-store-variant > strong, .te-store-variant > small { padding-inline: 3px; }
+.te-store-variant > small { color: #64748b; line-height: 1.4; }
+.te-store-preview .te-store-hero { background: linear-gradient(125deg,var(--store-accent),var(--store-muted)); border-radius: 5px; padding: 5px; }
+.te-store-preview .te-store-hero > i { border-radius: 4px; background: var(--store-surface); opacity: .7; }
+.te-store-preview .te-store-hero b { background: white; }
+.te-layout-compacta .te-store-hero { min-height: 23px; }
+.te-layout-compacta .te-store-hero > i { width: 16px; height: 16px; }
+.te-layout-compacta .te-store-items { grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: 1fr; }
+.te-layout-compacta.te-store-editorial .te-store-items { grid-template-columns: 1fr; }
+.te-layout-inmersiva .te-store-hero { min-height: 56px; }
+.te-layout-inmersiva .te-store-hero > i { width: 35px; height: 35px; }
+.te-layout-inmersiva .te-store-items { grid-template-columns: 1.6fr 1fr; grid-template-rows: repeat(2,minmax(0,1fr)); }
+.te-layout-inmersiva .te-store-item:first-child { grid-row: span 2; }
+.te-layout-inmersiva .te-store-item:not(:first-child) { flex-direction: row; }
+.te-store-fonts { display: grid; grid-template-columns: repeat(auto-fit,minmax(115px,1fr)); gap: 9px; margin-top: 13px; }
+.te-store-font {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px;
+  border: 1px solid #dce3df; border-radius: 12px; background: #fff; color: #26332a; cursor: pointer;
+}
+.te-store-font > span { font: 600 19px/1.2 var(--store-heading-font,Georgia,serif); }
+.te-store-font > small { color: #64748b; font: 500 12px "DM Sans",sans-serif; }
+.te-store-font[aria-pressed=true] { border-color: var(--te-accent); box-shadow: inset 0 0 0 1px var(--te-accent); }
+.te-store-font:focus-visible { outline: 2px solid var(--te-accent); outline-offset: 3px; }
+.te-store-variant > .te-store-preview { display: flex; border: 1px solid var(--store-border); }

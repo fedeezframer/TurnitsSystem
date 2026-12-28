@@ -16,27 +16,45 @@ export const STORE_TEMPLATES = [
   { value: "vitrina", label: "Vitrina", description: "El primer servicio ocupa un espacio protagonista." },
 ];
 export const STORE_VARIANTS = [
-  { value: "clara", label: "Clara", background: "#f7f8fa", surface: "#ffffff", ink: "#18232d", muted: "#526273", border: "#dce3e9", accent: "#245a81", onAccent: "#ffffff" },
-  { value: "calida", label: "Cálida", background: "#f8f1e7", surface: "#fffaf2", ink: "#38291f", muted: "#715b49", border: "#e3d3c2", accent: "#91462d", onAccent: "#ffffff" },
-  { value: "oscura", label: "Oscura", background: "#161b22", surface: "#222a34", ink: "#f2f5f8", muted: "#b7c4d1", border: "#394653", accent: "#8bc9ef", onAccent: "#142331" },
+  { value: "equilibrada", label: "Equilibrada", description: "Portada y secciones con espacio para explorar." },
+  { value: "compacta", label: "Compacta", description: "Servicios y promociones juntos, con menos espacio vertical." },
+  { value: "inmersiva", label: "Inmersiva", description: "Portada amplia y fotografías protagonistas." },
 ];
-export function storeVariables(variant) {
-  const v = STORE_VARIANTS.find(item => item.value === variant) ?? STORE_VARIANTS[0];
-  return {
-    "--store-bg": v.background, "--store-surface": v.surface, "--store-ink": v.ink,
-    "--store-muted": v.muted, "--store-border": v.border, "--store-accent": v.accent,
-    "--store-on-accent": v.onAccent,
-  };
+export const STORE_FONTS = [
+  { value: "editorial", label: "Editorial", sample: "Corte de pelo" },
+  { value: "moderna", label: "Moderna", sample: "Corte de pelo" },
+  { value: "suave", label: "Suave", sample: "Corte de pelo" },
+  { value: "clasica", label: "Clásica", sample: "Corte de pelo" },
+  { value: "expresiva", label: "Expresiva", sample: "Corte de pelo" },
+];
+export function storeVariables(variant, theme = {}) {
+  const background = /^#[0-9a-f]{6}$/i.test(theme.fondo || "") ? theme.fondo : "#ffffff";
+  const ink = /^#[0-9a-f]{6}$/i.test(theme.texto || "") ? theme.texto : "#181818";
+  const accent = /^#[0-9a-f]{6}$/i.test(theme.acento || "") ? theme.acento : "#292929";
+  const channels = accent.slice(1).match(/../g).map(hex => {
+    const n = parseInt(hex, 16) / 255;
+    return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  const onAccent = luminance > 0.179 ? "#111111" : "#ffffff";
+  return { "--store-bg": background, "--store-surface": "color-mix(in srgb, " + background + " 96%, " + ink + ")",
+    "--store-ink": ink, "--store-muted": "color-mix(in srgb, " + ink + " 68%, " + background + ")",
+    "--store-border": "color-mix(in srgb, " + ink + " 18%, " + background + ")",
+    "--store-accent": accent, "--store-on-accent": onAccent };
 }
 export function storeTheme(raw) {
+  const legacy = { clara: "equilibrada", calida: "compacta", oscura: "inmersiva" };
+  const variant = legacy[raw?.variante_tienda] || raw?.variante_tienda;
   return {
     plantilla_tienda: STORE_TEMPLATES.find(t => t.value === raw?.plantilla_tienda)?.value ?? "original",
-    variante_tienda: STORE_VARIANTS.find(v => v.value === raw?.variante_tienda)?.value ?? "clara",
+    variante_tienda: STORE_VARIANTS.find(v => v.value === variant)?.value ?? "equilibrada",
+    fuente_tienda: STORE_FONTS.find(f => f.value === raw?.fuente_tienda)?.value ?? "editorial",
   };
 }
 export const DEFAULT_APPEARANCE = {
   plantilla_tienda: "original",
-  variante_tienda: "clara",
+  variante_tienda: "equilibrada",
+  fuente_tienda: "editorial",
   forma_tarjetas: "original",
   forma_icono: "original",
 };
@@ -93,7 +111,8 @@ export function appearanceChanges(raw) {
   }
   for (const [key, values] of [
     ["plantilla_tienda", ["original", ...STORE_TEMPLATES.map(t => t.value)]],
-    ["variante_tienda", STORE_VARIANTS.map(v => v.value)],
+    ["variante_tienda", [...STORE_VARIANTS.map(v => v.value), "clara", "calida", "oscura"]],
+    ["fuente_tienda", STORE_FONTS.map(f => f.value)],
   ]) {
     if (!Object.hasOwn(raw, key)) continue;
     if (!values.includes(raw[key])) throw new Error("Revisá la plantilla y la variante de la tienda.");

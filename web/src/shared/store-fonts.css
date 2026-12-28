@@ -1,0 +1,23 @@
+@font-face {
+  font-family: "Turnits Store Inter";
+  src: url("/assets/inter-latin.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: "Turnits Store DM";
+  src: url("/assets/site/dm-sans-rP2tp2ywxg089UriI5-g4vlH9VoD8CmcqZG40F9JadbnoEwARZthTg.ttf") format("truetype");
+  font-display: swap;
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Turnits Store Script";
+  src: url("/assets/site/kaushan-script.ttf") format("truetype");
+  font-display: swap;
+  font-weight: 400;
+}
+.store-font-editorial { --store-heading-font: Georgia, "Times New Roman", serif; --store-body-font: Georgia, "Times New Roman", serif; }
+.store-font-moderna { --store-heading-font: "Turnits Store Inter", Inter, sans-serif; --store-body-font: "Turnits Store Inter", Inter, sans-serif; }
+.store-font-suave { --store-heading-font: "Turnits Store DM", "DM Sans", sans-serif; --store-body-font: "Turnits Store DM", "DM Sans", sans-serif; }
+.store-font-clasica { --store-heading-font: "Times New Roman", Times, serif; --store-body-font: "Times New Roman", Times, serif; }
+.store-font-expresiva { --store-heading-font: "Turnits Store Script", cursive; --store-body-font: "Turnits Store Inter", Inter, sans-serif; }
