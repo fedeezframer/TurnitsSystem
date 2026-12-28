@@ -27,6 +27,7 @@ import {
 } from "../../shared/appearance.js";
 import "./temas.css";
 import "../../shared/store-fonts.css";
+import { StorefrontStudio } from "./StorefrontStudio";
 
 function StorePreview({ template, variant, theme }: {
   template: Exclude<ThemeEditor_Tema["plantilla_tienda"], "original" | undefined>
@@ -222,6 +223,9 @@ function ThemeEditor({
             </button>)}
           </div>
         </section>}
+        {!quoteMode && <StorefrontStudio api={api} slug={ThemeEditor_getSlug()} token={ThemeEditor_getToken()}
+          theme={tema} onChange={contenido_tienda => update({ contenido_tienda })}
+          onUploadState={busy => TurnitsGlobalSaveManager_get()?.setBlocker("tema", busy ? "Esperá a que termine de subir la imagen." : "")} />}
         <section className="te-section">
           <h3>Colores</h3>
           <p>{quoteMode ? "Elegí una paleta o ajustá los colores principales." : "Elegí una paleta clara para tu negocio."}</p>

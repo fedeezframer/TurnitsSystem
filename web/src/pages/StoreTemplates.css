@@ -208,3 +208,5 @@
   }
   .bl-store-catalogo.bl-layout-inmersiva .bl-service-rail .bl-service { flex-basis: 76%; }
 }
+.bl-preview [data-studio-field] { cursor: pointer; outline: 1px solid transparent; outline-offset: -2px; }
+.bl-preview [data-studio-field]:hover { outline: 2px dashed #5ca66a; }

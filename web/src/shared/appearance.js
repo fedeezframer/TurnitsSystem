@@ -42,12 +42,41 @@ export function storeVariables(variant, theme = {}) {
     "--store-border": "color-mix(in srgb, " + ink + " 18%, " + background + ")",
     "--store-accent": accent, "--store-on-accent": onAccent };
 }
+const STORE_COPY_LIMITS = { portada_titulo: 120, portada_texto: 300, ofertas_titulo: 90, promos_titulo: 90, servicios_titulo: 90, categorias_titulo: 90, disponibilidad_titulo: 90 };
+function storeContent(raw, strict = false) {
+  const result = {};
+  const fail = () => { if (strict) throw new Error("Revisá los textos y las imágenes de la tienda."); };
+  if (raw == null) return result;
+  if (typeof raw !== "object" || Array.isArray(raw)) { fail(); return result; }
+  for (const [key, limit] of Object.entries(STORE_COPY_LIMITS)) {
+    if (!Object.hasOwn(raw, key)) continue;
+    if (typeof raw[key] !== "string" || raw[key].length > limit) { fail(); continue; }
+    result[key] = raw[key].trim();
+  }
+  const image = value => typeof value === "string" && value.length <= 2048 && (!value || /^https:\/\/[^\s]+$/i.test(value));
+  if (Object.hasOwn(raw, "portada_imagen")) {
+    if (image(raw.portada_imagen)) result.portada_imagen = raw.portada_imagen; else fail();
+  }
+  if (Object.hasOwn(raw, "servicios")) {
+    if (!raw.servicios || typeof raw.servicios !== "object" || Array.isArray(raw.servicios) || Object.keys(raw.servicios).length > 100) { fail(); return result; }
+    result.servicios = {};
+    for (const [id, entry] of Object.entries(raw.servicios)) {
+      if (!/^[a-z0-9_-]{1,80}$/i.test(id) || ["__proto__", "constructor", "prototype"].includes(id) || !entry || typeof entry !== "object" || Array.isArray(entry)) { fail(); continue; }
+      const item = {};
+      if (Object.hasOwn(entry, "titulo")) { if (typeof entry.titulo === "string" && entry.titulo.length <= 100) item.titulo = entry.titulo.trim(); else fail(); }
+      if (Object.hasOwn(entry, "imagen")) { if (image(entry.imagen)) item.imagen = entry.imagen; else fail(); }
+      result.servicios[id] = item;
+    }
+  }
+  return result;
+}
 export function storeTheme(raw) {
   const legacy = { clara: "equilibrada", calida: "compacta", oscura: "inmersiva" };
   const variant = legacy[raw?.variante_tienda] || raw?.variante_tienda;
   return {
     plantilla_tienda: STORE_TEMPLATES.find(t => t.value === raw?.plantilla_tienda)?.value ?? "original",
     variante_tienda: STORE_VARIANTS.find(v => v.value === variant)?.value ?? "equilibrada",
+    contenido_tienda: storeContent(raw?.contenido_tienda),
     fuente_tienda: STORE_FONTS.find(f => f.value === raw?.fuente_tienda)?.value ?? "editorial",
   };
 }
@@ -55,6 +84,7 @@ export const DEFAULT_APPEARANCE = {
   plantilla_tienda: "original",
   variante_tienda: "equilibrada",
   fuente_tienda: "editorial",
+  contenido_tienda: {},
   forma_tarjetas: "original",
   forma_icono: "original",
 };
@@ -118,5 +148,6 @@ export function appearanceChanges(raw) {
     if (!values.includes(raw[key])) throw new Error("Revisá la plantilla y la variante de la tienda.");
     data[key] = raw[key];
   }
+  if (Object.hasOwn(raw, "contenido_tienda")) data.contenido_tienda = storeContent(raw.contenido_tienda, true);
   return data;
 }

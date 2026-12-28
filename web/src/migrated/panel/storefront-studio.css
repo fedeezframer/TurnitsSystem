@@ -1,0 +1,58 @@
+.studio { min-width: 0; padding: 18px; border: 1px solid #dce5de; border-radius: 18px; background: #f8faf8; }
+.studio-heading, .studio-preview-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.studio-heading h3 { margin: 0; font-size: 18px; color: #1b2b20; }
+.studio-heading p { margin: 5px 0 0; font-size: 13px; color: #596b5e; line-height: 1.4; }
+.studio-live { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; background: #e6f2e5; color: #2d6036; font-size: 11px; font-weight: 700; }
+.studio-live i { width: 7px; height: 7px; border-radius: 50%; background: #398546; }
+.studio-workspace { display: grid; grid-template-columns: minmax(240px,.8fr) minmax(0,1.6fr); gap: 16px; margin-top: 17px; align-items: start; }
+.studio-controls, .studio-preview { min-width: 0; background: white; border: 1px solid #dce5de; border-radius: 14px; padding: 13px; }
+.studio-preview { position: sticky; top: 12px; }
+.studio-tabs, .studio-preview-toolbar > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.studio-tabs { padding: 4px; border-radius: 10px; background: #edf2ed; }
+.studio-tabs button, .studio-preview-toolbar button, .studio-url button, .studio-text-button {
+  border: 0; border-radius: 8px; background: transparent; color: #526356; padding: 7px 9px; cursor: pointer;
+  font: 600 12px/1.2 "Inter Display",sans-serif;
+}
+.studio-tabs button { flex: 1; }
+.studio-tabs button[aria-pressed=true], .studio-preview-toolbar button[aria-pressed=true] {
+  background: white; color: #234c2d; box-shadow: 0 1px 4px #1d39251c;
+}
+.studio-preview-toolbar > div { background: #edf2ed; border-radius: 9px; padding: 3px; }
+.studio-fields { display: grid; gap: 13px; margin-top: 16px; }
+.studio-fields > label, .studio-image-actions { display: grid; gap: 6px; color: #334438; font-size: 13px; font-weight: 600; }
+.studio-fields :is(input:not([type=file]),textarea,select) {
+  box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #ccd9ce; border-radius: 9px;
+  background: white; color: #25382a; padding: 9px 10px; font: 400 14px/1.4 "Inter Display",sans-serif;
+}
+.studio-fields textarea { resize: vertical; }
+.studio-fields :is(input,textarea,select):focus-visible, .studio button:focus-visible, .studio-upload:focus-within {
+  outline: 2px solid #4c8556; outline-offset: 2px;
+}
+.studio-image-control { display: grid; gap: 9px; }
+.studio-image-thumb { display: grid; place-items: center; position: relative; aspect-ratio: 16/9; overflow: hidden; border-radius: 10px; background: #e9f0e9; color: #617365; font-size: 12px; }
+.studio-image-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.studio-image-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.studio-image-actions strong { flex: 1 0 100%; }
+.studio-upload { position: relative; display: inline-flex; align-items: center; min-height: 34px; padding: 0 10px; border: 1px solid #c4d5c6; border-radius: 8px; background: #eef5ed; color: #2b5032; cursor: pointer; font-size: 12px; }
+.studio-upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.studio-url { display: flex; gap: 4px; }
+.studio-url button { background: #edf3ed; }
+.studio-note { margin: 12px 0 0; color: #637267; font-size: 12px; line-height: 1.4; }
+.studio-error { color: #a52c2c; font-size: 12px; }
+.studio-viewport { position: relative; width: 100%; height: 660px; overflow: hidden; margin: 12px auto 0; border-radius: 10px; background: #e7ede7; box-shadow: 0 0 0 1px #d7e1d7; }
+.studio-viewport-mobile { max-width: 390px; }
+.studio-viewport iframe { display: block; position: absolute; top: 0; left: 0; border: 0; transform-origin: top left; background: white; }
+@media (max-width: 850px) {
+  .studio-workspace { grid-template-columns: minmax(0,1fr); }
+  .studio-preview { position: static; }
+  .studio { padding: 12px; }
+}
+
+.studio-workspace.is-wide { grid-template-columns: minmax(0,1fr); }
+.studio-workspace.is-wide .studio-preview { order: -1; position: static; }
+.studio-workspace.is-wide .studio-viewport { height: min(75vh,850px); }
+.studio-workspace.is-wide .studio-fields { max-width: 620px; }
+.studio-expand {
+  border: 1px solid #cbd9cd; border-radius: 8px; background: #eef5ed; color: #2b5032;
+  padding: 7px 10px; cursor: pointer; font: 600 12px "Inter Display",sans-serif;
+}

@@ -8,8 +8,15 @@ export const STORE_VARIANTS: { value: StoreVariant; label: string; description: 
 export const STORE_FONTS: { value: StoreFont; label: string; sample: string }[];
 
 export function storeVariables(variant?: StoreVariant, theme?: Partial<Record<"fondo" | "texto" | "acento", string>>): Record<string, string>;
-export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<Pick<BusinessAppearance, "plantilla_tienda" | "variante_tienda" | "fuente_tienda">>;
+export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<Pick<BusinessAppearance, "plantilla_tienda" | "variante_tienda" | "fuente_tienda" | "contenido_tienda">>;
+export type StoreContent = {
+  portada_titulo?: string; portada_texto?: string; portada_imagen?: string;
+  ofertas_titulo?: string; promos_titulo?: string; servicios_titulo?: string;
+  categorias_titulo?: string; disponibilidad_titulo?: string;
+  servicios?: Record<string, { titulo?: string; imagen?: string }>;
+};
 export type BusinessAppearance = {
+  contenido_tienda?: StoreContent;
   plantilla_tienda?: StoreTemplate;
   variante_tienda?: StoreVariant;
   fuente_tienda?: StoreFont;
