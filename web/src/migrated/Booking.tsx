@@ -1,5 +1,6 @@
 import "./booking-transfer.css"
 import "./booking-redesign.css"
+import "../shared/store-fonts.css"
 import { CartDatePicker, CartTimePicker } from "../components/BookingCartPickers"
 import { InlineLoading } from "../components/LoadingRunner"
 import { OverlayFade } from "../components/OverlayFade"
@@ -15,7 +16,7 @@ import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloade
 import { consumerHeaders } from "../shared/consumer-session"
 import { bookingSteps, firstSlotAfterBasket, onlyBookableBranch, resolveBookingStep } from "../shared/booking-flow"
 import * as React from "react"
-import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, type BusinessAppearance } from "../shared/appearance.js"
+import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, storeTheme, type BusinessAppearance } from "../shared/appearance.js"
 import { promoAppliesOn, promoAppliesAt, promoDaysLabel } from "../shared/promotions.js"
 import type {MapBranch} from "../components/BranchMap"
 const BranchSelection=React.lazy(()=>import("../components/BranchMap").then(m=>({default:m.BranchSelection})))
@@ -694,7 +695,7 @@ export function FillButton({
                 borderRadius: 5,
                 border: isOutline ? "1.5px solid var(--bf-text)" : "none",
                 background: isOutline ? "var(--bf-input-bg, #fff)" : "#000",
-                fontFamily: "'Inter', sans-serif",
+                fontFamily: "inherit",
                 fontWeight: 400,
                 fontSize: 15,
                 cursor: disabled ? "not-allowed" : "pointer",
@@ -2557,7 +2558,7 @@ export default function BookingFlow(props: any) {
     </header>
 
     return (
-        <div className="bf-booking-redesign" style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",fontFamily:"'DM Sans', -apple-system, sans-serif",...temaVars}}>
+        <div className={`bf-booking-redesign store-font-${storeTheme(tema).fuente_tienda}`} style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",...temaVars}}>
             {headerBlock}
             {personal && stepId==="servicio" && !primaryPersonal && <p style={{margin:"12px auto",padding:"0 16px"}}>Elegí un servicio para reservar tu turno. La oferta de {personal.items.map(item=>item.nombre).join(" + ")} se suma por {formatearMoneda(personal.precio)}.</p>}
             {!personalKey && !categoryFirst && (stepId === "servicio" || stepId === "fecha") && listoParaServicios && !loadingPromos &&
@@ -2574,7 +2575,6 @@ export default function BookingFlow(props: any) {
                           maxWidth: 1100,
                           minHeight: "100dvh",
                           margin: "0 auto",
-                          fontFamily: "'DM Sans', -apple-system, sans-serif",
                           boxSizing: "border-box",
                           overflowX: "hidden",
                           background: "transparent",
@@ -2582,7 +2582,6 @@ export default function BookingFlow(props: any) {
                       }
                     : {
                           ...wrapperStyle,
-                          fontFamily: "'DM Sans', -apple-system, sans-serif",
                           background: "transparent",
                           ...temaVars,
                       }
@@ -3497,7 +3496,7 @@ export function BookingCheckoutHeader({ business, accent }: { business: BookingH
             <LogoBlock negocio={business} accent={accent} />
             <h1
                 style={{
-                    fontFamily: "'Inter Display', serif",
+                    fontFamily: "var(--store-heading-font, 'Inter Display', serif)",
                     fontSize: 28,
                     fontWeight: 400,
                     color: "var(--bf-text)",
@@ -3515,8 +3514,8 @@ export function BookingCheckoutHeader({ business, accent }: { business: BookingH
 export function BookingCheckoutFrame({ theme, left, right }: {
     theme?: Partial<Tema>; left: React.ReactNode; right?: React.ReactNode
 }) {
-    return <main className="bf-full-viewport" style={{ width: "100%", maxWidth: 1100, minHeight: "100dvh", margin: "0 auto",
-        fontFamily: "'DM Sans', -apple-system, sans-serif", boxSizing: "border-box", overflowX: "hidden", ...buildTemaVars({ ...DEFAULT_TEMA, ...theme }) }}>
+    return <main className={`bf-full-viewport bf-themed-checkout store-font-${storeTheme(theme).fuente_tienda}`} style={{ width: "100%", maxWidth: 1100, minHeight: "100dvh", margin: "0 auto",
+        boxSizing: "border-box", overflowX: "hidden", ...buildTemaVars({ ...DEFAULT_TEMA, ...theme }) }}>
         <style>{bookingStyles}</style>
         <div className="bf-checkout-shell">
             <div className="bf-checkout-left"><div className="bf-checkout-left-inner">{left}</div></div>
@@ -3645,6 +3644,7 @@ export function StepTitle({ title, hint, bottomGap = 16 }: { title: string; hint
         <div style={{ marginTop: 10, marginBottom: bottomGap }}>
             <div
                 style={{
+                    fontFamily: "var(--store-heading-font, inherit)",
                     fontSize: 20,
                     fontWeight: 600,
                     letterSpacing: "-0.01em",

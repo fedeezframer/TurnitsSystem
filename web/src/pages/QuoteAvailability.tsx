@@ -5,6 +5,8 @@ import { useNavigate } from "react-router";
 import { appConfig } from "../config";
 import { consumerHeaders } from "../shared/consumer-session";
 import { saveGuestConsultationSession } from "../shared/guest-consultation-session.js";
+import { storeTheme } from "../shared/appearance.js";
+import "../shared/store-fonts.css";
 import "./QuoteAvailability.css";
 
 const PHONE_COUNTRIES = [
@@ -178,7 +180,7 @@ export default function QuoteAvailability({ slug, business }: { slug: string; bu
     }
   }
 
-  return <main className="quote-availability" style={pageStyle}>
+  return <main className={`quote-availability store-font-${storeTheme(theme).fuente_tienda}`} style={pageStyle}>
     <header className="quote-availability-brand">
       {business.logo_url && <img src={business.logo_url} alt="" />}
       <span>{business.business_name}</span>

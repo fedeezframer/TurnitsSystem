@@ -1,3 +1,6 @@
+.bf-booking-redesign, .bf-themed-checkout { font-family: var(--store-body-font, "DM Sans", sans-serif); }
+:is(.bf-booking-redesign, .bf-themed-checkout) :where(button, input, textarea, select) { font-family: inherit; }
+.bf-booking-redesign .tn-map-surface { font-family: var(--store-body-font, "DM Sans", sans-serif); }
 .bf-booking-redesign {
   background: color-mix(in srgb, var(--bf-bg, #fff) 97%, #d9ddd8);
   color: var(--bf-text, #181818);
@@ -16,7 +19,7 @@
   box-sizing: border-box;
 }
 .bf-public-wordmark {
-  font: 400 19px/1.2 Georgia, "Times New Roman", serif;
+  font: 400 19px/1.2 var(--store-heading-font, Georgia, serif);
   letter-spacing: -.055em;
   text-transform: uppercase;
   overflow-wrap: anywhere;
@@ -26,7 +29,7 @@
 .bf-cart-edit summary:focus-visible { outline: 2px solid var(--bf-text, #181818); outline-offset: 3px; }
 .bf-branch-step { width: 100%; min-width: 0; box-sizing: border-box; padding-inline: 6px 2px; }
 .bf-branch-step > div:first-child > div:first-child {
-  font: 600 19px/1.3 Georgia, "Times New Roman", serif !important;
+  font: 600 19px/1.3 var(--store-heading-font, Georgia, serif) !important;
   letter-spacing: -.02em !important;
 }
 .bf-branch-step .tn-branch-selection { gap: 12px; }
@@ -48,7 +51,7 @@
 }
 .tn-branch-option-media img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .tn-branch-option-media svg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 34%; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .55; }
-.tn-branch-option-title { font: 600 16px/1.25 Georgia, "Times New Roman", serif; padding: 2px 8px 0; }
+.tn-branch-option-title { font: 600 16px/1.25 var(--store-heading-font, Georgia, serif); padding: 2px 8px 0; }
 .tn-branch-option-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px; }
 .tn-branch-option-meta small { font-size: 11px; line-height: 1.3; opacity: .8; }
 .tn-branch-option-address { padding: 0 8px; color: var(--bf-text-muted); font-size: 11px; }
@@ -56,7 +59,7 @@
 .tn-branch-member-stack > span {
   width: 19px; height: 19px; margin-left: -4px; display: grid; place-items: center;
   border: 1px solid var(--bf-bg, #fff); border-radius: 50%; color: white;
-  font: 700 8px/1 "DM Sans", sans-serif; overflow: hidden;
+  font: 700 8px/1 var(--store-body-font, "DM Sans", sans-serif); overflow: hidden;
 }
 .tn-branch-member-stack img { width: 100%; height: 100%; object-fit: cover; }
 .tn-map-photo {
@@ -72,15 +75,15 @@
   box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px;
   border: 3px solid white; outline: 1px solid #354139; border-radius: 50%;
   background: var(--tn-map-accent, #28533a); color: white;
-  box-shadow: 0 3px 9px #0005; font: 700 20px/1 "DM Sans", sans-serif;
+  box-shadow: 0 3px 9px #0005; font: 700 20px/1 var(--store-body-font, "DM Sans", sans-serif);
 }
 .tn-map-pin-container:focus-visible .tn-map-cluster { outline: 3px solid #28533a; outline-offset: 2px; }
 .tn-map-cluster-list { display: grid; gap: 7px; min-width: 190px; max-height: min(280px, 45dvh); overflow-y: auto; }
-.tn-map-cluster-list > strong { padding: 2px 1px 5px; font: 600 16px/1.3 Georgia, serif; color: #202820; }
+.tn-map-cluster-list > strong { padding: 2px 1px 5px; font: 600 16px/1.3 var(--store-heading-font, Georgia, serif); color: #202820; }
 .tn-map-cluster-list button {
   display: flex; align-items: center; gap: 9px; padding: 6px; border: 1px solid #d9e1d9;
   border-radius: 9px; background: #fff; color: #202820; text-align: left; cursor: pointer;
-  font: 600 13px/1.3 "DM Sans", sans-serif;
+  font: 600 13px/1.3 var(--store-body-font, "DM Sans", sans-serif);
 }
 .tn-map-cluster-list button:hover:not(:disabled), .tn-map-cluster-list button:focus-visible { background: #edf4ed; }
 .tn-map-cluster-list button:disabled { opacity: .55; cursor: default; }
@@ -92,21 +95,23 @@
 .bf-cart-overlay {
   position: fixed; inset: 0; z-index: 4000; display: flex; flex-direction: column;
   overflow-y: auto; overscroll-behavior: contain; background: #f8f8f7; color: #191b19;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--store-body-font, "DM Sans", sans-serif);
 }
 .bf-cart-content { box-sizing: border-box; width: min(100%, 760px); margin: 0 auto; padding: 14px 24px 24px; flex: 1 0 auto; }
 .bf-cart-back { margin-bottom: 8px; }
-.bf-cart-title { margin: 0 0 20px; font: 400 clamp(27px, 5vw, 36px)/1.15 Georgia, "Times New Roman", serif; letter-spacing: -.035em; }
+.bf-cart-title { margin: 0 0 20px; font: 400 clamp(27px, 5vw, 36px)/1.15 var(--store-heading-font, Georgia, serif); letter-spacing: -.035em; }
 .bf-basket-item-editor { padding: 16px 0 18px; border-bottom: 1px solid #dfe2df; margin-bottom: 8px; }
 .bf-cart-item { position: relative; display: grid; grid-template-columns: clamp(88px, 37.5vw, 150px) minmax(0,1fr); gap: 18px; align-items: start; }
 .bf-cart-item-image { position: relative; aspect-ratio: 1; overflow: hidden; background: #e4e9e3; display: grid; place-items: center; color: #637465; border-radius: 3px; }
 .bf-cart-item-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .bf-cart-item-image > span { font-size: 32px; }
-.bf-cart-item-copy { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; font-family: Georgia, "Times New Roman", serif; }
-.bf-cart-item-name, .bf-cart-item-price { display: block; font-size: clamp(19px, 5vw, 25px); line-height: 1.12; font-weight: 700; }
+.bf-cart-item-copy { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
+.bf-cart-item-name, .bf-cart-item-price { display: block; font-family: var(--store-heading-font, Georgia, serif); font-size: clamp(19px, 5vw, 25px); line-height: 1.12; font-weight: 700; }
 .bf-cart-item-name { padding-right: 22px; }
 .bf-cart-item-person { display: block; margin-top: 3px; font-size: 14px; }
-.bf-cart-datetime { display: flex; flex-wrap: wrap; gap: 8px; margin: 13px 0 7px; }
+.bf-cart-datetime { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; margin: 13px 0 7px; }
+.bf-cart-datetime .bf-picker-trigger { width: 100%; min-width: 0; overflow: hidden; }
+.bf-cart-datetime .bf-picker-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 240px) {
   .bf-cart-datetime { gap: 6px; }
   .bf-cart-datetime .bf-picker-trigger { gap: 4px; padding: 6px; font-size: 12px; }
@@ -115,20 +120,20 @@
 }
 @container (max-width: 180px) {
   .bf-cart-datetime .bf-picker-trigger { gap: 3px; padding: 5px; font-size: 11px; }
-  .bf-cart-datetime .bf-picker-trigger > svg:first-child { width: 13px; height: 13px; }
+  .bf-cart-datetime .bf-picker-trigger > svg:first-child { display: none; }
 }
 .bf-cart-remove { position: absolute; top: -5px; right: -5px; width: 28px; height: 34px; display: grid; place-items: center; border: 0; background: transparent; color: #d42e2e; cursor: pointer; }
 .bf-cart-remove span { width: 19px; height: 19px; background: currentColor; mask: url('/icons/trash.svg') center / contain no-repeat; }
 .bf-cart-status { margin: 8px 0 0; font-size: 12px; color: #526253; }
 .bf-cart-add, .bf-cart-continue {
-  width: 100%; min-height: 44px; cursor: pointer; border-radius: 13px; font: 600 16px Georgia, "Times New Roman", serif;
+  width: 100%; min-height: 44px; cursor: pointer; border-radius: 13px; font: 600 16px var(--store-heading-font, Georgia, serif);
 }
 .bf-cart-add { margin-top: 9px; background: #e5f0e5; border: 2px solid #243027; color: #18231a; }
 .bf-cart-add:disabled { opacity: .5; cursor: default; }
 .bf-cart-footer { border-top: 1px solid #aab1aa; background: #f8f8f7; }
 .bf-cart-footer-inner { width: min(100%,760px); box-sizing: border-box; margin: 0 auto; padding: 13px 24px max(18px, env(safe-area-inset-bottom)); }
-.bf-cart-total { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; font: 700 22px/1.2 Georgia, "Times New Roman", serif; }
-.bf-cart-total small { display: block; margin-top: 6px; color: #6d766d; font: 400 13px "DM Sans", sans-serif; }
+.bf-cart-total { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; font: 700 22px/1.2 var(--store-heading-font, Georgia, serif); }
+.bf-cart-total small { display: block; margin-top: 6px; color: #6d766d; font: 400 13px var(--store-body-font, "DM Sans", sans-serif); }
 .bf-cart-continue { margin-top: 13px; border: 0; background: #27382b; color: white; }
 @media (min-width: 600px) {
   .bf-branch-step .tn-map-surface { height: 330px; }

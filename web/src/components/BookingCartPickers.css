@@ -1,10 +1,10 @@
 .bf-picker-field { display: grid; gap: 5px; min-width: 0; }
-.bf-picker-label { font: 500 13px/1.2 "DM Sans", sans-serif; color: #59645b; }
+.bf-picker-label { font: 500 13px/1.2 var(--store-body-font, "DM Sans", sans-serif); color: #59645b; }
 .bf-picker-trigger {
   display: inline-flex; align-items: center; justify-content: space-between; gap: 7px;
   min-height: 39px; padding: 7px 9px; border: 1px solid #cbd7cd; border-radius: 11px;
   background: #fff; color: #24382b; cursor: pointer; white-space: nowrap;
-  font: 650 13px/1.2 "DM Sans", sans-serif; box-shadow: 0 1px 2px #1b34200a;
+  font: 650 13px/1.2 var(--store-body-font, "DM Sans", sans-serif); box-shadow: 0 1px 2px #1b34200a;
 }
 .bf-picker-trigger > svg:first-child { width: 17px; height: 17px; color: #526f58; flex: none; }
 .bf-picker-trigger .bf-picker-chevron { width: 13px; height: 13px; color: #718374; flex: none; }
@@ -18,27 +18,27 @@
   max-width: none; max-height: min(85dvh, 650px); margin: auto; padding: 0;
   overflow: auto; border: 1px solid #d2ddd3; border-radius: 22px;
   background: #fbfcf9; color: #1d2b20; box-shadow: 0 20px 70px #172b2440;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--store-body-font, "DM Sans", sans-serif);
 }
 .bf-picker-dialog::backdrop { background: #17231b66; backdrop-filter: blur(2px); }
 .bf-picker-dialog-inner { padding: 21px; }
 .bf-picker-dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 19px; }
-.bf-picker-dialog-header h2 { margin: 0; font: 600 25px/1.15 Georgia, "Times New Roman", serif; letter-spacing: -.035em; }
+.bf-picker-dialog-header h2 { margin: 0; font: 600 25px/1.15 var(--store-heading-font, Georgia, serif); letter-spacing: -.035em; }
 .bf-picker-dialog-header p { margin: 5px 0 0; color: #617065; font-size: 13px; line-height: 1.4; }
 .bf-picker-close, .bf-calendar-nav button {
   display: grid; place-items: center; flex: none; width: 36px; height: 36px;
   border: 1px solid #d5dfd5; border-radius: 50%; background: #fff; color: #334b38; cursor: pointer;
 }
-.bf-picker-close { font: 400 25px/1 "DM Sans", sans-serif; }
+.bf-picker-close { font: 400 25px/1 var(--store-body-font, "DM Sans", sans-serif); }
 .bf-calendar-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .bf-calendar-nav strong { text-transform: capitalize; font-size: 15px; }
-.bf-calendar-nav button { font: 400 25px/1 Georgia, serif; }
+.bf-calendar-nav button { font: 400 25px/1 var(--store-heading-font, Georgia, serif); }
 .bf-calendar-nav button:disabled { opacity: .35; cursor: default; }
 .bf-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 4px; }
 .bf-calendar-weekday { text-align: center; padding: 5px 0; color: #67766a; font-size: 11px; font-weight: 700; }
 .bf-calendar-grid button {
   aspect-ratio: 1; min-width: 0; border: 1px solid transparent; border-radius: 10px;
-  background: transparent; color: #263a2a; cursor: pointer; font: 600 14px/1 "DM Sans", sans-serif;
+  background: transparent; color: #263a2a; cursor: pointer; font: 600 14px/1 var(--store-body-font, "DM Sans", sans-serif);
 }
 .bf-calendar-grid button:hover:not(:disabled), .bf-time-grid button:hover { background: #e7f0e5; }
 .bf-calendar-grid button:disabled { color: #aab4aa; cursor: default; }
@@ -48,7 +48,7 @@
 .bf-time-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; max-height: 45dvh; overflow-y: auto; padding: 3px; }
 .bf-time-grid button {
   min-height: 43px; border: 1px solid #ccd9cd; border-radius: 11px; background: #fff; color: #293e2d;
-  cursor: pointer; font: 650 14px/1.2 "DM Sans", sans-serif;
+  cursor: pointer; font: 650 14px/1.2 var(--store-body-font, "DM Sans", sans-serif);
 }
 .bf-time-grid button[data-selected=true]:hover, .bf-calendar-grid button[data-selected=true]:hover { background: #284b30; }
 .bf-picker-message { margin: 0; padding: 14px; border: 1px solid #d9e4d8; border-radius: 12px; background: #eef4ec; color: #4d6251; font-size: 14px; }
