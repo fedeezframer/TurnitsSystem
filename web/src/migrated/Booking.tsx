@@ -2520,7 +2520,6 @@ export default function BookingFlow(props: any) {
             }
         >
             <style>{bookingStyles}</style>
-            <style>{`@media(max-width:560px){.bf-basket-item-editor{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}.bf-basket-item-editor>label{min-width:0}}`}</style>
 
 
 
@@ -3786,11 +3785,6 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
     const available=slots.filter(slot=>!slot.lleno && slot.disponibles>0 && !others.some(other=>
         other.fecha===item.fecha && other.equipo_id===(slot.equipo_id || item.equipo_id) && !!other.hora &&
         toMinutes(slot.hora)<toMinutes(other.hora)+other.duracion && toMinutes(other.hora)<toMinutes(slot.hora)+item.duracion))
-    const fieldStyle: React.CSSProperties = {
-        display: "block", width: "100%", minWidth: 0, boxSizing: "border-box", minHeight: 44,
-        marginTop: 6, padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 10,
-        color: "inherit", background: "#fff", font: "inherit", fontSize: 16,
-    }
     return <section className="bf-basket-item-editor" aria-label={`Turno ${index}: ${item.servicio_nombre}`}>
       <div className="bf-cart-item">
         <div className="bf-cart-item-image">{item.imagen
@@ -3800,8 +3794,21 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
           <strong className="bf-cart-item-name">{item.servicio_nombre}</strong>
           {item.equipo_nombre && <span className="bf-cart-item-person">Con {item.equipo_nombre}</span>}
           <div className="bf-cart-datetime">
-            <div><span>Fecha</span><b>{item.fecha ? item.fecha.split("-").reverse().join("/") : "Sin elegir"}</b></div>
-            <div><span>Hora</span><b>{item.hora ? item.hora + "hs" : "Sin elegir"}</b></div>
+            <label className="bf-cart-picker"><span>Fecha</span>
+              <b aria-hidden="true">{item.fecha ? item.fecha.split("-").reverse().join("/") : "Elegir"}</b>
+              <input aria-label={`Fecha del turno ${index}`} type="date" min={minDate} value={item.fecha}
+                onClick={event => { try { event.currentTarget.showPicker?.() } catch { /* Native date input remains available. */ } }}
+                onChange={event => onChange({ fecha: event.target.value, hora: "" })} />
+            </label>
+            <label className="bf-cart-picker"><span>Hora</span>
+              <b aria-hidden="true">{item.hora ? item.hora + "hs" : "Elegir"}</b>
+              <select aria-label={`Hora del turno ${index}`} value={item.hora} disabled={!item.fecha || loading}
+                onChange={event => onChange({ hora: event.target.value })}>
+                <option value="">Elegí hora</option>
+                {item.hora && !available.some(slot => slot.hora === item.hora) && <option value={item.hora}>{item.hora}</option>}
+                {available.map(slot => <option key={`${slot.hora}-${slot.equipo_id || ""}`} value={slot.hora}>{slot.hora}</option>)}
+              </select>
+            </label>
           </div>
           <strong className="bf-cart-item-price">{formatearMoneda(item.precio)}</strong>
         </div>
@@ -3809,22 +3816,9 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
           <span aria-hidden="true" />
         </button>
       </div>
-      <details className="bf-cart-edit" open={!item.fecha || !item.hora ? true : undefined}>
-        <summary>Editar fecha y horario</summary>
-        <div className="bf-cart-edit-fields">
-        <label style={{ fontSize: 13, fontWeight: 650 }}>Día
-            <input type="date" min={minDate} value={item.fecha} onChange={event => onChange({ fecha: event.target.value, hora: "" })} style={fieldStyle} />
-        </label>
-        <label style={{ fontSize: 13, fontWeight: 650 }}>Horario
-            <select value={item.hora} disabled={!item.fecha || loading} onChange={event => onChange({ hora: event.target.value })} style={fieldStyle}>
-                <option value="">Elegí hora</option>
-                {available.map(slot => <option key={`${slot.hora}-${slot.equipo_id || ""}`} value={slot.hora}>{slot.hora}</option>)}
-            </select>
-            {loading && <InlineLoading label="Cargando horarios…" size="small" />}
-        </label>
-        {error && <span role="alert" style={{ fontSize: 12, color: "#b91c1c" }}>{error}</span>}
-        </div>
-      </details>
+      {loading && <InlineLoading label="Cargando horarios…" size="small" />}
+      {error && <span role="alert" style={{ fontSize: 12, color: "#b91c1c" }}>{error}</span>}
+      {!loading && !error && item.fecha && !item.hora && !available.length && <p role="status" className="bf-cart-status">No hay horarios disponibles para ese día.</p>}
     </section>
 }
 
