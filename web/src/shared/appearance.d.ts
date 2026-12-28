@@ -1,6 +1,15 @@
 export type CardShape = "original" | "rectas" | "suaves" | "redondeadas";
 export type IconShape = "original" | "cuadrado" | "redondeado" | "circular";
+export type StoreTemplate = "original" | "catalogo" | "editorial" | "vitrina";
+export type StoreVariant = "clara" | "calida" | "oscura";
+export const STORE_TEMPLATES: { value: Exclude<StoreTemplate, "original">; label: string; description: string }[];
+export const STORE_VARIANTS: { value: StoreVariant; label: string; background: string; surface: string; ink: string; muted: string; border: string; accent: string; onAccent: string }[];
+
+export function storeVariables(variant?: StoreVariant): Record<string, string>;
+export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<Pick<BusinessAppearance, "plantilla_tienda" | "variante_tienda">>;
 export type BusinessAppearance = {
+  plantilla_tienda?: StoreTemplate;
+  variante_tienda?: StoreVariant;
   forma_tarjetas?: CardShape;
   forma_icono?: IconShape;
 };
