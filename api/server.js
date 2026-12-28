@@ -3246,7 +3246,7 @@ app.get("/servicios/:slug", async (req, res) => {
       if (!equipoIds.length) return res.json({ success: true, servicios: [] });
 
       const { data: vinculos, error } = await supabase.from("servicio_equipo")
-        .select("precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, slug, owner_equipo_id)")
+        .select("precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, slug, owner_equipo_id, categoria:servicio_categorias(id,titulo,descripcion))")
         .in("equipo_id", equipoIds)
         .eq("servicios.slug", slug)
         .eq("servicios.activo", "true");
@@ -3266,7 +3266,7 @@ app.get("/servicios/:slug", async (req, res) => {
     // Filtrado por profesional: solo servicios vinculados a ese equipo_id
     if (equipo_id && UUID_REGEX.test(equipo_id)) {
       const { data: vinculos, error } = await supabase.from("servicio_equipo")
-        .select("servicio_id, precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, slug, owner_equipo_id)")
+        .select("servicio_id, precio_override, imagen_url_override, orden_override, servicios!inner(id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, slug, owner_equipo_id, categoria:servicio_categorias(id,titulo,descripcion))")
         .eq("equipo_id", equipo_id)
         .eq("servicios.slug", slug)
         .eq("servicios.activo", "true");
@@ -3287,7 +3287,7 @@ app.get("/servicios/:slug", async (req, res) => {
 
     // Sin filtro: comportamiento original
     const { data, error } = await supabase.from("servicios")
-      .select("id, nombre, descripcion, duracion, precio, capacidad, orden")
+      .select("id, nombre, descripcion, duracion, precio, capacidad, orden, categoria:servicio_categorias(id,titulo,descripcion)")
       .eq("slug", slug).is("owner_equipo_id",null).eq("activo", "true")
       .order("orden", { ascending: true }).order("created_at", { ascending: true });
     if (error) throw error;
@@ -3417,12 +3417,48 @@ async function catalogoConProfesionales(slug,items,tipo,req) {
   })};});
 }
 
+const SERVICE_CATEGORY_FIELDS = "id,titulo,descripcion";
+
+app.get("/admin/categorias-servicios/:slug", requireAuth, async (req, res) => {
+  const slug = cleanSlug(req.params.slug);
+  const { data, error } = await supabase.from("servicio_categorias")
+    .select(SERVICE_CATEGORY_FIELDS).eq("slug", slug).order("titulo");
+  if (error) return res.status(500).json({ success: false, error: "No se pudieron cargar las categorías." });
+  res.json({ success: true, categorias: data });
+});
+
+app.post("/admin/categorias-servicios/:slug", requireAuth, async (req, res) => {
+  const slug = cleanSlug(req.params.slug);
+  const { titulo, descripcion = "" } = req.body || {};
+  if (typeof titulo !== "string" || !titulo.trim() || titulo.trim().length > 80 ||
+      typeof descripcion !== "string" || descripcion.trim().length > 500) {
+    return res.status(400).json({ success: false, error: "Revisá el título y la descripción de la categoría." });
+  }
+  const { data, error } = await supabase.from("servicio_categorias")
+    .insert({ slug, titulo: titulo.trim(), descripcion: descripcion.trim() })
+    .select(SERVICE_CATEGORY_FIELDS).single();
+  if (error?.code === "23505") {
+    return res.status(409).json({ success: false, error: "Ya existe una categoría con ese título." });
+  }
+  if (error) return res.status(500).json({ success: false, error: "No se pudo crear la categoría." });
+  res.status(201).json({ success: true, categoria: data });
+});
+
+async function categoriaServicioValida(slug, categoriaId) {
+  if (categoriaId == null) return true;
+  if (typeof categoriaId !== "string" || !UUID_REGEX.test(categoriaId)) return false;
+  const { data, error } = await supabase.from("servicio_categorias").select("id")
+    .eq("slug", slug).eq("id", categoriaId).maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
 // GET /admin/servicios/:slug — todos los servicios del negocio (activos e inactivos)
 app.get("/admin/servicios/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { data, error } = await branchPanel.from(req, "servicios")
-      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, owner_equipo_id")
+      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, owner_equipo_id, categoria_id")
       .eq("slug", slug)
       .order("orden", { ascending: true }).order("created_at", { ascending: true });
     if (error) throw error;
@@ -3443,8 +3479,11 @@ app.get("/admin/servicios/:slug", requireAuth, async (req, res) => {
 // POST /admin/servicios — crear servicio
 app.post("/admin/servicios", requireAuth, async (req, res) => {
   try {
-    const { slug, nombre, descripcion, duracion, duracion_variable, precio, capacidad, orden } = req.body;
+    const { slug, nombre, descripcion, duracion, duracion_variable, precio, capacidad, orden, categoria_id } = req.body;
     const slugClean = cleanSlug(slug || req.auth.slug);
+    if (!(await categoriaServicioValida(slugClean, categoria_id))) {
+      return res.status(400).json({ success: false, error: "Elegí una categoría de este negocio." });
+    }
 
     const quoteMode = await esAgendaPresupuesto(slugClean);
     const errorValidacion = validarServicioBody({ nombre, precio }, quoteMode);
@@ -3475,6 +3514,7 @@ app.post("/admin/servicios", requireAuth, async (req, res) => {
     const { data, error } = await supabase.from("servicios").insert([{
       slug: slugClean,
       nombre: nombre.trim(),
+      categoria_id: categoria_id ?? null,
       descripcion: descripcion?.trim() || null,
       duracion: Number.isFinite(dur) && dur > 0 ? dur : 30,
       duracion_variable: duracion === null,
@@ -3510,10 +3550,17 @@ app.put("/admin/servicios/:id", requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     const slugClean = cleanSlug(req.body.slug || req.auth.slug);
-    const { nombre, descripcion, duracion, precio, capacidad, orden, activo } = req.body;
+    const { nombre, descripcion, duracion, precio, capacidad, orden, activo, categoria_id } = req.body;
     const quoteMode = await esAgendaPresupuesto(slugClean);
 
     const update = {};
+
+    if (categoria_id !== undefined) {
+      if (!(await categoriaServicioValida(slugClean, categoria_id))) {
+        return res.status(400).json({ success: false, error: "Elegí una categoría de este negocio." });
+      }
+      update.categoria_id = categoria_id;
+    }
 
     if (nombre !== undefined) {
       if (!nombre || !nombre.trim() || nombre.trim().length > 80) {
