@@ -3669,7 +3669,7 @@ const ThemeEditor_TEMA_DEFAULT: ThemeEditor_Tema = {
     ...DEFAULT_BOOKING_THEME,
 }
 
-const ThemeEditor_COLOR_KEYS: Array<keyof ThemeEditor_Tema> = [
+const ThemeEditor_COLOR_KEYS: Array<"primario" | "secundario" | "fondo" | "texto" | "acento"> = [
     "primario",
     "secundario",
     "fondo",
