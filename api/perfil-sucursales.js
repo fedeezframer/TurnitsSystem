@@ -749,15 +749,21 @@ export function crearSucursales({
         ...(data.principal.activo ? [data.principal] : []),
         ...(premium(user) ? data.sucursales.filter((s) => s.activo) : []),
       ];
+      const fotos = await supabase.from("sucursales").select("id,foto_archivo").eq("slug", slug);
+      if (fotos.error && !faltaSchemaSucursales(fotos.error)) throw fotos.error;
+      const fotosPorId = new Map((fotos.data || []).map(s => [s.id, s.foto_archivo]));
       res.json({
         success: true,
         sucursales: publicas.map(
-          ({ id, nombre, direccion, latitud, longitud }) => ({
+          ({ id, registro_id, nombre, direccion, latitud, longitud }) => ({
             id,
             nombre,
             direccion,
             latitud: latitud ?? null,
             longitud: longitud ?? null,
+            foto_url: fotosPorId.get(registro_id || id)
+              ? supabase.storage.from("logos").getPublicUrl(slug + "/perfil/" + fotosPorId.get(registro_id || id)).data.publicUrl
+              : null,
             equipo_ids: data.equipo
               .filter(
                 (e) =>
