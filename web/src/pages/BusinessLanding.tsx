@@ -57,7 +57,8 @@ interface Promo {
   items?: { id: string; tipo: string; nombre: string; cantidad: number }[]
   imagenes?: { id: string; tipo: string; url: string }[]
 }
-interface Service { id: string; nombre: string; precio: number; duracion: number; descripcion?: string; imagen_url?: string | null; reservas_90d?: number; orden?: number }
+interface PublicServiceCategory { id: string; titulo: string; descripcion: string }
+interface Service { id: string; nombre: string; precio: number; duracion: number; descripcion?: string; imagen_url?: string | null; reservas_90d?: number; orden?: number; categoria?: PublicServiceCategory | null }
 interface Member { id: string; nombre: string; apellido?: string; color?: string; foto_url?: string | null }
 type Review = PublicationReview & { created_at?: string }
 interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
@@ -408,6 +409,7 @@ export default function BusinessLanding({ preview }: {
     }
   }, [memberships.length, isPreview])
   const [services, setServices] = React.useState<Service[]>([])
+  const [categoryId, setCategoryId] = React.useState<string | null>(null)
   const [memberServiceIds, setMemberServiceIds] = React.useState<Record<string, string[]>>({})
   const [members, setMembers] = React.useState<Member[]>([])
   const [branches, setBranches] = React.useState<Branch[]>([])
@@ -626,6 +628,15 @@ export default function BusinessLanding({ preview }: {
   const color = appearance.acento
   const storeTemplate = appearance.plantilla_tienda
   const ServiceContainer = storeTemplate === "catalogo" ? StoreServiceRail : StaticServiceList
+  const categories = new Map<string, { category: PublicServiceCategory; services: Service[] }>()
+  for (const service of services) {
+    if (!service.categoria) continue
+    const group = categories.get(service.categoria.id)
+    if (group) group.services.push(service)
+    else categories.set(service.categoria.id, { category: service.categoria, services: [service] })
+  }
+  const selectedCategory = storeTemplate === "catalogo" && categoryId ? categories.get(categoryId) : undefined
+  const listedServices = selectedCategory?.services || services
   const hasReservationHistory = services.some(service => (service.reservas_90d ?? 0) > 0)
   const serviceHeading = storeTemplate === "catalogo" && hasReservationHistory ? "Servicios más pedidos" : "Servicios"
   const storeStyle = storeVariables(appearance.variante_tienda, appearance)
@@ -744,6 +755,8 @@ export default function BusinessLanding({ preview }: {
         if (target.closest(".bl-offer-controls")) return
         const field = target.closest<HTMLElement>("[data-studio-field]")?.dataset.studioField
         const link = target.closest<HTMLAnchorElement>("a")
+        const category = target.closest<HTMLElement>("[data-category-filter]")
+        if (category) setCategoryId(category.dataset.categoryFilter || null)
         if (field) preview.onFieldSelect(field)
         if (link || target.closest("button")) {
           event.preventDefault(); event.stopPropagation()
@@ -891,10 +904,12 @@ export default function BusinessLanding({ preview }: {
 
         {services.length > 0 && <section data-studio-field="servicios_titulo" id="bl-services" className="bl-section">
           <div className="bl-section-heading"><div>
-            <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{content.servicios_titulo || serviceHeading}</h2>
-            {storeTemplate === "catalogo" && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>}
+            <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{selectedCategory?.category.titulo || content.servicios_titulo || serviceHeading}</h2>
+            {selectedCategory ? (selectedCategory.category.descripcion && <p>{selectedCategory.category.descripcion}</p>) :
+              (storeTemplate === "catalogo" && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>)}
           </div></div>
-          <ServiceContainer>{services.map(service => {
+          {selectedCategory && <button className="bl-category-reset" type="button" data-category-filter="" onClick={() => setCategoryId(null)}>Ver todos los servicios</button>}
+          <ServiceContainer key={selectedCategory?.category.id || "todos"}>{listedServices.map(service => {
           const discount = discountForService(service)
           const image = serviceImage(service)
           if (storeTemplate === "catalogo") return <article className="bl-service bl-coverflow-card" key={service.id}>
@@ -914,13 +929,15 @@ export default function BusinessLanding({ preview }: {
           </article>
         })}</ServiceContainer></section>}
 
-        {storeTemplate === "catalogo" && services.length > 1 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
+        {storeTemplate === "catalogo" && categories.size > 0 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
           <div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.categorias_titulo }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>
-          <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios">{services.map(service => {
-            const image = serviceImage(service)
-            return <Link className="bl-type-card" key={service.id} to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`}>
-              {image && <img src={image} alt="" loading="lazy" />}<span>{serviceTitle(service)}</span>
-            </Link>
+          <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios">{[...categories.values()].map(group => {
+            const { id, titulo } = group.category
+            const image = group.services.map(serviceImage).find(Boolean)
+            return <a className="bl-type-card" key={id} href="#bl-services" data-category-filter={id}
+              aria-current={selectedCategory?.category.id === id || undefined} onClick={() => setCategoryId(id)}>
+              {image && <img src={image} alt="" loading="lazy" />}<span>{titulo}</span>
+            </a>
           })}</SlowHorizontalRail>
         </section>}
 

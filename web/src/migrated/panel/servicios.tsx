@@ -21,6 +21,7 @@ import {
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
+import { ServiceCategoryPicker } from "./ServiceCategoryPicker"
 import { ServiciosManager_ImageUploaderProps, ServiciosManager_getSlug, ServiciosManager_getToken, ServiciosManager_cardBase, ServiciosManager_shimmerCSS, ServiciosManager_Extra, ServiciosManager_FORM_EMPTY, ServiciosManager_FormProps, ServiciosManager_FormData, ServiciosManager_PRECIO_MINIMO, ServiciosManager_DURACIONES, ServiciosManager_formatDuracion, ServiciosManager_EXTRA_FORM_EMPTY, ServiciosManager_ExtraFormProps, ServiciosManager_ExtraFormData, ServiciosManager_PRECIO_MINIMO_EXTRA, ServiciosManager_Servicio, ServiciosManager_EmployeeCardStyle, CatalogoProfesional, ServiciosManager_useContainerWidth, TurnitsResolveAccountPlan, ServiciosManager_parseDesc, ServiciosManager_buildDesc, TurnitsLockedStyle } from "./common"
 import { ServiciosManager_PlaceholderIcon } from "./inicio"
 import { TurnitsPlanRequirement } from "./shared"
@@ -1389,6 +1390,9 @@ function ServiciosManager_ServicioForm({
                         />
                     </div>
 
+                    {!employeeMode && !employeeVariant && !branch && <ServiceCategoryPicker api={apiUrl} value={form.categoriaId}
+                        onChange={categoriaId => setForm(previous => ({ ...previous, categoriaId }))} />}
+
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: isMobile ? 10 : 14 }}>
                         <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
                             <ServiciosManager_FieldTitle icon="dollar" label="Precio" hint={quoteMode ? undefined : `Desde $${ServiciosManager_PRECIO_MINIMO.toLocaleString("es-AR")} por turno.`} htmlFor="servicio-precio" labelStyle={labelStyle} />
@@ -2227,7 +2231,7 @@ function ServiciosManager(props: any) {
                               ),
                         ...(employeeMode
                             ? { imagen_url: form.imagen.trim() || null }
-                            : {}),
+                            : { categoria_id: form.categoriaId }),
                         duracion: form.duracion === "" ? null : Number(form.duracion),
                         precio: Number(form.precio) || 0,
                         capacidad: parseInt(form.capacidad) || 1,
@@ -2316,6 +2320,7 @@ function ServiciosManager(props: any) {
                               }
                             : {
                                   slug,
+                                  categoria_id: form.categoriaId,
                                   nombre: form.nombre.trim(),
                                   descripcion: ServiciosManager_buildDesc(
                                       form.imagen.trim(),
@@ -2554,6 +2559,7 @@ function ServiciosManager(props: any) {
 
     const initialEditar: ServiciosManager_FormData | undefined = editando
         ? {
+              categoriaId: editando.categoria_id,
               nombre: editando.nombre,
               descripcion: editando.descripcion,
               imagen: editando.imagen,

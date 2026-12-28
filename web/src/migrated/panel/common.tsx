@@ -579,7 +579,7 @@ function TurnitsGlobalSaveManager_get() {
                             const res = await fetch(`${api()}/admin/servicios/${encodeURIComponent(serviceId)}`, {
                                 method: "PUT",
                                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: draft.duracion === "" ? null : Number(draft.duracion), precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0 }),
+                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: draft.duracion === "" ? null : Number(draft.duracion), precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0, categoria_id: draft.categoriaId }),
                             })
                             const data = await res.json().catch(() => ({}))
                             if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar el servicio.")
@@ -2514,6 +2514,7 @@ function ServiciosManager_formatDuracion(min: number): string {
 }
 
 interface ServiciosManager_Servicio {
+    categoria_id?: string | null
     duracion_variable?: boolean
     owner_equipo_id?: string | null
     creador?: CatalogoProfesional | null
@@ -2530,6 +2531,7 @@ interface ServiciosManager_Servicio {
 }
 
 interface ServiciosManager_FormData {
+    categoriaId?: string | null
     costo?: string
     nombre: string
     descripcion: string
