@@ -18,3 +18,16 @@
 .horario-liberado-compartir-opciones a,.horario-liberado-compartir-opciones button { min-height:36px; display:inline-flex; align-items:center; padding:2px 5px; background:none; color:#215b2f; font:inherit; font-size:12px; font-weight:650; text-decoration:none; }
 .horario-liberado-compartir-opciones a:hover,.horario-liberado-compartir-opciones button:hover { text-decoration:underline; }
 .horario-liberado-link { resize:vertical; box-sizing:border-box; }
+
+/* La tarjeta ocupa el ancho de su columna y se adapta al espacio disponible. */
+.horario-liberado-contenedor { container-type:inline-size; }
+.horario-liberado { box-sizing:border-box; width:100%; margin:0; text-align:left; padding:20px; }
+.horario-liberado-info, .horario-liberado-acciones { min-width:0; }
+.horario-liberado-acciones { display:flex; flex-direction:column; }
+.horario-liberado .horario-liberado-detalle { margin:7px 0 14px; }
+.horario-liberado-barra { margin:13px 0 14px; }
+.horario-liberado-compartir-opciones { justify-content:flex-start; }
+@container (min-width: 520px) {
+  .horario-liberado { display:grid; grid-template-columns:minmax(0,1fr) minmax(160px,.65fr); align-items:center; gap:24px; }
+  .horario-liberado .horario-liberado-detalle { margin-bottom:0; }
+}

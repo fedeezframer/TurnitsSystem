@@ -12,7 +12,7 @@ export type HorarioDisponible = {
     servicio_id: string
     servicio: string
     equipo_id: string
-    profesional: string
+    profesional: string | null
     sucursal_id: string | null
     liberado_at: string
     vence_at: string
@@ -148,22 +148,26 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
             initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }} transition={{ duration: reducido ? 0 : .22 }}>
             <section className="horario-liberado" aria-labelledby="horario-liberado-titulo">
-                <h2 id="horario-liberado-titulo">Se liberó un horario</h2>
-                <p className="horario-liberado-cuenta">{singular ? "Queda" : "Quedan"} <strong>{tiempo}</strong> para reservar</p>
-                <div className="horario-liberado-barra" aria-hidden="true"><span style={{ width: porcentaje + "%" }} /></div>
-                <p className="horario-liberado-fecha">{horario.fecha === fechaLocal.format(ahora) ? "Hoy" : fechaVisible.format(new Date(horario.fecha + "T12:00:00-03:00"))}</p>
-                <strong className="horario-liberado-hora">{horario.hora}</strong>
-                <p className="horario-liberado-detalle">{[horario.servicio, horario.duracion + " min", horario.profesional && "Con " + horario.profesional].filter(Boolean).join(" · ")}</p>
-                <button className="horario-liberado-compartir" type="button" onClick={() => void compartir(link, texto)}>Compartir horario</button>
-                <div className="horario-liberado-compartir-opciones">
-                    <a href={whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>
-                    <button type="button" onClick={() => void copiarMensaje()}>Copiar mensaje</button>
+                <div className="horario-liberado-info">
+                    <h2 id="horario-liberado-titulo">Se liberó un horario</h2>
+                    <p className="horario-liberado-cuenta">{singular ? "Queda" : "Quedan"} <strong>{tiempo}</strong> para reservar</p>
+                    <div className="horario-liberado-barra" aria-hidden="true"><span style={{ width: porcentaje + "%" }} /></div>
+                    <p className="horario-liberado-fecha">{horario.fecha === fechaLocal.format(ahora) ? "Hoy" : fechaVisible.format(new Date(horario.fecha + "T12:00:00-03:00"))}</p>
+                    <strong className="horario-liberado-hora">{horario.hora}</strong>
+                    <p className="horario-liberado-detalle">{[horario.servicio, horario.duracion + " min", horario.profesional && "Con " + horario.profesional].filter(Boolean).join(" · ")}</p>
                 </div>
-                {linkDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => void compartir(linkDescuento, textoOferta)}>Compartir con descuento</button>}
-                {horario.oferta_id && onDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => { if (horario.oferta_id) onDescuento(horario.oferta_id) }}>Descuentos de último momento</button>}
-                {mensaje && <p className="horario-liberado-mensaje" role="status">{mensaje}</p>}
-                {textoParaCopiar && <textarea className="horario-liberado-link" aria-label="Mensaje listo para compartir" readOnly rows={3}
-                    value={textoParaCopiar} onFocus={event => event.currentTarget.select()} />}
+                <div className="horario-liberado-acciones">
+                    <button className="horario-liberado-compartir" type="button" onClick={() => void compartir(link, texto)}>Compartir horario</button>
+                    <div className="horario-liberado-compartir-opciones">
+                        <a href={whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                        <button type="button" onClick={() => void copiarMensaje()}>Copiar mensaje</button>
+                    </div>
+                    {linkDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => void compartir(linkDescuento, textoOferta)}>Compartir con descuento</button>}
+                    {horario.oferta_id && onDescuento && <button className="horario-liberado-descuento" type="button" onClick={() => { if (horario.oferta_id) onDescuento(horario.oferta_id) }}>Descuentos de último momento</button>}
+                    {mensaje && <p className="horario-liberado-mensaje" role="status">{mensaje}</p>}
+                    {textoParaCopiar && <textarea className="horario-liberado-link" aria-label="Mensaje listo para compartir" readOnly rows={3}
+                        value={textoParaCopiar} onFocus={event => event.currentTarget.select()} />}
+                </div>
             </section>
         </motion.div>}
     </AnimatePresence>
