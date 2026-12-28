@@ -45,7 +45,7 @@ function pinIcon(selected: boolean, compact: boolean, photo?: string | null) {
     image.alt = "";
     image.onerror = () => { image.remove(); marker.textContent = "•"; };
     marker.appendChild(image);
-    return L.divIcon({ className: "tn-map-pin-container", html: marker, iconSize: [42, 42], iconAnchor: [21, 21] });
+    return L.divIcon({ className: "tn-map-pin-container tn-map-photo-marker", html: marker, iconSize: [60, 60], iconAnchor: [30, 30] });
   }
   if (compact)
     return L.divIcon({
@@ -189,7 +189,7 @@ export function BranchMap({
         pins.map((p) => [p.latitud, p.longitud] as L.LatLngTuple),
       );
       instance.fitBounds(bounds, {
-        padding: [40, 40],
+        padding: pins.some(pin => pin.foto_url) ? [64, 64] : [40, 40],
         maxZoom: editing || compact || expanded ? 16 : 14,
         animate: false,
       });
