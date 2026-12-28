@@ -45,7 +45,8 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   const patch = (next: Partial<StoreContent>) => onChange({ ...latestContent.current, ...next });
   const textColor = (key: StoreCopyKey, label: string) => {
     const colors = content.colores_texto || {};
-    const defaultColor = theme.texto;
+    const isCover = key === "portada_titulo" || key === "portada_texto";
+    const defaultColor = isCover && theme.plantilla_tienda === "catalogo" ? "#ffffff" : theme.texto;
     return <div className="studio-text-color">
       <label className="studio-color-picker">
         <span className="studio-color-swatch" style={{ background: colors[key] || defaultColor }}>

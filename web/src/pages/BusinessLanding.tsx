@@ -97,6 +97,163 @@ function LoopingWorkList({ children, active, duration }: { children: (group: num
   return <div ref={list} className="bl-work-list" onScroll={wrap} onPointerEnter={() => { paused.current = true }} onPointerLeave={() => { paused.current = false }} onPointerDown={() => { paused.current = true }} onPointerUp={() => { paused.current = false }} onFocusCapture={() => { paused.current = true }} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) paused.current = false }}><div className={`bl-work-track${active ? "" : " is-static"}`}>{(active ? [0, 1, 2] : [0]).map(group => <div className="bl-work-group" key={group}>{children(group)}</div>)}</div></div>
 }
 
+function StoreServiceRail({ children }: { children: React.ReactNode }) {
+  const cards = React.Children.toArray(children)
+  const count = cards.length
+  const edge = count > 1 ? 2 : 0
+  const rail = React.useRef<HTMLDivElement>(null)
+  const reduced = useReducedMotion()
+  const [visible, setVisible] = React.useState(false)
+  const pointer = React.useRef<{ id: number; x: number; left: number; dragging: boolean } | null>(null)
+  const touching = React.useRef(false)
+  const suppressClick = React.useRef(false)
+  const settle = React.useRef(0)
+
+  const getMetrics = React.useCallback(() => {
+    const node = rail.current
+    const first = node?.children[0] as HTMLElement | undefined
+    if (!node || !first) return
+    const second = node.children[1] as HTMLElement | undefined
+    const step = second ? second.offsetLeft - first.offsetLeft : 1
+    const start = first.offsetLeft + (first.offsetWidth - node.clientWidth) / 2
+    return { node, step, start }
+  }, [])
+
+  const paint = React.useCallback(() => {
+    const metrics = getMetrics()
+    if (!metrics) return
+    const { node, start, step } = metrics
+    if (!step) return
+    const position = (node.scrollLeft - start) / step
+    Array.from(node.children).forEach((element, index) => {
+      const distance = Math.min(Math.abs(index - position), 2)
+      const slide = element as HTMLElement
+      slide.style.setProperty("--service-depth", String(distance))
+    })
+  }, [getMetrics])
+
+  const goTo = React.useCallback((index: number, behavior: ScrollBehavior) => {
+    const metrics = getMetrics()
+    if (!metrics) return
+    const last = count + edge * 2 - 1
+    const next = Math.max(0, Math.min(index, last))
+    metrics.node.scrollTo({ left: metrics.start + next * metrics.step, behavior })
+    if (behavior === "instant") paint()
+  }, [count, edge, getMetrics, paint])
+
+  const move = React.useCallback((direction: number) => {
+    const metrics = getMetrics()
+    if (!metrics || !metrics.step || count < 2) return
+    const index = Math.round((metrics.node.scrollLeft - metrics.start) / metrics.step)
+    goTo(index + direction, reduced ? "instant" : "smooth")
+  }, [count, getMetrics, goTo, reduced])
+
+  const onScroll = () => {
+    paint()
+    window.clearTimeout(settle.current)
+    if (!edge) return
+    settle.current = window.setTimeout(() => {
+      settle.current = 0
+      if (pointer.current || touching.current) return
+      const metrics = getMetrics()
+      if (!metrics || !metrics.step) return
+      const index = Math.round((metrics.node.scrollLeft - metrics.start) / metrics.step)
+      if (index < edge || index >= edge + count) {
+        goTo(edge + ((index - edge) % count + count) % count, "instant")
+      }
+    }, 160)
+  }
+
+  React.useLayoutEffect(() => {
+    const node = rail.current
+    if (!node) return
+    goTo(edge, "instant")
+    const size = new ResizeObserver(() => goTo(edge, "instant"))
+    size.observe(node)
+    const visibility = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: .4 })
+    visibility.observe(node)
+    return () => {
+      size.disconnect()
+      visibility.disconnect()
+      window.clearTimeout(settle.current)
+      settle.current = 0
+    }
+  }, [edge, goTo])
+
+  React.useEffect(() => {
+    if (reduced || count < 2 || !visible) return
+    const timer = window.setInterval(() => {
+      const node = rail.current
+      const hovering = window.matchMedia("(hover: hover)").matches && node?.matches(":hover")
+      if (node && !document.hidden && !pointer.current && !touching.current && !settle.current &&
+        !hovering && !node.matches(":focus-within")) move(1)
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [count, move, reduced, visible])
+
+  const finishDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = pointer.current
+    if (!state || state.id !== event.pointerId) return
+    pointer.current = null
+    if (!state.dragging) return
+    delete event.currentTarget.dataset.dragging
+    const metrics = getMetrics()
+    if (metrics?.step) goTo(Math.round((metrics.node.scrollLeft - metrics.start) / metrics.step), reduced ? "instant" : "smooth")
+    window.setTimeout(() => { suppressClick.current = false }, 0)
+  }
+
+  return <div className="bl-service-rail-wrap">
+    <div className="bl-service-rail" ref={rail} onScroll={onScroll} tabIndex={count > 1 ? 0 : undefined}
+      role="region" aria-label="Carrusel de servicios"
+      onTouchStart={() => { touching.current = true }}
+      onTouchEnd={() => { touching.current = false; onScroll() }}
+      onTouchCancel={() => { touching.current = false; onScroll() }}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault()
+          move(event.key === "ArrowLeft" ? -1 : 1)
+        }
+      }}
+      onPointerDown={event => {
+        if (count < 2 || event.pointerType !== "mouse" || event.button !== 0) return
+        pointer.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft, dragging: false }
+      }}
+      onPointerMove={event => {
+        const state = pointer.current
+        if (!state || state.id !== event.pointerId || !event.buttons) return
+        const delta = event.clientX - state.x
+        if (!state.dragging && Math.abs(delta) < 6) return
+        const node = event.currentTarget
+        if (!state.dragging) {
+          state.dragging = true
+          suppressClick.current = true
+          node.dataset.dragging = "true"
+          node.setPointerCapture(event.pointerId)
+        }
+        const scale = node.getBoundingClientRect().width / node.offsetWidth || 1
+        node.scrollLeft = state.left - delta / scale
+      }}
+      onPointerUp={finishDrag} onPointerCancel={finishDrag} onPointerLeave={event => {
+        if (!pointer.current?.dragging) finishDrag(event)
+      }}
+      onDragStart={event => event.preventDefault()}
+      onClickCapture={event => {
+        if (!suppressClick.current) return
+        event.preventDefault()
+        event.stopPropagation()
+      }}>
+      {Array.from({ length: count + edge * 2 }, (_, index) => {
+        const copy = index < edge || index >= count + edge
+        const card = cards[((index - edge) % count + count) % count]
+        return <div className="bl-service-slide" key={index} aria-hidden={copy || undefined}
+          ref={element => { element?.toggleAttribute("inert", copy) }}>{card}</div>
+      })}
+    </div>
+  </div>
+}
+
+
 function StaticServiceList({ children }: { children: React.ReactNode }) {
   return <div className="bl-service-list">{children}</div>
 }
@@ -363,8 +520,9 @@ export default function BusinessLanding({ preview }: {
   const content = appearance.contenido_tienda
   const color = appearance.acento
   const storeTemplate = appearance.plantilla_tienda
+  const ServiceContainer = storeTemplate === "catalogo" ? StoreServiceRail : StaticServiceList
   const hasReservationHistory = services.some(service => (service.reservas_90d ?? 0) > 0)
-  const serviceHeading = storeTemplate === "catalogo" && hasReservationHistory ? "Servicios más reservados" : "Servicios"
+  const serviceHeading = storeTemplate === "catalogo" && hasReservationHistory ? "Servicios más pedidos" : "Servicios"
   const storeStyle = storeVariables(appearance.variante_tienda, appearance)
   const style = { "--bl-color": color, "--bl-ink": readableAccent(color), ...storeStyle,
     ...(storeTemplate === "original" ? {} : { "--bl-color": "var(--store-accent)", "--bl-ink": "var(--store-accent)" })
@@ -433,36 +591,36 @@ export default function BusinessLanding({ preview }: {
 
   const promoCard = (p: Promo) => {
     const isToday = promoToday(p)
+    const productImages = p.imagenes?.filter(image => image.tipo === "producto").slice(0, 2) || []
+    const service = services.find(item => item.id === p.servicio_id)
+    const cover = p.imagenes?.find(image => image.tipo !== "producto")?.url ||
+      (service && serviceImage(service)) || p.imagenes?.[0]?.url
     const serviceQuantity = p.items?.filter(item => item.tipo === "servicio")
       .reduce((total, item) => total + Math.max(0, Number(item.cantidad) || 0), 0) || 0
     return (
       <Link key={p.id} className={`bl-promo${isToday ? " bl-promo-today" : ""}`} to={`/agenda/${enc}?${new URLSearchParams({ servicio_id: p.servicio_id, promo_id: p.id })}`}>
-        <div className="bl-promo-img">{p.imagenes?.[0]?.url && <img src={p.imagenes[0].url} alt="" loading="lazy" />}{isToday && <span className="bl-promo-today-badge">Disponible hoy</span>}{p.imagenes?.some(image => image.tipo === "producto") && <span className="bl-promo-products">{p.imagenes.filter(image => image.tipo === "producto").slice(0, 2).map(image => <img key={image.id} src={image.url} alt="" loading="lazy" />)}</span>}{p.dias_semana?.length ? <small>SOLO {promoDaysLabel(p.dias_semana).toLocaleUpperCase("es-AR")}</small> : null}{serviceQuantity > 1 && <span className="bl-promo-quantity" aria-label={`${serviceQuantity} servicios incluidos`}>x{serviceQuantity}</span>}</div>
+        <div className="bl-promo-img">
+          {cover && <img src={cover} alt="" loading="lazy" />}
+          {isToday && storeTemplate !== "catalogo" && <span className="bl-promo-today-badge">Disponible hoy</span>}
+          {productImages.length > 0 && <span className="bl-promo-products">{productImages.map(image => <img key={image.id} src={image.url} alt="" loading="lazy" />)}</span>}
+          {p.dias_semana?.length ? <small>SOLO {promoDaysLabel(p.dias_semana).toLocaleUpperCase("es-AR")}</small> : null}
+          {serviceQuantity > 1 && <span className="bl-promo-quantity" aria-label={`${serviceQuantity} servicios incluidos`}>x{serviceQuantity}</span>}
+        </div>
         <div className="bl-promo-body">
           {storeTemplate === "catalogo" && p.precio_original > p.precio_final && <span className="bl-promo-discount">
             {Math.round((1 - p.precio_final / p.precio_original) * 100)}% OFF
           </span>}
           <strong>{p.nombre}</strong>
-          {storeTemplate === "catalogo" && !!p.items?.length && <span className="bl-promo-items">
-            {p.items.map(item => item.nombre + (item.cantidad > 1 ? " ×" + item.cantidad : "")).join(" · ")}
-          </span>}
+          {storeTemplate === "catalogo" && !!p.items?.length && <ul className="bl-promo-items">
+            {p.items.map((item, index) => <li key={index}>{item.nombre}{item.cantidad > 1 ? " ×" + item.cantidad : ""}</li>)}
+          </ul>}
           {p.hora_desde && p.hora_hasta && <span className="bl-promo-hours">De {p.hora_desde} a {p.hora_hasta}</span>}
           <span className="bl-promo-price"><b>{money(p.precio_final)}</b>{p.precio_original > p.precio_final && <s>{money(p.precio_original)}</s>}</span>
-          <span className="bl-promo-cta">Reservar <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></span>
+          <span className="bl-promo-cta">{storeTemplate === "catalogo" ? "Reservar promo" : "Reservar"}</span>
         </div>
       </Link>
     )
   }
-
-  const navigation = (
-    <nav className="bl-nav" hidden={!services.length && !works.length && !memberships.length && !rankedPromos.length && !(reviews.cantidad >= 5 && reviewItems.length)} aria-label="Explorar este negocio">
-      {services.length > 0 && <a href="#bl-services">Servicios</a>}
-      {rankedPromos.length > 0 && <a href="#bl-promos">Promociones</a>}
-      {works.length > 0 && <a href="#bl-works">Trabajos</a>}
-      {memberships.length > 0 && <a href="#bl-memberships">Suscripciones</a>}
-      {reviews.cantidad >= 5 && reviewItems.length > 0 && <a href="#bl-reviews">Reseñas</a>}
-    </nav>
-  )
 
   return (
     <main ref={pageRef} className={`bl-page store-font-${appearance.fuente_tienda}${isPreview ? " bl-preview" : ""}${storeTemplate === "original" ? "" : ` bl-store bl-store-${storeTemplate} bl-layout-${appearance.variante_tienda}`}`} style={style}
@@ -507,27 +665,24 @@ export default function BusinessLanding({ preview }: {
           </div>
         </header>}
 
-        {storeTemplate === "catalogo" && navigation}
         <section data-studio-field="portada" className={`bl-hero${banner ? " bl-hero-with-banner" : ""}`}>
-          {storeTemplate === "catalogo" ? <div className="bl-store-hero-image" aria-hidden="true" hidden={!heroImage}>
+          {storeTemplate === "catalogo" ? <div className="bl-store-hero-image" aria-hidden="true">
             {heroImage && <img src={heroImage} alt="" onError={event => { event.currentTarget.style.display = "none" }} />}
           </div> : <>
             {(content.portada_imagen || banner) ? <img className="bl-hero-banner" src={content.portada_imagen || banner} alt="" onError={() => setBannerFailed(true)} /> : <div className="bl-hero-pattern" aria-hidden="true" />}
             <div className="bl-logo">{logo ? <img src={logo} alt={`Logo de ${name}`} onError={() => setLogoFailed(true)} /> : <span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>
           </>}
-          <div className="bl-hero-copy">
           <h1 style={{ color: content.colores_texto?.portada_titulo }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{storeTemplate === "catalogo" ? heroTitle : content.portada_titulo || name}</h1>
           {storeTemplate === "catalogo" ? <>
             {heroSubtitle && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{heroSubtitle}</p>}
             <div className="bl-store-hero-actions">
-              {services.length > 0 ? <a href="#bl-services">Explorar servicios</a> : <Link to={`/agenda/${enc}`}>Reservar</Link>}
               <button type="button" aria-expanded={infoOpen} aria-controls="bl-business-info" onClick={() => {
                 setInfoOpen(value => !value)
                 if (!infoOpen) window.setTimeout(() => document.getElementById("bl-business-info")?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "center" }), 30)
               }}>Ver información</button>
+              <Link to={`/agenda/${enc}`}>Reservar</Link>
             </div>
           </> : (content.portada_texto || tagline) && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{content.portada_texto || tagline}</p>}
-          </div>
           <div id="bl-business-info" className="bl-business-info" hidden={storeTemplate === "catalogo" && !infoOpen}>
           {locationsOpen && <BusinessLocations branches={branches} onClose={() => setLocationsOpen(false)} />}
           <div className="bl-info">
@@ -558,34 +713,49 @@ export default function BusinessLanding({ preview }: {
           Reservar lo mismo
         </Link>}
 
-        {storeTemplate !== "catalogo" && navigation}
+        <nav className="bl-nav" aria-label="Explorar este negocio">
+          {services.length > 0 && <a href="#bl-services">Servicios</a>}
+          {works.length > 0 && <a href="#bl-works">Trabajos</a>}
+          {memberships.length > 0 && <a href="#bl-memberships">Suscripciones</a>}
+          {rankedPromos.length > 0 && <a href="#bl-promos">Promociones</a>}
+          {reviews.cantidad >= 5 && reviewItems.length > 0 && <a href="#bl-reviews">Reseñas</a>}
+        </nav>
 
         {liveOffers.length > 0 && <section data-studio-field="ofertas_titulo" id="bl-offers" className="bl-section bl-last-minute"><div className="bl-section-heading"><div><span className="bl-kicker">Solo por tiempo limitado</span><h2 style={{ color: content.colores_texto?.ofertas_titulo }}>{content.ofertas_titulo || "Oferta de último momento"}</h2><p>Un horario libre, un mejor precio. Reservalo antes de que termine.</p></div></div>
           <div className="bl-offer-slider" onMouseEnter={() => setOfferPaused(true)} onMouseLeave={() => setOfferPaused(false)} onFocusCapture={() => setOfferPaused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOfferPaused(false) }}>
             <AnimatePresence mode="wait" initial={false}>
             {(() => {
               const offer = liveOffers[offerIndex] || liveOffers[0]
+              const offeredService = services.find(service => service.id === offer.servicio_id)
+              const offerImage = offer.imagen || (offeredService && serviceImage(offeredService))
               const offerMember = members.find(member => member.id === offer.equipo_id)
               const initials = `${offerMember?.nombre?.[0] || ""}${offerMember?.apellido?.[0] || ""}`.toUpperCase()
               const memberColor = /^#[0-9a-f]{6}$/i.test(offerMember?.color || "") ? offerMember?.color : color
               return <motion.div key={`${offer.id}-${offer.fecha}-${offer.hora}`} className="bl-offer-frame" initial={{ opacity: 0, x: reduceMotion ? 0 : 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduceMotion ? 0 : -20 }} transition={{ duration: reduceMotion ? 0 : .3, ease: "easeOut" }}><Link className="bl-offer" to={offerLink(slug, offer)} aria-label={`Reservar ${offer.nombre} a ${money(offer.precio)}, ${offerDateLabel(offer.fecha)} ${offer.hora.slice(0, 5)}`}>
-                <span className="bl-offer-timer">Termina en {countdown(Date.parse(offer.cierre) - serverNow)}</span>
-                <div className="bl-offer-img">{(offer.imagen || services.find(service => service.id === offer.servicio_id)?.imagen_url) && <img src={offer.imagen || services.find(service => service.id === offer.servicio_id)?.imagen_url || ""} alt="" />}</div>
+                <div className="bl-offer-img">
+                  {offerImage && <img src={offerImage} alt="" />}
+                  <span className="bl-offer-timer" aria-label={`Termina en ${countdown(Date.parse(offer.cierre) - serverNow)}`}>
+                    <i className="bl-mask-icon" style={maskedIcon("/assets/panel-nav/hugeicons_time-quarter-02.svg")} aria-hidden="true" />
+                    {countdown(Date.parse(offer.cierre) - serverNow)}
+                  </span>
+                </div>
                 <div className="bl-offer-body">
-                  <small className="bl-offer-time">{offerDateLabel(offer.fecha)} {offer.hora.slice(0, 5)} hs · Con {offerMember && (offerMember.foto_url ? <img className="bl-offer-member-photo" src={offerMember.foto_url} alt="" /> : <span className="bl-offer-member-photo bl-offer-member-initials" style={{ "--member-color": memberColor } as React.CSSProperties} aria-hidden="true">{initials}</span>)} {offerMember?.nombre || "nuestro equipo"}</small>
                   <strong>{offer.nombre}</strong>
-                  <span><b>{money(offer.precio)}</b><s>{money(offer.precio_original)}</s></span>
-                  <span className="bl-offer-cta">Reservar oferta <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></span>
+                  <small className="bl-offer-time">
+                    <span><i className="bl-mask-icon" style={maskedIcon("/assets/panel-nav/fa7-regular_calendar-alt.svg")} aria-hidden="true" />{offerDateLabel(offer.fecha)}</span>
+                    <span><i className="bl-mask-icon" style={maskedIcon("/assets/panel-nav/hugeicons_time-quarter-02.svg")} aria-hidden="true" />{offer.hora.slice(0, 5)} hs</span>
+                  </small>
+                  <small className="bl-offer-provider">Con {offerMember?.nombre || "nuestro equipo"} {offerMember && (offerMember.foto_url ? <img className="bl-offer-member-photo" src={offerMember.foto_url} alt="" /> : <span className="bl-offer-member-photo bl-offer-member-initials" style={{ "--member-color": memberColor } as React.CSSProperties} aria-hidden="true">{initials}</span>)}</small>
+                  <span className="bl-offer-price"><b>{money(offer.precio)}</b>{offer.precio_original > offer.precio && <s>{money(offer.precio_original)}</s>}</span>
+                  <span className="bl-offer-cta">Reservar</span>
                 </div>
               </Link></motion.div>
             })()}
             </AnimatePresence>
             {liveOffers.length > 1 && <div className="bl-offer-controls" aria-label="Más ofertas disponibles">
-              <button type="button" aria-label="Oferta anterior" onClick={() => setOfferIndex(index => (index - 1 + liveOffers.length) % liveOffers.length)}>‹</button>
               <div className="bl-offer-dots" role="group" aria-label="Elegir oferta">
                 {liveOffers.map((offer, index) => <button key={`${offer.id}-${offer.fecha}-${offer.hora}`} type="button" aria-label={`Ver oferta ${index + 1} de ${liveOffers.length}`} aria-pressed={index === offerIndex} onClick={() => setOfferIndex(index)} />)}
               </div>
-              <button type="button" aria-label="Oferta siguiente" onClick={() => setOfferIndex(index => (index + 1) % liveOffers.length)}>›</button>
             </div>}
           </div>
         </section>}
@@ -605,14 +775,25 @@ export default function BusinessLanding({ preview }: {
             <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{content.servicios_titulo || serviceHeading}</h2>
             {storeTemplate === "catalogo" && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>}
           </div></div>
-          <StaticServiceList>{services.map(service => {
+          <ServiceContainer>{services.map(service => {
           const discount = discountForService(service)
           const image = serviceImage(service)
-          return <article className="bl-service" data-studio-field={"servicio:" + service.id} key={service.id}>
-            {storeTemplate === "catalogo" ? <Link className="bl-product-photo" to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`} tabIndex={-1} aria-hidden="true">{image ? <img src={image} alt="" loading="lazy" /> : <span className="bl-service-placeholder" />}</Link> : image ? <img src={image} alt="" loading="lazy" /> : <span className="bl-service-placeholder" aria-hidden="true">✦</span>}
-            <div><strong>{serviceTitle(service)}</strong><span className="bl-service-price"><b>{discount?.dias_semana != null ? "Desde " : ""}{money(discount?.precio_final ?? service.precio)}</b>{discount && <s>{money(service.precio)}</s>}</span></div><span className="bl-service-duration">{service.duracion} min</span><Link to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`} aria-label={`Reservar ${service.nombre}`}>{storeTemplate === "catalogo" ? "Reservar" : <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" />}</Link>
+          if (storeTemplate === "catalogo") return <article className="bl-service bl-coverflow-card" key={service.id}>
+            <div className="bl-coverflow-title"><strong>{serviceTitle(service)}</strong></div>
+            <div className="bl-coverflow-photo">
+              {image && <img src={image} alt="" loading="lazy" draggable={false} />}
+              <Link to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`} aria-label={`Reservar ${service.nombre}`}>Reservar</Link>
+            </div>
+            <div className="bl-coverflow-details">
+              <span className="bl-service-price"><b>{discount?.dias_semana != null ? "Desde " : ""}{money(discount?.precio_final ?? service.precio)}</b>{discount && <s>{money(service.precio)}</s>}</span>
+              <span className="bl-service-duration">{service.duracion} min</span>
+            </div>
           </article>
-        })}</StaticServiceList></section>}
+          return <article className="bl-service" data-studio-field={"servicio:" + service.id} key={service.id}>
+            {image ? <img src={image} alt="" loading="lazy" /> : <span className="bl-service-placeholder" aria-hidden="true">✦</span>}
+            <div><strong>{serviceTitle(service)}</strong><span className="bl-service-price"><b>{discount?.dias_semana != null ? "Desde " : ""}{money(discount?.precio_final ?? service.precio)}</b>{discount && <s>{money(service.precio)}</s>}</span></div><span className="bl-service-duration">{service.duracion} min</span><Link to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`} aria-label={`Reservar ${service.nombre}`}><i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link>
+          </article>
+        })}</ServiceContainer></section>}
 
         {storeTemplate === "catalogo" && services.length > 1 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
           <div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.categorias_titulo }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>
