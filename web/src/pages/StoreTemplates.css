@@ -213,3 +213,27 @@
 .bl-page :is(.bl-reserve, .bl-final-cta a, .bl-offer-cta, .bl-service>a, .bl-member-arrow) {
   background: var(--store-button); color: var(--store-on-button) !important;
 }
+
+.bl-page { container: storefront / inline-size; }
+@container storefront (max-width: 760px) {
+  .bl-wrap > :is(.bl-section, .bl-nav, .bl-final-cta, .bl-signup) {
+    min-width: 0;
+    margin-inline: auto;
+  }
+  .bl-page .bl-hero { align-items: center; text-align: center; }
+  .bl-page :is(.bl-info, .bl-socials) { justify-content: center; }
+  .bl-page :is(.bl-nav, .bl-type-rail, .bl-review-list) { justify-content: safe center; }
+  .bl-page .bl-work-list:not(:has(.bl-work[aria-hidden])) .bl-work-track {
+    margin-inline: auto;
+  }
+  .bl-page .bl-section-heading,
+  .bl-store-catalogo.bl-layout-compacta .bl-section-heading,
+  .bl-page .bl-contact {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+  }
+  .bl-page :is(.bl-final-cta, .bl-signup, .bl-footer) { text-align: center; }
+}
