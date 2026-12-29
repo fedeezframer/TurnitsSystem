@@ -105,7 +105,7 @@
   gap: clamp(8px, 4cqi, 28px);
   overflow: visible;
 }
-.bl-store-minimals .bl-promo-img { min-height: 0; aspect-ratio: .76; border-radius: 0 24px 18px 0; }
+.bl-store-minimals .bl-promo-img { min-height: 0; aspect-ratio: .76; border-radius: 0 24px 18px 0; overflow: hidden; }
 .bl-store-minimals .bl-promo-body { align-items: center; text-align: center; }
 .bl-store-minimals .bl-promo-discount {
   position: absolute;
@@ -160,6 +160,8 @@
   text-align: center;
 }
 .bl-store-minimals .bl-type-card:nth-child(even) span { inset: auto 0 0 20%; }
+.bl-store-minimals .bl-type-card:nth-child(odd) { margin-block-start: clamp(14px, 4cqi, 44px); }
+.bl-store-minimals .bl-type-card:nth-child(even) { margin-block-end: clamp(14px, 4cqi, 44px); }
 .bl-store-minimals .bl-availability { background: transparent; border: 0; padding: 0; }
 .bl-store-minimals .bl-availability .bl-list { max-width: 620px; margin-inline: auto; }
 .bl-store-minimals .bl-member { background: transparent; border: 0; box-shadow: none; }
@@ -173,30 +175,67 @@
   .bl-store-minimals .bl-hero { --minimals-cover-ratio: 2.1; }
   .bl-store-minimals.bl-layout-compacta .bl-hero { --minimals-cover-ratio: 2.6; }
   .bl-store-minimals.bl-layout-inmersiva .bl-hero { --minimals-cover-ratio: 1.65; }
+  .bl-store-minimals .bl-store-hero-image { width: min(100%, 1160px); }
   .bl-store-minimals .bl-offer-img, .bl-store-minimals .bl-promo-img { aspect-ratio: 1.1; }
   .bl-store-minimals .bl-type-card { flex-basis: clamp(150px, 25cqi, 270px); aspect-ratio: .72; }
+  .bl-store-minimals .bl-works {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+    gap: clamp(24px, 5cqi, 72px);
+  }
+  .bl-store-minimals .bl-works .bl-section-heading {
+    position: sticky;
+    top: 120px;
+    justify-content: start;
+    text-align: start;
+    margin: 12px 0;
+  }
+  .bl-store-minimals .bl-works .bl-work { flex-basis: clamp(220px, 29cqi, 360px); width: auto; }
+  .bl-store-minimals .bl-works .bl-work-photo { aspect-ratio: .88; }
 }
 
-@keyframes minimals-cover-scroll {
-  from { transform: translateY(-2%) scale(1.07); }
-  to { transform: translateY(2%) scale(1.07); }
+@keyframes minimals-cover-open {
+  from { scale: .94; }
+  to { scale: 1; }
 }
-@keyframes minimals-image-enter {
-  from { transform: translateY(12px); opacity: .75; }
-  to { transform: translateY(0); opacity: 1; }
+@keyframes minimals-cover-scroll {
+  from { transform: translateY(-4%) scale(1.13); }
+  to { transform: translateY(4%) scale(1.13); }
+}
+@keyframes minimals-photo-drift {
+  from { transform: translateY(var(--photo-shift, 4%)) scale(1.14); opacity: .78; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes minimals-heading-enter {
+  from { translate: 0 12px; }
+  to { translate: 0; }
 }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .bl-store-minimals .bl-store-hero-image { view-timeline: --minimals-cover block; }
+    .bl-store-minimals .bl-hero { view-timeline: --minimals-cover block; }
+    .bl-store-minimals .bl-store-hero-image {
+      animation: minimals-cover-open linear both;
+      animation-timeline: --minimals-cover;
+      animation-range: exit 0% exit 72%;
+    }
     .bl-store-minimals .bl-store-hero-image img {
       animation: minimals-cover-scroll linear both;
       animation-timeline: --minimals-cover;
-      animation-range: cover 0% cover 100%;
+      animation-range: exit 0% exit 100%;
     }
-    .bl-store-minimals :is(.bl-offer-img, .bl-promo-img) {
-      animation: minimals-image-enter linear both;
+    .bl-store-minimals .bl-section-heading { animation: none; }
+    .bl-store-minimals .bl-section-heading h2 {
+      animation: minimals-heading-enter linear both;
       animation-timeline: view(block);
       animation-range: entry 0% entry 100%;
     }
+    .bl-store-minimals :is(.bl-last-minute, .bl-promotions, #bl-services, .bl-service-types) { view-timeline: --minimals-photo block; }
+    .bl-store-minimals :is(.bl-offer-img, .bl-promo-img, .bl-coverflow-photo, .bl-type-card) > img {
+      animation: minimals-photo-drift linear both;
+      animation-timeline: --minimals-photo;
+      animation-range: entry 0% cover 55%;
+    }
+    .bl-store-minimals :is(.bl-promo-img, .bl-type-card:nth-child(even)) { --photo-shift: -4%; }
   }
 }
