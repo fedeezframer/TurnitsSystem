@@ -168,7 +168,6 @@ export function PendientesInicio({ api, onTurno, onVerTodos, mostrarHorarioLiber
             <section className="inicio-dinamico" aria-labelledby={tabsId + "-titulo"}>
                 <div className="inicio-dinamico-header">
                     <div className="inicio-dinamico-titulo">
-                        <span className="inicio-dinamico-sello"><ActivityIcon tipo="agenda" /></span>
                         <div><span className="inicio-dinamico-kicker">Gestión rápida</span><h2 id={tabsId + "-titulo"}>Agenda en movimiento</h2></div>
                     </div>
                     <span className="inicio-dinamico-total"><i aria-hidden="true" />{total} {total === 1 ? "novedad" : "novedades"}</span>
@@ -321,9 +320,8 @@ function Icon({ confirmar }: { confirmar?: boolean }) {
 }
 
 
-function ActivityIcon({ tipo }: { tipo: Vista | "agenda" | "flecha" }) {
+function ActivityIcon({ tipo }: { tipo: Vista | "flecha" }) {
     const paths = {
-        agenda: <><rect x="4" y="5" width="16" height="16" rx="4" /><path d="M8 3v4m8-4v4M4 10h16m-12 5 2 2 5-5" /></>,
         turnos: <><rect x="4" y="5" width="16" height="16" rx="4" /><path d="M8 3v4m8-4v4M4 10h16m8 5v2m-1-1h2" /></>,
         reprogramaciones: <><path d="M5 9h14l-4-4m4 10H5l4 4" /><path d="M19 9l-4 4M5 15l4-4" /></>,
         liberado: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2.5" /></>,

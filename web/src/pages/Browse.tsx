@@ -1438,7 +1438,7 @@ function BrowseContent() {
           {modal.type === "appointment" && (
             <>
               <section className="browse-current-booking">
-                <span>Turno actual</span>
+                <span>{modal.item.estado === "pendiente" ? "Pendiente de confirmación" : modal.item.estado === "cancelado" ? "Turno cancelado" : modal.item.estado === "confirmado" ? "Turno actual" : "Detalle del turno"}</span>
                 <strong>{modal.item.servicio_nombre || "Reserva"}</strong>
                 <p>{dateLabel(modal.item.fecha)} · {String(modal.item.hora || "").slice(0, 5)} hs</p>
               </section>
