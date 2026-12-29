@@ -32,13 +32,26 @@
 .sc-card-detail { margin:6px 0 0; color:var(--store-muted,#666); font-size:13px; line-height:1.35; overflow-wrap:anywhere; }
 .bl-page .sc-more { display:table; margin:15px auto 0; padding:8px 10px; font:600 16px/1.3 var(--store-body-font,Georgia,serif); color:var(--store-ink,#181818); }
 .bl-page :is(.sc-more,.sc-item-link,.sc-subscribe):focus-visible { outline:2px solid var(--store-link,#000); outline-offset:4px; }
-.bl-page.bl-store-minimals .sc-memberships { width:min(100%,1160px); }
+.bl-page.bl-store-minimals .sc-memberships { width:100%; }
 .bl-store-minimals .sc-memberships .sc-heading { margin-bottom:32px; }
-.bl-store-minimals .sc-membership-rail { padding:0; gap:12px; }
-.bl-store-minimals .sc-membership-card { color:#fff; background:#222; border:0; border-radius:0; width:100%; flex-basis:100%; justify-content:center; min-height:244px; }
+.bl-store-minimals .sc-membership-rail { padding:0; gap:0; justify-content:flex-start; overscroll-behavior-inline:contain; }
+.bl-store-minimals .sc-membership-card { color:#fff; background:#222; border:0; border-radius:0; width:100%; flex-basis:100%; justify-content:center; min-height:244px; scroll-snap-align:start; }
 .bl-store-minimals .sc-membership-photo { position:absolute; inset:0; aspect-ratio:auto; background:#282828; }
 .bl-store-minimals .sc-membership-photo::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgba(0,0,0,.74),rgba(0,0,0,.16)); }
 .bl-store-minimals .sc-membership-copy { position:relative; z-index:1; padding:30px 20px 28px; align-items:flex-start; max-width:min(100%,430px); }
+@container storefront (min-width:761px) {
+  .bl-store-minimals .sc-membership-card { min-height:clamp(244px,28cqi,380px); }
+  .bl-store-minimals .sc-membership-copy { margin-inline-start:max(0px,calc((100cqi - 1160px)/2)); }
+}
+.bl-store-minimals .sc-membership-price { margin:5px 0 9px; color:inherit; font:400 16px/1.16 var(--store-body-font,Georgia,serif); }
+.bl-store-minimals .sc-membership-price strong { font-size:clamp(19px,2.5cqi,26px); font-weight:600; }
+.bl-store-minimals .sc-membership-price span { opacity:.85; }
+.bl-store-minimals .sc-membership-controls { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:2px; padding:8px 20px 0; }
+.bl-store-minimals .sc-membership-controls button { display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; background:transparent; color:var(--store-ink,#181818); cursor:pointer; }
+.bl-store-minimals .sc-membership-controls button span { width:7px; height:7px; border-radius:50%; background:currentColor; opacity:.3; transition:width .2s,opacity .2s; }
+.bl-store-minimals .sc-membership-controls button[aria-current="true"] span { width:18px; border-radius:8px; opacity:1; }
+.bl-store-minimals .sc-membership-play svg { width:16px; height:16px; }
+@media (prefers-reduced-motion:reduce) { .bl-store-minimals .sc-membership-controls button span { transition:none; } }
 .bl-store-minimals .sc-includes { color:#fff9; }
 .bl-store-minimals .sc-membership-copy li svg { color:#eee; fill:#fff3; }
 .bl-store-minimals .sc-subscribe { align-self:flex-start; margin-left:5px; margin-top:7px; background:linear-gradient(100deg,#fff,#b8b8b8); color:#181818; }

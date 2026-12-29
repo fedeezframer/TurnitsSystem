@@ -108,7 +108,14 @@
   overflow: visible;
 }
 .bl-store-minimals .bl-promo-img { min-height: 0; aspect-ratio: .76; border-radius: 0 24px 18px 0; overflow: hidden; }
-.bl-store-minimals .bl-promo-body { align-items: center; text-align: center; }
+/* Override shared card surfaces even when the promotion is available today. */
+.bl-page.bl-store-minimals .bl-promo,
+.bl-page.bl-store-minimals .bl-promo:hover {
+  background: var(--store-bg);
+  border: 0;
+  box-shadow: none;
+}
+.bl-page.bl-store-minimals .bl-promo-body { align-items: center; text-align: center; background: transparent; }
 .bl-store-minimals .bl-promo-discount {
   position: absolute;
   inset: auto auto 0 0;

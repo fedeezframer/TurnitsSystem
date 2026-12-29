@@ -1239,7 +1239,7 @@ export default function BusinessLanding({ preview }: {
 
         {!isMinimals && promotionsSection}
 
-        {hasStorefront ? <TemplateMemberships key="memberships" plans={memberships} slug={slug} canPurchase={negocio?.modo_agenda !== "presupuesto"} fallbackImage={heroImage}/> : memberships.length > 0 && <section key="memberships" id="bl-memberships" className="bl-section bl-memberships" aria-labelledby="bl-memberships-title">
+        {hasStorefront ? <TemplateMemberships key="memberships" plans={memberships} slug={slug} canPurchase={negocio?.modo_agenda !== "presupuesto"} fallbackImage={heroImage} minimals={isMinimals}/> : memberships.length > 0 && <section key="memberships" id="bl-memberships" className="bl-section bl-memberships" aria-labelledby="bl-memberships-title">
           <div className="bl-section-heading"><h2 id="bl-memberships-title">Suscripciones</h2></div>
           <MembershipCatalog plans={memberships} action={plan => negocio?.modo_agenda !== "presupuesto" && (
             <Link className="bl-membership-buy" to={`/agenda/${enc}?suscripcion=${encodeURIComponent(plan.id)}`}>Comprar <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link>
