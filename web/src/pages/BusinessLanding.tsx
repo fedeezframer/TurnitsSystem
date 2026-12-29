@@ -285,15 +285,23 @@ function LoopingWorkList({ children, count, thurn }: { children: (group: number,
   </SlowHorizontalRail></div>
 }
 
+const THURN_STRIPS_PER_HALF = 6
+
+function thurnPublicationStrips(url: string, imageStyle: React.CSSProperties, side: "left" | "right", depth = 0): React.ReactElement {
+  const index = side === "left" ? THURN_STRIPS_PER_HALF - 1 - depth : THURN_STRIPS_PER_HALF + depth
+  const style = { "--thurn-image-index": index, "--thurn-strip-depth": depth } as React.CSSProperties
+  return <div className={`bl-thurn-strip bl-thurn-strip-${side}`} style={style} data-outer-edge={depth === THURN_STRIPS_PER_HALF - 1 || undefined}>
+    <div className="bl-thurn-texture"><img src={url} alt="" style={imageStyle} loading="lazy" /></div>
+    {depth + 1 < THURN_STRIPS_PER_HALF && thurnPublicationStrips(url, imageStyle, side, depth + 1)}
+  </div>
+}
+
 function ThurnPublicationFaces({ url, behind, imageStyle }: { url: string; behind: string; imageStyle: React.CSSProperties }) {
-  const texture = <div className="bl-thurn-texture"><img src={url} alt="" style={imageStyle} loading="lazy" /></div>
   return <>
     <div className="bl-thurn-rear" aria-hidden="true"><img src={behind} alt="" loading="lazy" /></div>
-    <div className="bl-thurn-fold" aria-hidden="true">
-      {["left", "right"].map(side => <div key={side} className={`bl-thurn-fold-half bl-thurn-fold-${side}`}>
-        {texture}
-        <div className="bl-thurn-fold-wing">{texture}</div>
-      </div>)}
+    <div className="bl-thurn-fold" aria-hidden="true" style={{ "--thurn-strip-count": 2 * THURN_STRIPS_PER_HALF } as React.CSSProperties}>
+      {thurnPublicationStrips(url, imageStyle, "left")}
+      {thurnPublicationStrips(url, imageStyle, "right")}
     </div>
   </>
 }

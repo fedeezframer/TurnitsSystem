@@ -376,69 +376,55 @@
       overflow: hidden;
       background: var(--store-surface);
       transform: translateY(calc(-10px - 11px * (var(--thurn-fold-left) + var(--thurn-fold-right))))
-        scaleX(.97) rotateX(24deg) rotateY(calc(18deg * var(--thurn-fold-progress)));
+        rotateX(24deg);
       filter: brightness(.68);
       opacity: .76;
     }
     .bl-thurn-rear img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 24%; }
-    .bl-thurn-fold { inset: 0; perspective: 660px; }
-    .bl-thurn-fold-half, .bl-thurn-fold-wing {
+    .bl-thurn-fold { inset: 0; perspective: 485px; }
+    .bl-thurn-strip {
       position: absolute;
       inset-block: 0;
-      width: 50%;
       transform-style: preserve-3d;
-      backface-visibility: hidden;
     }
-    .bl-thurn-fold-left {
-      left: 0;
+    .bl-thurn-fold > .bl-thurn-strip { width: calc(100% / var(--thurn-strip-count)); }
+    .bl-thurn-fold > .bl-thurn-strip-left { right: 50%; }
+    .bl-thurn-fold > .bl-thurn-strip-right { left: 50%; }
+    .bl-thurn-strip > .bl-thurn-strip { width: 100%; }
+    .bl-thurn-strip > .bl-thurn-strip-left {
+      right: 100%;
       transform-origin: right center;
-      transform: rotateY(calc(-32deg * var(--thurn-fold-left)));
+      transform: rotateY(calc(-24deg * var(--thurn-fold-left)));
     }
-    .bl-thurn-fold-right {
-      right: 0;
+    .bl-thurn-strip > .bl-thurn-strip-right {
+      left: 100%;
       transform-origin: left center;
-      transform: rotateY(calc(32deg * var(--thurn-fold-right)));
+      transform: rotateY(calc(24deg * var(--thurn-fold-right)));
     }
-    .bl-thurn-fold-left .bl-thurn-fold-wing {
-      left: 0;
-      transform-origin: right center;
-      transform: rotateY(calc(-32deg * var(--thurn-fold-left)));
-    }
-    .bl-thurn-fold-right .bl-thurn-fold-wing {
-      right: 0;
-      transform-origin: left center;
-      transform: rotateY(calc(32deg * var(--thurn-fold-right)));
-    }
+    .bl-thurn-strip-left { --thurn-side-curve: var(--thurn-fold-left); }
+    .bl-thurn-strip-right { --thurn-side-curve: var(--thurn-fold-right); }
     .bl-thurn-texture {
       position: absolute;
-      inset-block: 0;
+      inset: 0 -.4px 0 0;
       overflow: hidden;
+      backface-visibility: hidden;
       background: var(--store-surface);
+      filter: brightness(calc(1 - .082 * var(--thurn-strip-depth) * var(--thurn-side-curve)));
     }
-    .bl-thurn-fold-half > .bl-thurn-texture { width: 50%; }
-    .bl-thurn-fold-left > .bl-thurn-texture { right: 0; --thurn-image-offset: -100%; }
-    .bl-thurn-fold-right > .bl-thurn-texture { left: 0; --thurn-image-offset: -200%; }
-    .bl-thurn-fold-wing .bl-thurn-texture { inset-inline: 0; }
-    .bl-thurn-fold-left .bl-thurn-fold-wing { --thurn-image-offset: 0%; }
-    .bl-thurn-fold-right .bl-thurn-fold-wing { --thurn-image-offset: -300%; }
-    .bl-thurn-fold-left .bl-thurn-fold-wing .bl-thurn-texture { border-radius: 16px 0 0 16px; }
-    .bl-thurn-fold-right .bl-thurn-fold-wing .bl-thurn-texture { border-radius: 0 16px 16px 0; }
+    .bl-thurn-strip-left[data-outer-edge] > .bl-thurn-texture { border-radius: 16px 0 0 16px; }
+    .bl-thurn-strip-right[data-outer-edge] > .bl-thurn-texture { border-radius: 0 16px 16px 0; }
     .bl-thurn-texture img {
       position: absolute;
       top: 0;
-      left: var(--thurn-image-offset);
-      width: 400%;
+      left: calc((.4px - 100%) * var(--thurn-image-index));
+      width: calc((100% - .4px) * var(--thurn-strip-count));
       aspect-ratio: 1;
       object-fit: cover;
     }
-    .bl-thurn-fold-left .bl-thurn-fold-wing .bl-thurn-texture { filter: brightness(calc(1 - .3 * var(--thurn-fold-left))); }
-    .bl-thurn-fold-right .bl-thurn-fold-wing .bl-thurn-texture { filter: brightness(calc(1 - .3 * var(--thurn-fold-right))); }
     .bl-store .bl-work-folded .bl-work-photo, .bl-work-folded .bl-work-copy { position: relative; background: transparent; }
     .bl-work-folded .bl-work-photo img { opacity: 0; }
-    .bl-work-folded .bl-work-copy {
-      transform-origin: calc(50% + 50% * (var(--thurn-fold-left) - var(--thurn-fold-right))) center;
-      transform: scaleX(calc(1 - .16 * (var(--thurn-fold-left) + var(--thurn-fold-right))));
-    }
+    .bl-work-folded .bl-work-copy { padding-inline: 23%; text-align: center; }
+    .bl-work-folded .bl-work-copy > a { justify-content: center; gap: 7px; }
   }
 }
 
