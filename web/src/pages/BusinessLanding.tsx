@@ -226,7 +226,7 @@ function LoopingWorkList({ children, count }: { children: (group: number) => Rea
 }
 
 
-function StoreServiceRail({ children, allowPause }: { children: React.ReactNode; allowPause?: boolean }) {
+function StoreServiceRail({ children }: { children: React.ReactNode }) {
   const cards = React.Children.toArray(children)
   const count = cards.length
   const [loop, setLoop] = React.useState(false)
@@ -234,7 +234,6 @@ function StoreServiceRail({ children, allowPause }: { children: React.ReactNode;
   const rail = React.useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
   const [visible, setVisible] = React.useState(false)
-  const [paused, setPaused] = React.useState(false)
   const pointer = React.useRef<{ id: number; x: number; left: number; dragging: boolean } | null>(null)
   const touching = React.useRef(false)
   const suppressClick = React.useRef(false)
@@ -320,7 +319,7 @@ function StoreServiceRail({ children, allowPause }: { children: React.ReactNode;
   }, [count, edge, getMetrics, goTo])
 
   React.useEffect(() => {
-    if (reduced || paused || !edge || !visible) return
+    if (reduced || !edge || !visible) return
     const timer = window.setInterval(() => {
       const node = rail.current
       const hovering = window.matchMedia("(hover: hover)").matches && node?.matches(":hover")
@@ -328,7 +327,7 @@ function StoreServiceRail({ children, allowPause }: { children: React.ReactNode;
         !hovering && !node.matches(":focus-within")) move(1)
     }, 3000)
     return () => window.clearInterval(timer)
-  }, [edge, move, paused, reduced, visible])
+  }, [edge, move, reduced, visible])
 
   const finishDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const state = pointer.current
@@ -389,7 +388,6 @@ function StoreServiceRail({ children, allowPause }: { children: React.ReactNode;
           ref={element => { element?.toggleAttribute("inert", copy) }}>{card}</div>
       })}
     </div>
-    {allowPause && !reduced && !!edge && <button className="bl-service-playback" type="button" onClick={() => setPaused(value => !value)}>{paused ? "Reanudar carrusel" : "Pausar carrusel"}</button>}
   </div>
 }
 
@@ -799,7 +797,7 @@ export default function BusinessLanding({ preview }: {
       onClickCapture={event => {
         if (!preview) return
         const target = event.target as HTMLElement
-        if (target.closest(".bl-offer-controls, .bl-service-playback")) return
+        if (target.closest(".bl-offer-controls")) return
         const field = target.closest<HTMLElement>("[data-studio-field]")?.dataset.studioField
         const link = target.closest<HTMLAnchorElement>("a")
         if (field) preview.onFieldSelect(field)
@@ -992,7 +990,7 @@ export default function BusinessLanding({ preview }: {
             <div><strong>{serviceTitle(service)}</strong><span className="bl-service-price"><b>{discount?.dias_semana != null ? "Desde " : ""}{money(discount?.precio_final ?? service.precio)}</b>{discount && <s>{money(service.precio)}</s>}</span></div><span className="bl-service-duration">{service.duracion} min</span><Link to={`/agenda/${enc}?servicio_id=${encodeURIComponent(service.id)}`} aria-label={`Reservar ${service.nombre}`}><i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link>
           </article>
           })
-          return hasStorefront ? <StoreServiceRail allowPause={isMinimals}>{serviceCards}</StoreServiceRail> : <StaticServiceList>{serviceCards}</StaticServiceList>
+          return hasStorefront ? <StoreServiceRail>{serviceCards}</StoreServiceRail> : <StaticServiceList>{serviceCards}</StaticServiceList>
         })()}</section>}
 
         {hasStorefront && categories.size > 0 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">

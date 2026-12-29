@@ -1,6 +1,7 @@
 .bl-store-minimals {
   --minimals-cover-ratio: 372 / 253;
   --minimals-section-gap: clamp(27px, 6cqi, 68px);
+  overflow-x: clip;
 }
 
 .bl-store-minimals.bl-layout-compacta {
@@ -130,18 +131,8 @@
 .bl-store-minimals .bl-coverflow-photo img { filter: brightness(clamp(.72, calc(1 - var(--slide-distance, 0) * .2), 1)); }
 .bl-store-minimals .bl-coverflow-card:focus-within img { filter: none; }
 .bl-store-minimals .bl-coverflow-photo a { inset: 6px 6px auto auto; translate: none; min-height: 34px; border-radius: 5px; padding-inline: 12px; }
+.bl-store-minimals .bl-coverflow-title { text-align: start; }
 .bl-store-minimals .bl-coverflow-details { justify-content: center; }
-.bl-service-playback {
-  display: block;
-  margin: 0 auto;
-  padding: 7px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--store-muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-}
 
 .bl-store-minimals .bl-type-rail { gap: 2px; }
 .bl-store-minimals .bl-type-card {
@@ -211,6 +202,10 @@
   from { translate: 0 12px; }
   to { translate: 0; }
 }
+@keyframes minimals-rail-exit {
+  from { translate: 0; }
+  to { translate: var(--minimals-exit-offset) 0; }
+}
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .bl-store-minimals .bl-hero { view-timeline: --minimals-cover block; }
@@ -237,5 +232,12 @@
       animation-range: entry 0% cover 55%;
     }
     .bl-store-minimals :is(.bl-promo-img, .bl-type-card:nth-child(even)) { --photo-shift: -4%; }
+    .bl-store-minimals .bl-service-rail-wrap { --minimals-exit-offset: clamp(-90px, -10cqi, -28px); }
+    .bl-store-minimals .bl-type-rail { --minimals-exit-offset: clamp(28px, 10cqi, 90px); }
+    .bl-store-minimals :is(.bl-service-rail-wrap, .bl-type-rail):not(:focus-within) {
+      animation: minimals-rail-exit linear both;
+      animation-timeline: --minimals-photo;
+      animation-range: exit 0% exit 90%;
+    }
   }
 }
