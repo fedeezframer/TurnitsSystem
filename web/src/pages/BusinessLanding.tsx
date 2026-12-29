@@ -74,8 +74,8 @@ type Review = PublicationReview & { created_at?: string }
 interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
 interface Branch { equipo_ids?: string[]; id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
-function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, fog = false, dragWithMouse = false, children }: {
-  as?: "div" | "nav"; className: string; label: string; loop?: boolean; fog?: boolean; dragWithMouse?: boolean; children: React.ReactNode
+function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, fog = false, dragWithMouse = false, driftSpeed = .012, children }: {
+  as?: "div" | "nav"; className: string; label: string; loop?: boolean; fog?: boolean; dragWithMouse?: boolean; driftSpeed?: number; children: React.ReactNode
 }) {
   const ref = React.useRef<HTMLElement | null>(null)
   const reduced = useReducedMotion()
@@ -185,7 +185,7 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
       const canMove = max > 2 && !document.hidden && !held && now >= resumeAt &&
         !node.matches(":focus-within") && !(hoverPointer.matches && node.matches(":hover"))
       if (canMove) {
-        remainder += elapsed * .012
+        remainder += elapsed * driftSpeed
         const pixels = Math.floor(remainder)
         if (pixels) {
           node.dataset.drifting = "true"
@@ -248,7 +248,7 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
       window.removeEventListener("pointerup", endInteraction)
       window.removeEventListener("pointercancel", endInteraction)
     }
-  }, [loop, reduced, dragWithMouse])
+  }, [loop, reduced, dragWithMouse, driftSpeed])
 
   const rail = <Element className={className} ref={node => { ref.current = node }} aria-label={label}
     role={Element === "div" ? "region" : undefined} tabIndex={overflow ? 0 : undefined} data-overflow={overflow || undefined}
@@ -262,9 +262,11 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
   return fog ? <div className="bl-minimals-rail-frame">{rail}</div> : rail
 }
 
-function LoopingWorkList({ children, count }: { children: (group: number) => React.ReactNode; count: number }) {
+function LoopingWorkList({ children, count, thurn }: { children: (group: number, folded: boolean) => React.ReactNode; count: number; thurn: boolean }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [active, setActive] = React.useState(false)
+  const reduced = useReducedMotion()
+  const folded = thurn && active && !reduced && CSS.supports("animation-timeline", "view(inline)")
   React.useLayoutEffect(() => {
     const container = ref.current
     const group = container?.querySelector<HTMLElement>("[data-work-source]")
@@ -276,13 +278,25 @@ function LoopingWorkList({ children, count }: { children: (group: number) => Rea
     observer.observe(group)
     return () => observer.disconnect()
   }, [count, active])
-  return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active} dragWithMouse>
+  return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active} dragWithMouse driftSpeed={folded ? .026 : undefined}>
     <div className={`bl-work-track${active ? "" : " is-static"}`}>
-      {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group} data-work-source={group === 1 || undefined}>{children(group)}</div>)}
+      {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group} data-work-source={group === 1 || undefined}>{children(group, folded)}</div>)}
     </div>
   </SlowHorizontalRail></div>
 }
 
+function ThurnPublicationFaces({ url, behind, imageStyle }: { url: string; behind: string; imageStyle: React.CSSProperties }) {
+  const texture = <div className="bl-thurn-texture"><img src={url} alt="" style={imageStyle} loading="lazy" /></div>
+  return <>
+    <div className="bl-thurn-rear" aria-hidden="true"><img src={behind} alt="" loading="lazy" /></div>
+    <div className="bl-thurn-fold" aria-hidden="true">
+      {["left", "right"].map(side => <div key={side} className={`bl-thurn-fold-half bl-thurn-fold-${side}`}>
+        {texture}
+        <div className="bl-thurn-fold-wing">{texture}</div>
+      </div>)}
+    </div>
+  </>
+}
 
 function MinimalsCover({ src }: { src: string }) {
   const slot = React.useRef<HTMLDivElement>(null)
@@ -1111,10 +1125,18 @@ export default function BusinessLanding({ preview }: {
         {isMinimals && availabilitySection}
 
         {publicationsBlocked && <section className="bl-section"><p>Bloqueaste las publicaciones de este negocio.</p><button type="button" onClick={() => setPublicationsBlocked(false)}>Desbloquear autor</button></section>}
-        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList count={works.length}>{group => works.map(({ url, post, description }, index) => {
+        {works.length > 0 && <section id="bl-works" className="bl-section bl-works"><div className="bl-section-heading"><div><h2>Trabajos que hablan por sí solos</h2><p>Explorá resultados reales y reservá el servicio que te gusta.</p></div></div><LoopingWorkList count={works.length} thurn={storeTemplate === "catalogo"}>{(group, folded) => works.map(({ url, post, description }, index) => {
           const linked = services.find(service => service.id === post?.servicio_id)
           const duplicate = group !== 1
-          return <article className="bl-work" key={`${url}-${index}`} aria-hidden={duplicate || undefined}><button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={() => setSelectedPublication({ slug, item: { url, post, description } })}><img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={{ objectPosition: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%` }} /></button><div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div></article>
+          const objectPosition = `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`
+          const imageStyle = { objectPosition, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: objectPosition }
+          return <article className={folded ? "bl-work bl-work-folded" : "bl-work"} key={`${url}-${index}`} aria-hidden={duplicate || undefined}>
+            {folded && <ThurnPublicationFaces url={url} behind={works[(index + 1) % works.length].url} imageStyle={imageStyle} />}
+            <button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={() => setSelectedPublication({ slug, item: { url, post, description } })}>
+              <img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={imageStyle} />
+            </button>
+            <div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div>
+          </article>
         })}</LoopingWorkList></section>}
 
         {!isMinimals && promotionsSection}
