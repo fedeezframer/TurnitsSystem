@@ -69,8 +69,9 @@ function storeContent(raw, strict = false) {
     }
   }
   const image = value => typeof value === "string" && value.length <= 2048 && (!value || /^https:\/\/[^\s]+$/i.test(value));
-  if (Object.hasOwn(raw, "portada_imagen")) {
-    if (image(raw.portada_imagen)) result.portada_imagen = raw.portada_imagen; else fail();
+  for (const key of ["portada_imagen", "logo_encabezado"]) {
+    if (!Object.hasOwn(raw, key)) continue;
+    if (image(raw[key])) result[key] = raw[key]; else fail();
   }
   if (Object.hasOwn(raw, "servicios")) {
     if (!raw.servicios || typeof raw.servicios !== "object" || Array.isArray(raw.servicios) || Object.keys(raw.servicios).length > 100) { fail(); return result; }
