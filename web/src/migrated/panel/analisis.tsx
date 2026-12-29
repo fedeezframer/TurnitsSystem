@@ -16,7 +16,7 @@ type RequestAnalysis = (ruta: string, options?: RequestInit) => Promise<any>
 type Segmento = { nombre: string; color: string; valor: number }
 
 const dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
-const colores = { verde: "#397e49", azul: "#638dac", naranja: "#d69a57", rojo: "#bb6f68" }
+const colores = { verde: "#536b5a", azul: "#a5b0b3", naranja: "#c2b49b", rojo: "#b29d99" }
 const mesLargo = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
 const pesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 })
 const numero = (valor: number) => valor.toLocaleString("es-AR")
@@ -74,12 +74,12 @@ function LecturaDelMes({ datos }: { datos: Analisis }) {
     return <section className="lectura-mes" aria-label="Resumen del mes">
         <div className="analisis-kpi analisis-kpi-protagonista"><div className="analisis-kpi-text"><span>Tiempo reservado</span><strong>{disponible ? porcentaje(ocupado, disponible) + "%" : "—"}</strong>
             <small>{disponible ? minutos(ocupado) + " de " + minutos(disponible) + " disponibles" : "Sin horarios disponibles para calcularlo"}</small></div>
-            <Anillo mini segmentos={[{ nombre: "Reservado", color: colores.verde, valor: ocupado }, { nombre: "Libre", color: "#dce9d8", valor: Math.max(0, disponible - ocupado) }]} /></div>
+            <Anillo mini segmentos={[{ nombre: "Reservado", color: colores.verde, valor: ocupado }, { nombre: "Libre", color: "#e4e8e3", valor: Math.max(0, disponible - ocupado) }]} /></div>
         <div className="analisis-kpi"><div className="analisis-kpi-text"><span>Clientes que volvieron</span><strong>{identificados ? numero(recurrentes) + " de " + numero(identificados) : "—"}</strong>
             <small>{identificados ? porcentaje(recurrentes, identificados) + "% de los clientes identificados" : "Sin clientes identificados"}</small></div>
             <div className="analisis-kpi-barras" aria-hidden="true"><i style={{ height: fraccion(nuevos, Math.max(nuevos, recurrentes)) + "%" }} /><i style={{ height: fraccion(recurrentes, Math.max(nuevos, recurrentes)) + "%" }} /></div></div>
         <div className="analisis-kpi"><div className="analisis-kpi-text"><span>Reservas completadas</span><strong>{resultados ? numero(completadas) + " de " + numero(resultados) : "—"}</strong>
-            <small>{resultados ? porcentaje(completadas, resultados) + "% con resultado completado" : "Todavía sin resultados"} · {numero(pendientes)} {pendientes === 1 ? "pendiente" : "pendientes"}</small></div>
+            <small>{resultados ? porcentaje(completadas, resultados) + "% con resultado completado" : "Todavía sin resultados"} · {numero(pendientes)} {pendientes === 1 ? "pendiente de horario transcurrido" : "pendientes de horarios transcurridos"}</small></div>
             <Anillo mini segmentos={[{ nombre: "Completadas", color: colores.verde, valor: completadas }, { nombre: "Canceladas", color: colores.rojo, valor: canceladas }, { nombre: "Ausentes", color: colores.naranja, valor: ausentes }]} /></div>
     </section>
 }
@@ -227,6 +227,7 @@ function Fidelizacion({ clientes, periodo }: { clientes: Analisis["clientes"]; p
 function Servicios({ analisis }: { analisis: Analisis }) {
     const { ranking, mejor, porHora, conCostos, turnos } = analisis.servicios
     const mayor = Math.max(1, ...ranking.map(s => s.cantidad))
+    const costosIncompletos = !mejor && (conCostos ?? 0) > 0
     return <Tarjeta titulo="Tus servicios más realizados" tipo="servicios" subtitulo={mesLabel(analisis.mes)} clase="analisis-servicios-card">
         {ranking.length ? <ol className="analisis-servicios">{ranking.map((servicio, index) => <li key={servicio.nombre}>
             <span className="analisis-rank">{String(index + 1).padStart(2, "0")}</span><div className="analisis-ranking-body">
@@ -234,10 +235,10 @@ function Servicios({ analisis }: { analisis: Analisis }) {
             <div className="analisis-barra" aria-hidden="true"><span style={{ width: fraccion(servicio.cantidad, mayor) + "%" }} /></div></div>
         </li>)}</ol> : <Vacio texto="Todavía no hay reservas con servicio en este período." />}
         <div className="analisis-rentabilidad"><h3>Rentabilidad de servicios</h3><div className="analisis-margenes">
-            <div><span>Mayor margen total</span>{mejor ? <><b>{mejor.nombre}</b><strong className={mejor.margen < 0 ? "analisis-negativo" : ""}>{pesos.format(mejor.margen / 100)}</strong></> : <small>Sin costos cargados</small>}</div>
+            <div><span>Mayor margen total</span>{mejor ? <><b>{mejor.nombre}</b><strong className={mejor.margen < 0 ? "analisis-negativo" : ""}>{pesos.format(mejor.margen / 100)}</strong></> : <small>{costosIncompletos ? "Faltan datos de cobro" : "Sin costos cargados"}</small>}</div>
             <div><span>Mayor margen por hora</span>{porHora ? <><b>{porHora.nombre}</b><strong className={porHora.margen < 0 ? "analisis-negativo" : ""}>{pesos.format(porHora.margen / 100)}</strong></> : <small>No disponible</small>}</div>
         </div>
-        <p className="analisis-note">{mejor ? "Margen estimado después de comisiones registradas y costo vigente por turno. Se comparan servicios con costo cargado." : "Cargá el costo por turno desde Servicios para ver el margen estimado."}{turnos !== undefined && conCostos !== undefined && conCostos < turnos && " Costos de " + numero(conCostos) + " de " + numero(turnos) + " turnos atendidos."}</p>
+        <p className="analisis-note">{mejor ? "Margen estimado después de comisiones registradas y costo vigente por turno. Se comparan servicios con costo cargado." : costosIncompletos ? "Hay costos cargados, pero faltan datos de comisiones de los turnos para estimar el margen." : "Cargá el costo por turno desde Servicios para ver el margen estimado."}{turnos !== undefined && conCostos !== undefined && conCostos < turnos && " Costos de " + numero(conCostos) + " de " + numero(turnos) + " turnos atendidos."}</p>
         </div>
     </Tarjeta>
 }
@@ -250,8 +251,8 @@ function EstadoReservas({ analisis }: { analisis: Analisis }) {
             <div className="analisis-figura-text"><span>Reservas con resultado</span><strong>{numero(total)}</strong><Leyenda items={estados} total={total} /></div></div>
         <div className="analisis-tasas"><div><span>Cancelaciones</span><strong>{total ? porcentaje(canceladas, total) + "%" : "—"}</strong><small>De las reservas con resultado</small></div>
             <div><span>Ausencias</span><strong>{completadas + ausentes ? porcentaje(ausentes, completadas + ausentes) + "%" : "—"}</strong><small>Sin las cancelaciones</small></div></div>
-        {pendientes > 0 && <div className="analisis-pendientes"><span>Reservas pendientes, fuera del gráfico</span><b>{numero(pendientes)}</b></div>}
-        <p className="analisis-note">{total ? "Los turnos confirmados que ya terminaron cuentan como completados si no se marcó una ausencia." : "Todavía no hay reservas con resultado en este período."} Las cancelaciones se calculan sobre todas las reservas con resultado; las ausencias excluyen las canceladas.</p>
+        {pendientes > 0 && <div className="analisis-pendientes"><span>Reservas pendientes de horarios transcurridos, fuera del gráfico</span><b>{numero(pendientes)}</b></div>}
+        <p className="analisis-note">{total ? "Los turnos confirmados que ya terminaron cuentan como completados si no se marcó una ausencia." : "Todavía no hay reservas con resultado en este período."} Las cancelaciones se calculan sobre todas las reservas con resultado; las ausencias excluyen las canceladas. Los horarios futuros no cuentan en este resumen.</p>
     </Tarjeta>
 }
 export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
