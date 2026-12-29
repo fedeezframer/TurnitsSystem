@@ -74,8 +74,8 @@ type Review = PublicationReview & { created_at?: string }
 interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
 interface Branch { equipo_ids?: string[]; id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
-function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, fog = false, dragWithMouse = false, driftSpeed = .012, children }: {
-  as?: "div" | "nav"; className: string; label: string; loop?: boolean; fog?: boolean; dragWithMouse?: boolean; driftSpeed?: number; children: React.ReactNode
+function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, fog = false, dragWithMouse = false, driftSpeed = .012, centerStart = false, children }: {
+  as?: "div" | "nav"; className: string; label: string; loop?: boolean; fog?: boolean; dragWithMouse?: boolean; driftSpeed?: number; centerStart?: boolean; children: React.ReactNode
 }) {
   const ref = React.useRef<HTMLElement | null>(null)
   const reduced = useReducedMotion()
@@ -108,8 +108,23 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
     const measure = () => {
       setOverflow(node.scrollWidth > node.clientWidth + 2)
       cycle = group?.offsetWidth || 0
+      const first = group?.firstElementChild as HTMLElement | null
+      if (centerStart && group && first?.offsetWidth && node.clientWidth) {
+        // In a view timeline, a photo exits at |progress| = 1. Start
+        // bending its neighbor only after that exit, accounting for
+        // the measured card spacing and the current rail width.
+        const step = first.offsetWidth + (parseFloat(getComputedStyle(group).columnGap) || 0)
+        const afterNeighborExit = 1 - 2 * step / (node.clientWidth + first.offsetWidth)
+        node.style.setProperty("--thurn-arc-start", String(Math.min(.74, Math.max(.30, afterNeighborExit + .018))))
+      } else {
+        node.style.removeProperty("--thurn-arc-start")
+      }
       if (starting && cycle) {
-        goTo(cycle)
+        // On a one-card-wide Thurn rail, expose both neighboring cards
+        // immediately rather than beginning with the first photo cut off.
+        const inset = centerStart && first && node.clientWidth < first.offsetWidth * 2
+          ? Math.max(0, (node.clientWidth - first.offsetWidth) / 2) : 0
+        goTo(cycle - inset)
         starting = false
       }
     }
@@ -236,6 +251,7 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
       childrenChanged.disconnect()
       delete node.dataset.drifting
       delete node.dataset.workDragging
+      node.style.removeProperty("--thurn-arc-start")
       window.clearTimeout(clearClick)
       window.clearTimeout(settleBounds)
       node.removeEventListener("scroll", onScroll)
@@ -248,7 +264,7 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
       window.removeEventListener("pointerup", endInteraction)
       window.removeEventListener("pointercancel", endInteraction)
     }
-  }, [loop, reduced, dragWithMouse, driftSpeed])
+  }, [loop, reduced, dragWithMouse, driftSpeed, centerStart])
 
   const rail = <Element className={className} ref={node => { ref.current = node }} aria-label={label}
     role={Element === "div" ? "region" : undefined} tabIndex={overflow ? 0 : undefined} data-overflow={overflow || undefined}
@@ -278,14 +294,14 @@ function LoopingWorkList({ children, count, thurn }: { children: (group: number,
     observer.observe(group)
     return () => observer.disconnect()
   }, [count, active])
-  return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active} dragWithMouse driftSpeed={folded ? .026 : undefined}>
+  return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active} dragWithMouse centerStart={folded} driftSpeed={folded ? .026 : undefined}>
     <div className={`bl-work-track${active ? "" : " is-static"}`}>
       {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group} data-work-source={group === 1 || undefined}>{children(group, folded)}</div>)}
     </div>
   </SlowHorizontalRail></div>
 }
 
-const THURN_STRIPS_PER_HALF = 6
+const THURN_STRIPS_PER_HALF = 8
 
 function thurnPublicationStrips(url: string, imageStyle: React.CSSProperties, side: "left" | "right", depth = 0): React.ReactElement {
   const index = side === "left" ? THURN_STRIPS_PER_HALF - 1 - depth : THURN_STRIPS_PER_HALF + depth
@@ -296,14 +312,27 @@ function thurnPublicationStrips(url: string, imageStyle: React.CSSProperties, si
   </div>
 }
 
-function ThurnPublicationFaces({ url, behind, imageStyle }: { url: string; behind: string; imageStyle: React.CSSProperties }) {
-  return <>
-    <div className="bl-thurn-rear" aria-hidden="true"><img src={behind} alt="" loading="lazy" /></div>
-    <div className="bl-thurn-fold" aria-hidden="true" style={{ "--thurn-strip-count": 2 * THURN_STRIPS_PER_HALF } as React.CSSProperties}>
-      {thurnPublicationStrips(url, imageStyle, "left")}
-      {thurnPublicationStrips(url, imageStyle, "right")}
-    </div>
-  </>
+function ThurnPublicationFaces({ url, imageStyle }: { url: string; imageStyle: React.CSSProperties }) {
+  return <div className="bl-thurn-fold" aria-hidden="true" style={{ "--thurn-strip-count": 2 * THURN_STRIPS_PER_HALF } as React.CSSProperties}>
+    {thurnPublicationStrips(url, imageStyle, "left")}
+    {thurnPublicationStrips(url, imageStyle, "right")}
+  </div>
+}
+
+// The interactive photo stays in its original square while the decorative
+// strips bend around it. Keeping the fold outside the caption also makes the
+// hit area independent of the 3D transform.
+function ThurnWorkPhoto({ url, imageStyle, alt, duplicate, onOpen }: {
+  url: string; imageStyle: React.CSSProperties; alt: string; duplicate: boolean; onOpen: () => void
+}) {
+  const [loadedUrl, setLoadedUrl] = React.useState<string | null>(null)
+  const ready = loadedUrl === url
+  return <div className="bl-thurn-media" data-fold-ready={ready || undefined}>
+    {ready && <ThurnPublicationFaces url={url} imageStyle={imageStyle} />}
+    <button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={onOpen}>
+      <img src={url} alt={alt} loading="lazy" style={imageStyle} onLoad={() => setLoadedUrl(url)} />
+    </button>
+  </div>
 }
 
 function MinimalsCover({ src }: { src: string }) {
@@ -1138,11 +1167,13 @@ export default function BusinessLanding({ preview }: {
           const duplicate = group !== 1
           const objectPosition = `${post?.encuadre_x ?? 50}% ${post?.encuadre_y ?? 50}%`
           const imageStyle = { objectPosition, transform: `scale(${post?.zoom ?? 1})`, transformOrigin: objectPosition }
+          const alt = duplicate ? "" : description || "Trabajo realizado por el negocio"
+          const onOpen = () => setSelectedPublication({ slug, item: { url, post, description } })
           return <article className={folded ? "bl-work bl-work-folded" : "bl-work"} key={`${url}-${index}`} aria-hidden={duplicate || undefined}>
-            {folded && <ThurnPublicationFaces url={url} behind={works[(index + 1) % works.length].url} imageStyle={imageStyle} />}
-            <button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={() => setSelectedPublication({ slug, item: { url, post, description } })}>
-              <img src={url} alt={duplicate ? "" : description || "Trabajo realizado por el negocio"} loading="lazy" style={imageStyle} />
-            </button>
+            {folded ? <ThurnWorkPhoto url={url} imageStyle={imageStyle} alt={alt} duplicate={duplicate} onOpen={onOpen} /> :
+              <button type="button" className="bl-work-photo" tabIndex={duplicate ? -1 : undefined} aria-label="Abrir publicación" onClick={onOpen}>
+                <img src={url} alt={alt} loading="lazy" style={imageStyle} />
+              </button>}
             <div className="bl-work-copy">{linked && <span>{linked.nombre}</span>}{description && <p>{description}</p>}<Link tabIndex={duplicate ? -1 : undefined} to={`/agenda/${enc}${linked ? `?servicio_id=${encodeURIComponent(linked.id)}` : ""}`}>Reservar {linked ? "este servicio" : "turno"} <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link></div>
           </article>
         })}</LoopingWorkList></section>}
