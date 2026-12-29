@@ -161,8 +161,24 @@
 .bl-signup>span{font-weight:800;text-transform:uppercase;letter-spacing:.08em}
 .bl-signup p{margin:0}
 .bl-signup>a{display:inline-flex;align-items:center;gap:3px;color:var(--bl-ink);font-weight:800}
-.bl-footer{display:flex;align-items:center;justify-content:center;gap:8px;min-height:70px;margin-top:auto;background:var(--bl-ink);color:#fff;font-size:13px}
-.bl-footer img{display:block;width:190px;max-width:70%;height:auto;filter:brightness(0) invert(1)}
+.bl-footer{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:70px;margin-top:auto;padding:25px 16px;background:var(--store-accent,var(--bl-ink));color:var(--store-on-accent,#fff);font:500 13px/1.2 "Turnits Store Inter",Inter,sans-serif;text-align:center}
+.bl-footer-links{display:flex;flex-wrap:wrap;justify-content:center;gap:15px}
+.bl-page .bl-footer-links a{color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+/* Use the alpha of the real Turnits logo as a mask so the brand follows
+   the actual computed footer text color, including custom themes. */
+.bl-footer-credit{display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;flex-wrap:wrap;color:inherit}
+.bl-footer-logo{display:inline-block;width:108px;max-width:70vw;color:inherit;flex:none}
+.bl-footer-logo img{display:block;width:100%;height:auto;filter:brightness(0) invert(1)}
+@supports ((mask-image:url("/assets/turnits-logo-completo.png")) or (-webkit-mask-image:url("/assets/turnits-logo-completo.png"))){
+  .bl-footer-logo{
+    aspect-ratio:600/114;
+    background-color:currentColor;
+    -webkit-mask:url("/assets/turnits-logo-completo.png") 47.7% 48.3%/114% auto no-repeat;
+    mask:url("/assets/turnits-logo-completo.png") 47.7% 48.3%/114% auto no-repeat;
+    forced-color-adjust:none;
+  }
+  .bl-footer-logo img{display:none}
+}
 
 @media(max-width:900px){
   .bl-availability .bl-list{grid-template-columns:repeat(2,minmax(0,1fr))}

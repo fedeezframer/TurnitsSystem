@@ -1226,10 +1226,15 @@ export default function BusinessLanding({ preview }: {
         {whatsappLink && <section className="bl-section bl-contact"><div><h2>¿Te quedó alguna duda?</h2><p>Escribinos y te ayudamos a elegir.</p></div><a href={whatsappLink} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp <img src={whatsappLogo} alt="" /></a></section>}
         <section className="bl-signup"><span>Para negocios</span><p>Hacé crecer tu agenda con Turnits.</p><Link to="/registro/negocio">Crear mi agenda</Link></section>
 
-        <footer className="bl-footer">{hasStorefront ? <>
-          <strong>Hecho en Turnits</strong>
-          <div><Link to="/privacidad">Privacidad</Link><Link to="/terminos">Términos y condiciones</Link></div>
-        </> : <img src="/assets/turnits-logo-completo.png" alt="Turnits" />}</footer>
+        <footer className="bl-footer">
+          <span className="bl-footer-credit">
+            <span>Hecho en</span>
+            <span className="bl-footer-logo" role="img" aria-label="Turnits">
+              <img src="/assets/turnits-logo-completo.png" alt="" aria-hidden="true" />
+            </span>
+          </span>
+          <div className="bl-footer-links"><Link to="/privacidad">Privacidad</Link><Link to="/terminos">Términos y condiciones</Link></div>
+        </footer>
         </StoreBody>
       </div>
       {selectedPublication?.slug === slug && !publicationsBlocked && <PublicationDialog
