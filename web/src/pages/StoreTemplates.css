@@ -334,36 +334,9 @@
 }
 
 .bl-thurn-fold { display: none; }
-@property --thurn-fold-progress {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-@keyframes thurn-publication-fold {
-  from { --thurn-fold-progress: 1; }
-  to { --thurn-fold-progress: -1; }
-}
 
-@supports (animation-timeline: view(inline)) {
-  @media (prefers-reduced-motion: no-preference) {
-    .bl-work-list:has(.bl-work-folded) { padding-block-start: 16px; padding-block-end: 4px; }
-    /* Fade the moving cards through the viewport edges as a single
-       surface, rather than fading individual 3D strips. The flat central
-       cards remain fully opaque; keyboard focus always removes the mask. */
-    .bl-work-list:has(.bl-work-folded):not(:focus-within) {
-      --thurn-edge-fade: clamp(18px, 6%, 68px);
-      --thurn-edge-mask: linear-gradient(to right,
-        transparent 0,
-        #00000025 calc(var(--thurn-edge-fade) * .24),
-        #000000b8 calc(var(--thurn-edge-fade) * .64),
-        #000 var(--thurn-edge-fade),
-        #000 calc(100% - var(--thurn-edge-fade)),
-        #000000b8 calc(100% - var(--thurn-edge-fade) * .64),
-        #00000025 calc(100% - var(--thurn-edge-fade) * .24),
-        transparent 100%);
-      -webkit-mask-image: var(--thurn-edge-mask);
-      mask-image: var(--thurn-edge-mask);
-    }
+@media (prefers-reduced-motion: no-preference) {
+    .bl-work-list:has(.bl-work-folded) { position: relative; padding-block-start: 16px; padding-block-end: 4px; }
     .bl-store .bl-work.bl-work-folded {
       /* A flat central zone turns into a smooth curl only near the
          rail edges. The threshold follows the actual card spacing. */
@@ -382,7 +355,6 @@
       --thurn-fold-opacity: min(1, calc(2500 * var(--thurn-arc-activation)));
       --thurn-face-angle: 63deg;
       --thurn-hinge-angle: 10.5deg;
-      --thurn-arc-offset: 30px;
       --thurn-arc-recede: 100px;
       position: relative;
       isolation: isolate;
@@ -391,9 +363,14 @@
       overflow: visible;
     }
     .bl-work-folded:not(:focus-within) {
-      animation: thurn-publication-fold linear both;
-      animation-timeline: view(inline);
-      animation-range: cover 0% cover 100%;
+    }
+    .bl-work-folded:not(:focus-within) {
+      translate: var(--thurn-edge-offset, 0px) 0;
+      opacity: var(--thurn-edge-opacity, 1);
+    }
+    .bl-work-folded[data-outside-turn]:not(:focus-within) {
+      opacity: 0;
+      pointer-events: none;
     }
     .bl-thurn-media {
       position: relative;
@@ -415,8 +392,7 @@
       inset: 0;
       pointer-events: none;
       transform-style: preserve-3d;
-      transform: translateX(calc(-1 * var(--thurn-arc-offset) * var(--thurn-arc-spin)))
-        translateZ(calc(-1 * var(--thurn-arc-recede) * var(--thurn-arc-depth)))
+      transform: translateZ(calc(-1 * var(--thurn-arc-recede) * var(--thurn-arc-depth)))
         rotateY(calc(var(--thurn-face-angle) * var(--thurn-arc-spin)))
         scale(calc(1 - .06 * var(--thurn-arc-depth)));
       opacity: var(--thurn-fold-opacity);
@@ -482,11 +458,9 @@
       .bl-store .bl-work.bl-work-folded {
         --thurn-face-angle: 35deg;
         --thurn-hinge-angle: 8deg;
-        --thurn-arc-offset: 20px;
         --thurn-arc-recede: 48px;
       }
     }
-  }
 }
 
 .bl-offer-img { position: relative; }

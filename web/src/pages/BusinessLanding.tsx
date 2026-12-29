@@ -295,6 +295,57 @@ function LoopingWorkList({ children, count, thurn }: { children: (group: number,
     observer.observe(group)
     return () => observer.disconnect()
   }, [count, active])
+  React.useLayoutEffect(() => {
+    const rail = ref.current?.querySelector<HTMLElement>(".bl-work-list")
+    if (!folded || !rail) return
+    let width = 0
+    let pending = 0
+    let cards: { node: HTMLElement; center: number; width: number }[] = []
+    const paint = () => {
+      pending = 0
+      const scroll = rail.scrollLeft
+      const center = width / 2
+      for (const card of cards) {
+        const inset = Math.min(card.width / 2, width * .21)
+        const position = card.center - scroll
+        const anchor = Math.max(inset, Math.min(position, width - inset))
+        const distance = anchor - position
+        const aperture = card.width * .52
+        if (Math.abs(distance) >= aperture) {
+          card.node.dataset.outsideTurn = ""
+          continue
+        }
+        delete card.node.dataset.outsideTurn
+        const side = (anchor - center) / (center - inset || 1)
+        const bend = Math.sign(side) * Math.pow(Math.abs(side), 2)
+        card.node.style.setProperty("--thurn-fold-progress", String(bend))
+        card.node.style.setProperty("--thurn-edge-offset", `${distance}px`)
+        card.node.style.setProperty("--thurn-edge-opacity", String(1 - Math.abs(distance) / aperture))
+      }
+    }
+    const schedule = () => { if (!pending) pending = requestAnimationFrame(paint) }
+    const measure = () => {
+      width = rail.clientWidth
+      cards = [...rail.querySelectorAll<HTMLElement>(".bl-work-folded")].map(node => ({
+        node, center: node.offsetLeft + node.offsetWidth / 2, width: node.offsetWidth,
+      }))
+      schedule()
+    }
+    const size = new ResizeObserver(measure)
+    size.observe(rail)
+    const track = rail.querySelector(".bl-work-track")
+    if (track) size.observe(track)
+    const content = new MutationObserver(measure)
+    content.observe(rail, { childList: true, subtree: true })
+    rail.addEventListener("scroll", schedule, { passive: true })
+    measure()
+    return () => {
+      size.disconnect()
+      content.disconnect()
+      rail.removeEventListener("scroll", schedule)
+      cancelAnimationFrame(pending)
+    }
+  }, [folded])
   return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active} dragWithMouse centerStart={folded} driftSpeed={folded ? .026 : undefined}>
     <div className={`bl-work-track${active ? "" : " is-static"}`}>
       {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group} data-work-source={group === 1 || undefined}>{children(group, folded)}</div>)}
