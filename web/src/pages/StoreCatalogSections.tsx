@@ -58,6 +58,7 @@ export function TemplateCatalogGrid({ items, slug, kind, full = false, getImage,
       const title = getTitle?.(item) || item.nombre
       const image = getImage?.(item) || item.imagen_url
       const product = kind === "productos"
+      const description = full ? item.descripcion?.replace(/^\[img:[\s\S]*?\]/, "").trim() : undefined
       const soldOut = product && item.stock === 0
       const href = product ? productCheckoutPath(slug, item.id) : `/agenda/${encodeURIComponent(slug)}?servicio_id=${encodeURIComponent(item.id)}`
       const allowed = !soldOut && (!product || canPurchase)
@@ -67,7 +68,7 @@ export function TemplateCatalogGrid({ items, slug, kind, full = false, getImage,
         {allowed ? <Link className="sc-item-link" to={href} aria-label={`${product ? "Comprar" : "Reservar"} ${title}, ${getPrice?.(item) || catalogMoney(item.precio)}`}>
           {photo}<div className="sc-card-copy">{detail}</div>
         </Link> : <div className="sc-item-link" aria-disabled="true">{photo}<div className="sc-card-copy">{detail}</div></div>}
-        {full && (item.duracion || item.descripcion) && <p className="sc-card-detail">{item.duracion ? `${item.duracion} min` : ""}{item.duracion && item.descripcion ? " · " : ""}{item.descripcion?.replace(/^\[img:[\s\S]*?\]/, "").trim()}</p>}
+        {full && (!!item.duracion || description) && <p className="sc-card-detail">{item.duracion ? `${item.duracion} min` : ""}{item.duracion && description ? " · " : ""}{description}</p>}
       </article>
     })}
   </div>
