@@ -15,8 +15,8 @@ type Listing = { scope: string; name: string; theme: ReturnType<typeof bookingTh
 type Sort = "catalog" | "price-asc" | "price-desc" | "name"
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es")
 const cleanDescription = (value?: string | null) => (value || "").replace(/^\[img:[\s\S]*?\]/, "").trim()
-const Icon = ({ name }: {name:"back"|"search"|"chevron"|"filters"|"close"}) => <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-  {name==="back"?<path d="M20 12H4m7-7-7 7 7 7"/>:name==="search"?<><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4.5 4.5"/></>:name==="chevron"?<path d="m6 9 6 6 6-6"/>:name==="close"?<path d="m6 6 12 12M18 6 6 18"/>:<><path d="M3 7h7m4 0h7M3 17h11m4 0h3"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></>}
+const Icon = ({ name }: {name:"search"|"chevron"|"filters"|"close"}) => <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+  {name==="search"?<><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4.5 4.5"/></>:name==="chevron"?<path d="m6 9 6 6 6-6"/>:name==="close"?<path d="m6 6 12 12M18 6 6 18"/>:<><path d="M3 7h7m4 0h7M3 17h11m4 0h3"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></>}
 </svg>
 const countLabel = (count:number,kind:CatalogKind) => count + " " + (count===1 ? kind==="servicios"?"servicio":"producto" : kind)
 
@@ -132,8 +132,7 @@ export default function StoreCatalogPage({ kind }: { kind: CatalogKind }) {
   return <main className={classes} style={storeVariables(theme.variante_tienda,theme) as React.CSSProperties}>
     <header className="scp-header">
       <div className="scp-header-inner">
-        <Link className="scp-back" to={path + (product ? "#bl-products" : "#bl-services")} aria-label="Volver al negocio"><Icon name="back"/><span>Volver</span></Link>
-        <Link className="scp-brand" to={path} aria-label={name}><PublicHeaderLogo src={theme.contenido_tienda.logo_encabezado} name={name} fallback={<strong>{name}</strong>}/></Link>
+        <Link className="scp-brand" to={path} aria-label={"Volver a " + name}><PublicHeaderLogo src={theme.contenido_tienda.logo_encabezado} name={name} fallback={<strong>{name}</strong>}/></Link>
         <nav className="scp-navigation" aria-label="Catálogos">
           {(!product||hasOtherCatalog) && <Link aria-current={!product?"page":undefined} to={catalogPath(slug,"servicios")}>Servicios</Link>}
           {(product||hasOtherCatalog) && <Link aria-current={product?"page":undefined} to={catalogPath(slug,"productos")}>Productos</Link>}

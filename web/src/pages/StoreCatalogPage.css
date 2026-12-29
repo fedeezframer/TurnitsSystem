@@ -2,8 +2,7 @@
 .sc-catalog-page { --scp-ui:"Turnits Store Inter",Inter,system-ui,sans-serif; display:flex; flex-direction:column; min-height:100dvh; }
 .sc-catalog-page svg { flex:none; width:20px; height:20px; }
 .scp-header { position:sticky; z-index:20; top:0; background:var(--store-bg); border-bottom:1px solid var(--store-border); }
-.scp-header-inner { max-width:1440px; margin:auto; display:grid; grid-template-columns:auto minmax(100px,1fr) auto minmax(160px,250px); align-items:center; gap:clamp(14px,2.4vw,36px); padding:14px clamp(20px,3.5vw,54px); font-family:var(--scp-ui); }
-.scp-back { display:inline-flex; align-items:center; gap:6px; font-size:13px; min-height:40px; white-space:nowrap; }
+.scp-header-inner { max-width:1440px; margin:auto; display:grid; grid-template-columns:minmax(100px,1fr) auto minmax(160px,250px); align-items:center; gap:clamp(14px,2.4vw,36px); padding:14px clamp(20px,3.5vw,54px); font-family:var(--scp-ui); }
 .scp-brand { display:flex; justify-content:flex-start; min-width:0; align-items:center; }
 .scp-brand strong { font:600 clamp(18px,2.2vw,28px)/1.12 var(--store-heading-font,Georgia,serif); overflow-wrap:anywhere; }
 .scp-brand .turnits-public-header-logo { max-width:140px; max-height:36px; object-fit:contain; }
@@ -103,19 +102,17 @@
   .sc-catalog-page .sc-grid-full { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 @media(max-width:990px) {
-  .scp-header-inner { grid-template-columns:auto minmax(0,1fr) minmax(130px,220px); gap:10px 16px; }
+  .scp-header-inner { grid-template-columns:minmax(0,1fr) minmax(130px,220px); gap:10px 16px; }
   .scp-navigation { grid-column:1/-1; grid-row:2; }
-  .scp-search { grid-column:3; grid-row:1; }
+  .scp-search { grid-column:2; grid-row:1; }
   .scp-layout,.scp-layout[data-desktop-filters="false"] { grid-template-columns:190px minmax(0,1fr); gap:20px; }
   .scp-layout[data-desktop-filters="false"] { grid-template-columns:minmax(0,1fr); }
   .sc-catalog-page .sc-grid-full { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .scp-layout[data-desktop-filters="false"] .sc-grid-full { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
 @media(max-width:680px) {
-  .scp-header-inner { grid-template-columns:42px minmax(0,1fr) 42px; padding:8px 16px 11px; gap:7px 8px; }
-  .scp-back { grid-column:1; grid-row:1; justify-content:center; }
-  .scp-back span { display:none; }
-  .scp-brand { grid-column:2; grid-row:1; justify-content:center; text-align:center; }
+  .scp-header-inner { grid-template-columns:minmax(0,1fr); padding:8px 16px 11px; gap:7px 8px; }
+  .scp-brand { grid-column:1/-1; grid-row:1; min-height:40px; justify-content:center; text-align:center; }
   .scp-search { grid-column:1/-1; grid-row:2; border-radius:8px; }
   .scp-navigation { grid-column:1/-1; grid-row:3; gap:19px; }
   .scp-navigation>a,.scp-categories-menu>summary { min-height:32px; font-size:13px; }
