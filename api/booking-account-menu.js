@@ -78,10 +78,12 @@ export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, l
     const reservas = visible.map(row => {
       const service = services.find(item => item.id === row.servicio_id && item.slug === row.slug);
       const upcoming = time(row) >= Date.now() && ["confirmado", "pendiente"].includes(row.estado);
+      const actual = upcoming && row.estado === "confirmado";
+      const pendienteConfirmacion = upcoming && row.estado === "pendiente";
       return {
         id: row.id, servicio: row.servicio_nombre || "Reserva", negocio: businesses.find(item => item.slug === row.slug)?.business_name || row.slug,
         imagen: service?.descripcion?.match(/^\[img:(.*?)\]/s)?.[1]?.trim() || null,
-        fecha: row.fecha, hora: row.hora, estado: row.estado, actual: upcoming,
+        fecha: row.fecha, hora: row.hora, estado: row.estado, actual, pendiente_confirmacion: pendienteConfirmacion,
         reprogramar: upcoming && row.gestion_token && !row.browse_tipo ? rescheduleUrl(row.id, row.gestion_token, row.slug) : null,
       };
     });
