@@ -1,9 +1,9 @@
 export type CardShape = "original" | "rectas" | "suaves" | "redondeadas";
 export type IconShape = "original" | "cuadrado" | "redondeado" | "circular";
-export type StoreTemplate = "original" | "catalogo" | "editorial" | "vitrina";
+export type StoreTemplate = "original" | "catalogo" | "editorial" | "vitrina" | "minimals";
 export type StoreVariant = "equilibrada" | "compacta" | "inmersiva";
 export type StoreFont = "editorial" | "moderna" | "suave" | "clasica" | "expresiva";
-export const STORE_TEMPLATES: { value: Exclude<StoreTemplate, "original">; label: string; description: string }[];
+export const STORE_TEMPLATES: { value: "catalogo" | "minimals"; label: string; description: string }[];
 export const STORE_VARIANTS: { value: StoreVariant; label: string; description: string }[];
 export const STORE_FONTS: { value: StoreFont; label: string; sample: string }[];
 

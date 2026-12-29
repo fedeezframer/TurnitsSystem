@@ -193,6 +193,10 @@ function ThemeEditor({
               <StorePreview template={t.value} variant={tema.variante_tienda || "equilibrada"} theme={tema} />
               <strong>{t.label}</strong><small>{t.description}</small>
             </button>)}
+            <div className="te-store-option te-store-coming">
+              <span className="te-store-preview" aria-hidden="true" />
+              <strong>Próximamente</strong><small>Una nueva plantilla.</small>
+            </div>
           </div>
           <h3 className="te-store-variant-title">Variantes de distribución</h3>
           <p>Elegí cómo se organiza la información de la plantilla.</p>

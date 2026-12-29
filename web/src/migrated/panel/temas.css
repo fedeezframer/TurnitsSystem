@@ -216,6 +216,13 @@
 .te-store-hero b, .te-store-heading, .te-store-lines b { display: block; border-radius: 3px; background: var(--store-ink); }
 .te-store-hero b:first-child { width: 48px; height: 6px; }
 .te-store-hero b:last-child { width: 32px; height: 3px; opacity: .4; }
+.te-store-minimals .te-store-hero { flex-direction: column-reverse; gap: 5px; }
+.te-store-minimals .te-store-hero > span { align-items: center; }
+.te-store-minimals .te-store-hero > i { width: 100%; height: 23px; border-radius: 2px; opacity: .55; }
+.te-store-minimals .te-store-heading { align-self: center; }
+.te-store-minimals .te-store-item { padding: 2px; border: 0; }
+.te-store-coming { cursor: default; }
+.te-store-coming .te-store-preview { border-style: dashed; background: #f8fafc; }
 .te-store-heading { width: 48px; height: 4px; flex: none; }
 .te-store-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; min-height: 0; flex: 1; }
 .te-store-item { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--store-border); border-radius: 5px; background: var(--store-surface); min-width: 0; overflow: hidden; }

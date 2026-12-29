@@ -11,10 +11,10 @@ export const ICON_SHAPES = [
   { value: "circular", label: "Circular", radius: "50%" },
 ];
 export const STORE_TEMPLATES = [
-  { value: "catalogo", label: "Catálogo", description: "Tarjetas en grilla para explorar servicios y ofertas." },
-  { value: "editorial", label: "Editorial", description: "Una lista amplia con imágenes y precios destacados." },
-  { value: "vitrina", label: "Vitrina", description: "El primer servicio ocupa un espacio protagonista." },
+  { value: "catalogo", label: "Thurn", description: "Portada a pantalla completa y servicios en carrusel." },
+  { value: "minimals", label: "Minimals", description: "Portada clara, ofertas en dos columnas y fotos que se revelan al bajar." },
 ];
+const STORE_TEMPLATE_VALUES = ["original", "editorial", "vitrina", ...STORE_TEMPLATES.map(t => t.value)];
 export const STORE_VARIANTS = [
   { value: "equilibrada", label: "Equilibrada", description: "Portada y secciones con espacio para explorar." },
   { value: "compacta", label: "Compacta", description: "Servicios y promociones juntos, con menos espacio vertical." },
@@ -94,7 +94,7 @@ export function storeTheme(raw) {
   const legacy = { clara: "equilibrada", calida: "compacta", oscura: "inmersiva" };
   const variant = legacy[raw?.variante_tienda] || raw?.variante_tienda;
   return {
-    plantilla_tienda: STORE_TEMPLATES.find(t => t.value === raw?.plantilla_tienda)?.value ?? "original",
+    plantilla_tienda: STORE_TEMPLATE_VALUES.includes(raw?.plantilla_tienda) ? raw.plantilla_tienda : "original",
     variante_tienda: STORE_VARIANTS.find(v => v.value === variant)?.value ?? "equilibrada",
     contenido_tienda: storeContent(raw?.contenido_tienda),
     fuente_tienda: STORE_FONTS.find(f => f.value === raw?.fuente_tienda)?.value ?? DEFAULT_APPEARANCE.fuente_tienda,
@@ -160,7 +160,7 @@ export function appearanceChanges(raw) {
     data[key] = raw[key];
   }
   for (const [key, values] of [
-    ["plantilla_tienda", ["original", ...STORE_TEMPLATES.map(t => t.value)]],
+    ["plantilla_tienda", STORE_TEMPLATE_VALUES],
     ["variante_tienda", [...STORE_VARIANTS.map(v => v.value), "clara", "calida", "oscura"]],
     ["fuente_tienda", STORE_FONTS.map(f => f.value)],
   ]) {
