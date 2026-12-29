@@ -563,6 +563,36 @@ function offerLink(slug: string, offer: Offer) {
   return `/agenda/${encodeURIComponent(slug)}?${params}`
 }
 
+// Keep the cover pinned only when it fits the current scroll viewport.
+// In the scaled Studio preview the viewport lives outside the storefront.
+function ThurnContent({ children }: React.PropsWithChildren) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const content = ref.current
+    const hero = content?.parentElement?.querySelector<HTMLElement>(":scope > .bl-hero")
+    const viewport = content?.closest<HTMLElement>(".studio-viewport")
+    if (!hero) return
+    const measure = () => {
+      const scale = hero.getBoundingClientRect().width / hero.offsetWidth || 1
+      const viewportHeight = (viewport?.clientHeight ?? document.documentElement.clientHeight) / scale
+      // On a short screen or with long copy, let the bottom of the hero
+      // enter view before pinning it so no controls become unreachable.
+      hero.style.setProperty("--thurn-hero-top", `${Math.min(0, viewportHeight - hero.offsetHeight)}px`)
+    }
+    measure()
+    const resize = new ResizeObserver(measure)
+    resize.observe(hero)
+    if (viewport) resize.observe(viewport)
+    window.addEventListener("resize", measure)
+    return () => {
+      resize.disconnect()
+      window.removeEventListener("resize", measure)
+      hero.style.removeProperty("--thurn-hero-top")
+    }
+  }, [])
+  return <div ref={ref} className="bl-thurn-content">{children}</div>
+}
+
 export default function BusinessLanding({ preview }: {
   preview?: { slug: string; theme: NonNullable<Parameters<typeof bookingTheme>[0]>; onFieldSelect: (field: string) => void }
 } = {}) {
@@ -802,6 +832,7 @@ export default function BusinessLanding({ preview }: {
   const color = appearance.acento
   const storeTemplate = appearance.plantilla_tienda
   const isMinimals = storeTemplate === "minimals"
+  const StoreBody = storeTemplate === "catalogo" ? ThurnContent : React.Fragment
   const hasStorefront = storeTemplate === "catalogo" || isMinimals
   const categories = new Map<string, { category: PublicServiceCategory; services: Service[] }>()
   for (const service of services) {
@@ -1079,6 +1110,7 @@ export default function BusinessLanding({ preview }: {
           Reservar lo mismo
         </Link>}
 
+        <StoreBody>
         {liveOffers.length > 0 && <section data-studio-field="ofertas_titulo" id="bl-offers" className="bl-section bl-last-minute"><div className="bl-section-heading"><div><span className="bl-kicker">Solo por tiempo limitado</span><h2 style={{ color: storeCopyColor(appearance, "ofertas_titulo") }}>{content.ofertas_titulo || "Oferta de último momento"}</h2><p>{isMinimals ? "Los lugares son individuales y por tiempo limitado" : "Un horario libre, un mejor precio. Reservalo antes de que termine."}</p></div></div>
           <div className="bl-offer-slider" onMouseEnter={() => setOfferPaused(true)} onMouseLeave={() => setOfferPaused(false)} onFocusCapture={() => setOfferPaused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOfferPaused(false) }}>
             <AnimatePresence mode="wait" initial={false}>
@@ -1198,6 +1230,7 @@ export default function BusinessLanding({ preview }: {
           <strong>Hecho en Turnits</strong>
           <div><Link to="/privacidad">Privacidad</Link><Link to="/terminos">Términos y condiciones</Link></div>
         </> : <img src="/assets/turnits-logo-completo.png" alt="Turnits" />}</footer>
+        </StoreBody>
       </div>
       {selectedPublication?.slug === slug && !publicationsBlocked && <PublicationDialog
         key={selectedPublication.item.url}

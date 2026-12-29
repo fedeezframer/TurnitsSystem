@@ -89,22 +89,51 @@
 .bl-store-catalogo .bl-hero :is(h1,.bl-tagline,.bl-store-hero-actions) { animation: bl-store-enter .7s both; }
 .bl-store-catalogo .bl-hero .bl-tagline { animation-delay: .12s; }
 .bl-store-catalogo .bl-store-hero-actions { animation-delay: .24s!important; }
-.bl-store-catalogo .bl-wrap > * { order: 12; }
-.bl-store-catalogo .bl-wrap > header { order: 0; }
-.bl-store-catalogo .bl-wrap > .bl-hero { order: 1; }
-.bl-store-catalogo .bl-wrap > .bl-repeat-booking { order: 3; }
-.bl-store-catalogo .bl-wrap > .bl-last-minute { order: 4; }
-.bl-store-catalogo .bl-wrap > .bl-promotions { order: 5; }
-.bl-store-catalogo .bl-wrap > #bl-services { order: 6; }
-.bl-store-catalogo .bl-wrap > .bl-service-types { order: 7; }
-.bl-store-catalogo .bl-wrap > .bl-availability { order: 8; }
-.bl-store-catalogo .bl-wrap > .bl-works { order: 9; }
-.bl-store-catalogo .bl-wrap > .bl-memberships { order: 10; }
-.bl-store-catalogo .bl-wrap > .bl-reviews-section { order: 11; }
-.bl-store-catalogo .bl-wrap > .bl-final-cta { order: 13; }
-.bl-store-catalogo .bl-wrap > .bl-contact { order: 14; }
-.bl-store-catalogo .bl-wrap > .bl-signup { order: 15; }
-.bl-store-catalogo .bl-wrap > footer { order: 16; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > * { order: 12; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > header { order: 0; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-hero { order: 1; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-repeat-booking { order: 3; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-last-minute { order: 4; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-promotions { order: 5; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > #bl-services { order: 6; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-service-types { order: 7; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-availability { order: 8; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-works { order: 9; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-memberships { order: 10; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-reviews-section { order: 11; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-final-cta { order: 13; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-contact { order: 14; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-signup { order: 15; }
+.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > footer { order: 16; }
+/* Thurn only: a continuous, opaque surface scrolls over the pinned hero.
+   All sections keep their existing flex order, spacing and theme colors. */
+.bl-store-catalogo:not(.bl-store-minimals) .bl-wrap > .bl-thurn-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+  order: 2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-hero {
+    position: sticky;
+    top: var(--thurn-hero-top, 0px);
+    flex-shrink: 0;
+    z-index: 0;
+  }
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-hero:has(:focus-visible) {
+    position: relative;
+    top: auto;
+  }
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-wrap > .bl-thurn-content {
+    position: relative;
+    z-index: 1;
+    margin-top: calc(-1 * clamp(12px, 2cqi, 24px));
+    border-radius: clamp(18px, 3cqi, 34px) clamp(18px, 3cqi, 34px) 0 0;
+    background: var(--store-bg);
+  }
+}
+
 .bl-store-catalogo .bl-section { margin-top: clamp(35px,5vw,72px); }
 .bl-store-catalogo .bl-section-heading { justify-content: center; text-align: center; margin-bottom: 20px; }
 .bl-store-catalogo .bl-section-heading h2 { font-size: clamp(26px,4vw,44px); font-weight: 600; }
@@ -138,13 +167,13 @@
 .bl-store-catalogo.bl-layout-compacta .bl-hero { min-height: clamp(300px,43vh,490px); }
 .bl-store-catalogo.bl-layout-compacta .bl-section { margin-top: 26px; }
 .bl-store-catalogo.bl-layout-compacta .bl-section-heading { justify-content: flex-start; text-align: left; margin-bottom: 12px; }
-.bl-store-catalogo.bl-layout-compacta .bl-wrap > #bl-services { order: 5; }
-.bl-store-catalogo.bl-layout-compacta .bl-wrap > .bl-promotions { order: 6; }
+.bl-store-catalogo.bl-layout-compacta :is(.bl-wrap, .bl-thurn-content) > #bl-services { order: 5; }
+.bl-store-catalogo.bl-layout-compacta :is(.bl-wrap, .bl-thurn-content) > .bl-promotions { order: 6; }
 .bl-store-catalogo.bl-layout-inmersiva .bl-hero { min-height: clamp(480px,82vh,900px); }
 .bl-store-catalogo.bl-layout-inmersiva .bl-section { width: min(calc(100% - 32px),1300px); }
-.bl-store-catalogo.bl-layout-inmersiva .bl-wrap > .bl-availability { order: 5; }
-.bl-store-catalogo.bl-layout-inmersiva .bl-wrap > #bl-services { order: 6; }
-.bl-store-catalogo.bl-layout-inmersiva .bl-wrap > .bl-promotions { order: 8; }
+.bl-store-catalogo.bl-layout-inmersiva :is(.bl-wrap, .bl-thurn-content) > .bl-availability { order: 5; }
+.bl-store-catalogo.bl-layout-inmersiva :is(.bl-wrap, .bl-thurn-content) > #bl-services { order: 6; }
+.bl-store-catalogo.bl-layout-inmersiva :is(.bl-wrap, .bl-thurn-content) > .bl-promotions { order: 8; }
 .bl-store-editorial.bl-layout-compacta .bl-service-list { gap: 5px; }
 .bl-store-editorial.bl-layout-inmersiva .bl-service > :is(img,.bl-service-placeholder) { width: 30%; height: 160px; }
 .bl-store-vitrina.bl-layout-compacta .bl-service-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -181,7 +210,7 @@
 
 .bl-page { container: storefront / inline-size; }
 @container storefront (max-width: 760px) {
-  .bl-wrap > :is(.bl-section, .bl-nav, .bl-final-cta, .bl-signup) {
+  :is(.bl-wrap, .bl-thurn-content) > :is(.bl-section, .bl-nav, .bl-final-cta, .bl-signup) {
     min-width: 0;
     margin-inline: auto;
   }
@@ -259,6 +288,10 @@
       animation-range: exit 0% exit 100%;
     }
     .bl-store-catalogo .bl-store-hero-image img { animation: none; }
+    .bl-store-catalogo:not(.bl-store-minimals) .bl-store-hero-image {
+      animation: none;
+      transform: scale(1.02);
+    }
     .bl-store .bl-section-heading {
       animation: bl-heading-scroll linear both;
       animation-timeline: view(block);
