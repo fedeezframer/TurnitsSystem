@@ -155,6 +155,7 @@
 .bl-store-minimals .bl-type-card:has(img) span {
   inset: 0 20% auto 0;
   padding: 5px 8px;
+  border-radius: 0;
   color: var(--store-ink);
   background: var(--store-bg);
   text-align: center;
