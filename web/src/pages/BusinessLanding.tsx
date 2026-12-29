@@ -290,9 +290,10 @@ function StoreServiceRail({ children }: { children: React.ReactNode }) {
     if (!step) return
     const position = (node.scrollLeft - start) / step
     Array.from(node.children).forEach((element, index) => {
-      const distance = edge ? Math.min(Math.abs(index - position), 2) : 0
+      const side = edge ? Math.max(-2, Math.min(index - position, 2)) : 0
       const slide = element as HTMLElement
-      slide.style.setProperty("--service-depth", String(distance))
+      slide.style.setProperty("--service-depth", String(Math.abs(side)))
+      slide.style.setProperty("--service-side", String(side))
     })
   }, [edge, getMetrics])
 
