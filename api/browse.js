@@ -1074,13 +1074,14 @@ export function createBrowse({
           .eq("slug", slug),
         supabase
           .from("usuarios")
-          .select("agenda_sin_pagos,mp_access_token")
+          .select("plan,agenda_sin_pagos,mp_access_token")
           .eq("slug", slug)
           .maybeSingle(),
       ]);
       const paymentSettings = result(paymentConfig);
       res.json({
         success: true,
+        offersAllowed: offersAllowed(paymentSettings?.plan),
         offers: result(o) || [],
         recompensas: result(r) || [],
         servicios: result(s) || [],
