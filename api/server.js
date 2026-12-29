@@ -22,7 +22,7 @@ import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
-import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, compararCobroOriginal, resumenCobroTurno } from "./booking-income.js";
+import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, compararCobroOriginal, resumenCobroTurno, ticketPromedioAtendidos } from "./booking-income.js";
 import { businessIcon } from "./business-appearance.js";
 import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js";
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
@@ -7473,7 +7473,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const ingresosBrutos = cobrado / 100;
     const atendidos = turnos.filter(t => !t.ausente && (t.estado === "completado" ||
       (t.estado === "confirmado" && cobroTurno(t).finalizado)));
-    const ticket = atendidos.length ? atendidos.reduce((total, t) => total + montoDelTurno(t), 0) / 100 / atendidos.length : null;
+    const ticket = ticketPromedioAtendidos(atendidos);
     const gastosManuales = gastos.reduce((s, g) => s + Number(g.monto || 0), 0);
     const gastosTotales = gastosManuales + comisionesTotales;
     const balance = ingresosBrutos - gastosTotales;
@@ -7969,6 +7969,7 @@ const turnosHoyDetalle = turnosData
         turnos: filas.filter(t => !["cancelado", "pendiente"].includes(t.estado)).length,
         clientes_nuevos: nuevosRango(desde, hasta),
         ingresos: resumen.ingresos,
+        ticket: ticketPromedioAtendidos(atendidos),
         serviciosMasPedidos: resumen.serviciosMasPedidos,
       };
     };

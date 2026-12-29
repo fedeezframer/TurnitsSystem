@@ -24,6 +24,14 @@ export function montoDelTurno(turno) {
   return ajuste && !ajuste.solo_estado ? Math.max(verificado, ajuste.centavos) : pagado;
 }
 
+// Importe realmente cobrado por turno atendido; los anticipos y ajustes
+// no cuentan como tickets adicionales. Sin atenciones no hay promedio.
+export function ticketPromedioAtendidos(atendidos) {
+  return atendidos.length
+    ? atendidos.reduce((total, turno) => total + montoDelTurno(turno), 0) / 100 / atendidos.length
+    : null;
+}
+
 export function saldoDelTurno(turno) {
   if (turno.ausente || !["confirmado", "completado"].includes(turno.estado)) return 0;
   return Math.max(0, centavos(turno.precio_cobrado) - montoDelTurno(turno));

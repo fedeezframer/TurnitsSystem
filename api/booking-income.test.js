@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ajusteAlCompletar, actualizarCobro, crearCobroTurno, montoDelTurno, saldoDelTurno } from "./booking-income.js";
+import { ajusteAlCompletar, actualizarCobro, crearCobroTurno, montoDelTurno, saldoDelTurno, ticketPromedioAtendidos } from "./booking-income.js";
 
 const turno = { estado: "confirmado", fecha: "2026-12-12", hora: "17:00", duracion_reservada: 30,
   precio_cobrado: 10000, monto_pagado: 3000, pago_estado: "aprobado", metodo_pago: "mercadopago" };
@@ -50,4 +50,15 @@ test("legacy durations and corrected payments use the same calculation across vi
   assert.equal(cobro(legado).bruto, 1000000);
   const posterior = crearCobroTurno([{ id: "corte", duracion: 45 }], 30, Date.parse("2026-12-12T20:45:00Z"));
   assert.equal(posterior(legado).finalizado, true);
+});
+
+test("ticket promedio averages collected amount per attended booking, not payment movements", () => {
+  const deposit = { ...turno, estado: "completado" };
+  const paid = { ...deposit, ajuste_cobro: actualizarCobro(deposit, 1000000, "total", movimiento) };
+  const zero = { ...deposit, monto_pagado: 0, pago_estado: "sin_pago" };
+  assert.equal(ticketPromedioAtendidos([deposit, paid]), 6500);
+  assert.equal(ticketPromedioAtendidos([zero]), 0);
+  assert.equal(ticketPromedioAtendidos([]), null);
+  const corrected = { ...paid, ajuste_cobro: actualizarCobro(paid, 500000, "otro", movimiento) };
+  assert.equal(ticketPromedioAtendidos([deposit, corrected]), 4000);
 });
