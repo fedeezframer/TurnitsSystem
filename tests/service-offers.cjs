@@ -15,7 +15,7 @@ const React = {
 const context = {
   exports: {}, crypto, window: {},
   require: name => name === "react" ? React : name === "./browse-config" ? {
-    useBrowseBusiness: () => ({ data: { equipo: members, servicios: [{ id: serviceId, precio: 15000, servicio_equipo: members.slice(0, 2).map((member, index) => ({ equipo_id: member.id, precio_override: index ? 12000 : null })) }] }, draft, update: fn => { draft = fn(draft); dirty++; } }),
+    useBrowseBusiness: () => ({ data: { offersAllowed: true, mercadoPagoConectado: true, equipo: members, servicios: [{ id: serviceId, precio: 15000, servicio_equipo: members.slice(0, 2).map((member, index) => ({ equipo_id: member.id, precio_override: index ? 12000 : null })) }] }, draft, update: fn => { draft = fn(draft); dirty++; } }),
   } : {},
 };
 const source = fs.readFileSync(require("node:path").join(__dirname, "../web/src/migrated/panel/service-browse-config.tsx"), "utf8");
