@@ -640,7 +640,7 @@ export default function BusinessLanding({ preview }: {
   const [repeatBooking, setRepeatBooking] = React.useState<{slug: string; turno: RepeatBooking} | null>(null)
   React.useEffect(() => {
     setRepeatBooking(null)
-    if (!slug || !bookingToken) return
+    if (isPreview || !slug || !bookingToken) return
     const controller = new AbortController()
     fetch(`${appConfig.apiUrl}/browse/mi-cuenta/repetir?slug=${encodeURIComponent(slug)}`, {
       headers: { Authorization: `Bearer ${bookingToken}` }, cache: "no-store", signal: controller.signal,
@@ -652,7 +652,7 @@ export default function BusinessLanding({ preview }: {
       }
     }).catch(() => {})
     return () => controller.abort()
-  }, [bookingToken, slug])
+  }, [bookingToken, slug, isPreview])
   const [locationsOpen, setLocationsOpen] = React.useState(false)
   const [availability, setAvailability] = React.useState<Record<string, { date: string; time: string } | null>>({})
   const [todaySlots, setTodaySlots] = React.useState<number | null>(null)
@@ -1132,7 +1132,7 @@ export default function BusinessLanding({ preview }: {
           </div>
         </PublicOverlay>}
 
-        {bookingToken && repeatLink && <Link className="bl-repeat-booking" to={repeatLink}>
+        {!isPreview && bookingToken && repeatLink && <Link className="bl-repeat-booking" to={repeatLink}>
           <i className="bl-mask-icon" style={maskedIcon(repeatBookingIcon)} aria-hidden="true" />
           Reservar lo mismo
         </Link>}
