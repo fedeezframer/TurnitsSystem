@@ -9,7 +9,7 @@ export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, l
   async function availableTickets(slug, consumerId) {
     const now = new Date().toISOString();
     const periods = read(await supabase.from("membresia_periodos")
-      .select("id,nombre,servicios,productos")
+      .select("id,membresia_id,nombre,servicios,productos,profesional_ids,vence_at")
       .eq("slug", slug).eq("consumidor_id", consumerId).eq("estado", "activo")
       .lte("empieza_at", now).gt("vence_at", now).order("vence_at"));
     if (!periods.length) return [];
@@ -36,6 +36,13 @@ export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, l
       res.status(500).json({ success: false, error: "No pudimos cargar o actualizar tu cuenta." });
     }
   };
+
+  app.get("/membresias/:slug/tickets", limiterRead, auth, wrap(async (req, res) => {
+    const slug = cleanSlug(req.params.slug);
+    if (!slug) return res.status(400).json({ success: false, error: "Negocio inválido." });
+    const planes = await availableTickets(slug, req.consumer.id);
+    res.json({ success: true, planes });
+  }));
 
   app.get("/browse/mi-cuenta/turnos", limiterRead, auth, wrap(async (req, res) => {
     const page = Number(req.query.page || 0);
