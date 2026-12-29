@@ -5,7 +5,28 @@ const read = ({ data, error }) => {
 };
 const distinct = items => [...new Set(items.filter(Boolean))];
 
-export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, limiterAuth, cleanSlug, tickets, rescheduleUrl, validPhone }) {
+export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, limiterAuth, cleanSlug, rescheduleUrl, validPhone }) {
+  async function availableTickets(slug, consumerId) {
+    const now = new Date().toISOString();
+    const periods = read(await supabase.from("membresia_periodos")
+      .select("id,nombre,servicios,productos")
+      .eq("slug", slug).eq("consumidor_id", consumerId).eq("estado", "activo")
+      .lte("empieza_at", now).gt("vence_at", now).order("vence_at"));
+    if (!periods.length) return [];
+    const plans = new Map(periods.map(period => [period.id, period]));
+    const holds = read(await supabase.from("membresia_canje")
+      .select("periodo_id,servicio_id,usa_servicio,productos").in("periodo_id", [...plans.keys()])
+      .is("devuelto_at", null).or(`turno_id.not.is.null,vence_at.gt.${now}`));
+    for (const hold of holds) {
+      const { servicios, productos } = plans.get(hold.periodo_id);
+      if (hold.usa_servicio) servicios[hold.servicio_id] = Math.max(0, (servicios[hold.servicio_id] ?? 0) - 1);
+      for (const [id, units] of Object.entries(hold.productos)) {
+        productos[id] = Math.max(0, (productos[id] ?? 0) - units);
+      }
+    }
+    return periods;
+  }
+
   const wrap = handler => async (req, res) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -23,12 +44,12 @@ export function registerBookingAccountMenu({ app, supabase, auth, limiterRead, l
     }
     const offset = page * PAGE_SIZE;
     const consumerId = req.consumer.id;
-    const slug = cleanSlug(req.query.slug || "");
+    const slug = typeof req.query.slug === "string" ? cleanSlug(req.query.slug) : "";
     const [rows, plans] = await Promise.all([
       supabase.from("turnos").select("id,slug,servicio_id,servicio_nombre,equipo_id,fecha,hora,estado,gestion_token,browse_tipo,pago_estado")
         .eq("consumidor_id", consumerId).or("browse_tipo.is.null,browse_tipo.neq.offer,pago_estado.in.(aprobado,reembolsado)")
         .order("fecha", { ascending: false }).order("hora", { ascending: false }).order("id").range(offset, offset + PAGE_SIZE).then(read),
-      slug && page === 0 ? tickets(slug, consumerId) : [],
+      slug && page === 0 ? availableTickets(slug, consumerId) : [],
     ]);
     const visible = rows.slice(0, PAGE_SIZE);
     const serviceIds = distinct(visible.map(row => row.servicio_id));

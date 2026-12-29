@@ -1083,6 +1083,11 @@ const browse=createBrowse({app,supabase,jwt,bcrypt,requireAuth,consumerAccounts,
  notifyBooking:(t,u)=>{crearNotificacion({slug:t.slug,tipo:'turno_nuevo',titulo:'Canje de T-Coins',mensaje:`${t.nombre} canjeó ${t.tc_gastados} T-Coins por ${t.servicio_nombre}.`,data:{turno_id:t.id,equipo_id:t.equipo_id,fecha:t.fecha,hora:t.hora}});enviarMailTurno({adminEmail:u.email,emailCliente:t.email,nombreCliente:t.nombre,fechaHora:`${t.fecha} ${t.hora}`,slug:t.slug,servicio:t.servicio_nombre,profesional:t.equipo_nombre,precioTotal:Number(t.precio_cobrado),montoOnline:0,metodoPago:'canje',reprogramarUrl:armarReprogramarUrl(t.id,t.gestion_token,t.slug),extras:t.extras});invalidateCache(t.slug)},
  mail:sendNotificationEmail
 });
+registerBookingAccountMenu({
+  app, supabase, auth: browse.auth, cleanSlug, limiterAuth,
+  limiterRead: rateLimit({ windowMs: 60000, max: 45, standardHeaders: true, legacyHeaders: false }),
+  rescheduleUrl: armarReprogramarUrl, validPhone: validInternationalPhone,
+});
 
 const quoteGatewayContext = async (slug, memberId) => {
   const [userResult, memberResult] = await Promise.all([supabase.from("usuarios").select("*").eq("slug", slug).single(), supabase.from("equipo").select("*").eq("slug", slug).eq("id", memberId).single()]);
