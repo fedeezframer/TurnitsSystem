@@ -36,3 +36,13 @@ export function originGuard(origins) {
     res.status(403).json({ success: false, error: "Origen no permitido." });
   };
 }
+
+export function handleRequestBodyError(error, _req, res, next) {
+  if (res.headersSent) return next(error);
+  const status = error.status;
+  if (![400, 413, 415].includes(status)) return next(error);
+  const message = status === 413 ? "La solicitud supera el tamaño permitido."
+    : status === 415 ? "Formato o codificación de la solicitud no compatible."
+    : "No se pudo leer el contenido de la solicitud.";
+  res.status(status).json({ success: false, error: message });
+}

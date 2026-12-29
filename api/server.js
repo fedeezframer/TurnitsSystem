@@ -47,7 +47,7 @@ import { validateEnvironment, stagingMiddleware } from "./environment.js";
 import path from "node:path";
 import { createReceiptAccess } from "./receipt-access.js";
 import { appleSignInConfigured, exchangeAppleCode, revokeAppleToken, verifiedAppleSubject } from "./apple-sign-in.js";
-import { securityHeaders, allowedOrigins, originGuard } from "./http-security.js";
+import { securityHeaders, allowedOrigins, originGuard, handleRequestBodyError } from "./http-security.js";
 import { validNewPassword, PASSWORD_ERROR, validRegistrationPassword, REGISTRATION_PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
 import { validInternationalPhone } from "../web/src/shared/phone-policy.js";
 
@@ -744,12 +744,14 @@ function fechaHoraArgentinaEnMinutos(fecha, hora) {
   return Date.UTC(anio, mes - 1, dia, horas, minutos) / 60000;
 }
 
+const argentinaDateTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Argentina/Buenos_Aires",
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 function ahoraArgentinaEnMinutos() {
-  const partes = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(new Date());
+  const partes = argentinaDateTimeFormatter.formatToParts(new Date());
   const valores = Object.fromEntries(partes.map(({ type, value }) => [type, value]));
   return fechaHoraArgentinaEnMinutos(
     `${valores.year}-${valores.month}-${valores.day}`,
@@ -986,8 +988,9 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: "10mb" }));
 app.use(limiterAPI);
+app.use(express.json({ limit: "10mb" }));
+app.use(handleRequestBodyError);
 
 // ══════════════════════════════════════════════════════════════
 // MIDDLEWARE: JWT AUTH
@@ -3142,7 +3145,10 @@ const slotsDisponiblesHandler = async (req, res) => {
     try {promocionSlots=await resolverPromoBooking(slug,req.query.promocion_id,servicio_id,fecha,UUID_REGEX.test(equipoIdQuery) ? equipoIdQuery : null);}catch(e){if(e.promoValidacion)return res.status(400).json({success:false,error:e.message});throw e;}
     const toMin = (t) => { if (!t) return null; const [h, m] = t.split(":").map(Number); return h * 60 + m; };
     const fromMin = (m) => `${Math.floor(m / 60).toString().padStart(2, "0")}:${(m % 60).toString().padStart(2, "0")}`;
-    const { data: todosServicios, error: serviciosError } = await supabase.from("servicios").select("id, duracion").eq("slug", slug);
+    const [{ data: todosServicios, error: serviciosError }, sedesActivas] = await Promise.all([
+      supabase.from("servicios").select("id, duracion").eq("slug", slug),
+      sucursalesApp.sedesActivas(slug, user),
+    ]);
     if (serviciosError) throw serviciosError;
     const duracionPorServicio = {};
     (todosServicios || []).forEach((s) => { duracionPorServicio[s.id] = s.duracion; });
@@ -3168,7 +3174,6 @@ const slotsDisponiblesHandler = async (req, res) => {
     }
 
     const slotsPorHora = new Map();
-    const sedesActivas = await sucursalesApp.sedesActivas(slug, user);
     const sedeSolicitada = req.query.sucursal_id;
     for (const miembro of miembrosAgenda) {
       const sede = sedeDelDia(miembro, fecha);
@@ -3204,12 +3209,12 @@ const slotsDisponiblesHandler = async (req, res) => {
       }
       const anticipacion = Number(configAgenda.anticipacion_minutos) || ANTICIPACION_MINUTOS_DEFAULT;
       for (const slotInicio of slotsGenerados) {
-        if (!cumpleAnticipacionReserva(fecha, fromMin(slotInicio), anticipacion)) continue;
+        const hora = fromMin(slotInicio);
+        if (!cumpleAnticipacionReserva(fecha, hora, anticipacion)) continue;
         const slotFin = slotInicio + duracionSolicitada;
-        if(promocionSlots && !promoAppliesAt(promocionSlots,fecha,fromMin(slotInicio),duracionSolicitada))continue;
+        if(promocionSlots && !promoAppliesAt(promocionSlots,fecha,hora,duracionSolicitada))continue;
         const ocupados = rangosOcupados.filter(({ inicio, fin }) => slotInicio < fin && slotFin > inicio).length;
         const disponibles = Math.max(0, capacidad - ocupados);
-        const hora = fromMin(slotInicio);
         const anterior = slotsPorHora.get(hora);
         const demandaHistorica = esConsultaOtturn && historialOtturn.length && capacidad > 0 ? historialOtturn.filter(t => {
           if (miembro ? (t.equipo_id !== miembro.id && !(miembro.es_dueño && !t.equipo_id)) : !!t.equipo_id) return false;

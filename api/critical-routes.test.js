@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import test from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
@@ -8,9 +9,30 @@ import jwt from "jsonwebtoken";
 test("the running API registers booking, account, cash and membership routes", async t => {
   const id = "11111111-1111-4111-8111-111111111111";
   const secret = "local-test-session";
+  const date = "2099-12-30";
   const database = createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
     res.setHeader("Content-Type", "application/json");
+    if (url.pathname === "/rest/v1/usuarios" && url.searchParams.get("slug") === "eq.fixture") {
+      return res.end(JSON.stringify([{ activo: true, plan: "premium", duracion_turno: 40, capacidad_por_turno: 1,
+        excepciones: [{ fecha: date, type: "custom", slots: [["17:00", "19:00"]] }],
+      }]));
+    }
+    if (url.pathname === "/rest/v1/sucursales" && url.searchParams.get("slug") === "eq.fixture") {
+      return res.end("[]");
+    }
+    if (url.pathname === "/rest/v1/servicios" && url.searchParams.get("slug") === "eq.fixture") {
+      return res.end(JSON.stringify([{ id, duracion: 40 }]));
+    }
+    if (url.pathname === "/rest/v1/turnos" && url.searchParams.get("slug") === "eq.fixture" &&
+        url.searchParams.get("fecha") === `eq.${date}`) {
+      return res.end(JSON.stringify(["17:00", "17:20"].map(hora => ({ hora, servicio_id: id, duracion_reservada: 40 }))));
+    }
+    if (req.method === "POST" && /^\/storage\/v1\/object\/servicios\/fixture\/\d+\.png$/.test(url.pathname)) {
+      req.resume();
+      req.once("end", () => res.end(JSON.stringify({ Key: url.pathname.split("/").slice(-3).join("/") })));
+      return;
+    }
     if (url.pathname === "/rest/v1/consumidores" && url.searchParams.get("id") === `eq.${id}`) {
       return res.end(JSON.stringify([{ id, activo: true, email_verificado: true, email: "fixture@example.com" }]));
     }
@@ -71,4 +93,39 @@ test("the running API registers booking, account, cash and membership routes", a
     assert.equal(response.status, 409);
     assert.match((await response.json()).error, /ticket/);
   }
+
+  await t.test("availability still frees a slot at the end of overlapping manual bookings", async () => {
+    const response = await fetch(root + `/slots-disponibles/fixture?fecha=${date}`);
+    assert.equal(response.status, 200);
+    const { slots } = await response.json();
+    assert.deepEqual(slots.filter(slot => !slot.lleno).map(slot => slot.hora), ["18:00", "18:20"]);
+  });
+
+  await t.test("the API accepts compressed JSON and handles an invalid upload request body safely", async () => {
+    const gzipResponse = await fetch(root + "/membresias/fixture/canjear", {
+      method: "POST", headers: { ...headers, "Content-Encoding": "gzip" }, body: gzipSync("{}"),
+    });
+    assert.equal(gzipResponse.status, 409);
+    await gzipResponse.json();
+    const invalid = await fetch(root + "/admin/turnos/manual", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{",
+    });
+    assert.equal(invalid.status, 400);
+    assert.match(invalid.headers.get("cache-control"), /no-store/);
+    assert.deepEqual(await invalid.json(), { success: false, error: "No se pudo leer el contenido de la solicitud." });
+  });
+
+  await t.test("an owner can still upload a PNG to the service image route", async () => {
+    const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=", "base64");
+    const form = new FormData();
+    form.append("imagen", new Blob([image], { type: "image/png" }), "fixture.png");
+    form.append("slug", "fixture");
+    const token = jwt.sign({ slug: "fixture", rol: "owner", negocioId: id }, secret);
+    const response = await fetch(root + "/admin/servicios/upload-imagen", {
+      method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+    });
+    assert.equal(response.status, 200);
+    const { url } = await response.json();
+    assert.match(url, /\/storage\/v1\/object\/public\/servicios\/fixture\/\d+\.png$/);
+  });
 });
