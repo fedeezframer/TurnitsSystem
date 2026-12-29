@@ -4,6 +4,7 @@ import BusinessLocations, { BusinessLocationContent } from "../components/Busine
 import PublicOverlay from "../components/PublicOverlay"
 import { PublicHeaderLogo } from "../components/PublicHeaderLogo"
 import { MembershipCatalog, type Membership } from "./MembershipCatalog"
+import { TemplateCatalogSection, TemplateMemberships, catalogPath, catalogOrder, type StoreCatalogItem } from "./StoreCatalogSections"
 import BookingLogin, { readBookingToken } from "../components/BookingLogin"
 import * as React from "react"
 import { Link, useParams } from "react-router"
@@ -607,6 +608,8 @@ export default function BusinessLanding({ preview }: {
   const { blocked: publicationsBlocked, setBlocked: setPublicationsBlocked } = usePublicationBlock(slug)
   const [reviewItems, setReviewItems] = React.useState<Review[]>([])
   const [memberships, setMemberships] = React.useState<Membership[]>([])
+  const [products, setProducts] = React.useState<StoreCatalogItem[]>([])
+  const [productPurchase, setProductPurchase] = React.useState(false)
   const [promos, setPromos] = React.useState<Promo[]>([])
   React.useEffect(() => {
     if (!isPreview && memberships.length && window.location.hash === "#bl-memberships") {
@@ -667,7 +670,7 @@ export default function BusinessLanding({ preview }: {
   React.useEffect(() => {
     if (!slug) return
     const controller = new AbortController()
-    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMemberServiceIds({}); setMembers([]); setBranches([]); setLocationsOpen(false); setInfoOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
+    setState("loading"); setNegocio(null); setPerfil(null); setPromos([]); setMemberships([]); setProducts([]); setProductPurchase(false); setOffers([]); setLogoFailed(false); setBannerFailed(false); setServices([]); setMemberServiceIds({}); setMembers([]); setBranches([]); setLocationsOpen(false); setInfoOpen(false); setReviewItems([]); setAvailability({}); setTodaySlots(null)
     const s = encodeURIComponent(slug)
     getJson(`/negocio/${s}`, controller.signal).then(data => {
       if (controller.signal.aborted) return
@@ -682,6 +685,7 @@ export default function BusinessLanding({ preview }: {
     update(`/perfil/${s}`, data => setPerfil(data.perfil))
     update(`/perfil/${s}/resenas`, data => { setReviews({ promedio: data.promedio || 0, cantidad: data.cantidad || 0 }); setReviewItems(data.resenas || []) })
     update(`/membresias/${s}`, data => setMemberships(data.membresias || []))
+    update(`/productos/${s}`, data => { setProducts((data.productos || []).sort(catalogOrder)); setProductPurchase(data.compra_habilitada === true) })
     update(`/promociones/${s}`, data => setPromos(data.promociones || []))
     update(`/sucursales/${s}`, data => setBranches(data.sucursales || []))
     const teamRequest = getJson(`/equipo/${s}`, controller.signal).catch(() => ({ equipo: [] }))
@@ -841,8 +845,9 @@ export default function BusinessLanding({ preview }: {
     if (group) group.services.push(service)
     else categories.set(service.categoria.id, { category: service.categoria, services: [service] })
   }
-  const hasReservationHistory = services.some(service => (service.reservas_90d ?? 0) > 0)
-  const serviceHeading = hasStorefront && hasReservationHistory ? "Servicios más pedidos" : "Servicios"
+  const featuredServices = services.filter(service => Number(service.reservas_90d) > 0).slice(0,5)
+  const allServices = [...services].sort(catalogOrder)
+  const displayedServices = hasStorefront ? featuredServices : allServices
   const storeStyle = storeVariables(appearance.variante_tienda, appearance)
   const style = { "--bl-color": color, "--bl-ink": readableAccent(color), ...storeStyle,
     ...(storeTemplate === "original" ? {} : { "--bl-color": "var(--store-accent)", "--bl-ink": "var(--store-accent)" })
@@ -974,6 +979,7 @@ export default function BusinessLanding({ preview }: {
   const showReviews = reviews.cantidad >= 3 && reviewItems.length > 0
   const sectionLinks = ([
     ["bl-services", "Servicios", services.length > 0],
+    ["bl-products", "Productos", products.length > 0],
     ["bl-works", "Trabajos", works.length > 0],
     ["bl-memberships", "Suscripciones", memberships.length > 0],
     ["bl-promos", "Promociones", rankedPromos.length > 0],
@@ -1152,13 +1158,13 @@ export default function BusinessLanding({ preview }: {
 
         {isMinimals ? promotionsSection : availabilitySection}
 
-        {services.length > 0 && <section data-studio-field="servicios_titulo" id="bl-services" className="bl-section">
+        {displayedServices.length > 0 && <section data-studio-field={hasStorefront ? undefined : "servicios_titulo"} id={hasStorefront ? "bl-featured" : "bl-services"} className="bl-section">
           <div className="bl-section-heading"><div>
-            <h2 style={{ color: storeCopyColor(appearance, "servicios_titulo") }}>{content.servicios_titulo || serviceHeading}</h2>
-            {hasStorefront && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>}
+            <h2 style={{ color: storeCopyColor(appearance, "servicios_titulo") }}>{hasStorefront ? "Más comprados" : (content.servicios_titulo || "Servicios")}</h2>
+            {hasStorefront && <p>Los más reservados en los últimos 90 días.</p>}
           </div></div>
           {(() => {
-          const serviceCards = services.map(service => {
+          const serviceCards = displayedServices.map(service => {
           const discount = discountForService(service)
           const image = serviceImage(service)
           if (hasStorefront) return <article className="bl-service bl-coverflow-card" key={service.id}>
@@ -1178,14 +1184,14 @@ export default function BusinessLanding({ preview }: {
           </article>
           })
           return hasStorefront ? <StoreServiceRail>{serviceCards}</StoreServiceRail> : <StaticServiceList>{serviceCards}</StaticServiceList>
-        })()}</section>}
+        })()}{!hasStorefront && <Link className="sc-more" to={catalogPath(slug, "servicios")}>Ver más</Link>}</section>}
 
         {hasStorefront && categories.size > 0 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
           <div className="bl-section-heading"><div><h2 style={{ color: storeCopyColor(appearance, "categorias_titulo") }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>
           <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios" fog={isMinimals}>{[...categories.values()].map(group => {
             const { id, titulo } = group.category
             const image = group.services.map(serviceImage).find(Boolean)
-            return <Link className="bl-type-card" key={id} to={`/agenda/${enc}?categoria_id=${encodeURIComponent(id)}`}>
+            return <Link className="bl-type-card" key={id} to={`${catalogPath(slug, "servicios")}?categoria=${encodeURIComponent(id)}`}>
               {image && <img src={image} alt="" loading="lazy" />}<span>{titulo}</span>
             </Link>
           })}</SlowHorizontalRail>
@@ -1212,12 +1218,23 @@ export default function BusinessLanding({ preview }: {
 
         {!isMinimals && promotionsSection}
 
-        {memberships.length > 0 && <section id="bl-memberships" className="bl-section bl-memberships" aria-labelledby="bl-memberships-title">
+        {hasStorefront ? <TemplateMemberships plans={memberships} slug={slug} canPurchase={negocio?.modo_agenda !== "presupuesto"} fallbackImage={heroImage}/> : memberships.length > 0 && <section id="bl-memberships" className="bl-section bl-memberships" aria-labelledby="bl-memberships-title">
           <div className="bl-section-heading"><h2 id="bl-memberships-title">Suscripciones</h2></div>
           <MembershipCatalog plans={memberships} action={plan => negocio?.modo_agenda !== "presupuesto" && (
             <Link className="bl-membership-buy" to={`/agenda/${enc}?suscripcion=${encodeURIComponent(plan.id)}`}>Comprar <i className="bl-mask-icon" style={maskedIcon(arrowUpRightIcon)} aria-hidden="true" /></Link>
           )} />
         </section>}
+
+        {hasStorefront && <TemplateCatalogSection items={allServices} slug={slug} kind="servicios"
+          title={content.servicios_titulo || undefined} titleColor={storeCopyColor(appearance, "servicios_titulo")}
+          getImage={item => { const service = allServices.find(s => s.id === item.id); return service ? serviceImage(service) : item.imagen_url }}
+          getTitle={item => content.servicios?.[item.id]?.titulo || item.nombre}
+          getPrice={item => {
+            const service = allServices.find(s => s.id === item.id)
+            const discount = service && discountForService(service)
+            return (discount?.dias_semana != null ? "Desde " : "") + money(discount?.precio_final ?? item.precio)
+          }} />}
+        <TemplateCatalogSection items={products} slug={slug} kind="productos" canPurchase={productPurchase} />
 
         {showReviews && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</p></div></div><SlowHorizontalRail className="bl-review-list" label="Reseñas de clientes" fog={isMinimals}>{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</SlowHorizontalRail></section>}
 

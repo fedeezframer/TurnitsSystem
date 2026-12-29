@@ -1,0 +1,14 @@
+.product-orders{display:grid;gap:15px;padding:20px;background:white;border:1px solid #e4e9e5;border-radius:18px;font:500 13px/1.4 "Inter Display",sans-serif;color:#172033}
+.product-orders header{display:flex;gap:10px;justify-content:space-between;align-items:start;flex-wrap:wrap}
+.product-orders h3,.product-orders p{margin:0}.product-orders h3{font-size:17px}.product-orders header p,.product-orders small{color:#64748b}
+.product-orders button,.product-orders a{font:600 12px/1.2 "Inter Display",sans-serif;border:1px solid #dce6de;background:white;color:#24332a;border-radius:8px;padding:8px 10px;cursor:pointer;text-decoration:none}
+.product-orders button:disabled{opacity:.55;cursor:default}
+.product-orders-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}
+.product-order-card{display:grid;gap:6px;padding:13px;border:1px solid #e1e7e2;border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.product-order-title{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.product-order-title span{font-size:11px;background:#edf2ee;border-radius:20px;padding:4px 7px}
+.product-order-title span[data-state=pagado]{background:#d9f4de;color:#206934}
+.product-order-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.product-order-confirm{border-top:1px solid #e2e8e4;padding-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.product-order-confirm p{flex-basis:100%}
+.product-orders-error{color:#b91c1c}

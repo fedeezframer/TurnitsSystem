@@ -1,3 +1,4 @@
+import { ProductOrdersPanel } from "./ProductOrdersPanel"
 import { ImageDropzone } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { OverlayFade } from "../../components/OverlayFade"
@@ -3092,7 +3093,7 @@ function MisServiciosPanel(props: any) {
     return <ServiciosManager {...props} initialView="servicios" />
 }
 function ProductosPanel(props: any) {
-    return <ServiciosManager {...props} initialView="extras" />
+    return <><ProductOrdersPanel baseUrl={props.baseUrl}/><ServiciosManager {...props} initialView="extras" /></>
 }
 function PromocionesPanel(props: any) {
     return <ServiciosManager {...props} initialView="promociones" />

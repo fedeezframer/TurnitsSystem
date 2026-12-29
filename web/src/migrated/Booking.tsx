@@ -5480,6 +5480,7 @@ export function PagoBlock({
     montoPendienteEnLocal,
     accent,
     subscription = false,
+    pickup = false,
     disabled = false,
 }: any) {
     const [copiaCbu, setCopiaCbu] = React.useState<{ cbu: string; estado: "copiado" | "error" } | null>(null)
@@ -5759,7 +5760,7 @@ export function PagoBlock({
                                 color: "#6B7280",
                             }}
                         >
-                            {subscription ? "La suscripción se activa cuando el negocio confirme el pago." : 'Tu turno queda como "pendiente" hasta que el negocio confirme el pago.'}
+                            {pickup ? "Tu pedido queda pendiente hasta que el negocio confirme el pago." : subscription ? "La suscripción se activa cuando el negocio confirme el pago." : 'Tu turno queda como "pendiente" hasta que el negocio confirme el pago.'}
                         </span>
                     </motion.div>
                 )}
@@ -5772,7 +5773,7 @@ export function PagoBlock({
                         exit={{ opacity: 0 }}
                         style={{ fontSize: 12, color: "#6B7280" }}
                     >
-                        {subscription ? "Pagá en el local. Los tickets se acreditan cuando el negocio confirme el cobro." : 'Tu turno queda como "pendiente" hasta que el negocio lo confirme.'}
+                        {pickup ? "Pagá tu producto en el punto de retiro. El negocio confirmará el cobro." : subscription ? "Pagá en el local. Los tickets se acreditan cuando el negocio confirme el cobro." : 'Tu turno queda como "pendiente" hasta que el negocio lo confirme.'}
                     </motion.span>
                 )}
             </AnimatePresence>

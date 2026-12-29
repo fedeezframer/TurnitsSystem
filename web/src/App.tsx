@@ -1,7 +1,6 @@
 import React, { lazy, Suspense } from "react"
 import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-router"
 import { appConfig } from "./config"
-import ResetPassword from "./pages/ResetPassword"
 import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
@@ -11,6 +10,7 @@ import { isBusinessSession, storedSessionToken } from "./shared/consultation-ses
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
 import { selectStoredSession } from "./shared/session-startup"
 
+const ResetPassword = lazy(() => import("./pages/ResetPassword"))
 const Login = lazy(() => import("./migrated/Login"))
 const Receipt = lazy(() => import("./pages/Receipt"))
 const Register = lazy(() => import("./migrated/Register"))
@@ -28,6 +28,7 @@ const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
 const AnimationTest = lazy(() => import("./pages/AnimationTest"))
 const BusinessLanding = lazy(() => import("./pages/BusinessLanding"))
+const StoreCommerceRoute = lazy(() => import("./pages/StoreCommerceRoute"))
 const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
@@ -177,6 +178,7 @@ export default function App() {
     <Route path="/renovar" element={<LegacyRenewalRedirect />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
+    <Route path="/catalogo/:slug/:kind?/:productId?" element={<StoreCommerceRoute />} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />
     <Route path="/planes" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <PublicPlans />} />
     <Route path="/perfil/:slug" element={<LegacyProfileRedirect />} />
