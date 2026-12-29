@@ -1226,7 +1226,7 @@ export default function BusinessLanding({ preview }: {
         </section>}
 
         {hasStorefront && <TemplateCatalogSection items={allServices} slug={slug} kind="servicios"
-          title={content.servicios_titulo || undefined} titleColor={storeCopyColor(appearance, "servicios_titulo")}
+          title={content.servicios_titulo && !/^m[aá]s\s+comprados$/i.test(content.servicios_titulo.trim()) ? content.servicios_titulo : "Nuestros servicios"} titleColor={storeCopyColor(appearance, "servicios_titulo")}
           getImage={item => { const service = allServices.find(s => s.id === item.id); return service ? serviceImage(service) : item.imagen_url }}
           getTitle={item => content.servicios?.[item.id]?.titulo || item.nombre}
           getPrice={item => {

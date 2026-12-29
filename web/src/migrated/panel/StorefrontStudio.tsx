@@ -9,7 +9,7 @@ const BusinessLandingPreview = React.lazy(() => import("../../pages/BusinessLand
 const sections: { key: StoreCopyKey; label: string; placeholder: string; max: number }[] = [
   { key: "ofertas_titulo", label: "Ofertas", placeholder: "Oferta de último momento", max: 90 },
   { key: "promos_titulo", label: "Promociones", placeholder: "Promociones disponibles", max: 90 },
-  { key: "servicios_titulo", label: "Servicios", placeholder: "Servicios", max: 90 },
+  { key: "servicios_titulo", label: "Servicios", placeholder: "Nuestros servicios", max: 90 },
   { key: "categorias_titulo", label: "Tipos de servicios", placeholder: "Tipos de servicios", max: 90 },
   { key: "disponibilidad_titulo", label: "Disponibilidad", placeholder: "Nuestra disponibilidad", max: 90 },
 ];
@@ -140,7 +140,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
           <p className="studio-note">PNG, JPG o WebP de hasta 3 MB. Para un fondo transparente, usá PNG o WebP.</p>
         </div>}
         {tab === "secciones" && <div className="studio-fields">{sections.map(section =>
-          <div className="studio-section-field" key={section.key}><label>{section.label}<input id={"studio-" + section.key} maxLength={section.max} value={content[section.key] || ""} placeholder={section.placeholder}
+          <div className="studio-section-field" key={section.key}><label>{section.label}<input id={"studio-" + section.key} maxLength={section.max} value={section.key === "servicios_titulo" && /^m[aá]s\s+comprados$/i.test(content[section.key]?.trim() || "") ? "Nuestros servicios" : content[section.key] || ""} placeholder={section.placeholder}
             onChange={event => patch({ [section.key]: event.target.value })} /></label>{textColor(section.key, section.label.toLowerCase())}</div>)}</div>}
         {error && <p className="studio-error" role="alert">{error}</p>}
       </div>}

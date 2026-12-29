@@ -74,6 +74,8 @@
   letter-spacing: -.025em;
 }
 .bl-store-minimals.bl-layout-compacta .bl-section-heading { justify-content: center; text-align: center; }
+.bl-page.bl-store-minimals #bl-featured .bl-section-heading { justify-content: center; align-items: center; text-align: center; }
+.bl-store-minimals #bl-featured .bl-section-heading > div { width: 100%; text-align: center; }
 
 .bl-store-minimals .bl-offer,
 .bl-store-minimals .bl-promo {
@@ -312,7 +314,7 @@
       animation-timeline: view(block);
       animation-range: entry 0% entry 100%;
     }
-    .bl-store-minimals :is(.bl-last-minute, .bl-promotions, #bl-services, .bl-service-types) { view-timeline: --minimals-photo block; }
+    .bl-store-minimals :is(.bl-last-minute, .bl-promotions, #bl-featured, .bl-service-types) { view-timeline: --minimals-photo block; }
     .bl-store-minimals :is(.bl-offer-img, .bl-promo-img, .bl-coverflow-photo, .bl-type-card) > img {
       animation: minimals-photo-drift linear both;
       animation-timeline: --minimals-photo;
