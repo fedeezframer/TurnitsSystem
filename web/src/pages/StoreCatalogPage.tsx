@@ -162,7 +162,7 @@ export default function StoreCatalogPage({ kind }: { kind: CatalogKind }) {
       </div>
       <div className="scp-layout" data-desktop-filters={desktopFilters} data-mobile-filters={mobileFilters}>
         <aside className="scp-filters" id="catalog-filters" aria-label="Filtros del catálogo">
-          <div className="scp-filter-heading"><strong>Filtrar</strong>{activeFilters>0 && <button type="button" onClick={clear}>Limpiar</button>}</div>
+          <div className="scp-filter-heading"><strong>Filtrar</strong></div>
           {!!categories.length && <details open className="scp-filter-group"><summary>Categorías <Icon name="chevron"/></summary><div className="scp-filter-options">{categoryOptions(false)}</div></details>}
           <details open className="scp-filter-group"><summary>Precio <Icon name="chevron"/></summary>
             <p className="scp-price-range">{priceRange}</p><div className="scp-price-inputs"><label>Mínimo<input type="number" min="0" inputMode="decimal" placeholder="Desde" value={min} onChange={e=>setMin(e.target.value)} aria-label="Precio mínimo"/></label><label>Máximo<input type="number" min="0" inputMode="decimal" placeholder="Hasta" value={max} onChange={e=>setMax(e.target.value)} aria-label="Precio máximo"/></label></div>

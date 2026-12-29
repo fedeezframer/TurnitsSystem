@@ -42,9 +42,9 @@
 .scp-layout { display:grid; grid-template-columns:clamp(175px,17vw,235px) minmax(0,1fr); gap:clamp(20px,3vw,42px); align-items:start; padding-top:25px; }
 .scp-layout[data-desktop-filters="false"] { grid-template-columns:minmax(0,1fr); }
 .scp-layout[data-desktop-filters="false"] .scp-filters { display:none; }
-.scp-filters { min-width:0; font-family:var(--scp-ui); padding-right:16px; border-right:1px solid var(--store-border); }
+.scp-filters { min-width:0; font-family:var(--scp-ui); padding-right:16px; }
 .scp-filter-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 0 12px; font-size:16px; }
-.scp-filter-heading button,.scp-clear { border:0; padding:4px; color:var(--store-link); font-size:12px; background:transparent; text-decoration:underline; cursor:pointer; }
+.scp-clear { border:0; padding:4px; color:var(--store-link); font-size:12px; background:transparent; text-decoration:underline; cursor:pointer; }
 .scp-filter-group { border-top:1px solid var(--store-border); padding:13px 0 16px; }
 .scp-filter-group>summary { display:flex; align-items:center; justify-content:space-between; gap:6px; cursor:pointer; font-size:14px; font-weight:600; list-style:none; }
 .scp-filter-options { display:flex; flex-direction:column; gap:2px; margin-top:10px; }
@@ -59,9 +59,23 @@
 .scp-price-inputs input { width:100%; min-width:0; border:1px solid var(--store-border); background:var(--store-bg); color:var(--store-ink); padding:9px 7px; border-radius:5px; font:400 13px/1.2 var(--scp-ui); appearance:textfield; }
 .scp-price-inputs input::-webkit-inner-spin-button { appearance:none; }
 .scp-filter-error { font-size:12px; color:var(--store-ink); margin:9px 0 0; }
-.scp-radio-options { display:grid; gap:12px; margin-top:13px; }
+.scp-radio-options { display:grid; gap:5px; margin-top:11px; }
 .scp-radio-options label,.scp-stock { display:flex; align-items:center; gap:7px; font:400 13px/1.3 var(--scp-ui); cursor:pointer; }
-.scp-radio-options input,.scp-stock input { accent-color:var(--store-link); }
+/* Compact custom duration choices, using the actual storefront ink instead
+   of the browser's default blue radio. Keep native radio semantics. */
+.scp-radio-options label { min-height:36px; padding:8px 9px; border:1px solid transparent; border-radius:8px; gap:9px; transition:background .15s,border-color .15s; }
+.scp-radio-options label:hover { background:var(--store-surface); }
+.scp-radio-options label:has(input:checked) { background:var(--store-surface); border-color:var(--store-border); font-weight:600; }
+.scp-radio-options input { appearance:none; -webkit-appearance:none; display:grid; place-content:center; flex:0 0 16px; width:16px; height:16px; margin:0; border:1px solid var(--store-muted); border-radius:50%; background:var(--store-bg); color:var(--store-ink); cursor:pointer; }
+.scp-radio-options input:checked { border-color:currentColor; }
+.scp-radio-options input:checked::after { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; }
+.scp-radio-options input:focus-visible { outline:2px solid var(--store-link); outline-offset:3px; }
+.bl-store-minimals .scp-radio-options label { border-radius:0; }
+.scp-stock input { accent-color:var(--store-link); }
+@media(forced-colors:active) {
+  .scp-radio-options input { appearance:auto; -webkit-appearance:auto; }
+  .scp-radio-options input:checked::after { display:none; }
+}
 .scp-stock { margin-top:13px; }
 .scp-apply-filters { display:none; }
 .scp-listing { min-width:0; }
@@ -119,7 +133,7 @@
   .scp-sort>span { display:none; }
   .scp-layout,.scp-layout[data-desktop-filters="false"] { grid-template-columns:minmax(0,1fr); padding-top:18px; gap:15px; }
   .scp-layout .scp-filters { display:none; }
-  .scp-layout[data-mobile-filters="true"] .scp-filters { display:block; border:1px solid var(--store-border); border-radius:8px; padding:14px; }
+  .scp-layout[data-mobile-filters="true"] .scp-filters { display:block; border-block:1px solid var(--store-border); padding:14px 0; }
   .scp-apply-filters { display:block; width:100%; }
   .sc-catalog-page .sc-grid-full,.scp-layout[data-desktop-filters="false"] .sc-grid-full { grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 12px; }
   .sc-catalog-page .sc-grid-full .sc-card-copy { font-size:15px; }
