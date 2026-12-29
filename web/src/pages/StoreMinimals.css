@@ -33,6 +33,14 @@
   max-width: 38ch;
   font-size: clamp(15px, 4cqi, 20px);
 }
+.bl-minimals-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+}
 .bl-store-minimals .bl-store-hero-actions { margin-top: 5px; }
 .bl-store-minimals .bl-store-hero-actions :is(a, button) {
   min-height: 38px;
@@ -41,22 +49,23 @@
 }
 .bl-store-minimals .bl-store-hero-actions button {
   background: transparent;
-  color: var(--store-ink) !important;
+  color: var(--minimals-info-current, var(--store-ink)) !important;
   border-color: currentColor;
 }
-.bl-store-minimals .bl-store-hero-image {
+.bl-minimals-cover {
   position: relative;
-  inset: auto;
-  z-index: auto;
-  order: 1;
+  flex: none;
   width: min(100%, 900px);
   aspect-ratio: var(--minimals-cover-ratio);
   margin: 10px auto 0;
-  background: var(--store-surface);
-  animation: none;
 }
-.bl-store-minimals .bl-store-hero-image::after { content: none; }
-.bl-store-minimals .bl-store-hero-image img { display: block; animation: none; }
+.bl-minimals-picture {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--store-surface);
+}
+.bl-minimals-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .bl-store-minimals .bl-section { margin-top: var(--minimals-section-gap); }
 .bl-store-minimals .bl-section-heading h2 {
   font-size: clamp(24px, 6.1cqi, 37px);
@@ -166,7 +175,7 @@
   .bl-store-minimals .bl-hero { --minimals-cover-ratio: 2.1; }
   .bl-store-minimals.bl-layout-compacta .bl-hero { --minimals-cover-ratio: 2.6; }
   .bl-store-minimals.bl-layout-inmersiva .bl-hero { --minimals-cover-ratio: 1.65; }
-  .bl-store-minimals .bl-store-hero-image { width: min(100%, 1160px); }
+  .bl-minimals-cover { width: min(100%, 1160px); }
   .bl-store-minimals .bl-offer-img, .bl-store-minimals .bl-promo-img { aspect-ratio: 1.1; }
   .bl-store-minimals .bl-type-card { flex-basis: clamp(150px, 25cqi, 270px); aspect-ratio: .72; }
   .bl-store-minimals .bl-works {
@@ -186,13 +195,27 @@
   .bl-store-minimals .bl-works .bl-work-photo { aspect-ratio: .88; }
 }
 
-@keyframes minimals-cover-open {
-  from { scale: .94; }
-  to { scale: 1; }
+@keyframes minimals-cover-fill {
+  from { inset: var(--minimals-frame-top) var(--minimals-frame-side) 0; }
+  to { inset: 0; }
 }
-@keyframes minimals-cover-scroll {
-  from { transform: translateY(-4%) scale(1.13); }
-  to { transform: translateY(4%) scale(1.13); }
+@keyframes minimals-cover-shade {
+  0%, 40% { opacity: 0; }
+  82%, 100% { opacity: 1; }
+}
+@keyframes minimals-cover-copy {
+  0%, 80% {
+    --minimals-title-current: var(--minimals-title);
+    --minimals-subtitle-current: var(--minimals-subtitle);
+    --minimals-info-current: var(--store-ink);
+    --minimals-copy-backdrop: var(--store-bg);
+  }
+  81%, 100% {
+    --minimals-title-current: var(--minimals-title-on-photo);
+    --minimals-subtitle-current: var(--minimals-subtitle-on-photo);
+    --minimals-info-current: #fff;
+    --minimals-copy-backdrop: transparent;
+  }
 }
 @keyframes minimals-photo-drift {
   from { transform: translateY(var(--photo-shift, 4%)) scale(1.14); opacity: .78; }
@@ -208,16 +231,45 @@
 }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .bl-store-minimals .bl-hero { view-timeline: --minimals-cover block; }
-    .bl-store-minimals .bl-store-hero-image {
-      animation: minimals-cover-open linear both;
-      animation-timeline: --minimals-cover;
-      animation-range: exit 0% exit 72%;
+    .bl-store-minimals .bl-hero:has(.bl-minimals-cover[data-cover-ready]) {
+      view-timeline: --minimals-cover block;
+      overflow: clip;
     }
-    .bl-store-minimals .bl-store-hero-image img {
-      animation: minimals-cover-scroll linear both;
+    .bl-minimals-cover[data-cover-ready] { position: static; pointer-events: none; }
+    .bl-minimals-cover[data-cover-ready] .bl-minimals-picture {
+      position: absolute;
+      width: auto;
+      height: auto;
+      animation: minimals-cover-fill linear both;
       animation-timeline: --minimals-cover;
-      animation-range: exit 0% exit 100%;
+      animation-range: exit 0% exit 34%;
+    }
+    .bl-minimals-cover[data-cover-ready] .bl-minimals-picture::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgb(0 0 0 / 68%);
+      animation: minimals-cover-shade linear both;
+      animation-timeline: --minimals-cover;
+      animation-range: exit 0% exit 34%;
+    }
+    .bl-minimals-hero-copy:has(+ .bl-minimals-cover[data-cover-ready]) {
+      position: sticky;
+      top: clamp(84px, 14svh, 130px);
+      z-index: 1;
+      animation: minimals-cover-copy linear both;
+      animation-timeline: --minimals-cover;
+      animation-range: exit 0% exit 34%;
+    }
+    .bl-minimals-hero-copy:has(+ .bl-minimals-cover[data-cover-ready])::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -6px -10px;
+      border-radius: 12px;
+      background: var(--minimals-copy-backdrop, var(--store-bg));
+      box-shadow: 0 0 14px 8px var(--minimals-copy-backdrop, var(--store-bg));
+      pointer-events: none;
     }
     .bl-store-minimals .bl-section-heading { animation: none; }
     .bl-store-minimals .bl-section-heading h2 {

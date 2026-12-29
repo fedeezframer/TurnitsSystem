@@ -226,6 +226,35 @@ function LoopingWorkList({ children, count }: { children: (group: number) => Rea
 }
 
 
+function MinimalsCover({ src }: { src: string }) {
+  const slot = React.useRef<HTMLDivElement>(null)
+  const [loaded, setLoaded] = React.useState(false)
+  const [failed, setFailed] = React.useState(false)
+
+  React.useLayoutEffect(() => {
+    const frame = slot.current
+    const hero = frame?.parentElement
+    if (!loaded || failed || !frame || !hero || !CSS.supports("animation-timeline", "view()")) return
+    const measure = () => {
+      frame.style.setProperty("--minimals-frame-top", `${frame.offsetTop}px`)
+      frame.style.setProperty("--minimals-frame-side", `${frame.offsetLeft}px`)
+      frame.dataset.coverReady = ""
+    }
+    const resize = new ResizeObserver(measure)
+    measure()
+    resize.observe(hero)
+    resize.observe(frame)
+    return () => resize.disconnect()
+  }, [loaded, failed])
+
+  if (failed) return null
+  return <div ref={slot} className="bl-minimals-cover" aria-hidden="true">
+    <div className="bl-minimals-picture">
+      <img src={src} alt="" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
+    </div>
+  </div>
+}
+
 function StoreServiceRail({ children }: { children: React.ReactNode }) {
   const cards = React.Children.toArray(children)
   const count = cards.length
@@ -674,6 +703,7 @@ export default function BusinessLanding({ preview }: {
     ...(storeTemplate === "original" ? {} : { "--bl-color": "var(--store-accent)", "--bl-ink": "var(--store-accent)" })
   } as React.CSSProperties
   const name = title || "Negocio"
+  const enc = encodeURIComponent(slug)
   const logo = !logoFailed && (perfil?.foto_perfil_url || negocio?.logo_url)
   const banner = !bannerFailed && perfil?.banner_url
   const tagline = (perfil?.descripcion || perfil?.categoria || "").trim()
@@ -687,6 +717,20 @@ export default function BusinessLanding({ preview }: {
   const heroImage = content.portada_imagen || banner || works[0]?.url || services.map(serviceImage).find(Boolean)
   const heroTitle = content.portada_titulo || (tagline && tagline.length <= 85 ? tagline : name)
   const heroSubtitle = content.portada_texto || (isMinimals && tagline !== heroTitle ? tagline : "") || (perfil?.categoria && heroTitle !== perfil.categoria ? perfil.categoria : "")
+  const titleColor = storeCopyColor(appearance, "portada_titulo")
+  const subtitleColor = storeCopyColor(appearance, "portada_texto")
+  const heroColors = isMinimals ? {
+    "--minimals-title": titleColor,
+    "--minimals-subtitle": subtitleColor,
+    "--minimals-title-on-photo": storeCopyColor({ ...appearance, plantilla_tienda: "catalogo" }, "portada_titulo"),
+    "--minimals-subtitle-on-photo": storeCopyColor({ ...appearance, plantilla_tienda: "catalogo" }, "portada_texto"),
+  } as React.CSSProperties : undefined
+  const heroHeading = <h1 style={{ color: isMinimals ? "var(--minimals-title-current, var(--minimals-title))" : titleColor }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{hasStorefront ? heroTitle : content.portada_titulo || name}</h1>
+  const heroActions = <div className="bl-store-hero-actions">
+    <button type="button" aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}>Ver información</button>
+    <Link to={`/agenda/${enc}`}>Reservar</Link>
+  </div>
+  const heroDescription = heroSubtitle && <p className="bl-tagline" style={{ color: isMinimals ? "var(--minimals-subtitle-current, var(--minimals-subtitle))" : subtitleColor }}>{heroSubtitle}</p>
   const rankedMembers = [...members].sort((a, b) => {
     const left = availability[a.id], right = availability[b.id]
     return (left ? `${left.date}T${left.time}` : "9999").localeCompare(right ? `${right.date}T${right.time}` : "9999")
@@ -703,7 +747,6 @@ export default function BusinessLanding({ preview }: {
   const discountForService = (service: Service) => rankedPromos
     .filter(p => p.tipo === "descuento" && p.servicio_id === service.id && p.items?.length === 1 && p.items[0].tipo === "servicio" && p.items[0].cantidad === 1 && p.precio_final < p.precio_original)
     .sort((a, b) => a.precio_final - b.precio_final)[0]
-  const enc = encodeURIComponent(slug)
   const sharePage = async () => {
     const url = `${appConfig.siteUrl}/${enc}`
     try {
@@ -854,21 +897,19 @@ export default function BusinessLanding({ preview }: {
         </div>}
         </header>
 
-        <section data-studio-field="portada" className={`bl-hero${banner ? " bl-hero-with-banner" : ""}`}>
-          {hasStorefront ? (!isMinimals || heroImage) && <div className="bl-store-hero-image" aria-hidden="true">
+        <section data-studio-field="portada" className={`bl-hero${banner ? " bl-hero-with-banner" : ""}`} style={heroColors}>
+          {isMinimals ? <>
+            <div className="bl-minimals-hero-copy">{heroHeading}{heroDescription}{heroActions}</div>
+            {heroImage && <MinimalsCover key={heroImage} src={heroImage} />}
+          </> : <>{hasStorefront ? <div className="bl-store-hero-image" aria-hidden="true">
             {heroImage && <img src={heroImage} alt="" onError={event => { event.currentTarget.style.display = "none" }} />}
           </div> : <>
             {(content.portada_imagen || banner) ? <img className="bl-hero-banner" src={content.portada_imagen || banner} alt="" onError={() => setBannerFailed(true)} /> : <div className="bl-hero-pattern" aria-hidden="true" />}
             <div className="bl-logo">{logo ? <img src={logo} alt={`Logo de ${name}`} onError={() => setLogoFailed(true)} /> : <span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>
           </>}
-          <h1 style={{ color: storeCopyColor(appearance, "portada_titulo") }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{hasStorefront ? heroTitle : content.portada_titulo || name}</h1>
-          {hasStorefront ? <>
-            {heroSubtitle && <p className="bl-tagline" style={{ color: storeCopyColor(appearance, "portada_texto") }}>{heroSubtitle}</p>}
-            <div className="bl-store-hero-actions">
-              <button type="button" aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}>Ver información</button>
-              <Link to={`/agenda/${enc}`}>Reservar</Link>
-            </div>
-          </> : (content.portada_texto || tagline) && <p className="bl-tagline" style={{ color: storeCopyColor(appearance, "portada_texto") }}>{content.portada_texto || tagline}</p>}
+          {heroHeading}
+          {hasStorefront ? <>{heroDescription}{heroActions}</> : (content.portada_texto || tagline) && <p className="bl-tagline" style={{ color: subtitleColor }}>{content.portada_texto || tagline}</p>}
+          </>}
           {!hasStorefront && <div id="bl-business-info" className="bl-business-info">
           {locationsOpen && <BusinessLocations branches={branches} onClose={() => setLocationsOpen(false)} />}
           <div className="bl-info">
