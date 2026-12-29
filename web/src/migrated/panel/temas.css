@@ -205,11 +205,12 @@
 }
 .te-cover-header { display:flex; min-height:24px; align-items:center; gap:6px; justify-content:space-between; padding:4px 8px; border-bottom:1px solid var(--store-border); text-align:left; }
 .te-cover-header>strong { font:800 9px/1 "Inter Display",sans-serif; letter-spacing:.08em; padding:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.te-cover-wordmark { display:block; max-width:min(65%,100px); height:16px; object-fit:contain; object-position:left center; }
 .te-cover-header-button,.te-cover-cta { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:3px; padding:3px 6px; background:var(--store-button); color:var(--store-on-button); font:600 7px/1.1 "Inter Display",sans-serif; white-space:nowrap; }
 .te-cover-hero { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; flex:none; min-height:106px; overflow:hidden; text-align:center; }
 .te-cover-copy { display:flex; flex-direction:column; align-items:center; gap:4px; position:relative; z-index:2; min-width:0; max-width:100%; padding:8px 6px; }
 .te-cover-copy>strong { font:600 15px/1.08 var(--store-heading-font,Georgia,serif); padding:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.te-cover-copy>small { font:400 8px/1.1 var(--store-body-font,Inter,sans-serif); color:inherit; opacity:.8; padding:0; }
+.te-cover-copy>small { font:400 8px/1.1 var(--store-body-font,Inter,sans-serif); color:inherit; opacity:.8; padding:0; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .te-cover-photo { position:relative; display:block; overflow:hidden; isolation:isolate; background:linear-gradient(132deg,#b5aa98 0%,#e2d7c7 50%,#8f8b7f 100%); }
 .te-cover-photo>img { position:absolute; z-index:1; inset:0; width:100%; height:100%; object-fit:cover; }
 .te-cover-architecture { position:absolute; width:58%; height:108%; right:6%; bottom:-18%; border-radius:48% 48% 0 0; background:linear-gradient(150deg,#eadfcb,#a79b86); box-shadow:-18px 0 30px #4b49422b,inset 0 0 0 3px #f7f0e1a8; }
@@ -225,7 +226,8 @@
 .te-cover-minimals .te-cover-copy>strong { font-size:14px; }
 .te-cover-original .te-cover-hero { min-height:106px; justify-content:flex-start; }
 .te-cover-original .te-cover-photo { width:100%; height:44px; }
-.te-cover-avatar { position:relative; display:grid; place-items:center; width:29px;height:29px; margin-top:-14px; z-index:2; border:2px solid var(--store-bg); border-radius:50%; background:var(--store-ink); color:var(--store-bg); font:700 15px/1 Georgia,serif; }
+.te-cover-avatar { position:relative; display:grid; place-items:center; width:29px;height:29px; margin-top:-14px; z-index:2; border:2px solid var(--store-bg); border-radius:50%; background:var(--store-ink); color:var(--store-bg); font:700 15px/1 Georgia,serif; overflow:hidden; }
+.te-cover-avatar>img { display:block; width:100%; height:100%; object-fit:cover; }
 .te-cover-original .te-cover-copy { gap:3px; padding:3px 4px; }
 .te-cover-original .te-cover-cta { display:none; }
 .te-cover-original .te-cover-copy>strong { font-size:13px; }
@@ -235,6 +237,7 @@
 .te-cover-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; min-height:0; flex:1; width:100%; }
 .te-cover-card { display:flex; flex-direction:column; gap:2px; min-width:0; overflow:hidden; position:relative; }
 .te-cover-card-art { position:relative; overflow:hidden; min-height:14px; flex:1; background:linear-gradient(145deg,#c4b19c,#8b7360); border-radius:4px 4px 0 0; isolation:isolate; }
+.te-cover-card-art>img { position:absolute; z-index:1; inset:0; width:100%; height:100%; object-fit:cover; }
 .te-cover-card-art i:first-child { position:absolute; display:block; width:46%; aspect-ratio:1; bottom:-25%; right:13%; border-radius:45%; background:linear-gradient(150deg,#3e3530,#b8a795); transform:rotate(23deg); }
 .te-cover-card-art i:last-child { position:absolute; width:65%; height:74%; border-radius:50% 50% 30% 30%; left:12%; top:24%; background:linear-gradient(120deg,#756655,#40372f 65%,#9f8e7a); }
 .te-cover-art-1 { background:linear-gradient(140deg,#d1c9ba,#6a746d); }

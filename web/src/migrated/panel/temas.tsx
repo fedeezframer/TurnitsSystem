@@ -30,34 +30,104 @@ import "./temas.css";
 import "../../shared/store-fonts.css";
 import { StorefrontStudio } from "./StorefrontStudio";
 
-// A condensed storefront, not a generic skeleton. Each cover reflects the
-// actual hero, photo placement and service cards of its selected template.
-function StoreTemplateCover({ template, theme }: {
+type CoverService = {id:string; nombre:string; precio:number; orden?:number; imagen_url?:string|null; descripcion?:string|null}
+type CoverProfile = {nombre?:string; descripcion?:string; categoria?:string; banner_url?:string|null; foto_perfil_url?:string|null;
+  fotos?:string[]; publicaciones?:Record<string,{servicio_id?:string}>}
+type CoverData = {slug:string; profile?:CoverProfile; businessName?:string; businessLogo?:string; services:CoverService[]}
+
+// These are the same public records the storefront uses. Load once for the
+// three thumbnails, without writing any business settings or blocking Studio.
+function useCoverData(api:string, slug:string, active:boolean) {
+  const [data,setData] = React.useState<CoverData|null>(null)
+  React.useEffect(()=>{
+    if (!active || !slug) return
+    const encoded=encodeURIComponent(slug)
+    let controller:AbortController|undefined
+    const load=async()=>{
+      controller?.abort()
+      const request=new AbortController()
+      controller=request
+      const get=async(path:string)=>{
+        try {
+          const res=await fetch(api+path,{signal:request.signal,cache:"no-store"})
+          const result=await res.json()
+          return res.ok&&result?.success ? result : {}
+        } catch { return {} }
+      }
+      const [profileResult,serviceResult,teamResult,businessResult]=await Promise.all([
+        get("/perfil/"+encoded),get("/servicios/"+encoded),get("/equipo/"+encoded),get("/negocio/"+encoded)
+      ])
+      if(request.signal.aborted)return
+      const members=Array.isArray(teamResult.equipo)?teamResult.equipo:[]
+      const memberServices=await Promise.all(members.filter((member:{id?:string}|null)=>!!member?.id).map((member:{id:string})=>
+        get("/servicios/"+encoded+"?equipo_id="+encodeURIComponent(member.id))))
+      if(request.signal.aborted)return
+      const serviceRows=(value:unknown):CoverService[]=>Array.isArray(value)?value:[]
+      const services=[...new Map<string,CoverService>([...serviceRows(serviceResult.servicios),...memberServices.flatMap(result=>serviceRows(result.servicios))]
+        .filter((service:CoverService)=>!!service?.id&&typeof service.nombre==="string").map((service:CoverService)=>[service.id,service])).values()]
+        .sort((a,b)=>(Number(a.orden)||0)-(Number(b.orden)||0)||a.nombre.localeCompare(b.nombre,"es"))
+      setData({slug,profile:profileResult.perfil||undefined,businessName:businessResult.negocio?.business_name,businessLogo:businessResult.negocio?.logo_url,services})
+    }
+    void load()
+    const onSaved=(event:Event)=>{
+      const section=(event as CustomEvent).detail?.section
+      if(["perfil","servicios","equipo"].includes(section))void load()
+    }
+    window.addEventListener("turnits_global_saved",onSaved)
+    return ()=>{controller?.abort();window.removeEventListener("turnits_global_saved",onSaved)}
+  },[api,slug,active])
+  return data?.slug===slug?data:null
+}
+
+type ImageSource = string|null|undefined
+function CoverImage({sources,className,fallback=null}: {sources:ImageSource[];className?:string;fallback?:React.ReactNode}) {
+  const [failed,setFailed]=React.useState<string[]>([])
+  const src=sources.find((value):value is string=>typeof value==="string"&&!!value.trim()&&!failed.includes(value))
+  return src ? <img key={src} className={className} src={src} alt="" loading="lazy" decoding="async"
+    onError={()=>setFailed(previous=>previous.includes(src)?previous:[...previous,src])}/> : <>{fallback}</>
+}
+
+// A condensed storefront with the business's own images and text. Decorative
+// artwork is deliberately kept behind each photo as its independent fallback.
+function StoreTemplateCover({ template, theme, data }: {
   template: NonNullable<ThemeEditor_Tema["plantilla_tienda"]>
   theme: ThemeEditor_Tema
+  data:CoverData|null
 }) {
-  const origin = template === "original", thurn = template === "catalogo"
-  const image = theme.contenido_tienda?.portada_imagen
-  const name = theme.contenido_tienda?.portada_titulo || "Estudio Norte"
-  const copy = <span className="te-cover-copy"><strong>{name}</strong><small>Tu momento, a tu ritmo.</small><span className="te-cover-cta">Reservar</span></span>
-  const photo = <span className="te-cover-photo">
-    <span className="te-cover-architecture" /><span className="te-cover-furniture" />
-    {image && <img src={image} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display="none"}}/>}
-  </span>
-  return <span aria-hidden="true" className={"te-template-cover te-cover-" + template + " store-font-" + (theme.fuente_tienda || "suave")} style={storeVariables(undefined, theme) as React.CSSProperties}>
-    <span className="te-cover-header"><strong>{theme.contenido_tienda?.portada_titulo ? name : "NORTE."}</strong><span className="te-cover-header-button">Reservar</span></span>
+  const origin=template==="original",thurn=template==="catalogo"
+  const content=theme.contenido_tienda
+  const profile=data?.profile
+  const works=Array.isArray(profile?.fotos)?profile.fotos.filter(url=>typeof url==="string"&&!!url):[]
+  const services=data?.services||[]
+  const serviceSources=(service:CoverService)=>[
+    content?.servicios?.[service.id]?.imagen,service.imagen_url,service.descripcion?.match(/^\[img:(.*?)\]/s)?.[1],
+    ...works.filter(url=>profile?.publicaciones?.[url]?.servicio_id===service.id)
+  ]
+  const heroSources=[content?.portada_imagen,profile?.banner_url,...(origin?[]:[...works,...services.flatMap(serviceSources)])]
+  const name=profile?.nombre||data?.businessName||"Estudio Norte"
+  const tagline=profile?.descripcion||profile?.categoria||""
+  const title=content?.portada_titulo||(!origin&&tagline&&tagline.length<=85?tagline:name)
+  const subtitle=content?.portada_texto||(origin?tagline:template==="minimals"&&tagline!==title?tagline:profile?.categoria)||"Tu momento, a tu ritmo."
+  const copy=<span className="te-cover-copy"><strong>{title}</strong><small>{subtitle}</small><span className="te-cover-cta">Reservar</span></span>
+  const photo=<span className="te-cover-photo"><span className="te-cover-architecture"/><span className="te-cover-furniture"/><CoverImage sources={heroSources}/></span>
+  const count=origin?3:2
+  const fallbackNames=["Corte clásico","Cuidado personal","Estilo"]
+  const cards=Array.from({length:count},(_,i)=>services[i]||null)
+  return <span aria-hidden="true" className={"te-template-cover te-cover-"+template+" store-font-"+(theme.fuente_tienda||"suave")} style={storeVariables(undefined,theme) as React.CSSProperties}>
+    <span className="te-cover-header"><CoverImage className="te-cover-wordmark" sources={[content?.logo_encabezado]} fallback={<strong>{data?.profile?.nombre||data?.businessName||"NORTE."}</strong>}/><span className="te-cover-header-button">Reservar</span></span>
     <span className="te-cover-hero">
-      {thurn ? <>{photo}{copy}</> : origin ? <>{photo}<span className="te-cover-avatar">N</span>{copy}</> : <>{copy}{photo}</>}
+      {thurn?<>{photo}{copy}</>:origin?<>{photo}<span className="te-cover-avatar"><CoverImage sources={[profile?.foto_perfil_url,data?.businessLogo]} fallback={name.slice(0,1).toUpperCase()}/></span>{copy}</>:<>{copy}{photo}</>}
     </span>
     <span className="te-cover-body">
-      <strong className="te-cover-title">{origin ? "Servicios" : "Nuestros servicios"}</strong>
-      {!origin && <small className="te-cover-subtitle">Explorá el catálogo</small>}
-      <span className="te-cover-cards">{["Corte clásico", "Cuidado personal", "Estilo"].slice(0,origin ? 3 : 2).map((label,i)=>
-        <span className="te-cover-card" key={label}>
-          <span className={"te-cover-card-art te-cover-art-"+i}><i/><i/></span>
-          <span className="te-cover-card-details"><span>{label}</span><b>$18.000 <i>→</i></b></span>
+      <strong className="te-cover-title">{origin?"Servicios":"Nuestros servicios"}</strong>
+      {!origin&&<small className="te-cover-subtitle">Explorá el catálogo</small>}
+      <span className="te-cover-cards">{cards.map((service,i)=>{
+        const label=service?(content?.servicios?.[service.id]?.titulo||service.nombre):fallbackNames[i]
+        return <span className="te-cover-card" key={service?.id||"demo-"+i}>
+          <span className={"te-cover-card-art te-cover-art-"+i}><i/><i/>{service&&<CoverImage sources={serviceSources(service)}/>}</span>
+          <span className="te-cover-card-details"><span>{label}</span><b>{service?"$"+Number(service.precio||0).toLocaleString("es-AR",{maximumFractionDigits:2}):"$18.000"} <i>→</i></b></span>
         </span>
-      )}</span>
+      })}</span>
     </span>
   </span>
 }
@@ -105,6 +175,7 @@ function ThemeEditor({
       ThemeEditor_TEMA_DEFAULT,
     ),
     [error, setError] = React.useState("");
+  const coverData=useCoverData(api,ThemeEditor_getSlug(),!quoteMode&&!loading&&!error);
 
   React.useEffect(() => {
     let alive = true,
@@ -231,7 +302,7 @@ function ThemeEditor({
               aria-pressed={template === t.value}
               disabled={locked}
               onClick={() => { if (enabled) update({ plantilla_tienda: t.value }); }}>
-              <StoreTemplateCover template={t.value} theme={enabled ? tema : ThemeEditor_TEMA_DEFAULT} />
+              <StoreTemplateCover template={t.value} theme={enabled ? tema : ThemeEditor_TEMA_DEFAULT} data={coverData} />
               <span className="te-store-option-title">
                 <strong>{t.label}</strong>
                 <span className={"te-store-plan" + (paid ? " te-store-plan-paid" : "")}>
