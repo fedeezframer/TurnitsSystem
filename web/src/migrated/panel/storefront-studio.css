@@ -47,8 +47,6 @@
 .studio-screen .bl-preview .bl-wrap { min-height: 100%; }
 .studio-screen .bl-preview .bl-store-header { padding-inline: 20px; }
 .studio-screen .bl-preview.bl-store-catalogo:not(.bl-store-minimals) .bl-hero { min-height: 50cqw; }
-.studio-screen .bl-preview.bl-store-catalogo.bl-layout-compacta:not(.bl-store-minimals) .bl-hero { min-height: 38cqw; }
-.studio-screen .bl-preview.bl-store-catalogo.bl-layout-inmersiva:not(.bl-store-minimals) .bl-hero { min-height: 65cqw; }
 @container studio-screen (max-width: 760px) {
   .bl-preview.bl-store-catalogo .bl-promo-grid,
   .bl-preview.bl-store-catalogo .bl-availability .bl-list { grid-template-columns: minmax(0,1fr); }

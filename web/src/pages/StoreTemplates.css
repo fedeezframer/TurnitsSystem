@@ -89,32 +89,13 @@
 .bl-store-catalogo .bl-hero :is(h1,.bl-tagline,.bl-store-hero-actions) { animation: bl-store-enter .7s both; }
 .bl-store-catalogo .bl-hero .bl-tagline { animation-delay: .12s; }
 .bl-store-catalogo .bl-store-hero-actions { animation-delay: .24s!important; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > * { order: 12; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > header { order: 0; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-hero { order: 1; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-repeat-booking { order: 3; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-last-minute { order: 4; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-promotions { order: 5; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > #bl-featured { order: 6; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-service-types { order: 7; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-availability { order: 8; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-works { order: 9; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-memberships { order: 10; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > #bl-services { order: 11; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > #bl-products { order: 12; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-reviews-section { order: 13; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-final-cta { order: 14; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-contact { order: 15; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > .bl-signup { order: 16; }
-.bl-store-catalogo :is(.bl-wrap, .bl-thurn-content) > footer { order: 17; }
 /* Thurn only: a continuous, opaque surface scrolls over the pinned hero.
-   All sections keep their existing flex order, spacing and theme colors. */
+   Sections follow the selected DOM order, with unchanged spacing and colors. */
 .bl-store-catalogo:not(.bl-store-minimals) .bl-wrap > .bl-thurn-content {
   display: flex;
   flex-direction: column;
   flex: 1 0 auto;
   min-width: 0;
-  order: 2;
 }
 @media (prefers-reduced-motion: no-preference) {
   .bl-store-catalogo:not(.bl-store-minimals) .bl-hero {
@@ -166,16 +147,6 @@
 .bl-store-catalogo .bl-member { border-radius: 12px; }
 .bl-store-catalogo .bl-member-next { display: none; }
 .bl-store-catalogo .bl-member-arrow { border-radius: 50%; }
-.bl-store-catalogo.bl-layout-compacta .bl-hero { min-height: clamp(300px,43vh,490px); }
-.bl-store-catalogo.bl-layout-compacta .bl-section { margin-top: 26px; }
-.bl-store-catalogo.bl-layout-compacta .bl-section-heading { justify-content: flex-start; text-align: left; margin-bottom: 12px; }
-.bl-store-catalogo.bl-layout-compacta :is(.bl-wrap, .bl-thurn-content) > #bl-featured { order: 5; }
-.bl-store-catalogo.bl-layout-compacta :is(.bl-wrap, .bl-thurn-content) > .bl-promotions { order: 6; }
-.bl-store-catalogo.bl-layout-inmersiva .bl-hero { min-height: clamp(480px,82vh,900px); }
-.bl-store-catalogo.bl-layout-inmersiva .bl-section { width: min(calc(100% - 32px),1300px); }
-.bl-store-catalogo.bl-layout-inmersiva :is(.bl-wrap, .bl-thurn-content) > .bl-availability { order: 5; }
-.bl-store-catalogo.bl-layout-inmersiva :is(.bl-wrap, .bl-thurn-content) > #bl-featured { order: 6; }
-.bl-store-catalogo.bl-layout-inmersiva :is(.bl-wrap, .bl-thurn-content) > .bl-promotions { order: 8; }
 .bl-store-editorial.bl-layout-compacta .bl-service-list { gap: 5px; }
 .bl-store-editorial.bl-layout-inmersiva .bl-service > :is(img,.bl-service-placeholder) { width: 30%; height: 160px; }
 .bl-store-vitrina.bl-layout-compacta .bl-service-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -216,7 +187,6 @@
     margin-inline: auto;
   }
   .bl-page .bl-section-heading,
-  .bl-store-catalogo.bl-layout-compacta .bl-section-heading,
   .bl-page .bl-contact {
     flex-direction: column;
     align-items: center;

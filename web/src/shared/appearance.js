@@ -12,15 +12,24 @@ export const ICON_SHAPES = [
 ];
 export const STORE_TEMPLATES = [
   { value: "original", label: "Origin", description: "Perfil clásico, directo y con servicios en lista." },
-  { value: "catalogo", label: "Thurn", description: "Portada a pantalla completa y servicios en carrusel." },
-  { value: "minimals", label: "Minimals", description: "Portada clara, ofertas en dos columnas y fotos que se revelan al bajar." },
+  { value: "catalogo", label: "Thurn", description: "Portada inmersiva, publicaciones curvas y catálogo editorial." },
+  { value: "minimals", label: "Minimals", description: "Portada limpia y tarjetas con etiquetas sobre las imágenes." },
 ];
 const STORE_TEMPLATE_VALUES = ["editorial", "vitrina", ...STORE_TEMPLATES.map(t => t.value)];
+// Preserve the saved variant values for existing stores. Variants only
+// reorder sections; templates own all visual dimensions and spacing.
+const STORE_SECTION_TAIL = ["reviews", "final", "contact", "signup", "footer"];
 export const STORE_VARIANTS = [
-  { value: "equilibrada", label: "Equilibrada", description: "Portada y secciones con espacio para explorar." },
-  { value: "compacta", label: "Compacta", description: "Servicios y promociones juntos, con menos espacio vertical." },
-  { value: "inmersiva", label: "Inmersiva", description: "Portada amplia y fotografías protagonistas." },
+  { value: "equilibrada", label: "Ofertas primero", description: "Ofertas, más comprados y categorías al inicio.",
+    order: ["offers", "promotions", "featured", "categories", "availability", "publication-notice", "works", "memberships", "services", "products", ...STORE_SECTION_TAIL] },
+  { value: "compacta", label: "Categorías primero", description: "Categorías, ofertas y catálogo al inicio.",
+    order: ["categories", "offers", "promotions", "services", "products", "featured", "availability", "publication-notice", "works", "memberships", ...STORE_SECTION_TAIL] },
+  { value: "inmersiva", label: "Catálogo primero", description: "Catálogo, categorías y ofertas al inicio.",
+    order: ["services", "products", "categories", "offers", "promotions", "featured", "availability", "publication-notice", "works", "memberships", ...STORE_SECTION_TAIL] },
 ];
+export function storeSectionOrder(variant) {
+  return STORE_VARIANTS.find(v => v.value === variant)?.order ?? STORE_VARIANTS[0].order;
+}
 export const STORE_FONTS = [
   { value: "suave", label: "Suave", sample: "Tu próximo turno" },
   { value: "moderna", label: "Moderna", sample: "Tu próximo turno" },

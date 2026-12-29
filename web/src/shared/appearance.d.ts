@@ -4,7 +4,9 @@ export type StoreTemplate = "original" | "catalogo" | "editorial" | "vitrina" | 
 export type StoreVariant = "equilibrada" | "compacta" | "inmersiva";
 export type StoreFont = "editorial" | "moderna" | "suave" | "clasica" | "expresiva";
 export const STORE_TEMPLATES: { value: "original" | "catalogo" | "minimals"; label: string; description: string }[];
-export const STORE_VARIANTS: { value: StoreVariant; label: string; description: string }[];
+export type StoreSection = "offers" | "promotions" | "featured" | "categories" | "availability" | "publication-notice" | "works" | "memberships" | "services" | "products" | "reviews" | "final" | "contact" | "signup" | "footer";
+export const STORE_VARIANTS: { value: StoreVariant; label: string; description: string; order: StoreSection[] }[];
+export function storeSectionOrder(variant?: StoreVariant): StoreSection[];
 export const STORE_FONTS: { value: StoreFont; label: string; sample: string }[];
 
 export function storeVariables(variant?: StoreVariant, theme?: Partial<Record<"fondo" | "texto" | "acento" | "primario", string>>): Record<string, string>;

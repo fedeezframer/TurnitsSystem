@@ -5,16 +5,6 @@
   overflow-x: clip;
 }
 
-.bl-store-minimals.bl-layout-compacta {
-  --minimals-cover-ratio: 16 / 9;
-  --minimals-section-gap: clamp(22px, 4cqi, 42px);
-}
-
-.bl-store-minimals.bl-layout-inmersiva {
-  --minimals-cover-ratio: 5 / 4;
-  --minimals-section-gap: clamp(36px, 8cqi, 86px);
-}
-
 /* Minimals lays out sections in reading and keyboard order. */
 .bl-store-minimals .bl-wrap { display: block; }
 .bl-store-minimals.bl-store-catalogo .bl-hero {
@@ -73,7 +63,6 @@
   line-height: 1.12;
   letter-spacing: -.025em;
 }
-.bl-store-minimals.bl-layout-compacta .bl-section-heading { justify-content: center; text-align: center; }
 .bl-page.bl-store-minimals #bl-featured .bl-section-heading { justify-content: center; align-items: center; text-align: center; }
 .bl-store-minimals #bl-featured .bl-section-heading > div { width: 100%; text-align: center; }
 
@@ -207,8 +196,6 @@
 
 @container storefront (min-width: 760px) {
   .bl-store-minimals .bl-hero { --minimals-cover-ratio: 2.1; --minimals-cover-distance: clamp(170px, 18cqi, 230px); }
-  .bl-store-minimals.bl-layout-compacta .bl-hero { --minimals-cover-ratio: 2.6; }
-  .bl-store-minimals.bl-layout-inmersiva .bl-hero { --minimals-cover-ratio: 1.65; }
   .bl-minimals-cover { width: min(100%, 1160px); }
   .bl-store-minimals .bl-offer-img, .bl-store-minimals .bl-promo-img { aspect-ratio: 1.1; }
   .bl-store-minimals .bl-type-card { flex-basis: clamp(150px, 25cqi, 270px); aspect-ratio: .72; }

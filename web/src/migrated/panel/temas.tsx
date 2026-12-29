@@ -22,24 +22,66 @@ import {
   STORE_VARIANTS,
   STORE_FONTS,
   storeVariables,
+  storeSectionOrder,
+  type StoreSection,
   appearanceChanges,
 } from "../../shared/appearance.js";
 import "./temas.css";
 import "../../shared/store-fonts.css";
 import { StorefrontStudio } from "./StorefrontStudio";
 
-function StorePreview({ template, variant, theme }: {
+// A condensed storefront, not a generic skeleton. Each cover reflects the
+// actual hero, photo placement and service cards of its selected template.
+function StoreTemplateCover({ template, theme }: {
   template: NonNullable<ThemeEditor_Tema["plantilla_tienda"]>
-  variant: NonNullable<ThemeEditor_Tema["variante_tienda"]>
   theme: ThemeEditor_Tema
 }) {
-  return <span aria-hidden="true" className={"te-store-preview te-store-" + template + " te-layout-" + variant} style={storeVariables(variant, theme) as React.CSSProperties}>
-    <span className="te-store-bar"><i /><b /><b /></span>
-    <span className="te-store-hero"><i /><span><b /><b /></span></span>
-    <span className="te-store-heading" />
-    <span className="te-store-items">{[0, 1, 2].map(i => <span className="te-store-item" key={i}>
-      <i className={"te-store-art te-store-art-" + i} /><span className="te-store-lines"><b /><b /></span>
-    </span>)}</span>
+  const origin = template === "original", thurn = template === "catalogo"
+  const image = theme.contenido_tienda?.portada_imagen
+  const name = theme.contenido_tienda?.portada_titulo || "Estudio Norte"
+  const copy = <span className="te-cover-copy"><strong>{name}</strong><small>Tu momento, a tu ritmo.</small><span className="te-cover-cta">Reservar</span></span>
+  const photo = <span className="te-cover-photo">
+    <span className="te-cover-architecture" /><span className="te-cover-furniture" />
+    {image && <img src={image} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display="none"}}/>}
+  </span>
+  return <span aria-hidden="true" className={"te-template-cover te-cover-" + template + " store-font-" + (theme.fuente_tienda || "suave")} style={storeVariables(undefined, theme) as React.CSSProperties}>
+    <span className="te-cover-header"><strong>{theme.contenido_tienda?.portada_titulo ? name : "NORTE."}</strong><span className="te-cover-header-button">Reservar</span></span>
+    <span className="te-cover-hero">
+      {thurn ? <>{photo}{copy}</> : origin ? <>{photo}<span className="te-cover-avatar">N</span>{copy}</> : <>{copy}{photo}</>}
+    </span>
+    <span className="te-cover-body">
+      <strong className="te-cover-title">{origin ? "Servicios" : "Nuestros servicios"}</strong>
+      {!origin && <small className="te-cover-subtitle">Explorá el catálogo</small>}
+      <span className="te-cover-cards">{["Corte clásico", "Cuidado personal", "Estilo"].slice(0,origin ? 3 : 2).map((label,i)=>
+        <span className="te-cover-card" key={label}>
+          <span className={"te-cover-card-art te-cover-art-"+i}><i/><i/></span>
+          <span className="te-cover-card-details"><span>{label}</span><b>$18.000 <i>→</i></b></span>
+        </span>
+      )}</span>
+    </span>
+  </span>
+}
+
+type DistributionGroup = "offers" | "featured" | "categories" | "catalog" | "availability" | "works" | "memberships" | "reviews"
+const distributionGroups: Partial<Record<StoreSection,DistributionGroup>> = {
+  offers:"offers", promotions:"offers", featured:"featured", categories:"categories",
+  services:"catalog", products:"catalog", availability:"availability", works:"works", memberships:"memberships", reviews:"reviews"
+}
+const distributionLabels: Record<DistributionGroup,string> = {
+  offers:"Ofertas", featured:"Más comprados", categories:"Categorías", catalog:"Catálogo",
+  availability:"Disponibilidad", works:"Publicaciones", memberships:"Suscripciones", reviews:"Reseñas"
+}
+function StoreDistributionPreview({ variant, theme }: {
+  variant: NonNullable<ThemeEditor_Tema["variante_tienda"]>; theme:ThemeEditor_Tema
+}) {
+  const groups = [...new Set(storeSectionOrder(variant).map(key=>distributionGroups[key]).filter((key):key is DistributionGroup=>!!key))]
+  return <span className="te-distribution-preview" aria-hidden="true" style={storeVariables(variant,theme) as React.CSSProperties}>
+    <span className="te-distribution-cover"><span/><b>Portada</b><span/></span>
+    {groups.slice(0,3).map((group,index)=><span className="te-distribution-block" data-section={group} key={group}>
+      <span className={"te-distribution-icon te-distribution-"+group}><i/><i/><i/></span>
+      <b>{distributionLabels[group]}</b><small>{String(index+1).padStart(2,"0")}</small>
+    </span>)}
+    <span className="te-distribution-tail">Resto de las secciones</span>
   </span>
 }
 
@@ -189,7 +231,7 @@ function ThemeEditor({
               aria-pressed={template === t.value}
               disabled={locked}
               onClick={() => { if (enabled) update({ plantilla_tienda: t.value }); }}>
-              <StorePreview template={t.value} variant={tema.variante_tienda || "equilibrada"} theme={enabled ? tema : ThemeEditor_TEMA_DEFAULT} />
+              <StoreTemplateCover template={t.value} theme={enabled ? tema : ThemeEditor_TEMA_DEFAULT} />
               <span className="te-store-option-title">
                 <strong>{t.label}</strong>
                 <span className={"te-store-plan" + (paid ? " te-store-plan-paid" : "")}>
@@ -213,12 +255,12 @@ function ThemeEditor({
         {!quoteMode && <section className="te-section">
           {template !== "original" && <>
           <h3 className="te-store-variant-title">Variantes de distribución</h3>
-          <p>Elegí cómo se organiza la información de la plantilla.</p>
+          <p>Elegí qué secciones aparecen primero. El diseño y el tamaño de los componentes no cambian.</p>
           <div className="te-store-templates" role="group" aria-label="Variantes de distribución">
             {STORE_VARIANTS.map(v => <button type="button" key={v.value} className="te-store-variant"
               aria-pressed={(tema.variante_tienda || "equilibrada") === v.value}
               onClick={() => update({ variante_tienda: v.value })}>
-              <StorePreview template={template} variant={v.value} theme={tema} />
+              <StoreDistributionPreview variant={v.value} theme={tema} />
               <strong>{v.label}</strong><small>{v.description}</small>
             </button>)}
           </div>
