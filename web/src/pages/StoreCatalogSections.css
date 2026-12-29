@@ -12,6 +12,9 @@
 .sc-membership-photo img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
 .sc-membership-copy { padding:8px 13px 7px; display:flex; flex-direction:column; align-items:flex-start; }
 .bl-page .sc-membership-copy h3 { margin:0; font:600 clamp(18px,2cqi,23px)/1.1 var(--store-heading-font,Georgia,serif); color:inherit; letter-spacing:normal; }
+.bl-store-catalogo:not(.bl-store-minimals) .sc-membership-price { margin:5px 0 8px; color:inherit; font:400 15px/1.16 var(--store-body-font,Georgia,serif); }
+.bl-store-catalogo:not(.bl-store-minimals) .sc-membership-price strong { font-size:clamp(18px,2.2cqi,23px); font-weight:600; }
+.bl-store-catalogo:not(.bl-store-minimals) .sc-membership-price span { color:var(--store-muted,#666); }
 .sc-includes { margin:1px 0 5px; color:var(--store-muted,#666); font:400 16px/1.15 var(--store-body-font,Georgia,serif); }
 .sc-membership-copy ul { padding:0; margin:0 0 9px; list-style:none; display:flex; flex-direction:column; gap:5px; }
 .sc-membership-copy li { display:flex; align-items:flex-start; gap:4px; font:600 16px/1.15 var(--store-body-font,Georgia,serif); overflow-wrap:anywhere; }

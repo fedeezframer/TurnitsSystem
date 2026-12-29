@@ -85,7 +85,7 @@ export function TemplateMemberships({ plans, slug, canPurchase, fallbackImage, m
           <div className="sc-membership-photo">{image && <img src={image} loading="lazy" alt="" />}</div>
           <div className="sc-membership-copy">
             <h3>{plan.nombre}</h3>
-            {minimals && <p className="sc-membership-price"><strong>{catalogMoney(plan.precio_mensual)}</strong> <span>/ mes</span></p>}
+            <p className="sc-membership-price"><strong>{catalogMoney(plan.precio_mensual)}</strong> <span>/ mes</span></p>
             {included.length > 0 && <><p className="sc-includes">Incluye:</p><ul>{included.map((item, i) =>
               <li key={i}><Check/><span>{item.cantidad} x {item.nombre}</span></li>)}</ul></>}
             {canPurchase && <Link className="sc-subscribe" aria-label={`Suscribirse a ${plan.nombre} por ${catalogMoney(plan.precio_mensual)} al mes`} to={`/agenda/${encodeURIComponent(slug)}?suscripcion=${encodeURIComponent(plan.id)}`}>Suscribirse</Link>}

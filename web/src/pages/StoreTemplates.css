@@ -520,6 +520,15 @@
 .bl-store-catalogo .bl-promo-products { inset: 7px 7px auto auto; flex-direction: column; gap: 4px; }
 .bl-store-catalogo .bl-promo-products img { width: clamp(31px, 11cqi, 55px); height: clamp(31px, 11cqi, 55px); }
 .bl-store-catalogo .bl-promo-body { justify-content: center; gap: 4px; padding: 0; }
+/* Thurn promotions sit directly on the business page rather than a tinted card. */
+.bl-page.bl-store-catalogo:not(.bl-store-minimals) .bl-promo,
+.bl-page.bl-store-catalogo:not(.bl-store-minimals) .bl-promo:hover {
+  background: var(--store-bg);
+  border: 0;
+  box-shadow: none;
+}
+.bl-page.bl-store-catalogo:not(.bl-store-minimals) .bl-promo-body { background: transparent; }
+
 .bl-store-catalogo .bl-promo-discount { font-size: clamp(23px, 7cqi, 44px); line-height: 1; }
 .bl-store-catalogo .bl-promo-body strong { font-size: clamp(16px, 4.8cqi, 26px); }
 .bl-store-catalogo .bl-promo-items { margin: 0; padding: 0; list-style: none; font-size: clamp(12px, 3cqi, 16px); }

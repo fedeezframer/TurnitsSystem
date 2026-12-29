@@ -960,7 +960,7 @@ export default function BusinessLanding({ preview }: {
           {cover && <img src={cover} alt="" loading="lazy" />}
           {isToday && !hasStorefront && <span className="bl-promo-today-badge">Disponible hoy</span>}
           {productImages.length > 0 && <span className="bl-promo-products">{productImages.map(image => <img key={image.id} src={image.url} alt="" loading="lazy" />)}</span>}
-          {!isMinimals && p.dias_semana?.length ? <small>SOLO {promoDaysLabel(p.dias_semana).toLocaleUpperCase("es-AR")}</small> : null}
+          {!hasStorefront && p.dias_semana?.length ? <small>SOLO {promoDaysLabel(p.dias_semana).toLocaleUpperCase("es-AR")}</small> : null}
           {serviceQuantity > 1 && <span className="bl-promo-quantity" aria-label={`${serviceQuantity} servicios incluidos`}>x{serviceQuantity}</span>}
         </div>
         <div className="bl-promo-body">
@@ -971,7 +971,7 @@ export default function BusinessLanding({ preview }: {
           {hasStorefront && !!p.items?.length && <ul className="bl-promo-items">
             {p.items.map((item, index) => <li key={index}>{item.nombre}{item.cantidad > 1 ? " ×" + item.cantidad : ""}</li>)}
           </ul>}
-          {isMinimals && !isToday && !!p.dias_semana?.length && <span className="bl-promo-hours">Días: {promoDaysLabel(p.dias_semana)}</span>}
+          {hasStorefront && !isToday && !!p.dias_semana?.length && <span className="bl-promo-hours">Días: {promoDaysLabel(p.dias_semana)}</span>}
           {p.hora_desde && p.hora_hasta && <span className="bl-promo-hours">De {p.hora_desde} a {p.hora_hasta}</span>}
           <span className="bl-promo-price"><b>{money(p.precio_final)}</b>{p.precio_original > p.precio_final && <s>{money(p.precio_original)}</s>}</span>
           <span className="bl-promo-cta">{hasStorefront ? "Reservar promo" : "Reservar"}</span>
