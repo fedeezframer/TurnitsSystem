@@ -7339,6 +7339,8 @@ app.delete('/admin/equipo/:id/promociones/:promocionId',requireAuth,promocionesA
 // Cálculo compartido de cobros, comisiones y fin del turno.
 const cobroTurno = crearCobroTurno([], 30);
 
+registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today: promoHoyArgentina, invalidateCache });
+
 app.get("/finanzas/:slug", requireAuth, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
