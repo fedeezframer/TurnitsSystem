@@ -6,6 +6,7 @@ import { InlineLoading } from "../components/LoadingRunner"
 import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
 import PublicOverlay from "../components/PublicOverlay"
+import { PublicHeaderLogo } from "../components/PublicHeaderLogo"
 import BackButton from "../components/BackButton"
 import TicketIcon from "../components/TicketIcon"
 import { allocateServiceTickets, fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
@@ -1078,6 +1079,7 @@ export default function BookingFlow(props: any) {
 
     const usarTema = usarTemaProp !== false
     const tema: Tema = { ...DEFAULT_TEMA, ...(negocio?.tema || {}) }
+    const storefrontAppearance = storeTheme(tema)
     const accent = usarTema ? tema.primario : accentColor
     const waitlistColor = "#F59E0B"
     const temaVars = React.useMemo(() => buildTemaVars(tema), [tema])
@@ -2551,14 +2553,15 @@ export default function BookingFlow(props: any) {
         franjaGrupos.length > 1
 
     const headerBlock = <header className="bf-public-header">
-        <span className="bf-public-wordmark">{negocio?.business_name || slug}</span>
+        <PublicHeaderLogo src={storefrontAppearance.contenido_tienda.logo_encabezado} name={negocio?.business_name || slug}
+            fallback={<span className="bf-public-wordmark">{negocio?.business_name || slug}</span>} />
         <BookingLogin api={api} slug={slug} accent={accent} iconOnly
             onSession={token => { setBookingToken(token); setAccountRevision(value => value + 1) }}
             onProfileChange={() => setAccountRevision(value => value + 1)} />
     </header>
 
     return (
-        <div className={`bf-booking-redesign store-font-${storeTheme(tema).fuente_tienda}`} style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",...temaVars}}>
+        <div className={`bf-booking-redesign store-font-${storefrontAppearance.fuente_tienda}`} style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",...temaVars}}>
             {headerBlock}
             {personal && stepId==="servicio" && !primaryPersonal && <p style={{margin:"12px auto",padding:"0 16px"}}>Elegí un servicio para reservar tu turno. La oferta de {personal.items.map(item=>item.nombre).join(" + ")} se suma por {formatearMoneda(personal.precio)}.</p>}
             {!personalKey && !categoryFirst && (stepId === "servicio" || stepId === "fecha") && listoParaServicios && !loadingPromos &&

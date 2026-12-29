@@ -13,10 +13,10 @@ const sections: { key: StoreCopyKey; label: string; placeholder: string; max: nu
   { key: "disponibilidad_titulo", label: "Disponibilidad", placeholder: "Nuestra disponibilidad", max: 90 },
 ];
 
-function StudioImage({ label, value, fallback, busy, onUpload, onRemove }: {
-  label: string; value?: string; fallback?: string; busy: boolean; onUpload: (file: File) => void; onRemove: () => void
+function StudioImage({ label, value, fallback, busy, onUpload, onRemove, logo = false }: {
+  label: string; value?: string; fallback?: string; busy: boolean; onUpload: (file: File) => void; onRemove: () => void; logo?: boolean
 }) {
-  return <div className="studio-image-control">
+  return <div className={"studio-image-control" + (logo ? " studio-logo-control" : "")}>
     <strong>{label}</strong>
     <ImageDropzone className="studio-image-thumb" label={label} disabled={busy} onFile={onUpload}>
       {value || fallback ? <img src={value || fallback} alt="" /> : <span>＋ Elegí o arrastrá una imagen</span>}
@@ -33,7 +33,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   const content = theme.contenido_tienda || {};
   const latestContent = React.useRef(content);
   latestContent.current = content;
-  const [tab, setTab] = React.useState<"portada" | "secciones">("portada");
+  const [tab, setTab] = React.useState<"portada" | "secciones" | "encabezado">("portada");
   const [device, setDevice] = React.useState<"desktop" | "mobile">("desktop");
   const [profile, setProfile] = React.useState<{ nombre?: string; descripcion?: string; banner_url?: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -63,7 +63,8 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     </div>;
   };
   const selectField = (field: string) => {
-        if (field === "portada") { focusField.current = "portada_titulo"; setTab("portada"); }
+        if (field === "encabezado") { focusField.current = "encabezado"; setTab("encabezado"); }
+        else if (field === "portada") { focusField.current = "portada_titulo"; setTab("portada"); }
         else if (sections.some(section => section.key === field)) {
           focusField.current = field; setTab("secciones");
         }
@@ -121,7 +122,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     <div className="studio-workspace">
       <div className="studio-controls">
         <div className="studio-tabs" role="group" aria-label="Contenido de tienda">
-          {([["portada", "Portada"], ["secciones", "Secciones"]] as const).map(([key, label]) =>
+          {([["portada", "Portada"], ["encabezado", "Encabezado"], ["secciones", "Secciones"]] as const).map(([key, label]) =>
             <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
         </div>
         {tab === "portada" && <div className="studio-fields studio-cover-fields">
@@ -130,6 +131,12 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
           <label>Texto de portada<textarea maxLength={300} rows={3} value={content.portada_texto || ""} placeholder={profile?.descripcion || "Descripción del negocio"} onChange={event => patch({ portada_texto: event.target.value })} /></label>
           {textColor("portada_texto", "texto de portada")}
           <StudioImage label="Imagen de portada" value={content.portada_imagen} fallback={profile?.banner_url} busy={busy} onUpload={file => void upload(file, url => patch({ portada_imagen: url }))} onRemove={() => patch({ portada_imagen: "" })} />
+        </div>}
+        {tab === "encabezado" && <div id="studio-encabezado" className="studio-fields" tabIndex={-1}>
+          <StudioImage logo label="Logo del encabezado" value={content.logo_encabezado} busy={busy}
+            onUpload={file => void upload(file, url => patch({ logo_encabezado: url }))}
+            onRemove={() => patch({ logo_encabezado: "" })} />
+          <p className="studio-note">PNG, JPG o WebP de hasta 3 MB. Para un fondo transparente, usá PNG o WebP.</p>
         </div>}
         {tab === "secciones" && <div className="studio-fields">{sections.map(section =>
           <div className="studio-section-field" key={section.key}><label>{section.label}<input id={"studio-" + section.key} maxLength={section.max} value={content[section.key] || ""} placeholder={section.placeholder}

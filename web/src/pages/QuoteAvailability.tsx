@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { appConfig } from "../config";
 import { consumerHeaders } from "../shared/consumer-session";
 import { saveGuestConsultationSession } from "../shared/guest-consultation-session.js";
+import { PublicHeaderLogo } from "../components/PublicHeaderLogo";
 import { storeTheme } from "../shared/appearance.js";
 import "../shared/store-fonts.css";
 import "./QuoteAvailability.css";
@@ -53,6 +54,7 @@ export default function QuoteAvailability({ slug, business }: { slug: string; bu
     validNationalPhone(phoneDigits, countryCode);
   const canContinue = validContact && Boolean(service) && !loadingServices;
   const theme = business.tema || {};
+  const appearance = storeTheme(theme);
   React.useEffect(() => {
     if (!countryDropdownOpen) return;
     const closeOutside = (event: PointerEvent) => {
@@ -180,9 +182,10 @@ export default function QuoteAvailability({ slug, business }: { slug: string; bu
     }
   }
 
-  return <main className={`quote-availability store-font-${storeTheme(theme).fuente_tienda}`} style={pageStyle}>
+  return <main className={`quote-availability store-font-${appearance.fuente_tienda}`} style={pageStyle}>
     <header className="quote-availability-brand">
-      {business.logo_url && <img src={business.logo_url} alt="" />}
+      <PublicHeaderLogo src={appearance.contenido_tienda.logo_encabezado} name={business.business_name || slug}
+        fallback={business.logo_url && <img src={business.logo_url} alt="" />} />
       <span>{business.business_name}</span>
     </header>
     <section className="quote-availability-content" aria-labelledby="quote-title">

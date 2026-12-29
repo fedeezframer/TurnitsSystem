@@ -2,6 +2,7 @@ import { readableAccent } from "../shared/readable-accent"
 import { PublicationDialog, usePublicationBlock, type Publication, type PublicationReview } from "../components/PublicationDialog"
 import BusinessLocations, { BusinessLocationContent } from "../components/BusinessLocations"
 import PublicOverlay from "../components/PublicOverlay"
+import { PublicHeaderLogo } from "../components/PublicHeaderLogo"
 import { MembershipCatalog, type Membership } from "./MembershipCatalog"
 import BookingLogin, { readBookingToken } from "../components/BookingLogin"
 import * as React from "react"
@@ -798,7 +799,9 @@ export default function BusinessLanding({ preview }: {
       <div className="bl-wrap">
         <header className="bl-sticky-header">
         {storeTemplate === "catalogo" ? <div className="bl-store-header">
-          <span className="bl-store-wordmark">{name}</span>
+          <span className="bl-header-brand" data-studio-field="encabezado">
+            <PublicHeaderLogo src={content.logo_encabezado} name={name} fallback={<span className="bl-store-wordmark">{name}</span>} />
+          </span>
           <div className="bl-store-header-actions">
             <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" iconOnly onSession={setBookingToken} />
             <Link className="bl-store-reserve" to={`/agenda/${enc}`}>Reservar ahora</Link>
@@ -806,7 +809,11 @@ export default function BusinessLanding({ preview }: {
         </div> : <>
           <div style={{ background: "linear-gradient(110deg, color-mix(in srgb, var(--bl-color) 10%, white), white 55%)", color: "var(--bl-ink)" }}>
             <div style={{ width: "min(calc(100% - 34px), 1160px)", margin: "0 auto", padding: "9px 0", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px 16px" }}>
-              <img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" style={{ width: "clamp(68px, 24vw, 108px)", height: 28, objectFit: "contain", objectPosition: "left" }} />
+              <span className="bl-header-brand" data-studio-field="encabezado">
+                <PublicHeaderLogo src={content.logo_encabezado} name={name} fallback={
+                  <img src="/assets/browse/LogoTurnitsCompletoB.png" alt="Turnits" style={{ width: "clamp(68px, 24vw, 108px)", height: 28, objectFit: "contain", objectPosition: "left" }} />
+                } />
+              </span>
               <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" onSession={setBookingToken} />
             </div>
           </div>

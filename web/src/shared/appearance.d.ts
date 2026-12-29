@@ -12,7 +12,7 @@ export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<P
 export type StoreCopyKey = "portada_titulo" | "portada_texto" | "ofertas_titulo" | "promos_titulo" | "servicios_titulo" | "categorias_titulo" | "disponibilidad_titulo";
 export type StoreContent = {
   colores_texto?: Partial<Record<StoreCopyKey, string>>;
-  portada_titulo?: string; portada_texto?: string; portada_imagen?: string;
+  portada_titulo?: string; portada_texto?: string; portada_imagen?: string; logo_encabezado?: string;
   ofertas_titulo?: string; promos_titulo?: string; servicios_titulo?: string;
   categorias_titulo?: string; disponibilidad_titulo?: string;
   servicios?: Record<string, { titulo?: string; imagen?: string }>;

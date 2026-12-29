@@ -29,7 +29,7 @@
   text-align: center;
 }
 
-.quote-availability-brand img {
+.quote-availability-brand img:not(.turnits-public-header-logo) {
   width: 64px;
   height: 64px;
   border-radius: 12px;

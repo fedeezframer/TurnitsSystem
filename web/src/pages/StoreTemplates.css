@@ -60,6 +60,7 @@
   border-bottom: 1px solid var(--store-border); background: var(--store-bg); color: var(--store-ink);
 }
 .bl-store-wordmark { font-size: clamp(18px,3vw,26px); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+.bl-header-brand { display: flex; align-items: center; min-width: 0; }
 .bl-store-header-actions, .bl-store-hero-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .bl-store-reserve, .bl-store-hero-actions a, .bl-store-hero-actions button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 37px; padding: 8px 13px;
