@@ -1,3 +1,4 @@
+import { ImageDropzone } from "../components/ImageDropzone";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { OverlayFade } from "../components/OverlayFade"
 import * as React from "react";
@@ -1193,39 +1194,17 @@ function BrowseContent() {
                 <h1>Perfil</h1>
                 <p>Los prestadores te verán así</p>
                 <section className="browse-profile-heading">
-                  <label
-                    className="browse-profile-photo"
-                    aria-label="Subir foto de perfil"
-                  >
-                    <Avatar
-                      name={me?.perfil?.nombre_persona}
-                      src={me?.perfil?.foto_url}
-                    />
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      disabled={busy}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        act(async () => {
-                          if (file.size > 3 * 1024 * 1024)
-                            throw new Error("La foto debe pesar hasta 3 MB.");
-                          const data = new FormData();
-                          data.append("imagen", file);
-                          await api("/browse/perfil/foto", {
-                            method: "POST",
-                            body: data,
-                          });
-                          setRevision((v) => v + 1);
-                          setNotice("Foto actualizada.");
-                        });
-                      }}
-                    />
-                    <span>
-                      <BrowseIcon name="imagen" />
-                    </span>
-                  </label>
+                  <ImageDropzone className="browse-profile-photo" label="Foto de perfil"
+                    image={me?.perfil?.foto_url} compact disabled={busy} onFile={file => {
+                      act(async () => {
+                        if (file.size > 3 * 1024 * 1024) throw new Error("La foto debe pesar hasta 3 MB.");
+                        const data = new FormData();
+                        data.append("imagen", file);
+                        await api("/browse/perfil/foto", { method: "POST", body: data });
+                        setRevision(value => value + 1);
+                        setNotice("Foto actualizada.");
+                      });
+                    }} />
                   <div>
                     <h2>
                       {me?.perfil?.nombre_persona} {me?.perfil?.apellido}

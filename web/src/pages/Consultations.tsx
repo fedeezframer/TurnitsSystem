@@ -1,3 +1,4 @@
+import { ImageDropzone } from "../components/ImageDropzone";
 import { InlineLoading } from "../components/LoadingRunner";
 import PanelEmptyState from "../components/PanelEmptyState";
 import { useNativeDialogExit } from "../components/useNativeDialogExit"
@@ -95,7 +96,7 @@ function ConsultationsContent({ embedded, guestToken = "", guestAccessMissing = 
   activeThread.current = current;
   const activeScreen = React.useRef(screen);
   activeScreen.current = screen;
-  const scrollArea = React.useRef<HTMLDivElement>(null), fileInput = React.useRef<HTMLInputElement>(null), cameraInput = React.useRef<HTMLInputElement>(null), composer = React.useRef<HTMLTextAreaElement>(null), referenceDialog = React.useRef<HTMLDialogElement>(null);
+  const scrollArea = React.useRef<HTMLDivElement>(null), composer = React.useRef<HTMLTextAreaElement>(null), referenceDialog = React.useRef<HTMLDialogElement>(null);
   const pendingScroll = React.useRef<{ top: number; height: number } | null>(null);
   const photoPreparation = React.useRef(0);
   const api = React.useCallback(async (path: string, options: RequestInit = {}) => {
@@ -255,7 +256,6 @@ function ConsultationsContent({ embedded, guestToken = "", guestAccessMissing = 
       if (photoPreparation.current === request) setPreparingPhoto(false);
     });
   };
-  const choosePhoto = (event: React.ChangeEvent<HTMLInputElement>) => { addPhoto(event.target.files?.[0]); event.target.value = ""; };
   const send = (event: React.FormEvent) => {
     event.preventDefault();
     const message = text.trim(), file = pendingFile, thread = current;
@@ -347,9 +347,15 @@ function ConsultationsContent({ embedded, guestToken = "", guestAccessMissing = 
           </article>)}
         </div>
         {conversation.consulta.estado !== "cerrada" ? <div className="chat-compose-area">
-          {attachmentsOpen && <div className="chat-attachment-menu" aria-label="Adjuntar foto"><button type="button" disabled={busy} onClick={() => fileInput.current?.click()}><ChatIcon name="photo" />Elegir de la galería</button><button type="button" disabled={busy} onClick={() => cameraInput.current?.click()}><ChatIcon name="camera" />Tomar una foto</button><small>JPG, PNG o WebP · Hasta 2 MB. También podés pegar o arrastrar una imagen.</small></div>}
+          {attachmentsOpen && <div className="chat-attachment-menu" aria-label="Adjuntar foto">
+            <div className="chat-attachment-zones">
+              <ImageDropzone label="Elegir foto de referencia" prompt="Galería" disabled={busy || preparingPhoto} onFile={addPhoto} />
+              <ImageDropzone label="Tomar foto de referencia" prompt="Cámara" capture="environment" disabled={busy || preparingPhoto} onFile={addPhoto} />
+            </div>
+            <small>JPG, PNG o WebP · Hasta 2 MB. También podés pegar una imagen.</small>
+          </div>}
           {pendingFile && <div className="chat-pending-attachment"><img src={pendingPreview} alt="Vista previa de la foto adjunta" /><span><strong>{preparingPhoto ? "Optimizando imagen…" : "Foto lista para enviar"}</strong><small>{pendingFile.name}</small></span><button type="button" aria-label="Quitar foto adjunta" disabled={busy} onClick={() => { photoPreparation.current++; setPreparingPhoto(false); setPendingFile(null); }}><ChatIcon name="close" size={18} /></button></div>}
-          <form className="chat-composer" onSubmit={send}><button className="chat-attach" type="button" aria-label="Adjuntar foto" aria-expanded={attachmentsOpen} disabled={busy || conversation.consulta.estado !== "abierta"} onClick={() => setAttachmentsOpen(value => !value)}><ChatIcon name="plus" size={25} /></button><textarea ref={composer} rows={1} aria-label="Escribe aqui..." placeholder="Escribe aqui..." maxLength={3000} value={text} onChange={event => setText(event.target.value)} onPaste={onPastePhoto} disabled={busy} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) { event.preventDefault(); send(event); } }} /><button className="chat-send" type="submit" aria-label="Enviar mensaje" disabled={busy || preparingPhoto || (!text.trim() && !pendingFile)}><ChatIcon name="send" size={28} /></button><input className="chat-file-input" ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" tabIndex={-1} aria-label="Elegir foto de referencia" onChange={choosePhoto} /><input className="chat-file-input" ref={cameraInput} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" tabIndex={-1} aria-label="Tomar foto de referencia" onChange={choosePhoto} /></form>
+          <form className="chat-composer" onSubmit={send}><button className="chat-attach" type="button" aria-label="Adjuntar foto" aria-expanded={attachmentsOpen} disabled={busy || conversation.consulta.estado !== "abierta"} onClick={() => setAttachmentsOpen(value => !value)}><ChatIcon name="plus" size={25} /></button><textarea ref={composer} rows={1} aria-label="Escribe aqui..." placeholder="Escribe aqui..." maxLength={3000} value={text} onChange={event => setText(event.target.value)} onPaste={onPastePhoto} disabled={busy} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) { event.preventDefault(); send(event); } }} /><button className="chat-send" type="submit" aria-label="Enviar mensaje" disabled={busy || preparingPhoto || (!text.trim() && !pendingFile)}><ChatIcon name="send" size={28} /></button></form>
         </div> : <p className="chat-closed">Esta consulta está cerrada.</p>}
         {draggingImage && <div className="chat-drop-overlay" aria-live="polite"><span><ChatIcon name="photo" size={28} />Soltá la imagen para adjuntarla</span></div>}
       </>}

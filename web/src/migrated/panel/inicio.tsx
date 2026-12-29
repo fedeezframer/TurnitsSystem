@@ -15,24 +15,7 @@ import { createPortal } from "react-dom"
 import { safeLocalStorage, UserGreeting_textStyle, PlanEstado_getSlug, PlanEstado_esperar, PlanEstado_getStatusPago, PlanEstado_limpiarStatusPago, PlanEstado_DIAS_PARA_RENOVAR, PlanEstado_MOCK, BotonNotificaciones_Props, BotonNotificaciones_useNoLeidas, BotonNotificaciones_scrollToTop, BotonNotificaciones_API_BASE_URL_DEFAULT, NotificacionesPanel_Props, NotificacionesPanel_Notificacion, NotificacionesPanel_EstadoPush, NotificacionesPanel_getSlugFromUrl, NotificacionesPanel_decodeJWT, NotificacionesPanel_observarVisibles, NotificacionesPanel_normalizarTipo, NotificacionesPanel_SECCION_POR_TIPO, NotificacionesPanel_esIOS, NotificacionesPanel_esStandalone, NotificacionesPanel_urlBase64ToUint8Array, NotificacionesPanel_TIPO_CONFIG, NotificacionesPanel_tiempoRelativo, TurnosHoy_getSlug, TurnosHoy_getToken, TurnosHoy_MOCK, TurnosHoy_useBreakpoint, TurnosHoy_makeCardBase, TurnosHoy_shimmerCSS, TurnosHoy_makeTitleStyle, TurnosHoy_getMinutosArg, TurnosHoy_makeSectionTitle, TurnosHoy_makeBtnAgenda, RendimientoEquipo_useBreakpoint, RendimientoEquipo_getSlug, RendimientoEquipo_getToken, RendimientoEquipo_MOCK, RendimientoEquipo_makeCardBase, RendimientoEquipo_shimmerCSS, RendimientoEquipo_makeTitleStyle, RendimientoEquipo_PERIODOS, TurnitsDashboard_money, IngresosEstimados_getSlug, IngresosEstimados_getToken, IngresosEstimados_MOCK_STATS, IngresosEstimados_useBreakpoint, IngresosEstimados_makeCardBase, IngresosEstimados_shimmerCSS, IngresosEstimados_makeTitleStyle, IngresosEstimados_calcularIngresos, IngresosEstimados_calcularIngresosHoy, IngresosEstimados_buildUltimos7, IngresosEstimados_formatCurrency, IngresosEstimados_formatFull, IngresosEstimados_makeSectionTitle, TurnosMes_getSlug, TurnosMes_getToken, TurnosMes_MOCK_STATS, TurnosMes_useBreakpoint, TurnosMes_makeCardBase, TurnosMes_shimmerCSS, TurnosMes_makeTitleStyle, ClientesCard_getSlug, ClientesCard_getToken, ClientesCard_MOCK_STATS, ClientesCard_useBreakpoint, ClientesCard_makeCardBase, ClientesCard_shimmerCSS, ClientesCard_makeTitleStyle, MejoresDias_getSlug, MejoresDias_getToken, MejoresDias_MOCK_STATS, MejoresDias_useBreakpoint, MejoresDias_makeCardBase, MejoresDias_shimmerCSS, MejoresDias_makeTitleStyle, MejoresDias_calcularRanking, MejoresDias_DIAS_LABEL, TopServicios_ServicioData, TopServicios_procesarTurnos, TopServicios_MOCK_TURNOS, TopServicios_getSlug, TopServicios_getToken, TopServicios_useBreakpoint, TopServicios_makeCardBase, TopServicios_shimmerCSS, TopServicios_makeTitleStyle, HorasTrabajadas_getSlug, HorasTrabajadas_getToken, HorasTrabajadas_MOCK_STATS, HorasTrabajadas_useBreakpoint, HorasTrabajadas_makeCardBase, HorasTrabajadas_shimmerCSS, HorasTrabajadas_makeTitleStyle, HorasTrabajadas_diasUnicos, HorasTrabajadas_minutosATexto, HorasTrabajadas_makeSectionTitle } from "./common"
 import { TurnitsPlanIcon, TurnitsPlanRequirement } from "./shared"
 
-function UploadPlaceholderIcon({ size = 24 }: { size?: number }) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#94a3b8"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M7 18h9.5a4 4 0 0 0 .58-7.96 5.5 5.5 0 0 0-10.6-1.98A4.5 4.5 0 0 0 7 18Z" />
-            <path d="M12 9.5v7.5" />
-            <path d="M9.25 12.25 12 9.5l2.75 2.75" />
-        </svg>
-    )
-}
+import { ImageUploadIcon as UploadPlaceholderIcon } from "../../components/ImageDropzone"
 
 function CopyTurnosLink(props) {
     const { customIcon, accentColor, successText, urlColor, linkLabel } = props

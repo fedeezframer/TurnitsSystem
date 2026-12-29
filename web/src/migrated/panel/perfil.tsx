@@ -23,7 +23,6 @@ import { SOCIAL_LINKS } from "../../shared/socials.js";
 import { perfilVacio, perfilDraft } from "../../shared/profile-draft";
 import { SocialProfileField } from "../../components/SocialProfileField";
 import { ImageDropzone } from "../../components/ImageDropzone";
-import { BusinessAvatar } from "../../components/BusinessAvatar";
 
 export function NegocioIcon({
   kind = "sucursal",
@@ -378,19 +377,9 @@ export function PerfilNegocio({
                 ).map(([key, label]) => (
                   <div className={`negocio-brand-upload negocio-stack perfil-brand-card perfil-brand-${key === "banner_url" ? "banner" : "avatar"}`} key={key}>
                     <h3>{label}</h3>
-                    <ImageDropzone className="perfil-media-preview" label={label} disabled={busy || uploading || !habilitado || !imagenesHabilitadas} onFile={file => void subir(file, key)}>
-                      {key === "foto_perfil_url" ? (
-                        <BusinessAvatar
-                          name={form.nombre || "Negocio"}
-                          src={form.foto_perfil_url}
-                          shape="circular"
-                        />
-                      ) : (
-                        form.banner_url ? (
-                          <img src={form.banner_url} alt="Banner del negocio" />
-                        ) : <span>＋ Elegí o arrastrá una imagen</span>
-                      )}
-                    </ImageDropzone>
+                    <ImageDropzone className="perfil-media-preview" label={label} image={form[key]}
+                      fit={key === "foto_perfil_url" ? "contain" : "cover"}
+                      disabled={busy || !habilitado || !imagenesHabilitadas} busy={uploading} onFile={file => void subir(file, key)} />
                     <p className="negocio-muted">{key === "foto_perfil_url" ? "Se usa como ícono de tu negocio en el perfil y en la agenda." : "Una imagen horizontal, sin texto agregado por Turnits."}</p>
                     <div className="negocio-row perfil-media-buttons">
                       {form[key] && <button className="negocio-button secondary" type="button" disabled={uploading || !imagenesHabilitadas} onClick={()=>change(key,"")}>Quitar</button>}
@@ -456,9 +445,8 @@ export function PerfilNegocio({
               {publicaciones && <>
                 {uploadProgress && <p role="status">{uploadProgress}</p>}
                 <div className="publicacion-grid">
-                  <ImageDropzone className="publicacion-upload" label="Foto de publicación" disabled={busy || uploading || !habilitado} onFile={file => void subir(file)}>
-                    <span aria-hidden="true">＋</span>{uploading ? "Subiendo…" : "Crear publicación"}<small>JPG, PNG o WebP · hasta 3 MB</small>
-                  </ImageDropzone>
+                  <ImageDropzone className="publicacion-upload" label="Foto de publicación" busy={uploading}
+                    disabled={busy || !habilitado} onFile={file => void subir(file)} />
                   {form.fotos.map((url) => (
                     <article className="publicacion-tile" key={url}>
                       <div className="publicacion-image"><img src={url} alt={form.publicaciones[url]?.descripcion || "Foto de la publicación"} loading="lazy" style={cropStyle(form.publicaciones[url])} /><button type="button" aria-label="Eliminar publicación" disabled={uploading} onClick={() => setDeleteUrl(url)}><img src="/assets/basil_cross-outline.svg" alt="" aria-hidden="true" /></button></div>
@@ -729,10 +717,8 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcc
             </div>
             </section><section className="sucursal-columna">
             {data.fotos_habilitadas && <div className="negocio-field sucursal-photo-picker">Imagen de la sucursal
-              <ImageDropzone className="sucursal-photo-preview" label="Imagen de la sucursal" disabled={busy || disabled} onFile={file => void subirFoto(file)}>
-                <span className="sucursal-photo-empty"><NegocioIcon kind="sucursal"/><strong>Sumá una imagen</strong><small>Elegí o arrastrá una foto</small></span>
-                {form.foto_url && <img src={form.foto_url} alt={"Foto de " + form.nombre} onError={e => { e.currentTarget.style.display = "none"; }}/>}
-              </ImageDropzone>
+              <ImageDropzone className="sucursal-photo-preview" label="Imagen de la sucursal"
+                image={form.foto_url} disabled={busy || disabled} onFile={file => void subirFoto(file)} />
               <small className="sucursal-photo-hint">JPG, PNG o WebP · hasta 3 MB</small>
             </div>}
             <label className="negocio-field">

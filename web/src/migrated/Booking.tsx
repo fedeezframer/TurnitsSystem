@@ -1,3 +1,4 @@
+import { ImageDropzone } from "../components/ImageDropzone"
 import "./booking-transfer.css"
 import "./booking-redesign.css"
 import "../shared/store-fonts.css"
@@ -808,7 +809,6 @@ export default function BookingFlow(props: any) {
         logoEfectivo,
         iconoSinPago,
         imagenNoDisponible,
-        iconoAdjuntar,
         notaMaxCaracteres = 300,
         notaPlaceholder = "Ej: preferencia de color, alergias, algo que debamos saber antes del turno...",
         habilitarExtras = true,
@@ -3204,7 +3204,6 @@ export default function BookingFlow(props: any) {
                                         transferencia: logoTransferencia,
                                         efectivo: logoEfectivo,
                                     }}
-                                    iconoAdjuntar={iconoAdjuntar}
                                     datosBancarios={negocio.datos_bancarios}
                                     comprobante={comprobante}
                                     errorArchivo={errorArchivo}
@@ -5471,7 +5470,6 @@ export function PagoBlock({
     seleccionado,
     onSelect,
     logos,
-    iconoAdjuntar,
     datosBancarios,
     comprobante,
     errorArchivo,
@@ -5744,87 +5742,12 @@ export function PagoBlock({
                                 )}
                             </div>
                         )}
-                        <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            id="bf-comprobante-input"
-                            style={{ display: "none" }}
-                            onChange={(e) =>
-                                onArchivo(e.target.files?.[0] || null)
-                            }
-                        />
-                        {!comprobante ? (
-                            <label
-                                htmlFor="bf-comprobante-input"
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: 8,
-                                    padding: 10,
-                                    borderRadius: 10,
-                                    border: "1.5px dashed #D1D5DB",
-                                    background: "#FFFFFF",
-                                    fontSize: 12.5,
-                                    fontWeight: 600,
-                                    color: "#111827",
-                                    cursor: "pointer",
-                                }}
-                            >
-                                {iconoAdjuntar ? (
-                                    <img
-                                        src={iconoAdjuntar}
-                                        alt=""
-                                        style={{ width: 20, height: 20 }}
-                                    />
-                                ) : (
-                                    <span>📎</span>
-                                )}
-                                Adjuntar comprobante
-                            </label>
-                        ) : (
-                            <div
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "space-between",
-                                    gap: 8,
-                                    padding: "10px 12px",
-                                    borderRadius: 10,
-                                    border: "1.5px solid #111827",
-                                    background: "#FFFFFF",
-                                    fontSize: 12.5,
-                                    minWidth: 0,
-                                    color: "#111827",
-                                }}
-                            >
-                                <span
-                                    style={{
-                                        fontWeight: 600,
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                        whiteSpace: "nowrap",
-                                        minWidth: 0,
-                                    }}
-                                >
-                                    {comprobante.name}
-                                </span>
-                                <button
-                                    onClick={onQuitarArchivo}
-                                    style={{
-                                        border: "none",
-                                        background: "transparent",
-                                        color: "#6B7280",
-                                        fontSize: 12,
-                                        cursor: "pointer",
-                                        textDecoration: "underline",
-                                        flexShrink: 0,
-                                    }}
-                                >
-                                    Quitar
-                                </button>
-                            </div>
-                        )}
+                        <ImageDropzone label={comprobante ? "Cambiar comprobante" : "Adjuntar comprobante"}
+                            prompt={comprobante ? "Cambiar comprobante" : "Adjuntar comprobante"}
+                            onFile={onArchivo}>
+                            {comprobante && <span className="image-dropzone-filename">{comprobante.name}</span>}
+                        </ImageDropzone>
+                        {comprobante && <button className="image-dropzone-remove" type="button" onClick={onQuitarArchivo}>Quitar comprobante</button>}
                         {errorArchivo && (
                             <span style={{ fontSize: 11.5, color: "#DC2626" }}>
                                 {errorArchivo}

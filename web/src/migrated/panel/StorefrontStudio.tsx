@@ -18,10 +18,8 @@ function StudioImage({ label, value, fallback, busy, onUpload, onRemove, logo = 
 }) {
   return <div className={"studio-image-control" + (logo ? " studio-logo-control" : "")}>
     <strong>{label}</strong>
-    <ImageDropzone className="studio-image-thumb" label={label} disabled={busy} onFile={onUpload}>
-      {value || fallback ? <img src={value || fallback} alt="" /> : <span>＋ Elegí o arrastrá una imagen</span>}
-      {busy && <span className="studio-upload-progress" role="status">Subiendo…</span>}
-    </ImageDropzone>
+    <ImageDropzone className="studio-image-thumb" label={label} busy={busy} onFile={onUpload}
+      image={value || fallback} fit={logo ? "contain" : "cover"} />
     {value && <button type="button" className="studio-text-button" disabled={busy} onClick={onRemove}>Quitar</button>}
   </div>;
 }
