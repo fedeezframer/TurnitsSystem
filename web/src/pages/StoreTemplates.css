@@ -383,7 +383,7 @@
       --thurn-fold-right: var(--thurn-arc-activation);
       --thurn-fold-opacity: min(1, calc(2500 * var(--thurn-arc-activation)));
       --thurn-face-angle: 63deg;
-      --thurn-hinge-angle: 8.5deg;
+      --thurn-hinge-angle: 10.5deg;
       --thurn-arc-offset: 30px;
       --thurn-arc-recede: 100px;
       position: relative;
@@ -483,7 +483,7 @@
     @container storefront (max-width: 760px) {
       .bl-store .bl-work.bl-work-folded {
         --thurn-face-angle: 35deg;
-        --thurn-hinge-angle: 6.5deg;
+        --thurn-hinge-angle: 8deg;
         --thurn-arc-offset: 20px;
         --thurn-arc-recede: 48px;
       }
