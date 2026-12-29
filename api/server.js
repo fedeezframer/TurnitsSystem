@@ -28,6 +28,7 @@ import { appearanceChanges, bookingTheme } from "../web/src/shared/appearance.js
 import { createConsumerAccounts, consumerIdentity } from "./consumer-accounts.js";
 import { registerBookingAccountMenu } from "./booking-account-menu.js";
 import { registerMembershipPayments } from "./membresia-pagos.js";
+import { registerProductOrders } from "./product-orders.js";
 import { registerMembresias } from "./membresias.js";
 import { validCategories } from "../web/src/shared/categories.js";
 import { createBrowse, offersAllowed, offerWindowAllowed } from "./browse.js";
@@ -1141,15 +1142,15 @@ async function consumidorReserva(req) {
  if(!c?.activo||!c?.email_verificado)throw new Error('La cuenta de usuario ya no está activa.');return c.id;
 }
 
-const membershipBusiness = async (slug, { allowInactive = false } = {}) => {
+const membershipBusiness = async (slug, { allowInactive = false, allowPresupuesto = false } = {}) => {
   const { data: user, error } = await supabase.from("usuarios").select(
     "slug,business_name,activo,fecha_vencimiento,plan,estado_suscripcion,modo_agenda,acepta_transferencia,acepta_efectivo,datos_bancarios,agenda_sin_pagos,metodo_pago,mp_access_token,mp_refresh_token,mp_token_expires_at"
   ).eq("slug", cleanSlug(slug)).maybeSingle();
   if (error) throw error;
-  if (!user || (!allowInactive && (!isActivo(user.activo) || user.estado_suscripcion === "suspendido" || user.modo_agenda === "presupuesto" ||
+  if (!user || (!allowInactive && (!isActivo(user.activo) || user.estado_suscripcion === "suspendido" || (!allowPresupuesto && user.modo_agenda === "presupuesto") ||
     (user.fecha_vencimiento && diasHastaVencer(user.fecha_vencimiento) <= 0) ||
     await agendaPausadaPorComisiones(user.slug, user.plan)))) {
-    throw Object.assign(new Error("El negocio no está disponible para contratar la suscripción."), { status: 404 });
+    throw Object.assign(new Error("El negocio no está disponible para realizar compras."), { status: 404 });
   }
   return { user, member: null };
 };
@@ -1166,19 +1167,7 @@ function membershipMethods(ctx) {
   ];
 }
 
-registerMembershipPayments({
-  app, supabase, consumerId: consumidorReserva, business: membershipBusiness, apiUrl: API_URL, siteUrl: WEB_URL,
-  limiter: limiterBooking, requireAuth, methods: membershipMethods,
-  uploadProof: (req, res) => new Promise((resolve, reject) => {
-    upload.single("comprobante")(req, res, error => error
-      ? reject(Object.assign(new Error(error.message), { status: 400 })) : resolve());
-  }),
-  notify: order => crearNotificacion({
-    slug: order.slug, tipo: "sistema", titulo: "Pago de suscripción pendiente",
-    mensaje: `Revisá el cobro de ${order.nombre} en Mi Agenda.`,
-    data: { seccion: "agenda", membresia_periodo_id: order.id },
-  }),
-  gateway: {
+const storefrontPaymentGateway = {
     publicKey: process.env.MP_TURNERO_PUBLIC_KEY,
     search: (ctx, id) => quoteGatewayRequest(ctx, `/v1/payments/search?external_reference=${encodeURIComponent(id)}&sort=date_created&criteria=desc&limit=20`),
     cardMethods: ctx => quoteGatewayRequest(ctx, "/v1/payment_methods"),
@@ -1193,7 +1182,7 @@ registerMembershipPayments({
     seller: ctx => quoteGatewayRequest(ctx, "/users/me"),
     preference: async (ctx, body, key) => {
       const fee = process.env.APP_ENV === "staging" ? 0 : planCobraComision(ctx.user.plan, ctx.user.estado_suscripcion)
-        ? calcularComisionTurnits(body.items[0].unit_price, ctx.user.plan, ctx.user.estado_suscripcion) : 0;
+        ? calcularComisionTurnits(body.items.reduce((total,item)=>total+Number(item.unit_price)*Number(item.quantity),0), ctx.user.plan, ctx.user.estado_suscripcion) : 0;
       return new Preference(new MercadoPagoConfig({ accessToken: await quoteGatewayToken(ctx) }))
         .create({ body: { ...body, ...(fee > 0 ? { marketplace_fee: fee } : {}) }, requestOptions: { idempotencyKey: key } });
     },
@@ -1201,8 +1190,60 @@ registerMembershipPayments({
     refund: (ctx, id, key) => quoteGatewayRequest(ctx, `/v1/payments/${encodeURIComponent(id)}/refunds`, {
       method: "POST", headers: { "X-Idempotency-Key": key }, body: "{}",
     }),
-  },
+  };
+
+registerMembershipPayments({
+  app, supabase, consumerId: consumidorReserva, business: membershipBusiness, apiUrl: API_URL, siteUrl: WEB_URL,
+  limiter: limiterBooking, requireAuth, methods: membershipMethods,
+  uploadProof: (req, res) => new Promise((resolve, reject) => {
+    upload.single("comprobante")(req, res, error => error
+      ? reject(Object.assign(new Error(error.message), { status: 400 })) : resolve());
+  }),
+  notify: order => crearNotificacion({
+    slug: order.slug, tipo: "sistema", titulo: "Pago de suscripción pendiente",
+    mensaje: `Revisá el cobro de ${order.nombre} en Mi Agenda.`,
+    data: { seccion: "agenda", membresia_periodo_id: order.id },
+  }),
+  gateway: storefrontPaymentGateway,
 });
+
+
+// Purchases of products use the business's own payment settings, never an
+// appointment or a professional's personal Mercado Pago account.
+const productBusiness = (slug, options = {}) => membershipBusiness(slug,{...options,allowPresupuesto:true});
+async function productPickupLocations(ctx) {
+  const slug=ctx.user.slug;
+  const [branchRows,profile] = await Promise.all([
+    supabase.from("sucursales").select("id,nombre,direccion,activo,es_principal,foto_archivo").eq("slug",slug).order("created_at"),
+    supabase.from("negocio_perfiles").select("direccion").eq("slug",slug).maybeSingle(),
+  ]);
+  if(branchRows.error)throw branchRows.error;
+  if(profile.error)throw profile.error;
+  const rows=branchRows.data||[];
+  const principal=rows.find(row=>row.es_principal);
+  const activeIds=await sucursalesApp.sedesActivas(slug,ctx.user);
+  const publicBranch=row=>({id:row.es_principal?"principal":row.id,nombre:row.nombre,direccion:row.direccion||"",
+    foto_url:row.foto_archivo?supabase.storage.from("logos").getPublicUrl(slug+"/perfil/"+row.foto_archivo).data.publicUrl:null});
+  return [
+    ...(activeIds.has("principal")&&(!principal||principal.activo)?[principal?publicBranch(principal):{id:"principal",nombre:"Local principal",direccion:profile.data?.direccion||"",foto_url:null}]:[]),
+    ...rows.filter(row=>!row.es_principal&&row.activo&&activeIds.has(row.id)).map(publicBranch),
+  ];
+}
+const productCheckoutEnabled=process.env.PRODUCT_CHECKOUT_ENABLED!=="false";
+const productOrders=registerProductOrders({
+  app,supabase,consumerId:consumidorReserva,business:productBusiness,methods:membershipMethods,gateway:storefrontPaymentGateway,
+  apiUrl:API_URL,siteUrl:WEB_URL,limiter:limiterBooking,requireAuth,cleanSlug,pickups:productPickupLocations,enabled:productCheckoutEnabled,webhookSecret:QUOTE_WEBHOOK_SECRET,
+  uploadProof:(req,res)=>new Promise((resolve,reject)=>upload.single("comprobante")(req,res,error=>error?reject(Object.assign(new Error(error.message),{status:400})):resolve())),
+  notify:order=>crearNotificacion({slug:order.slug,tipo:"sistema",titulo:order.estado==="pagado"?"Nuevo pedido de producto":order.estado==="reintegro_pendiente"?"Pedido con reintegro pendiente":"Pedido de producto pendiente",
+    mensaje:`${order.cantidad} × ${order.nombre}. Retiro en ${order.sucursal_nombre}. Revisá el pedido en Productos.`,
+    data:{seccion:"servicios",vista:"extras",pedido_producto_id:order.id}}),
+});
+if(productCheckoutEnabled){
+  const retryProductRefunds=()=>productOrders.retryRefunds().catch(()=>console.error("Product refund reconciliation unavailable"));
+  setInterval(retryProductRefunds,60000).unref();
+  let reconcilingProducts=false;
+  setInterval(async()=>{if(reconcilingProducts)return;reconcilingProducts=true;try{await productOrders.reconcilePending()}catch{console.error("Product payment reconciliation unavailable")}finally{reconcilingProducts=false}},90000).unref();
+}
 
 app.get("/comisiones-turnits/:slug", requireAuth, async (req, res) => {
   try {
