@@ -163,7 +163,7 @@
 .bl-store-minimals .bl-availability { background: transparent; border: 0; padding: 0; }
 .bl-store-minimals .bl-availability .bl-list { max-width: 620px; margin-inline: auto; }
 .bl-store-minimals .bl-member { background: transparent; border: 0; box-shadow: none; }
-.bl-store-minimals .bl-member-arrow { color: var(--store-ink); background: transparent; }
+.bl-store-minimals .bl-member-arrow { color: var(--store-ink) !important; background: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   .bl-store-minimals .bl-coverflow-photo img { filter: none; }

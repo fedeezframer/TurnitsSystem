@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { StoreContent, StoreCopyKey } from "../../shared/appearance.js";
+import { storeCopyColor } from "../../shared/appearance.js";
 import type { ThemeEditor_Tema } from "./common";
 import { ImageDropzone } from "../../components/ImageDropzone";
 import "./storefront-studio.css";
@@ -43,15 +44,16 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
   const patch = (next: Partial<StoreContent>) => onChange({ ...latestContent.current, ...next });
   const textColor = (key: StoreCopyKey, label: string) => {
     const colors = content.colores_texto || {};
-    const isCover = key === "portada_titulo" || key === "portada_texto";
-    const defaultColor = isCover && theme.plantilla_tienda === "catalogo" ? "#ffffff" : theme.texto;
+    const savedColor = colors[key];
+    const effectiveColor = storeCopyColor(theme, key);
+    const colorStatus = !savedColor ? "Automático" : savedColor.toLowerCase() !== effectiveColor.toLowerCase() ? "Ajustado al fondo" : "";
     return <div className="studio-text-color">
       <label className="studio-color-picker">
-        <span className="studio-color-swatch" style={{ background: colors[key] || defaultColor }}>
-          <input type="color" value={colors[key] || defaultColor} onChange={event =>
+        <span className="studio-color-swatch" style={{ background: effectiveColor }}>
+          <input type="color" value={savedColor || effectiveColor} onChange={event =>
             patch({ colores_texto: { ...latestContent.current.colores_texto, [key]: event.target.value } })} />
         </span>
-        <span>Color de {label}<small>{(colors[key] || defaultColor).toUpperCase()}</small></span>
+        <span>Color de {label}<small>{effectiveColor.toUpperCase()}{colorStatus && " · " + colorStatus}</small></span>
       </label>
       {colors[key] && <button type="button" className="studio-text-button" onClick={() => {
         const next = { ...latestContent.current.colores_texto };

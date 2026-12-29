@@ -9,6 +9,9 @@
 .bl-store :is(.bl-service-placeholder,.bl-promo-img,.bl-work-photo) { background: color-mix(in srgb,var(--store-accent) 14%,var(--store-surface)); }
 .bl-store :is(.bl-promo-today-badge,.bl-promo-quantity) { color: var(--store-on-accent); }
 .bl-store :is(.bl-bar,.bl-final-cta,.bl-offer) { color: var(--store-on-accent); background: var(--store-accent); }
+.bl-store :is(.bl-service-price b,.bl-member-copy small b,.bl-reviews .bl-review-score,.bl-section-heading>a,.bl-kicker,.bl-contact>a,.bl-signup>a,.bl-share,.bl-info-item:hover) { color: var(--store-link); }
+.bl-store :is(.bl-service-price s,.bl-promo-price s) { color: var(--store-muted); }
+.bl-store .bl-final-cta p { opacity: 1; }
 
 .bl-store .bl-logo { border-color: var(--store-surface); background: var(--store-surface); }
 .bl-store .bl-hero-pattern { background-image: radial-gradient(color-mix(in srgb,var(--store-accent) 22%,transparent) 1.5px,transparent 1.5px); }
@@ -210,7 +213,7 @@
 }
 .bl-store-catalogo .bl-store-hero-image::after {
   background: radial-gradient(ellipse at 50% 68%, #080808bd, transparent 88%),
-    linear-gradient(180deg, #0808083d, #08080825 35%, #080808c4);
+    rgb(0 0 0 / 65%);
 }
 .bl-store-catalogo .bl-hero h1 {
   max-width: min(16ch, 100%);

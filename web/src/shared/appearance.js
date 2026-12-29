@@ -27,21 +27,57 @@ export const STORE_FONTS = [
   { value: "clasica", label: "Clásica", sample: "Tu próximo turno" },
   { value: "expresiva", label: "Expresiva", sample: "Tu próximo turno" },
 ];
+const isHexColor = color => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color);
+const rgb = color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16));
+const luminance = color => rgb(color).map(value => {
+  const channel = value / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}).reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
+const contrast = (first, second) => {
+  const a = luminance(first), b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+};
+const readableOn = (color, ...backgrounds) => isHexColor(color) && backgrounds.every(bg => contrast(color, bg) >= 4.5);
+const contrastText = background => contrast("#000000", background) >= contrast("#ffffff", background) ? "#000000" : "#ffffff";
+const mixColor = (background, foreground, weight) => {
+  const channels = rgb(foreground);
+  return "#" + rgb(background).map((channel, index) =>
+    Math.round(channel + (channels[index] - channel) * weight).toString(16).padStart(2, "0")).join("");
+};
+
+function storePalette(theme) {
+  const background = isHexColor(theme.fondo) ? theme.fondo : "#ffffff";
+  const preferredInk = isHexColor(theme.texto) ? theme.texto : "#181818";
+  const ink = readableOn(preferredInk, background) ? preferredInk : contrastText(background);
+  const tinted = mixColor(background, ink, 0.04);
+  const surface = readableOn(ink, tinted) ? tinted : background;
+  const subtle = mixColor(background, ink, 0.68);
+  const muted = readableOn(subtle, background, surface) ? subtle : ink;
+  const accent = isHexColor(theme.acento) ? theme.acento : "#292929";
+  const button = isHexColor(theme.primario) ? theme.primario : accent;
+  return { background, ink, surface, muted, accent, button };
+}
+
+export function storeCopyColor(theme, key) {
+  const { background, ink, surface, muted, accent } = storePalette(theme);
+  const preferred = theme.contenido_tienda?.colores_texto?.[key];
+  const cover = key === "portada_titulo" || key === "portada_texto";
+  if (cover && theme.plantilla_tienda === "catalogo") {
+    // The hero's black scrim caps a white photo at #595959.
+    return readableOn(preferred, "#595959", "#000000") ? preferred : "#ffffff";
+  }
+  const base = theme.plantilla_tienda === "original" ? "#ffffff" : background;
+  const against = cover && theme.plantilla_tienda === "vitrina" ? mixColor(base, accent, 0.08)
+    : key === "disponibilidad_titulo" && theme.plantilla_tienda === "catalogo" ? surface : base;
+  const fallback = key === "portada_texto" ? muted : ink;
+  return readableOn(preferred, against) ? preferred : readableOn(fallback, against) ? fallback : contrastText(against);
+}
+
 export function storeVariables(variant, theme = {}) {
-  const background = /^#[0-9a-f]{6}$/i.test(theme.fondo || "") ? theme.fondo : "#ffffff";
-  const ink = /^#[0-9a-f]{6}$/i.test(theme.texto || "") ? theme.texto : "#181818";
-  const accent = /^#[0-9a-f]{6}$/i.test(theme.acento || "") ? theme.acento : "#292929";
-  const button = /^#[0-9a-f]{6}$/i.test(theme.primario || "") ? theme.primario : accent;
-  const contrastText = color => {
-    const channels = color.slice(1).match(/../g).map(hex => {
-      const n = parseInt(hex, 16) / 255;
-      return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-    });
-    const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-    return luminance > 0.179 ? "#111111" : "#ffffff";
-  };
-  return { "--store-bg": background, "--store-surface": "color-mix(in srgb, " + background + " 96%, " + ink + ")",
-    "--store-ink": ink, "--store-muted": "color-mix(in srgb, " + ink + " 68%, " + background + ")",
+  const { background, ink, surface, muted, accent, button } = storePalette(theme);
+  return { "--store-bg": background, "--store-surface": surface,
+    "--store-ink": ink, "--store-muted": muted,
+    "--store-link": readableOn(accent, background, surface) ? accent : ink,
     "--store-border": "color-mix(in srgb, " + ink + " 18%, " + background + ")",
     "--store-accent": accent, "--store-on-accent": contrastText(accent),
     "--store-button": button, "--store-on-button": contrastText(button) };

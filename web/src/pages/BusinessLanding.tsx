@@ -16,7 +16,7 @@ import whatsappLogo from "../components/whatsapp-icon.svg"
 import repeatBookingIcon from "../components/iconmind_save-for-later-outline-thin.svg"
 import arrowUpRightIcon from "../components/bi_arrow-up-short.svg"
 import { enlacesPublicos } from "../shared/socials.js"
-import { bookingTheme, storeVariables } from "../shared/appearance.js"
+import { bookingTheme, storeCopyColor, storeVariables } from "../shared/appearance.js"
 import { promoAppliesOn, promoDaysLabel } from "../shared/promotions.js"
 import "./BusinessLanding.css"
 import "./StoreTemplates.css"
@@ -773,7 +773,7 @@ export default function BusinessLanding({ preview }: {
     )
   }
 
-  const availabilitySection = members.length > 0 && services.length > 0 && <section data-studio-field="disponibilidad_titulo" className="bl-section bl-availability"><div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.disponibilidad_titulo }}>{content.disponibilidad_titulo || (hasStorefront ? "Nuestra disponibilidad" : "Tu próximo turno, más cerca")}</h2><p>{hasStorefront ? "El próximo turno es tuyo" : "Una vista rápida de los horarios de nuestro equipo."}</p></div><Link to={`/agenda/${enc}`}>Ver agenda</Link></div><div className="bl-list">{rankedMembers.slice(0, 6).map((member) => {
+  const availabilitySection = members.length > 0 && services.length > 0 && <section data-studio-field="disponibilidad_titulo" className="bl-section bl-availability"><div className="bl-section-heading"><div><h2 style={{ color: storeCopyColor(appearance, "disponibilidad_titulo") }}>{content.disponibilidad_titulo || (hasStorefront ? "Nuestra disponibilidad" : "Tu próximo turno, más cerca")}</h2><p>{hasStorefront ? "El próximo turno es tuyo" : "Una vista rápida de los horarios de nuestro equipo."}</p></div><Link to={`/agenda/${enc}`}>Ver agenda</Link></div><div className="bl-list">{rankedMembers.slice(0, 6).map((member) => {
           const next = availability[member.id], initials = `${member.nombre?.[0] || ""}${member.apellido?.[0] || ""}`.toUpperCase()
           const memberColor = /^#[0-9a-f]{6}$/i.test(member.color || "") ? member.color : color
           return <Link className="bl-member" key={member.id} to={`/agenda/${enc}?${new URLSearchParams({ equipo_id: member.id, proximo_turno: "1" })}`}>
@@ -783,7 +783,7 @@ export default function BusinessLanding({ preview }: {
           </Link>
         })}</div></section>
 
-  const promotionsSection = rankedPromos.length > 0 && <section data-studio-field="promos_titulo" id="bl-promos" className="bl-section bl-promotions"><div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.promos_titulo }}>{content.promos_titulo || (hasStorefront ? (rankedPromos.every(promoToday) ? "Promoción de hoy" : "Promociones disponibles") : "Más para vos, por menos")}</h2><p>{hasStorefront ? "Aprovechá estos beneficios" : "Combos y beneficios para tu próxima visita."}</p></div></div><div className="bl-promo-grid">{rankedPromos.map(promoCard)}</div></section>
+  const promotionsSection = rankedPromos.length > 0 && <section data-studio-field="promos_titulo" id="bl-promos" className="bl-section bl-promotions"><div className="bl-section-heading"><div><h2 style={{ color: storeCopyColor(appearance, "promos_titulo") }}>{content.promos_titulo || (hasStorefront ? (rankedPromos.every(promoToday) ? "Promoción de hoy" : "Promociones disponibles") : "Más para vos, por menos")}</h2><p>{hasStorefront ? "Aprovechá estos beneficios" : "Combos y beneficios para tu próxima visita."}</p></div></div><div className="bl-promo-grid">{rankedPromos.map(promoCard)}</div></section>
 
   const showReviews = reviews.cantidad >= 3 && reviewItems.length > 0
   const sectionLinks = ([
@@ -826,7 +826,7 @@ export default function BusinessLanding({ preview }: {
             <PublicHeaderLogo src={content.logo_encabezado} name={name} fallback={<span className="bl-store-wordmark">{name}</span>} />
           </span>
           <div className="bl-store-header-actions">
-            <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--bl-ink)" iconOnly onSession={setBookingToken} />
+            <BookingLogin api={appConfig.apiUrl} slug={slug} accent="var(--store-link)" iconOnly onSession={setBookingToken} />
             <Link className="bl-store-reserve" to={`/agenda/${enc}`}>Reservar ahora</Link>
           </div>
         </div> : <>
@@ -863,14 +863,14 @@ export default function BusinessLanding({ preview }: {
             {(content.portada_imagen || banner) ? <img className="bl-hero-banner" src={content.portada_imagen || banner} alt="" onError={() => setBannerFailed(true)} /> : <div className="bl-hero-pattern" aria-hidden="true" />}
             <div className="bl-logo">{logo ? <img src={logo} alt={`Logo de ${name}`} onError={() => setLogoFailed(true)} /> : <span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>
           </>}
-          <h1 style={{ color: content.colores_texto?.portada_titulo }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{hasStorefront ? heroTitle : content.portada_titulo || name}</h1>
+          <h1 style={{ color: storeCopyColor(appearance, "portada_titulo") }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{hasStorefront ? heroTitle : content.portada_titulo || name}</h1>
           {hasStorefront ? <>
-            {heroSubtitle && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{heroSubtitle}</p>}
+            {heroSubtitle && <p className="bl-tagline" style={{ color: storeCopyColor(appearance, "portada_texto") }}>{heroSubtitle}</p>}
             <div className="bl-store-hero-actions">
               <button type="button" aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}>Ver información</button>
               <Link to={`/agenda/${enc}`}>Reservar</Link>
             </div>
-          </> : (content.portada_texto || tagline) && <p className="bl-tagline" style={{ color: content.colores_texto?.portada_texto }}>{content.portada_texto || tagline}</p>}
+          </> : (content.portada_texto || tagline) && <p className="bl-tagline" style={{ color: storeCopyColor(appearance, "portada_texto") }}>{content.portada_texto || tagline}</p>}
           {!hasStorefront && <div id="bl-business-info" className="bl-business-info">
           {locationsOpen && <BusinessLocations branches={branches} onClose={() => setLocationsOpen(false)} />}
           <div className="bl-info">
@@ -926,7 +926,7 @@ export default function BusinessLanding({ preview }: {
           Reservar lo mismo
         </Link>}
 
-        {liveOffers.length > 0 && <section data-studio-field="ofertas_titulo" id="bl-offers" className="bl-section bl-last-minute"><div className="bl-section-heading"><div><span className="bl-kicker">Solo por tiempo limitado</span><h2 style={{ color: content.colores_texto?.ofertas_titulo }}>{content.ofertas_titulo || "Oferta de último momento"}</h2><p>{isMinimals ? "Los lugares son individuales y por tiempo limitado" : "Un horario libre, un mejor precio. Reservalo antes de que termine."}</p></div></div>
+        {liveOffers.length > 0 && <section data-studio-field="ofertas_titulo" id="bl-offers" className="bl-section bl-last-minute"><div className="bl-section-heading"><div><span className="bl-kicker">Solo por tiempo limitado</span><h2 style={{ color: storeCopyColor(appearance, "ofertas_titulo") }}>{content.ofertas_titulo || "Oferta de último momento"}</h2><p>{isMinimals ? "Los lugares son individuales y por tiempo limitado" : "Un horario libre, un mejor precio. Reservalo antes de que termine."}</p></div></div>
           <div className="bl-offer-slider" onMouseEnter={() => setOfferPaused(true)} onMouseLeave={() => setOfferPaused(false)} onFocusCapture={() => setOfferPaused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOfferPaused(false) }}>
             <AnimatePresence mode="wait" initial={false}>
             {(() => {
@@ -969,7 +969,7 @@ export default function BusinessLanding({ preview }: {
 
         {services.length > 0 && <section data-studio-field="servicios_titulo" id="bl-services" className="bl-section">
           <div className="bl-section-heading"><div>
-            <h2 style={{ color: content.colores_texto?.servicios_titulo }}>{content.servicios_titulo || serviceHeading}</h2>
+            <h2 style={{ color: storeCopyColor(appearance, "servicios_titulo") }}>{content.servicios_titulo || serviceHeading}</h2>
             {hasStorefront && hasReservationHistory && <p>Ordenados por reservas confirmadas y completadas.</p>}
           </div></div>
           {(() => {
@@ -996,7 +996,7 @@ export default function BusinessLanding({ preview }: {
         })()}</section>}
 
         {hasStorefront && categories.size > 0 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
-          <div className="bl-section-heading"><div><h2 style={{ color: content.colores_texto?.categorias_titulo }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>
+          <div className="bl-section-heading"><div><h2 style={{ color: storeCopyColor(appearance, "categorias_titulo") }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>
           <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios">{[...categories.values()].map(group => {
             const { id, titulo } = group.category
             const image = group.services.map(serviceImage).find(Boolean)
