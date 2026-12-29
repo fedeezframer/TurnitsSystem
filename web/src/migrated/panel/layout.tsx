@@ -34,7 +34,6 @@ import { ChatIcon } from "../../components/ChatChrome"
 import "./design-refresh.css"
 import "./panel-controls.css"
 
-const HorarioLiberado = React.lazy(() => import("./horario-liberado"))
 const PendientesInicio = React.lazy(() => import("./pendientes-inicio").then(module => ({ default: module.PendientesInicio })))
 const Consultations = React.lazy(() => import("../../pages/Consultations"))
 const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
@@ -658,8 +657,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
                         pendientes={<React.Suspense fallback={null}><PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
-                            onVerTodos={() => irA("agenda", "turnos")} />
-                            {!quoteMode && <HorarioLiberado api={baseUrl} onDescuento={branchAdmin ? undefined : ofertaId => abrirCatalogo("offers", ofertaId)} />}
+                            onVerTodos={() => irA("agenda", "turnos")} mostrarHorarioLiberado={!quoteMode}
+                            onDescuento={branchAdmin ? undefined : ofertaId => abrirCatalogo("offers", ofertaId)} />
                         </React.Suspense>}
                         referidosPromoBg={referidosPromoBg}
                         referidosPromoBgDesde={referidosPromoBgDesde}

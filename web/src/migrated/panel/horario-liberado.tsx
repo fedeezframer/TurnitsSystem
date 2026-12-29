@@ -1,5 +1,4 @@
 import * as React from "react"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { appConfig } from "../../config"
 import { MenuFooter_getSlug, MenuFooter_getToken } from "./common"
 import "./horario-liberado.css"
@@ -33,20 +32,17 @@ function tiempoRestante(ms: number) {
     return minutos + " min"
 }
 
-export default function HorarioLiberado({ api, onDescuento }: { api: string; onDescuento?: (ofertaId: string) => void }) {
+export function useHorarioLiberado(api: string, habilitado: boolean) {
     const slug = MenuFooter_getSlug()
     const token = MenuFooter_getToken()
     const [horario, setHorario] = React.useState<HorarioDisponible | null>(null)
     const [ahora, setAhora] = React.useState(Date.now)
-    const [mensaje, setMensaje] = React.useState("")
-    const [textoParaCopiar, setTextoParaCopiar] = React.useState("")
     const ajuste = React.useRef(0)
-    const reducido = useReducedMotion()
 
     React.useEffect(() => {
         setHorario(null)
         ajuste.current = 0
-        if (!slug || !token) return
+        if (!habilitado || !slug || !token) return
         const controller = new AbortController()
         let consultando = false
         const consultar = async () => {
@@ -81,17 +77,27 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
             window.removeEventListener("turno_actualizado", consultar)
             window.removeEventListener("turno_cancelado", consultar)
         }
-    }, [api, slug, token])
+    }, [api, slug, token, habilitado])
 
     const horarioId = horario?.id
-    React.useEffect(() => { setMensaje(""); setTextoParaCopiar("") }, [horarioId])
     React.useEffect(() => {
         if (!horarioId) return
         const tick = window.setInterval(() => setAhora(Date.now() + ajuste.current), 1000)
         return () => window.clearInterval(tick)
     }, [horarioId])
 
-    const vence = Date.parse(horario?.vence_at || "")
+    const visible = habilitado && horario && Date.parse(horario.vence_at) > ahora
+    return { horario: visible ? horario : null, ahora }
+}
+
+export function HorarioLiberado({ horario, ahora, onDescuento }: {
+    horario: HorarioDisponible; ahora: number; onDescuento?: (ofertaId: string) => void
+}) {
+    const slug = MenuFooter_getSlug()
+    const [mensaje, setMensaje] = React.useState("")
+    const [textoParaCopiar, setTextoParaCopiar] = React.useState("")
+    React.useEffect(() => { setMensaje(""); setTextoParaCopiar("") }, [horario.id])
+    const vence = Date.parse(horario.vence_at)
     const restante = vence - ahora
     const tiempo = tiempoRestante(restante)
     const singular = tiempo === "1 min" || tiempo === "1 h" || tiempo === "1 día"
@@ -143,18 +149,17 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
             setTextoParaCopiar(textoCompleto)
         }
     }
-    return <AnimatePresence mode="wait">
-        {visible && <motion.div key={horario.id} className="horario-liberado-contenedor"
-            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }} transition={{ duration: reducido ? 0 : .22 }}>
-            <section className="horario-liberado" aria-labelledby="horario-liberado-titulo">
+    if (!visible) return null
+    return <section className="horario-liberado" aria-labelledby="horario-liberado-titulo">
                 <div className="horario-liberado-info">
-                    <h2 id="horario-liberado-titulo">Se liberó un horario</h2>
+                    <div className="horario-liberado-heading"><h3 id="horario-liberado-titulo">Se liberó un horario</h3><span>Oportunidad</span></div>
+                    <div className="horario-liberado-horario">
+                        <strong className="horario-liberado-hora">{horario.hora}</strong>
+                        <div><p className="horario-liberado-fecha">{horario.fecha === fechaLocal.format(ahora) ? "Hoy" : fechaVisible.format(new Date(horario.fecha + "T12:00:00-03:00"))}</p>
+                        <p className="horario-liberado-detalle">{[horario.servicio, horario.duracion + " min", horario.profesional && "Con " + horario.profesional].filter(Boolean).join(" · ")}</p></div>
+                    </div>
                     <p className="horario-liberado-cuenta">{singular ? "Queda" : "Quedan"} <strong>{tiempo}</strong> para reservar</p>
                     <div className="horario-liberado-barra" aria-hidden="true"><span style={{ width: porcentaje + "%" }} /></div>
-                    <p className="horario-liberado-fecha">{horario.fecha === fechaLocal.format(ahora) ? "Hoy" : fechaVisible.format(new Date(horario.fecha + "T12:00:00-03:00"))}</p>
-                    <strong className="horario-liberado-hora">{horario.hora}</strong>
-                    <p className="horario-liberado-detalle">{[horario.servicio, horario.duracion + " min", horario.profesional && "Con " + horario.profesional].filter(Boolean).join(" · ")}</p>
                 </div>
                 <div className="horario-liberado-acciones">
                     <button className="horario-liberado-compartir" type="button" onClick={() => void compartir(link, texto)}>Compartir horario</button>
@@ -169,6 +174,4 @@ export default function HorarioLiberado({ api, onDescuento }: { api: string; onD
                         value={textoParaCopiar} onFocus={event => event.currentTarget.select()} />}
                 </div>
             </section>
-        </motion.div>}
-    </AnimatePresence>
 }

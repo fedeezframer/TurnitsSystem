@@ -1,33 +1,36 @@
-.horario-liberado-contenedor { overflow:hidden; min-width:0; }
-.horario-liberado { width:min(350px,100%); margin:auto; padding:24px 16px 18px; border:1px solid #cadccb; border-radius:16px; background:#f4f8f3; color:#121813; display:flex; flex-direction:column; align-items:stretch; text-align:center; }
-.horario-liberado h2 { font-size:20px; font-weight:750; line-height:1.2; margin:0 0 13px; }
+.horario-liberado { display:grid;gap:13px;min-width:0; }
+.horario-liberado-info,.horario-liberado-acciones { min-width:0; }
+.horario-liberado-heading { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.horario-liberado-heading>span { flex:none;padding:4px 7px;border-radius:6px;background:#eaf3e6;color:#3a693e;font-size:10px;font-weight:650; }
+.horario-liberado-horario { display:flex;align-items:center;gap:12px;margin:12px 0;min-width:0; }
+.horario-liberado-hora { flex:none;display:block;color:#285939;line-height:1;font-size:clamp(37px,11cqi,58px);font-weight:650;letter-spacing:-.06em;font-variant-numeric:tabular-nums; }
+.horario-liberado-horario>div { min-width:0; }
 .horario-liberado p { margin:0; }
-.horario-liberado-cuenta { font-size:13px; color:#475048; }
-.horario-liberado-barra { height:2px; border-radius:10px; background:#dde4dd; margin:13px 12px 19px; overflow:hidden; }
-.horario-liberado-barra span { background:#bd7b0c; height:100%; display:block; transition:width .85s linear; }
-.horario-liberado-fecha { font-size:13px; color:#59655a; text-transform:capitalize; }
-.horario-liberado-hora { font-size:clamp(46px,12vw,60px); line-height:1.07; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
-.horario-liberado .horario-liberado-detalle { font-size:13px; margin:7px 0 17px; overflow-wrap:anywhere; }
-.horario-liberado button { min-height:40px; border:0; border-radius:10px; font:inherit; font-size:13px; font-weight:650; cursor:pointer; }
-.horario-liberado-compartir { background:#1b6b1a; color:#fff; }
-.horario-liberado-descuento { background:none; color:#215b2f; margin-top:5px; }
-.horario-liberado .horario-liberado-mensaje { margin-top:8px; color:#215b2f; font-size:12px; }
-.horario-liberado-link { margin-top:8px; padding:7px; width:100%; border:1px solid #cadccb; border-radius:7px; color:inherit; font:inherit; font-size:12px; }
-@media(prefers-reduced-motion:reduce) { .horario-liberado-barra span { transition:none; } }
-.horario-liberado-compartir-opciones { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:6px 15px; margin-top:4px; }
-.horario-liberado-compartir-opciones a,.horario-liberado-compartir-opciones button { min-height:36px; display:inline-flex; align-items:center; padding:2px 5px; background:none; color:#215b2f; font:inherit; font-size:12px; font-weight:650; text-decoration:none; }
+.horario-liberado-fecha { color:#426448;font-size:12px;font-weight:620;text-transform:capitalize; }
+.horario-liberado .horario-liberado-detalle { font-size:12px;margin:4px 0 0;color:var(--actividad-muted,#637168);line-height:1.4;overflow-wrap:anywhere; }
+.horario-liberado-cuenta { font-size:11.5px;color:#68766a; }
+.horario-liberado-cuenta strong { color:#97601f;font-weight:700; }
+.horario-liberado-barra { height:4px;border-radius:10px;background:#e8eee5;margin:7px 0 0;overflow:hidden; }
+.horario-liberado-barra span { display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#83a965,#d6a34f);transition:width .85s linear; }
+.horario-liberado-acciones { display:flex;flex-direction:column;gap:5px; }
+.horario-liberado button { border:0;border-radius:10px;font:inherit;font-size:12px;font-weight:650;cursor:pointer; }
+.horario-liberado-compartir { min-height:42px;padding:8px;background:#286238;color:#fff; }
+.horario-liberado-compartir-opciones { display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px 12px; }
+.horario-liberado-compartir-opciones a,.horario-liberado-compartir-opciones button { min-height:32px;display:inline-flex;align-items:center;padding:2px 4px;background:none;color:#356842;font:inherit;font-size:11.5px;font-weight:650;text-decoration:none; }
 .horario-liberado-compartir-opciones a:hover,.horario-liberado-compartir-opciones button:hover { text-decoration:underline; }
-.horario-liberado-link { resize:vertical; box-sizing:border-box; }
-
-/* La tarjeta ocupa el ancho de su columna y se adapta al espacio disponible. */
-.horario-liberado-contenedor { container-type:inline-size; }
-.horario-liberado { box-sizing:border-box; width:100%; margin:0; text-align:left; padding:20px; }
-.horario-liberado-info, .horario-liberado-acciones { min-width:0; }
-.horario-liberado-acciones { display:flex; flex-direction:column; }
-.horario-liberado .horario-liberado-detalle { margin:7px 0 14px; }
-.horario-liberado-barra { margin:13px 0 14px; }
-.horario-liberado-compartir-opciones { justify-content:flex-start; }
-@container (min-width: 520px) {
-  .horario-liberado { display:grid; grid-template-columns:minmax(0,1fr) minmax(160px,.65fr); align-items:center; gap:24px; }
-  .horario-liberado .horario-liberado-detalle { margin-bottom:0; }
+.horario-liberado-descuento { min-height:35px;background:#f1f6ee;color:#356842;padding:5px 7px;border:1px solid #e2eadf!important; }
+.horario-liberado .horario-liberado-mensaje { color:#356842;font-size:11.5px; }
+.horario-liberado-link { width:100%;box-sizing:border-box;resize:vertical;padding:7px;border:1px solid #cadccb;border-radius:7px;color:inherit;font:inherit;font-size:11.5px; }
+@container (min-width:500px) {
+    .horario-liberado { grid-template-columns:minmax(0,1fr) minmax(150px,.68fr);align-items:center;gap:20px; }
+    .horario-liberado-heading>span { display:none; }
+    .horario-liberado-compartir-opciones { gap:4px 8px; }
 }
+@media(prefers-reduced-motion:reduce) { .horario-liberado-barra span { transition:none; } }
+html[data-turnits-ui-theme="dark"] .horario-liberado-heading>span { background:#3b5140;color:#c2e2bc; }
+html[data-turnits-ui-theme="dark"] :is(.horario-liberado-hora,.horario-liberado-fecha) { color:#c7e4bd; }
+html[data-turnits-ui-theme="dark"] .horario-liberado-cuenta { color:var(--actividad-muted); }
+html[data-turnits-ui-theme="dark"] .horario-liberado-cuenta strong { color:#f6cc8b; }
+html[data-turnits-ui-theme="dark"] .horario-liberado-barra { background:#425342; }
+html[data-turnits-ui-theme="dark"] :is(.horario-liberado-compartir-opciones a,.horario-liberado-compartir-opciones button,.horario-liberado-mensaje) { color:#b5dcb0; }
+html[data-turnits-ui-theme="dark"] .horario-liberado-descuento { background:#314438;color:#d6ebcf;border-color:#425845!important; }
