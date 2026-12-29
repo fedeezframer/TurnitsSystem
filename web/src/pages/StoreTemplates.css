@@ -349,6 +349,23 @@
 @supports (animation-timeline: view(inline)) {
   @media (prefers-reduced-motion: no-preference) {
     .bl-work-list:has(.bl-work-folded) { padding-block-start: 16px; padding-block-end: 4px; }
+    /* Fade the moving cards through the viewport edges as a single
+       surface, rather than fading individual 3D strips. The flat central
+       cards remain fully opaque; keyboard focus always removes the mask. */
+    .bl-work-list:has(.bl-work-folded):not(:focus-within) {
+      --thurn-edge-fade: clamp(18px, 6%, 68px);
+      --thurn-edge-mask: linear-gradient(to right,
+        transparent 0,
+        #00000025 calc(var(--thurn-edge-fade) * .24),
+        #000000b8 calc(var(--thurn-edge-fade) * .64),
+        #000 var(--thurn-edge-fade),
+        #000 calc(100% - var(--thurn-edge-fade)),
+        #000000b8 calc(100% - var(--thurn-edge-fade) * .64),
+        #00000025 calc(100% - var(--thurn-edge-fade) * .24),
+        transparent 100%);
+      -webkit-mask-image: var(--thurn-edge-mask);
+      mask-image: var(--thurn-edge-mask);
+    }
     .bl-store .bl-work.bl-work-folded {
       /* A flat central zone turns into a smooth curl only near the
          rail edges. The threshold follows the actual card spacing. */
@@ -364,7 +381,7 @@
          rather than leaving the visible half as a rigid tilted panel. */
       --thurn-fold-left: var(--thurn-arc-activation);
       --thurn-fold-right: var(--thurn-arc-activation);
-      --thurn-fold-opacity: min(1, calc(100 * var(--thurn-arc-activation)));
+      --thurn-fold-opacity: min(1, calc(2500 * var(--thurn-arc-activation)));
       --thurn-face-angle: 63deg;
       --thurn-hinge-angle: 8.5deg;
       --thurn-arc-offset: 30px;
@@ -425,23 +442,33 @@
       transform-origin: left center;
       transform: rotateY(calc(var(--thurn-hinge-angle) * var(--thurn-fold-right)));
     }
-    .bl-thurn-strip-left { --thurn-side-curve: var(--thurn-fold-left); }
-    .bl-thurn-strip-right { --thurn-side-curve: var(--thurn-fold-right); }
     .bl-thurn-texture {
+      /* Overlap neighboring texture strips on both sides of each hinge.
+         Their source image stays in the same coordinate system: the
+         extra pixels are bleed, never a stretched strip or a gap.
+         Avoid individual brightness filters, which draw vertical bands. */
+      --thurn-bleed-left: 1.25px;
+      --thurn-bleed-right: 1.25px;
+      --thurn-fragment-width: calc(100% - var(--thurn-bleed-left) - var(--thurn-bleed-right));
       position: absolute;
-      inset: 0 -.4px 0 0;
+      inset: 0 calc(-1 * var(--thurn-bleed-right)) 0 calc(-1 * var(--thurn-bleed-left));
       overflow: hidden;
       backface-visibility: hidden;
       background: var(--store-surface);
-      filter: brightness(calc(1 - .035 * var(--thurn-strip-depth) * var(--thurn-side-curve)));
     }
-    .bl-thurn-strip-left[data-outer-edge] > .bl-thurn-texture { border-radius: 16px 0 0 16px; }
-    .bl-thurn-strip-right[data-outer-edge] > .bl-thurn-texture { border-radius: 0 16px 16px 0; }
+    .bl-thurn-strip-left[data-outer-edge] > .bl-thurn-texture {
+      --thurn-bleed-left: 0px;
+      border-radius: 16px 0 0 16px;
+    }
+    .bl-thurn-strip-right[data-outer-edge] > .bl-thurn-texture {
+      --thurn-bleed-right: 0px;
+      border-radius: 0 16px 16px 0;
+    }
     .bl-thurn-texture img {
       position: absolute;
       top: 0;
-      left: calc((.4px - 100%) * var(--thurn-image-index));
-      width: calc((100% - .4px) * var(--thurn-strip-count));
+      left: calc(var(--thurn-bleed-left) - var(--thurn-fragment-width) * var(--thurn-image-index));
+      width: calc(var(--thurn-fragment-width) * var(--thurn-strip-count));
       aspect-ratio: 1;
       object-fit: cover;
     }
