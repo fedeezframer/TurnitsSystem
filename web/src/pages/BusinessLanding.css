@@ -108,6 +108,8 @@
 
 .bl-work-list{overflow-x:auto;scrollbar-width:none;overscroll-behavior-inline:contain}
 .bl-work-list::-webkit-scrollbar{display:none}
+.bl-work-list[data-overflow]{cursor:grab}
+.bl-work-list[data-work-dragging],.bl-work-list[data-work-dragging] :is(a,button){cursor:grabbing;user-select:none}
 .bl-work-track,.bl-work-group{display:flex;width:max-content}
 .bl-work-group{flex:none;gap:13px;padding-right:13px}
 .bl-work-rail{width:100%;min-width:0}

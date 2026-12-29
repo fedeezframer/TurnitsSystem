@@ -74,8 +74,8 @@ type Review = PublicationReview & { created_at?: string }
 interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
 interface Branch { equipo_ids?: string[]; id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
-function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, fog = false, children }: {
-  as?: "div" | "nav"; className: string; label: string; loop?: boolean; fog?: boolean; children: React.ReactNode
+function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, fog = false, dragWithMouse = false, children }: {
+  as?: "div" | "nav"; className: string; label: string; loop?: boolean; fog?: boolean; dragWithMouse?: boolean; children: React.ReactNode
 }) {
   const ref = React.useRef<HTMLElement | null>(null)
   const reduced = useReducedMotion()
@@ -96,6 +96,10 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
     let remainder = 0
     let direction = 1
     let written = node.scrollLeft
+    let drag: { id: number; x: number; scale: number; moved: boolean } | null = null
+    let suppressClick = false
+    let clearClick = 0
+    let settleBounds = 0
 
     const goTo = (left: number) => {
       node.scrollTo({ left, behavior: "instant" })
@@ -114,22 +118,63 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
       remainder = 0
       delete node.dataset.drifting
     }
-    const startInteraction = () => { held = true; pause() }
-    const endInteraction = () => {
+    const startInteraction = (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0) return
+      held = true
+      suppressClick = false
+      pause()
+      if (dragWithMouse && event.pointerType === "mouse" && node.scrollWidth > node.clientWidth + 2) {
+        drag = { id: event.pointerId, x: event.clientX, scale: node.getBoundingClientRect().width / node.offsetWidth || 1, moved: false }
+      }
+    }
+    const endInteraction = (event: PointerEvent) => {
+      if (!event.isPrimary) return
+      if (drag?.id === event.pointerId) {
+        drag = null
+        delete node.dataset.workDragging
+        clearClick = window.setTimeout(() => { suppressClick = false }, 0)
+      }
       if (!held) return
       held = false
       pause()
+      scheduleBounds()
     }
     const bounds = () => {
       if (cycle && node.scrollLeft < cycle / 2) goTo(node.scrollLeft + cycle)
       else if (cycle && node.scrollLeft >= cycle * 1.5) goTo(node.scrollLeft - cycle)
     }
+    const scheduleBounds = () => {
+      if (!cycle) return
+      window.clearTimeout(settleBounds)
+      settleBounds = window.setTimeout(() => { if (!held) bounds() }, 150)
+    }
+    const dragRail = (event: PointerEvent) => {
+      if (!drag || drag.id !== event.pointerId || !(event.buttons & 1)) return
+      const delta = event.clientX - drag.x
+      if (!drag.moved) {
+        if (Math.abs(delta) < 6) return
+        drag.moved = true
+        suppressClick = true
+        node.dataset.workDragging = ""
+        node.setPointerCapture(event.pointerId)
+      }
+      event.preventDefault()
+      drag.x = event.clientX
+      goTo(node.scrollLeft - delta / drag.scale)
+      bounds()
+    }
+    const preventDragClick = (event: MouseEvent) => {
+      if (!suppressClick) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const preventNativeDrag = (event: DragEvent) => event.preventDefault()
     const onScroll = () => {
       if (Math.abs(node.scrollLeft - written) > 1) {
         pause()
         written = node.scrollLeft
+        scheduleBounds()
       }
-      bounds()
     }
     const tick = (now: number) => {
       frame = 0
@@ -146,6 +191,7 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
           node.dataset.drifting = "true"
           remainder -= pixels
           goTo(node.scrollLeft + pixels * direction)
+          bounds()
           if (!cycle && (node.scrollLeft >= max - 1 || node.scrollLeft < 1)) {
             direction = node.scrollLeft >= max - 1 ? -1 : 1
             resumeAt = now + 900
@@ -174,6 +220,11 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
     observer.observe(node)
     node.addEventListener("scroll", onScroll)
     node.addEventListener("pointerdown", startInteraction)
+    if (dragWithMouse) {
+      node.addEventListener("pointermove", dragRail)
+      node.addEventListener("click", preventDragClick, true)
+      node.addEventListener("dragstart", preventNativeDrag)
+    }
     node.addEventListener("wheel", pause, { passive: true })
     node.addEventListener("focusin", pause)
     window.addEventListener("pointerup", endInteraction)
@@ -184,14 +235,20 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
       resize.disconnect()
       childrenChanged.disconnect()
       delete node.dataset.drifting
+      delete node.dataset.workDragging
+      window.clearTimeout(clearClick)
+      window.clearTimeout(settleBounds)
       node.removeEventListener("scroll", onScroll)
       node.removeEventListener("pointerdown", startInteraction)
+      node.removeEventListener("pointermove", dragRail)
+      node.removeEventListener("click", preventDragClick, true)
+      node.removeEventListener("dragstart", preventNativeDrag)
       node.removeEventListener("wheel", pause)
       node.removeEventListener("focusin", pause)
       window.removeEventListener("pointerup", endInteraction)
       window.removeEventListener("pointercancel", endInteraction)
     }
-  }, [loop, reduced])
+  }, [loop, reduced, dragWithMouse])
 
   const rail = <Element className={className} ref={node => { ref.current = node }} aria-label={label}
     role={Element === "div" ? "region" : undefined} tabIndex={overflow ? 0 : undefined} data-overflow={overflow || undefined}
@@ -219,7 +276,7 @@ function LoopingWorkList({ children, count }: { children: (group: number) => Rea
     observer.observe(group)
     return () => observer.disconnect()
   }, [count, active])
-  return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active}>
+  return <div ref={ref} className="bl-work-rail"><SlowHorizontalRail className="bl-work-list" label="Publicaciones" loop={active} dragWithMouse>
     <div className={`bl-work-track${active ? "" : " is-static"}`}>
       {(active ? [0, 1, 2] : [1]).map(group => <div className="bl-work-group" key={group} data-work-source={group === 1 || undefined}>{children(group)}</div>)}
     </div>
