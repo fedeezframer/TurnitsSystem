@@ -25,9 +25,9 @@ function StudioImage({ label, value, fallback, busy, onUpload, onRemove, logo = 
   </div>;
 }
 
-export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadState }: {
+export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadState, readOnly = false }: {
   api: string; slug: string; token: string; theme: ThemeEditor_Tema;
-  onChange: (content: StoreContent) => void; onUploadState: (busy: boolean) => void
+  onChange: (content: StoreContent) => void; onUploadState: (busy: boolean) => void; readOnly?: boolean
 }) {
   const content = theme.contenido_tienda || {};
   const latestContent = React.useRef(content);
@@ -63,6 +63,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     </div>;
   };
   const selectField = (field: string) => {
+        if (readOnly) return;
         if (field === "encabezado") { focusField.current = "encabezado"; setTab("encabezado"); }
         else if (field === "portada") { focusField.current = "portada_titulo"; setTab("portada"); }
         else if (sections.some(section => section.key === field)) {
@@ -116,11 +117,11 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
     } catch (e: any) { setError(e.message || "No se pudo subir la imagen."); }
     finally { setBusy(false); onUploadState(false); }
   };
-  return <section className="studio">
-    <div className="studio-heading"><div><h3>Editor visual de tienda</h3><p>Editá imágenes y textos mientras ves los cambios en la tienda real.</p></div>
+  return <section className={"studio" + (readOnly ? " studio-readonly" : "")}>
+    <div className="studio-heading"><div><h3>{readOnly ? "Vista previa de Origin" : "Editor visual de tienda"}</h3><p>{readOnly ? "Así se ve el perfil público incluido en tu plan Gratis." : "Editá imágenes y textos mientras ves los cambios en la tienda real."}</p></div>
       <span className="studio-live"><i /> Vista previa en vivo</span></div>
     <div className="studio-workspace">
-      <div className="studio-controls">
+      {!readOnly && <div className="studio-controls">
         <div className="studio-tabs" role="group" aria-label="Contenido de tienda">
           {([["portada", "Portada"], ["encabezado", "Encabezado"], ["secciones", "Secciones"]] as const).map(([key, label]) =>
             <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
@@ -142,7 +143,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
           <div className="studio-section-field" key={section.key}><label>{section.label}<input id={"studio-" + section.key} maxLength={section.max} value={content[section.key] || ""} placeholder={section.placeholder}
             onChange={event => patch({ [section.key]: event.target.value })} /></label>{textColor(section.key, section.label.toLowerCase())}</div>)}</div>}
         {error && <p className="studio-error" role="alert">{error}</p>}
-      </div>
+      </div>}
       <div className="studio-preview">
         <div className="studio-preview-toolbar"><strong>Vista previa</strong><div role="group" aria-label="Tamaño de pantalla">
           <button type="button" aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Computadora</button>
@@ -155,7 +156,7 @@ export function StorefrontStudio({ api, slug, token, theme, onChange, onUploadSt
             </React.Suspense>
           </div>}
         </div>
-        <p className="studio-note">Tocá una sección de la vista previa para editarla.</p>
+        <p className="studio-note">{readOnly ? "Podés recorrer tu tienda en computadora o móvil." : "Tocá una sección de la vista previa para editarla."}</p>
       </div>
     </div>
   </section>;

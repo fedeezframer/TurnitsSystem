@@ -29,7 +29,7 @@ import "../../shared/store-fonts.css";
 import { StorefrontStudio } from "./StorefrontStudio";
 
 function StorePreview({ template, variant, theme }: {
-  template: Exclude<ThemeEditor_Tema["plantilla_tienda"], "original" | undefined>
+  template: NonNullable<ThemeEditor_Tema["plantilla_tienda"]>
   variant: NonNullable<ThemeEditor_Tema["variante_tienda"]>
   theme: ThemeEditor_Tema
 }) {
@@ -162,6 +162,7 @@ function ThemeEditor({
         </button>
       </div>
     );
+  const template = enabled ? (tema.plantilla_tienda || "original") : "original";
   const accent = /^#[\da-f]{6}$/i.test(tema.primario)
     ? tema.primario
     : accentColor;
@@ -177,6 +178,32 @@ function ThemeEditor({
         } as React.CSSProperties
       }
     >
+      {!quoteMode && <section className="te-section">
+        <h3>Plantillas de tienda</h3>
+        <p>Origin está incluido en Gratis. Thurn y Minimals están disponibles desde el plan Básico.</p>
+        <div className="te-store-templates" role="group" aria-label="Plantillas de tienda">
+          {STORE_TEMPLATES.map(t => {
+            const paid = t.value !== "original";
+            const locked = paid && !enabled;
+            return <button type="button" key={t.value} className="te-store-option"
+              aria-pressed={template === t.value}
+              disabled={locked}
+              onClick={() => { if (enabled) update({ plantilla_tienda: t.value }); }}>
+              <StorePreview template={t.value} variant={tema.variante_tienda || "equilibrada"} theme={enabled ? tema : ThemeEditor_TEMA_DEFAULT} />
+              <span className="te-store-option-title">
+                <strong>{t.label}</strong>
+                <span className={"te-store-plan" + (paid ? " te-store-plan-paid" : "")}>
+                  {locked && <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>}
+                  {paid ? "Desde Básico" : "Gratis"}
+                </span>
+              </span>
+              <small>{t.description}</small>
+            </button>
+          })}
+        </div>
+      </section>}
+      {!quoteMode && !enabled && <StorefrontStudio api={api} slug={ThemeEditor_getSlug()} token={ThemeEditor_getToken()}
+        theme={ThemeEditor_TEMA_DEFAULT} readOnly onChange={() => {}} onUploadState={() => {}} />}
       {!enabled && <TurnitsPlanRequirement />}
       <fieldset
         disabled={!enabled}
@@ -184,30 +211,18 @@ function ThemeEditor({
         className="te-fields"
       >
         {!quoteMode && <section className="te-section">
-          <h3>Plantillas de tienda</h3>
-          <p>Elegí el diseño de tu perfil público. La vista previa muestra cómo se organizan los servicios.</p>
-          <div className="te-store-templates" role="group" aria-label="Plantillas de tienda">
-            {STORE_TEMPLATES.map(t => <button type="button" key={t.value} className="te-store-option"
-              aria-pressed={tema.plantilla_tienda === t.value}
-              onClick={() => update({ plantilla_tienda: t.value })}>
-              <StorePreview template={t.value} variant={tema.variante_tienda || "equilibrada"} theme={tema} />
-              <strong>{t.label}</strong><small>{t.description}</small>
-            </button>)}
-            <div className="te-store-option te-store-coming">
-              <span className="te-store-preview" aria-hidden="true" />
-              <strong>Próximamente</strong><small>Una nueva plantilla.</small>
-            </div>
-          </div>
+          {template !== "original" && <>
           <h3 className="te-store-variant-title">Variantes de distribución</h3>
           <p>Elegí cómo se organiza la información de la plantilla.</p>
           <div className="te-store-templates" role="group" aria-label="Variantes de distribución">
             {STORE_VARIANTS.map(v => <button type="button" key={v.value} className="te-store-variant"
               aria-pressed={(tema.variante_tienda || "equilibrada") === v.value}
-              onClick={() => update({ variante_tienda: v.value, ...(tema.plantilla_tienda === "original" ? { plantilla_tienda: "catalogo" as const } : {}) })}>
-              <StorePreview template={tema.plantilla_tienda && tema.plantilla_tienda !== "original" ? tema.plantilla_tienda : "catalogo"} variant={v.value} theme={tema} />
+              onClick={() => update({ variante_tienda: v.value })}>
+              <StorePreview template={template} variant={v.value} theme={tema} />
               <strong>{v.label}</strong><small>{v.description}</small>
             </button>)}
           </div>
+          </>}
           <h3 className="te-store-variant-title">Tipografía de la tienda</h3>
           <p>Elegí la fuente para los títulos y textos del perfil público.</p>
           <div className="te-store-fonts" role="group" aria-label="Tipografía de la tienda">
@@ -218,7 +233,7 @@ function ThemeEditor({
             </button>)}
           </div>
         </section>}
-        {!quoteMode && <StorefrontStudio api={api} slug={ThemeEditor_getSlug()} token={ThemeEditor_getToken()}
+        {!quoteMode && enabled && <StorefrontStudio api={api} slug={ThemeEditor_getSlug()} token={ThemeEditor_getToken()}
           theme={tema} onChange={contenido_tienda => update({ contenido_tienda })}
           onUploadState={busy => TurnitsGlobalSaveManager_get()?.setBlocker("tema", busy ? "Esperá a que termine de subir la imagen." : "")} />}
         <section className="te-section">

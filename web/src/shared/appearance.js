@@ -11,10 +11,11 @@ export const ICON_SHAPES = [
   { value: "circular", label: "Circular", radius: "50%" },
 ];
 export const STORE_TEMPLATES = [
+  { value: "original", label: "Origin", description: "Perfil clásico, directo y con servicios en lista." },
   { value: "catalogo", label: "Thurn", description: "Portada a pantalla completa y servicios en carrusel." },
   { value: "minimals", label: "Minimals", description: "Portada clara, ofertas en dos columnas y fotos que se revelan al bajar." },
 ];
-const STORE_TEMPLATE_VALUES = ["original", "editorial", "vitrina", ...STORE_TEMPLATES.map(t => t.value)];
+const STORE_TEMPLATE_VALUES = ["editorial", "vitrina", ...STORE_TEMPLATES.map(t => t.value)];
 export const STORE_VARIANTS = [
   { value: "equilibrada", label: "Equilibrada", description: "Portada y secciones con espacio para explorar." },
   { value: "compacta", label: "Compacta", description: "Servicios y promociones juntos, con menos espacio vertical." },

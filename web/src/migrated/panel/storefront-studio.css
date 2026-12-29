@@ -80,3 +80,24 @@
   .studio-preview-toolbar > div { justify-content: center; }
   .studio-note, .studio-image-control > strong { text-align: center; }
 }
+
+.studio-readonly .studio-workspace { grid-template-columns: minmax(0,1fr); }
+.studio-readonly .bl-preview [data-studio-field] { cursor: default; outline: none; }
+
+/* Match Origin's phone layout even when the Studio itself is on desktop. */
+@container studio-screen (max-width: 600px) {
+  .bl-preview:not(.bl-store) .bl-bar { min-height: 60px; padding: 8px 17px; }
+  .bl-preview:not(.bl-store) .bl-bar-slide { justify-content: space-between; gap: 10px; }
+  .bl-preview:not(.bl-store) .bl-bar-slide > span { max-width: 52%; font-size: 12px; }
+  .bl-preview:not(.bl-store) .bl-reserve { min-height: 40px; padding: 8px 12px; font-size: 12px; }
+  .bl-preview:not(.bl-store) .bl-hero { min-height: 0; padding: 25px 20px 18px; }
+  .bl-preview:not(.bl-store) .bl-hero-with-banner .bl-logo { margin-top: 78px; }
+  .bl-preview:not(.bl-store) .bl-logo { width: 88px; height: 88px; }
+  .bl-preview:not(.bl-store) .bl-hero h1 { font-size: 42px; }
+  .bl-preview:not(.bl-store) .bl-tagline { font-size: 15px; }
+  .bl-preview:not(.bl-store) .bl-info { gap: 9px 16px; margin-top: 12px; }
+  .bl-preview:not(.bl-store) .bl-info-item { font-size: 12px; }
+  .bl-preview:not(.bl-store) .bl-service-list,
+  .bl-preview:not(.bl-store) .bl-availability .bl-list { grid-template-columns: minmax(0,1fr); }
+  .bl-preview:not(.bl-store) .bl-work { flex-basis: 62cqw; width: 62cqw; }
+}
