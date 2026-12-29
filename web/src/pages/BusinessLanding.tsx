@@ -74,8 +74,8 @@ type Review = PublicationReview & { created_at?: string }
 interface RepeatBooking { servicio_id: string; equipo_id: string | null; sucursal_id: string | null }
 interface Branch { equipo_ids?: string[]; id: string; nombre: string; direccion: string; latitud?: number | null; longitud?: number | null }
 
-function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, children }: {
-  as?: "div" | "nav"; className: string; label: string; loop?: boolean; children: React.ReactNode
+function SlowHorizontalRail({ as: Element = "div", className, label, loop = false, fog = false, children }: {
+  as?: "div" | "nav"; className: string; label: string; loop?: boolean; fog?: boolean; children: React.ReactNode
 }) {
   const ref = React.useRef<HTMLElement | null>(null)
   const reduced = useReducedMotion()
@@ -193,8 +193,8 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
     }
   }, [loop, reduced])
 
-  return <Element className={className} ref={node => { ref.current = node }} aria-label={label}
-    role={Element === "div" ? "region" : undefined} tabIndex={overflow ? 0 : undefined}
+  const rail = <Element className={className} ref={node => { ref.current = node }} aria-label={label}
+    role={Element === "div" ? "region" : undefined} tabIndex={overflow ? 0 : undefined} data-overflow={overflow || undefined}
     onKeyDown={event => {
       if (event.target !== event.currentTarget || !overflow) return
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -202,6 +202,7 @@ function SlowHorizontalRail({ as: Element = "div", className, label, loop = fals
         event.currentTarget.scrollBy({ left: event.key === "ArrowLeft" ? -180 : 180, behavior: reduced ? "instant" : "smooth" })
       }
     }}>{children}</Element>
+  return fog ? <div className="bl-minimals-rail-frame">{rail}</div> : rail
 }
 
 function LoopingWorkList({ children, count }: { children: (group: number) => React.ReactNode; count: number }) {
@@ -234,16 +235,20 @@ function MinimalsCover({ src }: { src: string }) {
   React.useLayoutEffect(() => {
     const frame = slot.current
     const hero = frame?.parentElement
-    if (!loaded || failed || !frame || !hero || !CSS.supports("animation-timeline", "view()")) return
+    const copy = hero?.querySelector<HTMLElement>(".bl-minimals-hero-copy")
+    if (!loaded || failed || !frame || !hero || !copy || !CSS.supports("animation-timeline", "view()")) return
     const measure = () => {
       frame.style.setProperty("--minimals-frame-top", `${frame.offsetTop}px`)
       frame.style.setProperty("--minimals-frame-side", `${frame.offsetLeft}px`)
+      const centerOffset = Math.max(0, (hero.offsetHeight - copy.offsetHeight) / 2 - copy.offsetTop)
+      copy.style.setProperty("--minimals-copy-center", `${centerOffset}px`)
       frame.dataset.coverReady = ""
     }
     const resize = new ResizeObserver(measure)
     measure()
     resize.observe(hero)
     resize.observe(frame)
+    resize.observe(copy)
     return () => resize.disconnect()
   }, [loaded, failed])
 
@@ -725,12 +730,12 @@ export default function BusinessLanding({ preview }: {
     "--minimals-title-on-photo": storeCopyColor({ ...appearance, plantilla_tienda: "catalogo" }, "portada_titulo"),
     "--minimals-subtitle-on-photo": storeCopyColor({ ...appearance, plantilla_tienda: "catalogo" }, "portada_texto"),
   } as React.CSSProperties : undefined
-  const heroHeading = <h1 style={{ color: isMinimals ? "var(--minimals-title-current, var(--minimals-title))" : titleColor }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{hasStorefront ? heroTitle : content.portada_titulo || name}</h1>
+  const heroHeading = <h1 style={{ color: titleColor }} className={name.length > 22 ? "bl-name-long bl-name-extra-long" : name.length > 15 ? "bl-name-long" : undefined}>{hasStorefront ? heroTitle : content.portada_titulo || name}</h1>
   const heroActions = <div className="bl-store-hero-actions">
     <button type="button" aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}>Ver información</button>
     <Link to={`/agenda/${enc}`}>Reservar</Link>
   </div>
-  const heroDescription = heroSubtitle && <p className="bl-tagline" style={{ color: isMinimals ? "var(--minimals-subtitle-current, var(--minimals-subtitle))" : subtitleColor }}>{heroSubtitle}</p>
+  const heroDescription = heroSubtitle && <p className="bl-tagline" style={{ color: subtitleColor }}>{heroSubtitle}</p>
   const rankedMembers = [...members].sort((a, b) => {
     const left = availability[a.id], right = availability[b.id]
     return (left ? `${left.date}T${left.time}` : "9999").localeCompare(right ? `${right.date}T${right.time}` : "9999")
@@ -1036,7 +1041,7 @@ export default function BusinessLanding({ preview }: {
 
         {hasStorefront && categories.size > 0 && <section data-studio-field="categorias_titulo" className="bl-section bl-service-types">
           <div className="bl-section-heading"><div><h2 style={{ color: storeCopyColor(appearance, "categorias_titulo") }}>{content.categorias_titulo || "Tipos de servicios"}</h2><p>Explorá las opciones</p></div></div>
-          <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios">{[...categories.values()].map(group => {
+          <SlowHorizontalRail className="bl-type-rail" label="Tipos de servicios" fog={isMinimals}>{[...categories.values()].map(group => {
             const { id, titulo } = group.category
             const image = group.services.map(serviceImage).find(Boolean)
             return <Link className="bl-type-card" key={id} to={`/agenda/${enc}?categoria_id=${encodeURIComponent(id)}`}>
@@ -1063,7 +1068,7 @@ export default function BusinessLanding({ preview }: {
           )} />
         </section>}
 
-        {showReviews && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</p></div></div><SlowHorizontalRail className="bl-review-list" label="Reseñas de clientes">{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</SlowHorizontalRail></section>}
+        {showReviews && <section id="bl-reviews" className="bl-section bl-reviews-section"><div className="bl-section-heading"><div><h2>Reseñas de clientes</h2><p>{reviews.promedio.toLocaleString("es-AR")} de 5 · {reviews.cantidad} reseñas</p></div></div><SlowHorizontalRail className="bl-review-list" label="Reseñas de clientes" fog={isMinimals}>{reviewItems.map(review => <motion.article className="bl-review" key={review.id} initial={reduceMotion ? false : { opacity: .65, x: 14 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: false, amount: .3 }} transition={{ duration: reduceMotion ? 0 : .28 }}><div className="bl-stars" aria-label={`${review.puntuacion} de 5 estrellas`}>{"★".repeat(Math.max(0, Math.min(5, Number(review.puntuacion))))}</div>{review.comentario && <p>“{review.comentario}”</p>}<strong>{review.nombre}</strong></motion.article>)}</SlowHorizontalRail></section>}
 
         <section className="bl-final-cta"><h2>¿Ya sabés cuándo venís?</h2><p>Elegí el servicio y reservá en pocos pasos.</p><Link to={`/agenda/${enc}`}>Encontrar mi turno</Link></section>
 
