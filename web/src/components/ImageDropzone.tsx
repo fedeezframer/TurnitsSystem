@@ -9,6 +9,16 @@ export function ImageUploadIcon({ size = 28 }: { size?: number }) {
   </svg>;
 }
 
+// One neutral action for every removable image or pending attachment. Keep
+// it outside the upload label so removing never opens the file picker.
+export function ImageRemoveButton({ onClick, disabled, label = "Quitar imagen" }: {
+  onClick: () => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  return <button className="image-dropzone-remove" type="button" aria-label={label} disabled={disabled} onClick={onClick}>Quitar</button>;
+}
+
 export function ImageDropzone({ label, className = "", disabled, busy, onFile, image, fit = "cover", compact, prompt = "Elegí o arrastrá una imagen", capture, style, children }: {
   label: string;
   className?: string;

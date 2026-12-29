@@ -1,4 +1,4 @@
-import { ImageDropzone } from "../components/ImageDropzone";
+import { ImageDropzone, ImageRemoveButton } from "../components/ImageDropzone";
 import { InlineLoading } from "../components/LoadingRunner";
 import PanelEmptyState from "../components/PanelEmptyState";
 import { useNativeDialogExit } from "../components/useNativeDialogExit"
@@ -354,7 +354,7 @@ function ConsultationsContent({ embedded, guestToken = "", guestAccessMissing = 
             </div>
             <small>JPG, PNG o WebP · Hasta 2 MB. También podés pegar una imagen.</small>
           </div>}
-          {pendingFile && <div className="chat-pending-attachment"><img src={pendingPreview} alt="Vista previa de la foto adjunta" /><span><strong>{preparingPhoto ? "Optimizando imagen…" : "Foto lista para enviar"}</strong><small>{pendingFile.name}</small></span><button type="button" aria-label="Quitar foto adjunta" disabled={busy} onClick={() => { photoPreparation.current++; setPreparingPhoto(false); setPendingFile(null); }}><ChatIcon name="close" size={18} /></button></div>}
+          {pendingFile && <div className="chat-pending-attachment"><img src={pendingPreview} alt="Vista previa de la foto adjunta" /><span><strong>{preparingPhoto ? "Optimizando imagen…" : "Foto lista para enviar"}</strong><small>{pendingFile.name}</small></span><ImageRemoveButton label="Quitar foto adjunta" disabled={busy} onClick={() => { photoPreparation.current++; setPreparingPhoto(false); setPendingFile(null); }} /></div>}
           <form className="chat-composer" onSubmit={send}><button className="chat-attach" type="button" aria-label="Adjuntar foto" aria-expanded={attachmentsOpen} disabled={busy || conversation.consulta.estado !== "abierta"} onClick={() => setAttachmentsOpen(value => !value)}><ChatIcon name="plus" size={25} /></button><textarea ref={composer} rows={1} aria-label="Escribe aqui..." placeholder="Escribe aqui..." maxLength={3000} value={text} onChange={event => setText(event.target.value)} onPaste={onPastePhoto} disabled={busy} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) { event.preventDefault(); send(event); } }} /><button className="chat-send" type="submit" aria-label="Enviar mensaje" disabled={busy || preparingPhoto || (!text.trim() && !pendingFile)}><ChatIcon name="send" size={28} /></button></form>
         </div> : <p className="chat-closed">Esta consulta está cerrada.</p>}
         {draggingImage && <div className="chat-drop-overlay" aria-live="polite"><span><ChatIcon name="photo" size={28} />Soltá la imagen para adjuntarla</span></div>}

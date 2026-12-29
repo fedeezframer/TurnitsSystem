@@ -38,9 +38,22 @@
 .image-dropzone[aria-busy=true] .image-dropzone-cue { border-radius: 8px; background: #eef0f3; }
 .image-dropzone-prompt { overflow-wrap: anywhere; }
 .image-dropzone-filename { max-width: 100%; overflow-wrap: anywhere; font-weight: 400; }
-.image-dropzone-remove {
-  padding: 5px 0; border: 0; background: transparent;
-  color: #6d3030; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer;
+.image-dropzone-remove.image-dropzone-remove {
+  position: static; display: flex; align-items: center; justify-content: center;
+  align-self: center; justify-self: center; width: max-content; max-width: 100%;
+  min-height: 32px; height: auto; margin: 0 auto; padding: 6px 7px;
+  border: 0; border-radius: 8px; background: transparent; box-shadow: none;
+  color: #6b7280; font: 600 12px/1.2 "Inter Display", Inter, system-ui, sans-serif;
+  text-decoration: none; text-align: center; cursor: pointer;
+}
+.image-dropzone-remove.image-dropzone-remove:hover:not(:disabled) {
+  background: #f1f3f5; color: #4b5563;
+}
+.image-dropzone-remove.image-dropzone-remove:focus-visible {
+  outline: 2px solid #64748b; outline-offset: 2px;
+}
+.image-dropzone-remove.image-dropzone-remove:disabled {
+  opacity: .45; cursor: default;
 }
 .image-dropzone-cue-over-preview {
   position: absolute;

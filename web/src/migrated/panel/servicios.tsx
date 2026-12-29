@@ -1,5 +1,5 @@
 import { ProductOrdersPanel } from "./ProductOrdersPanel"
-import { ImageDropzone } from "../../components/ImageDropzone"
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { OverlayFade } from "../../components/OverlayFade"
 import { PromotionDiscountArrow } from "./PromotionDiscountArrow"
@@ -355,12 +355,13 @@ function Turnits_ImageAdjustDialog({
 
 function ServiciosManager_ImageUploader({
     value,
+    fallbackImage,
     onChange,
     apiUrl,
     onUploadingChange,
     size = 86,
     uploadPath = "/admin/servicios/upload-imagen",
-}: ServiciosManager_ImageUploaderProps) {
+}: ServiciosManager_ImageUploaderProps & { fallbackImage?: string }) {
     const [uploading, setUploading] = React.useState(false)
     const [cropFile, setCropFile] = React.useState<File | null>(null)
 
@@ -418,13 +419,11 @@ function ServiciosManager_ImageUploader({
             file={cropFile} aspect={1} onCancel={() => setCropFile(null)}
             onApply={adjusted => { setCropFile(null); void uploadFile(adjusted) }}
         />}</AnimatePresence>
-        <div className={size <= 100 ? "svc-upload-layout is-compact" : "svc-upload-layout"}>
-            <ImageDropzone label="Imagen del catálogo" image={value} busy={uploading} disabled={!!cropFile}
+        <div className="svc-upload-layout" style={{ width: size <= 100 ? size : "min(100%, 450px)" }}>
+            <ImageDropzone label="Imagen del catálogo" image={value || fallbackImage} busy={uploading} disabled={!!cropFile}
                 compact={size <= 100} style={{ width: size > 100 ? "min(100%, 450px)" : size, aspectRatio: "1" }}
                 onFile={chooseFile} />
-            {value && <button type="button" className="image-dropzone-remove" disabled={uploading} onClick={() => onChange("")}>
-                Quitar imagen
-            </button>}
+            {value && <ImageRemoveButton disabled={uploading || !!cropFile} onClick={() => onChange("")} />}
         </div>
     </>
 }
@@ -2778,7 +2777,7 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
             <fieldset disabled={busy}>
                 <label>{title("tag","Nombre de la promoción")}<small className="catalog-hint">Este nombre aparece en tu agenda pública.</small><input required placeholder="Ej. Corte + barba" maxLength={100} value={form.nombre} onChange={e=>setForm({...form,nombre:e.target.value})}/></label>
                 <div className="promo-intro">
-                    <div>{title("image","Imagen de la promoción")}<small className="catalog-hint">Subí una portada o usá la foto de un elemento incluido.</small><ServiciosManager_ImageUploader size={450} onUploadingChange={setUploadingCover} value={form.imagen_url || fallbackCover(form.items)} onChange={imagen_url=>setForm(prev=>({...prev,imagen_url}))} apiUrl={api} accentColor={accentColor} uploadPath={employeeMode ? `/empleado/${encodeURIComponent(slug)}/extras/upload-imagen` : undefined}/></div>
+                    <div>{title("image","Imagen de la promoción")}<small className="catalog-hint">Subí una portada o usá la foto de un elemento incluido.</small><ServiciosManager_ImageUploader size={450} onUploadingChange={setUploadingCover} value={form.imagen_url || ""} fallbackImage={fallbackCover(form.items)} onChange={imagen_url=>setForm(prev=>({...prev,imagen_url}))} apiUrl={api} accentColor={accentColor} uploadPath={employeeMode ? `/empleado/${encodeURIComponent(slug)}/extras/upload-imagen` : undefined}/></div>
                     <div className="promo-details"><label>{title("align-left","Descripción")}<small className="catalog-hint">Explicá qué incluye la oferta y sus condiciones.</small><textarea aria-label="Descripción" placeholder="Contá qué incluye y cuándo se puede usar." maxLength={2000} value={form.descripcion} onChange={e=>setForm({...form,descripcion:e.target.value})}/></label>
                         <div className="promo-prices"><div>{title("dollar","Precio original")}<small className="catalog-hint">Suma de las unidades elegidas.</small><output>{money(original)}</output></div>
                             <PromotionDiscountArrow original={original} final={final} />

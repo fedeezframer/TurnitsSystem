@@ -273,7 +273,7 @@ export function SuscripcionesPanel({ api, accentColor }: { api: string; accentCo
                         <div>
                             {fieldTitle("image", "Imagen de portada")}
                             <small className="catalog-hint">Si no subís una portada, se usa la foto de un servicio incluido.</small>
-                            <ServiciosManager_ImageUploader size={450} value={cover(form)}
+                            <ServiciosManager_ImageUploader size={450} value={form.imagen_url || ""} fallbackImage={cover({...form,imagen_url:null})}
                                 onChange={value => change("imagen_url", value || null)} onUploadingChange={setUploading}
                                 accentColor={accentColor} apiUrl={api} />
                         </div>

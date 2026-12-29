@@ -1,4 +1,4 @@
-import { ImageDropzone } from "../../components/ImageDropzone"
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
 import { confirmDeletion } from "../../components/confirmDeletion"
@@ -138,8 +138,7 @@ function TeamManager_FotoUploader({
         <div className="equipo-foto-control">
             <ImageDropzone className="equipo-foto-dropzone" label={"Foto de " + nombre} compact image={value}
                 busy={uploading} disabled={!!cropFile} onFile={chooseFile} />
-            {value && <button type="button" className="equipo-foto-quitar" aria-label={"Quitar foto de " + nombre}
-                disabled={uploading} onClick={() => onChange("")}>×</button>}
+            {value && <ImageRemoveButton label={"Quitar foto de " + nombre} disabled={uploading || !!cropFile} onClick={() => onChange("")} />}
         </div>
     </>
 }

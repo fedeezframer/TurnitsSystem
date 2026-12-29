@@ -1,4 +1,4 @@
-import { ImageDropzone } from "../components/ImageDropzone"
+import { ImageDropzone, ImageRemoveButton } from "../components/ImageDropzone"
 import "./booking-transfer.css"
 import "./booking-redesign.css"
 import "../shared/store-fonts.css"
@@ -5748,7 +5748,7 @@ export function PagoBlock({
                             onFile={onArchivo}>
                             {comprobante && <span className="image-dropzone-filename">{comprobante.name}</span>}
                         </ImageDropzone>
-                        {comprobante && <button className="image-dropzone-remove" type="button" onClick={onQuitarArchivo}>Quitar comprobante</button>}
+                        {comprobante && <ImageRemoveButton label="Quitar comprobante" onClick={onQuitarArchivo} />}
                         {errorArchivo && (
                             <span style={{ fontSize: 11.5, color: "#DC2626" }}>
                                 {errorArchivo}

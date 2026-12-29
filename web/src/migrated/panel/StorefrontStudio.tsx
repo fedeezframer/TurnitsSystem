@@ -2,7 +2,7 @@ import * as React from "react";
 import type { StoreContent, StoreCopyKey } from "../../shared/appearance.js";
 import { storeCopyColor } from "../../shared/appearance.js";
 import type { ThemeEditor_Tema } from "./common";
-import { ImageDropzone } from "../../components/ImageDropzone";
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone";
 import "./storefront-studio.css";
 const BusinessLandingPreview = React.lazy(() => import("../../pages/BusinessLanding"));
 
@@ -21,7 +21,7 @@ function StudioImage({ label, value, fallback, busy, onUpload, onRemove, logo = 
     <strong>{label}</strong>
     <ImageDropzone className="studio-image-thumb" label={label} busy={busy} onFile={onUpload}
       image={value || fallback} fit={logo ? "contain" : "cover"} />
-    {value && <button type="button" className="studio-text-button" disabled={busy} onClick={onRemove}>Quitar</button>}
+    {value && <ImageRemoveButton label={`Quitar ${label.toLowerCase()}`} disabled={busy} onClick={onRemove} />}
   </div>;
 }
 

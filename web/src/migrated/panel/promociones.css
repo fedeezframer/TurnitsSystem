@@ -120,5 +120,4 @@
 .catalog-field-title{display:flex;align-items:center;gap:7px}
 .catalog-field-title svg{flex:none}
 
-.svc-upload-layout { display:grid; gap:8px; justify-items:start; }
-.svc-upload-layout.is-compact { grid-template-columns:auto minmax(0,1fr); align-items:center; }
+.svc-upload-layout { display:grid; gap:5px; min-width:0; max-width:100%; justify-items:center; }
