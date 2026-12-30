@@ -32,7 +32,7 @@ export function ConfirmarCobroAnulado({ turno, accion, porcentaje, finish }: {
     const dialog = useRef<HTMLDialogElement>(null)
     const [tipo, setTipo] = useState<Tipo | "">("")
     const [importe, setImporte] = useState("")
-    const [medio, setMedio] = useState("otros")
+    const [medio, setMedio] = useState("transferencia")
     const [error, setError] = useState("")
     const total = Math.round((Number(turno.precio_cobrado) || 0) * 100)
     const recibido = turno.cobrado_centavos ?? Math.round((Number(turno.monto_pagado) || 0) * 100)
