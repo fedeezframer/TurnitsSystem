@@ -355,7 +355,7 @@ function TurnitsPanel_Inner(props: any) {
     return (
         <div
             ref={containerRef}
-            className={`turnits-root${seccionActiva === "consultas" ? " turnits-messages-active" : ""}`}
+            className={`turnits-root${isMobile ? " turnits-root--mobile" : ""}${seccionActiva === "consultas" ? " turnits-messages-active" : ""}`}
             style={{
                 display: "flex",
                 flexDirection: isMobile ? "column" : "row",
