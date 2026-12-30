@@ -56,8 +56,8 @@ export function actualizarCobro(turno, total, tipo, movimiento) {
 
 export const camposAjusteTurno = "ajuste_cobro,monto_pagado,pago_estado,metodo_pago,precio_cobrado";
 
-// A completed visit defaults to fully paid in the agenda. An assumption
-// must never create a cash movement or override a deliberate correction.
+// A completed visit defaults to fully paid in the agenda. For older or
+// closed cash periods this remains a display default; never backdate cash.
 export function resumenCobroTurno(turno, finalizado = finTurno(turno) <= Date.now()) {
   const importe = montoDelTurno(turno);
   const estado = turno.ajuste_cobro?.estado_pago?.tipo ?? turno.ajuste_cobro?.tipo ?? null;
@@ -102,7 +102,8 @@ export function compararCobroOriginal(query, turno) {
 export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) {
   const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
   return turno => {
-    const finalizado = finTurno(turno, duraciones, duracionDefault) <= ahora;
+    const fin = finTurno(turno, duraciones, duracionDefault);
+    const finalizado = fin <= ahora;
     const bruto = montoDelTurno(turno);
     const cobradoPorMp = turno.metodo_pago === "mercadopago" && pagoAprobado(turno) > 0;
     const mp = cobradoPorMp ? centavos(turno.comision_mp) : 0;
@@ -112,7 +113,7 @@ export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) 
     const turnits = turnitsOnline +
       filas.reduce((total, cargo) => total + (cargo.estado === "anulada" ? 0 : centavos(cargo.importe)), 0);
     const faltaComisionMp = cobradoPorMp && turno.comision_mp == null;
-    return { bruto, mp, turnits, turnitsOnline, neto: bruto - mp - turnits, faltaComisionMp, finalizado, ...resumenCobroTurno(turno, finalizado) };
+    return { bruto, mp, turnits, turnitsOnline, neto: bruto - mp - turnits, faltaComisionMp, finalizado, fin, ...resumenCobroTurno(turno, finalizado) };
   };
 }
 

@@ -19,7 +19,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
-import { ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
+import { completarCobrosPorDefecto, ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, compararCobroOriginal, resumenCobroTurno, ticketPromedioAtendidos } from "./booking-income.js";
@@ -5348,6 +5348,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     // Un turno confirmado queda completado al terminar su duración. Las
     // ausencias y cancelaciones conservan su estado y siguen siendo editables.
     if (req.auth?.rol !== "empleado" || req.sucursalAdmin) {
+      if (await completarCobrosPorDefecto({supabase, branchPanel, req, slug, fecha: hoyISO})) invalidateCache(slug);
       const horaAhora = new Intl.DateTimeFormat("en-GB", {
         timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
       }).format(new Date());
@@ -7424,6 +7425,8 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const [anio, mesNumero] = mes.split("-").map(Number);
     const ultimoDia = numeroMesDias(anio, mesNumero);
     const hasta = `${mes}-${String(ultimoDia).padStart(2, "0")}`;
+    const hoyCaja = fechaArgentinaISO();
+    if (mes === hoyCaja.slice(0, 7) && await completarCobrosPorDefecto({supabase, branchPanel, req, slug, fecha: hoyCaja})) invalidateCache(slug);
     const cargarPaginas = async (crearQuery) => {
       const filas = [];
       for (let pagina = 0; pagina < 50; pagina++) {
