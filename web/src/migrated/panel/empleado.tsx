@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router"
+import { readEmployeeSection, readCatalogView, readScheduleView, type EmployeeSection } from "../../shared/panel-navigation"
 import CobrosNegocio from "./cobros-negocio"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { AgendaPanel } from "./agenda"
@@ -96,12 +98,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const iconosNotificaciones = normalizarGrupoIconos(
         props.iconosNotificaciones
     )
-    const [tabElegida, setTab] = React.useState<
-        "inicio" | "servicios" | "agenda" | "horarios" | "pagos" | "equipo"
-    >(() => {
-        const params = new URLSearchParams(window.location.search)
-        return params.get("seccion") === "pagos" || ["mp_success", "mp_error"].includes(params.get("status") || "") ? "pagos" : "inicio"
-    })
+    const [searchParams, setSearchParams] = useSearchParams()
+    const [tabElegida, setTab] = React.useState<EmployeeSection>(() => readEmployeeSection(searchParams))
     const [data, setData] = React.useState<any>(null)
     const puedeHorarios = !!data?.perfil?.puede_configurar_horarios
     const puedePagos = !!data?.perfil?.puede_recibir_pagos_personales
@@ -138,11 +136,11 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [menuMobileAbierto, setMenuMobileAbierto] = React.useState(false)
     const [mostrarNotificaciones, setMostrarNotificaciones] =
         React.useState(false)
-    const [menuExpandido, setMenuExpandido] = React.useState<string | null>(null)
-    const [vistaCatalogo, setVistaCatalogo] = React.useState<"servicios" | "extras" | "promociones">("servicios")
-    const [vistaHorarios, setVistaHorarios] = React.useState<"weekly" | "exceptions">("weekly")
-    const [vistaPagos, setVistaPagos] = React.useState<VistaPagos>("metodos")
-    const [vistaAgenda, setVistaAgenda] = React.useState<"calendario" | "turnos">("turnos")
+    const [menuExpandido, setMenuExpandido] = React.useState<string | null>(() => readEmployeeSection(searchParams))
+    const [vistaCatalogo, setVistaCatalogo] = React.useState<"servicios" | "extras" | "promociones">(() => readCatalogView(searchParams.get("vista"), true) as "servicios" | "extras" | "promociones")
+    const [vistaHorarios, setVistaHorarios] = React.useState<"weekly" | "exceptions">(() => readScheduleView(searchParams.get("vista")))
+    const [vistaPagos, setVistaPagos] = React.useState<VistaPagos>(() => seccionesPagos.find(item => item.id !== "costos" && item.id === searchParams.get("vista"))?.id || "metodos")
+    const [vistaAgenda, setVistaAgenda] = React.useState<"calendario" | "turnos">(() => searchParams.get("vista") === "calendario" ? "calendario" : "turnos")
     const rootRef = React.useRef<HTMLDivElement>(null)
     const isMobile = ancho < 860
     const token =
@@ -184,10 +182,24 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     // abierta. Volver a consultar el perfil al navegar hace visible el cambio
     // al entrar a cada sección, sin reiniciar la app ni esperar al polling.
     const navegarA = (
-        seccion: "inicio" | "servicios" | "agenda" | "horarios" | "pagos" | "equipo"
+        seccion: EmployeeSection, vista?: string
     ) => {
         if (!secciones[seccion]) return
         setTab(seccion)
+        const views = { agenda: vistaAgenda, servicios: vistaCatalogo, horarios: vistaHorarios, pagos: vistaPagos }
+        setSearchParams(previous => {
+            const next = new URLSearchParams(previous)
+            if (seccion === "inicio") next.delete("seccion")
+            else next.set("seccion", seccion)
+            const nextView = vista || views[seccion as keyof typeof views]
+            if (nextView) next.set("vista", nextView)
+            else next.delete("vista")
+            if (["mp_success", "mp_error"].includes(next.get("status") || "")) {
+                next.delete("status")
+                next.delete("reason")
+            }
+            return next
+        }, { replace: true })
         cargar().catch((e: any) =>
             setError(e.message || "No se pudo actualizar tu panel.")
         )
@@ -385,18 +397,18 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const renderNavItems = () => items.map(item => {
         const opciones = submenu[item.id as keyof typeof submenu]
         const abierto = menuExpandido === item.id
-        const abrir = () => {
-            navegarA(item.id as typeof tab)
+        const abrir = (vista?: string) => {
+            navegarA(item.id as typeof tab, vista)
             setMenuMobileAbierto(false)
         }
         return <div key={item.id}>
             <NavButton item={item} active={tab === item.id} accentColor={accentColor} navIconos={navIconos}
                 showChevron={!!opciones} chevronDown={abierto}
-                onClick={opciones ? () => setMenuExpandido(abierto ? null : item.id) : abrir} />
+                onClick={opciones ? () => setMenuExpandido(abierto ? null : item.id) : () => abrir()} />
             {opciones && <NavSubmenu open={abierto}>
                 {opciones.map(({ id, label, icon, open }) =>
                     <NavSubsection key={id} label={label} icon={icon} selected={tab === item.id && vistas[item.id as keyof typeof vistas] === id}
-                        onClick={() => { open(); abrir() }} />)}
+                        onClick={() => { open(); abrir(id) }} />)}
             </NavSubmenu>}
         </div>
     })

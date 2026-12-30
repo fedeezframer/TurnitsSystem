@@ -5,6 +5,7 @@ import { ScheduleTimeInput } from "./ScheduleTimeInput"
 import { PanelDatePicker } from "./PanelDatePicker"
 import { IconOptionPicker } from "./IconOptionPicker"
 import * as React from "react"
+import { appConfig } from "../../config"
 import { BackButton } from "../../components/BackButton"
 import { ClientesGrid_getSlug, ClientesGrid_getToken, ServiciosManager_parseDesc } from "./common"
 
@@ -67,7 +68,7 @@ export function ClientOfferDraft({bookingId,name,baseUrl,onClose}:{bookingId:str
             })
             const data=await response.json()
             if(!response.ok || !data.success)throw new Error(data.error || "No se pudo crear la oferta.")
-            const link=new URL("/agenda/"+encodeURIComponent(slug),window.location.origin)
+            const link=new URL("/agenda/"+encodeURIComponent(slug),appConfig.siteUrl)
             link.searchParams.set("oferta_cliente",data.token)
             const detail=selected.map(line=>line.count+" × "+line.item.nombre).join(", ")
             const productsOnly=Object.keys(lines).every(key=>key.startsWith("extras/"))

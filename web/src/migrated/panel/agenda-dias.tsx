@@ -1,3 +1,4 @@
+import { appConfig } from "../../config"
 import { AgendaCalendar, shiftDay } from "./AgendaCalendar"
 import { InlineLoading } from "../../components/LoadingRunner"
 import PanelEmptyState from "../../components/PanelEmptyState"
@@ -421,7 +422,7 @@ export function CopiarLinkReprogramacion({ url }: { url: string }) {
     const [enlaceManual, setEnlaceManual] = React.useState("")
 
     async function copiar() {
-        const enlace = new URL(url, window.location.origin).href
+        const enlace = new URL(url, appConfig.siteUrl).href
         try {
             await navigator.clipboard.writeText(enlace)
             setCopiado(true)

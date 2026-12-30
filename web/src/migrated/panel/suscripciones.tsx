@@ -97,7 +97,12 @@ export function SuscripcionesPanel({ api, accentColor }: { api: string; accentCo
         const controller = new AbortController()
         setError("")
         request<Catalog>("", { signal: controller.signal })
-            .then(data => { if (!controller.signal.aborted) setCatalog(data) })
+            .then(data => {
+                if (![data.membresias, data.servicios, data.productos, data.equipo].every(Array.isArray)) {
+                    throw new Error("No pudimos cargar el catálogo de suscripciones. Volvé a intentar.")
+                }
+                if (!controller.signal.aborted) setCatalog(data)
+            })
             .catch(err => { if (!controller.signal.aborted) setError(err.message) })
         return () => controller.abort()
     }, [request, retry])
