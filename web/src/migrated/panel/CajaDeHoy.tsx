@@ -9,6 +9,7 @@ type Turno = {
     estado: string
     importe: number
     computado_centavos?: number
+    cobro_estimado?: boolean
     saldo_pendiente_centavos?: number
     finalizado: boolean
     ausente?: boolean
@@ -34,6 +35,7 @@ function estado(turno: Turno) {
     if (turno.estado === "cancelado") return "Cancelado"
     if (turno.estado === "pendiente") return "Pendiente de confirmación"
     if (turno.ausente) return "No asistió"
+    if (turno.cobro_estimado) return "Pago completo (por defecto)"
     if (turno.precio > 0 && (turno.computado_centavos ?? turno.importe) >= turno.precio) return "Pago completo"
     if (turno.ajuste?.pagos?.length) return "Cobro registrado en Agenda"
     if (turno.ajuste) return turno.ajuste.tipo === "otro" ? "Pago parcial" : opciones[turno.ajuste.tipo]

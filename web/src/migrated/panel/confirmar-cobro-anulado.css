@@ -1,0 +1,10 @@
+.agenda-cobro-anulado { width: min(390px, calc(100vw - 32px)); text-align: center; }
+.agenda-cobro-anulado h2 { margin-top: 24px; }
+.agenda-cobro-anulado > p { color: #696b68; margin: 4px 0 0; }
+.agenda-cobro-anulado-total { display: block; font-size: 21px; margin: 8px 0; }
+.agenda-cobro-anulado > small { display:block; color:#696b68; line-height:1.45; }
+.agenda-cobro-anulado form { display: grid; gap: 12px; text-align: start; margin-top: 18px; width:100%; }
+.agenda-cobro-anulado form > label { display: grid; gap: 5px; }
+.agenda-cobro-anulado form > button { width: 100%; margin-top: 6px; }
+.agenda-cobro-anulado [role=alert] { margin: 0; font-size: 13px; color: #b42318; }
+.agenda-cobro-anulado button:disabled { opacity:.5; cursor:not-allowed; }

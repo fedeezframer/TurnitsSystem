@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from "react"
 import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 
 export type EstadoCobro = "total" | "sena" | "otro" | "sin_cobro"
-const etiquetas = { total: "Pago completo", sena: "Seña", otro: "Otro importe", sin_cobro: "Sin cobro" }
+const etiquetas = { total: "Pago completo", sena: "Seña", otro: "Otro importe", sin_cobro: "Sin pago" }
 
 export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, finalizado, onCobro }: {
     api: string; slug: string; token: string; id: string; precio: number; cobrado: number; computado?: number; porcentaje?: number;
     estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; onCobro: (cobrado: number, computado: number, estado: EstadoCobro) => void
 }) {
     const total = Math.round(precio * 100)
-    const calculado = computado ?? cobrado
+    const porDefecto = !anulada && !estado && finalizado && total > cobrado
+    const calculado = porDefecto ? total : computado ?? cobrado
     const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30
     const sena = Math.round(precio * tasa)
     const automatico: EstadoCobro = calculado <= 0 ? "sin_cobro"
@@ -21,7 +22,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
     const [importe, setImporte] = useState(valorGuardado === "otro" ? String(calculado / 100) : "")
     const [error, setError] = useState("")
     const [guardando, setGuardando] = useState(false)
-    const [medio, setMedio] = useState("transferencia")
+    const [medio, setMedio] = useState("otros")
     const enCurso = useRef(false)
     const reducirMovimiento = useReducedMotion()
     const duracion = reducirMovimiento ? 0 : 0.2
@@ -31,7 +32,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
     }, [valorGuardado, calculado])
 
     async function guardar(tipo: EstadoCobro, centavos: number) {
-        if (enCurso.current || !editable || (tipo === valorGuardado && centavos === calculado)) return
+        if (enCurso.current || !editable || (!porDefecto && tipo === valorGuardado && centavos === calculado)) return
         if (tipo !== "sin_cobro" && (centavos < 1 || (tipo !== "total" && centavos >= total))) {
             setError("Ingresá un importe mayor a cero y menor que el precio del turno.")
             return
@@ -96,6 +97,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
             <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(cobrado / 100)}</dd></div>
             {(!editable || total <= 0) && <div><dt>Estado del pago</dt><dd>{etiquetas[valorGuardado]}</dd></div>}
             {!anulada && <div><dt>Saldo pendiente</dt><dd>{AgendaPanel_formatMonto(Math.max(0, total - calculado) / 100)}</dd></div>}
+            {porDefecto && <div><dt>Pago por defecto</dt><dd>{AgendaPanel_formatMonto(total / 100)}</dd></div>}
         </dl>
         {editable && total > 0 && <form className="agenda-cobro-form" aria-busy={guardando}
             onSubmit={event => {
@@ -107,10 +109,12 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
                 <select value={modo} disabled={guardando} style={AgendaPanel_inputStyle}
                     onChange={event => elegir(event.target.value as EstadoCobro)}>
                     {Object.entries(etiquetas).map(([tipo, label]) => <option key={tipo} value={tipo}>
-                        {tipo === "total" && finalizado && valorGuardado === "sin_cobro" ? "Pago completo (sugerido)" : label}
+                        {tipo === "total" && porDefecto ? "Pago completo (por defecto)" : label}
                     </option>)}
                 </select>
             </label>
+            {porDefecto && modo === "total" && <><small>El turno finalizó. Confirmá el importe recibido para registrarlo en caja.</small>
+                <button type="button" className="agenda-whatsapp-button" disabled={guardando} onClick={() => void guardar("total", total)}>Confirmar pago</button></>}
             <AnimatePresence initial={false} mode="wait">
                 {modo === "otro" && <motion.div key="importe" className="agenda-manual-custom"
                     initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
