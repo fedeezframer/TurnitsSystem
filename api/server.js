@@ -399,7 +399,7 @@ const cleanSlug = (raw) => {
 
 const isActivo = (val) => val === "true" || val === true;
 
-const rutasReservadas = new Set(['admin', 'agenda', 'agenda-test', 'alert', 'api', 'app', 'assets', 'browse', 'cambiar-contrasena', 'cambiar-contraseña', 'consultas', 'error', 'internal', 'login', 'login-test', 'panel', 'panel-test', 'pendiente', 'perfil', 'planes', 'politica-de-privacidad', 'privacidad', 'public', 'register', 'register-test', 'registro', 'renovar', 'reprogramar', 'store-login', 'success', 'sucess', 'terminos', 'terminos-y-condiciones', 'test']);
+const rutasReservadas = new Set(['admin', 'agenda', 'agenda-test', 'alert', 'api', 'app', 'assets', 'browse', 'cambiar-contrasena', 'cambiar-contraseña', 'consultas', 'eliminar-cuenta', 'error', 'internal', 'login', 'login-test', 'panel', 'panel-test', 'pendiente', 'perfil', 'plan-vencido', 'planes', 'politica-de-privacidad', 'privacidad', 'public', 'register', 'register-test', 'registro', 'renovar', 'reprogramar', 'store-login', 'success', 'sucess', 'terminos', 'terminos-y-condiciones', 'test']);
 async function generarSlugUnico(businessName) {
   const base = cleanSlug(businessName);
   let n = 2;
@@ -949,8 +949,8 @@ function limpiarIntentosLogin(key) {
 // global de 200/min, que permite fuerza bruta sobre 1.000.000 de
 // combinaciones en tiempo razonable).
 // ══════════════════════════════════════════════════════════════
-const limiterAuth    = rateLimit({ windowMs: 15 * 60 * 1000, max: 20,  message: "Demasiados intentos.",  standardHeaders: true, legacyHeaders: false });
-const limiterBooking = rateLimit({ windowMs: 60 * 1000,       max: 20,  message: "Demasiadas reservas." });
+const limiterAuth    = rateLimit({ windowMs: 15 * 60 * 1000, max: 20,  message: { success: false, error: "Demasiados intentos. Probá de nuevo en unos minutos." },  standardHeaders: true, legacyHeaders: false });
+const limiterBooking = rateLimit({ windowMs: 60 * 1000,       max: 20,  message: { success: false, error: "Demasiadas solicitudes de reserva. Probá de nuevo en un momento." } });
 // FIX-429: antes respondía texto plano (no JSON), y el panel lo mostraba como
 // "Error de conexión" en todos los widgets a la vez. Ahora responde JSON y con
 // más margen (una carga del panel dispara decenas de requests).
@@ -958,7 +958,7 @@ const limiterAPI     = rateLimit({
   windowMs: 60 * 1000, max: 600,
   message: { success: false, error: "Demasiadas solicitudes. Probá de nuevo en un momento." },
 });
-const opcionesLimiteCodigo = { windowMs: 15 * 60 * 1000, max: 10,  message: "Demasiados intentos. Probá de nuevo en unos minutos.", standardHeaders: true, legacyHeaders: false };
+const opcionesLimiteCodigo = { windowMs: 15 * 60 * 1000, max: 10,  message: { success: false, error: "Demasiados intentos. Probá de nuevo en unos minutos." }, standardHeaders: true, legacyHeaders: false };
 const limiterCodigo = rateLimit(opcionesLimiteCodigo);
 const limiterRegistroAgenda = rateLimit(opcionesLimiteCodigo);
 
@@ -1073,7 +1073,7 @@ async function requireAuth(req, res, next) {
 // COMISIONES TURNITS — saldo mensual por efectivo / transferencia
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
-if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false}) });
+if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}) });
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug,sedesParaHorarios:sucursalesApp.sedesParaHorarios});
 allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
 registerAccountPasswordCode({ app, db: supabase, requireAuth, limiter: limiterAuth, bcrypt, rounds: BCRYPT_ROUNDS, validatePassword, passwordError: PASSWORD_ERROR });
@@ -1081,7 +1081,7 @@ registerMembresias({ app, supabase, requireAuth, cleanSlug, isActivo, diasHastaV
 const consumerAccounts=createConsumerAccounts({app,supabase,bcrypt,jwt,limiterAuth,limiterCodigo,limiterRegistroAgenda,fetch,
   rounds:BCRYPT_ROUNDS,expiry:JWT_EXPIRY});
 const receiptAccess = createReceiptAccess({ secret: () => process.env.JWT_SECRET, supabase, consumerAccounts });
-const browse=createBrowse({app,supabase,jwt,bcrypt,requireAuth,consumerAccounts,limiterAuth,limiterBooking,limiterRead:rateLimit({windowMs:60000,max:90,standardHeaders:true,legacyHeaders:false}),multer,
+const browse=createBrowse({app,supabase,jwt,bcrypt,requireAuth,consumerAccounts,limiterAuth,limiterBooking,limiterRead:rateLimit({windowMs:60000,max:90,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}),multer,
  configForMember:configNegocioParaEquipo,intervals:obtenerIntervalosDia,available:promoDisponibilidad,validateMember:sucursalesApp.validarEquipoReserva,
  checkCommissions:agendaPausadaPorComisiones,createCheckout:crearCheckoutOffer,
  notifyBooking:(t,u)=>{crearNotificacion({slug:t.slug,tipo:'turno_nuevo',titulo:'Canje de T-Coins',mensaje:`${t.nombre} canjeó ${t.tc_gastados} T-Coins por ${t.servicio_nombre}.`,data:{turno_id:t.id,equipo_id:t.equipo_id,fecha:t.fecha,hora:t.hora}});enviarMailTurno({adminEmail:u.email,emailCliente:t.email,nombreCliente:t.nombre,fechaHora:`${t.fecha} ${t.hora}`,slug:t.slug,servicio:t.servicio_nombre,profesional:t.equipo_nombre,precioTotal:Number(t.precio_cobrado),montoOnline:0,metodoPago:'canje',reprogramarUrl:armarReprogramarUrl(t.id,t.gestion_token,t.slug),extras:t.extras});invalidateCache(t.slug)},
@@ -1089,7 +1089,7 @@ const browse=createBrowse({app,supabase,jwt,bcrypt,requireAuth,consumerAccounts,
 });
 registerBookingAccountMenu({
   app, supabase, auth: browse.auth, cleanSlug, limiterAuth,
-  limiterRead: rateLimit({ windowMs: 60000, max: 45, standardHeaders: true, legacyHeaders: false }),
+  limiterRead: rateLimit({ windowMs: 60000, max: 45, standardHeaders: true, legacyHeaders: false, message: { success: false, error: "Demasiadas solicitudes. Probá de nuevo en un momento." } }),
   rescheduleUrl: armarReprogramarUrl, validPhone: validInternationalPhone,
 });
 
@@ -1129,7 +1129,7 @@ if (quotePayments.enabled) {
   const retryQuoteRefunds = () => quotePayments.retryRefunds().catch(() => console.error("Quote refund reconciliation unavailable"));
   setInterval(retryQuoteRefunds,60000).unref(); void retryQuoteRefunds();
 }
-createQuoteBooking({app,supabase,consumerAuth:browse.auth,requireAuth,limiter:rateLimit({windowMs:60000,max:120,standardHeaders:true,legacyHeaders:false}),guestLimiter:rateLimit({windowMs:15*60*1000,max:12,standardHeaders:true,legacyHeaders:false}),context:browse.quoteContext,available:promoDisponibilidad,multer,payments:quotePayments,webhookSecret:QUOTE_WEBHOOK_SECRET,enabled:quoteBookingEnabled});
+createQuoteBooking({app,supabase,consumerAuth:browse.auth,requireAuth,limiter:rateLimit({windowMs:60000,max:120,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}),guestLimiter:rateLimit({windowMs:15*60*1000,max:12,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}),context:browse.quoteContext,available:promoDisponibilidad,multer,payments:quotePayments,webhookSecret:QUOTE_WEBHOOK_SECRET,enabled:quoteBookingEnabled});
 if (quoteBookingEnabled) {
   const cleanup = createReferenceCleanup(supabase);
   const run = () => cleanup().catch(() => console.error("Quote reference cleanup pending"));
@@ -10783,7 +10783,7 @@ function normalizarReferralCode(raw) {
   return /^[A-Z0-9]{6,12}$/.test(c) ? c : null;
 }
 
-app.post("/registro/referido/validar", rateLimit({ windowMs: 15 * 60 * 1000, limit: 20 }), async (req, res) => {
+app.post("/registro/referido/validar", rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, message: { success: false, error: "Demasiadas solicitudes. Probá de nuevo en unos minutos." } }), async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const raw = req.body?.codigo;
   const codigo = typeof raw === "string" && raw.length <= 12 ? normalizarReferralCode(raw) : null;
@@ -11387,7 +11387,7 @@ app.get("/cron/generar-tips", requireAdminKey, async (req, res) => {
 // ══════════════════════════════════════════════════════════════
 // 404 Y ERROR HANDLER
 // ══════════════════════════════════════════════════════════════
-app.use("*", (req, res) => {
+app.use((req, res) => {
   // No reflejar query strings: pueden contener códigos temporales OAuth u
   // otros datos de un flujo de autenticación.
   res.status(404).json({ success: false, error: "Ruta no encontrada.", path: req.path });

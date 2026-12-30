@@ -128,4 +128,30 @@ test("the running API registers booking, account, cash and membership routes", a
     const { url } = await response.json();
     assert.match(url, /\/storage\/v1\/object\/public\/servicios\/fixture\/\d+\.png$/);
   });
+  await t.test("missing routes preserve their path, never temporary query secrets", async () => {
+    const response = await fetch(root + "/no-existe/prueba?token=fixture-secret");
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { success: false, error: "Ruta no encontrada.", path: "/no-existe/prueba" });
+  });
+
+  await t.test("new business slugs cannot collide with fixed app pages", async () => {
+    process.env.RESEND_API_KEY = "fixture-only-not-a-real-key";
+    for (const usuario of ["eliminar-cuenta", "plan-vencido"]) {
+      const response = await fetch(root + "/registro/iniciar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuario }) });
+      assert.equal(response.status, 409);
+      assert.match((await response.json()).error, /reservado/);
+    }
+  });
+
+  await t.test("booking rate limits remain JSON, rather than producing a frontend parse failure", async () => {
+    let response;
+    for (let i = 0; i < 22; i++) {
+      response = await fetch(root + "/turnos/lista-espera", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      if (response.status === 429) break;
+    }
+    assert.equal(response.status, 429);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+    assert.match((await response.json()).error, /Demasiadas/);
+  });
+
 });

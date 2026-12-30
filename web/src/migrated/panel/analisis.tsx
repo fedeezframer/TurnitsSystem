@@ -283,6 +283,10 @@ export default function AnalisisPanel({ baseUrl }: { baseUrl: string }) {
         setCargandoMes(true)
         const parametros = mes ? "?" + new URLSearchParams({ mes }) : ""
         request("/resumen" + parametros, { signal: controller.signal }).then(data => {
+            const mesValido = (value: unknown) => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+            if (!mesValido(data.mes) || !mesValido(data.mesActual) || !Array.isArray(data.ocupacion) ||
+                !Array.isArray(data.clientes?.evolucion) || !Array.isArray(data.servicios?.ranking) ||
+                !data.resultados) throw Error("El análisis no está disponible.")
             if (!controller.signal.aborted) setAnalisis(data)
         }).catch(() => {
             if (!controller.signal.aborted) setError("No pudimos actualizar el análisis. Si hay datos visibles, corresponden al último mes cargado.")
