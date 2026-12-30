@@ -62,3 +62,18 @@ test("ticket promedio averages collected amount per attended booking, not paymen
   const corrected = { ...paid, ajuste_cobro: actualizarCobro(paid, 500000, "otro", movimiento) };
   assert.equal(ticketPromedioAtendidos([deposit, corrected]), 4000);
 });
+
+test("completed visits display full payment by default without inventing cash", () => {
+  const now = Date.parse("2026-12-12T21:00:00Z");
+  const resumen = crearCobroTurno([], 30, now);
+  assert.equal(resumen(turno).computado_centavos, 1000000);
+  assert.equal(resumen(turno).cobrado_centavos, 300000);
+  assert.equal(resumen(turno).cobro_estimado, true);
+  assert.equal(resumen(turno).bruto, 300000);
+  for (const estado of ["cancelado", "no_asistio", "pendiente"]) {
+    assert.equal(resumen({...turno, estado}).computado_centavos, 300000);
+  }
+  assert.equal(resumen({...turno, ausente: true}).computado_centavos, 300000);
+  assert.equal(resumen({...turno, ajuste_cobro: { tipo: "otro", centavos: 400000 }}).computado_centavos, 400000);
+  assert.equal(crearCobroTurno([], 30, now - 3600000)(turno).computado_centavos, 300000);
+});

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ajusteAlCompletar, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, centavos, montoDelTurno, pagoAprobado, saldoDelTurno } from "./booking-income.js";
+import { ajusteAlCompletar, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, centavos, montoDelTurno, pagoAprobado, saldoDelTurno, validarCobroAlAnular } from "./booking-income.js";
 
 const TOTAL_KEYS = ["efectivo", "transferencia", "mercadopago", "otros"];
 const INPUTS = ["fondo_centavos", "entradas_centavos", "salidas_centavos", "contado_centavos"];
@@ -29,6 +29,17 @@ export async function ajusteDeCajaAlCompletar(db, turno, { slug, fecha, alcance,
     if (cierre || cierreSucursal) return undefined;
   }
   return ajuste;
+}
+
+export async function ajusteDeCajaAlAnular(db, turno, entrada, { slug, fecha, alcance, ahora }) {
+  const validado = validarCobroAlAnular(turno, entrada);
+  if (validado.error) return validado;
+  if (validado.monto !== montoDelTurno(turno)) {
+    const cierre = await getCierre(db, { slug, fecha, alcance: "negocio" });
+    const cierreSucursal = (alcance || turno.sucursal_id) && await getCierre(db, { slug, fecha, alcance: alcance || turno.sucursal_id });
+    if (cierre || cierreSucursal) return { error: "La caja correspondiente al ajuste está cerrada.", status: 409 };
+  }
+  return { ajuste: actualizarCobro(turno, validado.monto, validado.tipo, { id: randomUUID(), medio: validado.medio, fecha: ahora.toISOString() }) };
 }
 
 function cierreConBalance(row) {
@@ -139,7 +150,7 @@ function vistaTurno(turno, cobroTurno) {
   return {
     id: turno.id, hora: turno.hora, servicio: turno.servicio_nombre,
     cliente: [turno.nombre, turno.apellido].filter(Boolean).join(" "), estado: turno.estado,
-    importe: montoDelTurno(turno), computado_centavos: cobro.bruto, finalizado: cobro.finalizado || turno.estado === "completado", precio: centavos(turno.precio_cobrado),
+    importe: montoDelTurno(turno), computado_centavos: cobro.computado_centavos, cobro_estimado: cobro.cobro_estimado, finalizado: cobro.finalizado || turno.estado === "completado", precio: centavos(turno.precio_cobrado),
     saldo_pendiente_centavos: saldoDelTurno(turno),
     pago_registrado: pagoAprobado(turno), pago_verificado: turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0,
     sena_sugerida: turno.tipo_cobro === "sena" ? pagoAprobado(turno) || Math.round(centavos(turno.precio_cobrado) * Number(turno.porcentaje_sena || 0) / 100) : 0,
@@ -256,13 +267,10 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     const { data: turno, error } = await consulta.maybeSingle();
     if (error) throw error;
     if (!turno) return res.status(404).json({ success: false, error: "Este turno ya no figura en la actividad de hoy." });
-    if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
+    if (!["confirmado", "completado", "no_asistio", ...(cambioEstado ? ["cancelado"] : [])].includes(turno.estado)) {
       return res.status(409).json({ success: false, error: "El estado del turno no permite registrar un cobro." });
     }
 
-    if (cambioEstado && (turno.ausente || turno.estado === "no_asistio")) {
-      return res.status(409).json({ error: "El estado del turno no permite editar el pago." });
-    }
     if (!cambioEstado && turno.ajuste_cobro?.pagos?.length) {
       if (desdeTurnos && montoDelTurno(turno) === importe && importe < centavos(turno.precio_cobrado)) {
         return res.json({ success: true, turno: { importe } });

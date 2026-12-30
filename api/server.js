@@ -19,7 +19,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
-import { ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
+import { ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, compararCobroOriginal, resumenCobroTurno, ticketPromedioAtendidos } from "./booking-income.js";
@@ -4779,25 +4779,43 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
     if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
       return res.status(403).json({ success: false, error: "El titular administra la asistencia de los turnos." });
     }
-    const { ausente, completado } = req.body || {};
-    if (typeof ausente !== "boolean" || typeof completado !== "boolean" || (ausente && completado)) {
+    const { ausente, completado, cobro_final } = req.body || {};
+    if (typeof ausente !== "boolean" || typeof completado !== "boolean" || (ausente && completado) || (cobro_final !== undefined && !ausente)) {
       return res.status(400).json({ success: false, error: "Indicá si el turno fue completo o ausente." });
     }
     const { data: turno, error: turnoError } = await branchPanel.from(req, "turnos")
-      .select("id, estado").eq("id", id).eq("slug", slug).maybeSingle();
+      .select("id, estado, fecha, hora, ausente, duracion_reservada, sucursal_id, precio_cobrado, monto_pagado, pago_estado, metodo_pago, ajuste_cobro")
+      .eq("id", id).eq("slug", slug).maybeSingle();
     if (turnoError) throw turnoError;
     if (!turno) return res.status(404).json({ success: false, error: "Turno no encontrado." });
     if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
       return res.status(409).json({ success: false, error: "Solo podés actualizar la asistencia de un turno confirmado." });
     }
+    const expected = req.body.turnoEsperado;
+    if (expected && (expected.fecha !== turno.fecha || expected.hora !== turno.hora.slice(0, 5) || expected.estado !== turno.estado))
+      return res.status(409).json({ success: false, error: "El turno cambió. Volvé a buscarlo antes de confirmar." });
+    const edad = edadTurno(turno.fecha, turno.hora);
+    if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
+    if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ error: ERROR_PLAZO_TURNO });
     const estado = ausente ? "no_asistio" : completado ? "completado" : "confirmado";
-    const { data: actualizado, error: updateError } = await branchPanel.from(req, "turnos")
-      .update({ estado }).eq("id", id).eq("slug", slug)
-      .in("estado", ["confirmado", "completado", "no_asistio"]).select("id, estado, pago_estado, monto_pagado").maybeSingle();
+    const cambios = { estado, ausente };
+    if (cobro_final !== undefined) {
+      const resultado = await ajusteAnularTurno(turno, slug, cobro_final, req.sucursalAdmin?.id);
+      if (resultado.error) return res.status(resultado.status).json({ error: resultado.error });
+      cambios.ajuste_cobro = resultado.ajuste;
+    } else if (completado && (turno.estado !== estado || turno.ausente)) {
+      const ajuste = await ajusteCompletarTurno(turno, slug, req.sucursalAdmin?.id);
+      if (ajuste) cambios.ajuste_cobro = ajuste;
+    }
+    const actualizar = branchPanel.from(req, "turnos").update(cambios).eq("id", id).eq("slug", slug)
+      .eq("estado", turno.estado).eq("fecha", turno.fecha).eq("hora", turno.hora);
+    if (turno.ausente == null) actualizar.is("ausente", null); else actualizar.eq("ausente", turno.ausente);
+    if (cambios.ajuste_cobro) compararCobroOriginal(actualizar, turno);
+    const { data: actualizado, error: updateError } = await actualizar.select("id,estado,ausente,fecha,hora,duracion_reservada,precio_cobrado,monto_pagado,pago_estado,metodo_pago,ajuste_cobro").maybeSingle();
     if (updateError) throw updateError;
     if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió mientras se actualizaba. Volvé a abrirlo." });
     invalidateCache(slug);
-    res.json({ success: true, turno: actualizado });
+    res.json({ success: true, turno: actualizado, cobro: resumenCobroTurno(actualizado) });
   } catch (e) {
     console.error("Error en PUT /admin/turnos/:slug/:id/asistencia:", e.message);
     res.status(500).json({ success: false, error: "No se pudo actualizar la asistencia." });
@@ -4812,7 +4830,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
   try {
     const { id }    = req.params;
     const slugClean = cleanSlug(req.body?.slug || req.auth?.slug || "");
-    const { estado, notas, equipo_id } = req.body;
+    const { estado, notas, equipo_id, cobro_final } = req.body;
 
     // estado y notas siguen siendo opcionales entre sí, pero ahora también
     // se puede mandar solo equipo_id (asignar/reasignar profesional desde
@@ -4848,7 +4866,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
     }
 
   const { data: turnoExistente, error: fetchError } = await branchPanel.from(req, "turnos")
-  .select("id, slug, equipo_id, estado, fecha, hora, nombre, apellido, email, telefono, servicio_nombre, equipo_nombre, metodo_pago, pago_estado, precio_cobrado, tipo_cobro, porcentaje_sena, extras, gestion_token, monto_pagado, ajuste_cobro, sucursal_id")
+  .select("id, slug, equipo_id, estado, fecha, hora, nombre, apellido, email, telefono, servicio_nombre, equipo_nombre, metodo_pago, pago_estado, precio_cobrado, tipo_cobro, porcentaje_sena, extras, gestion_token, monto_pagado, ajuste_cobro, sucursal_id, ausente")
   .eq("id", id).eq("slug", slugClean).maybeSingle();
 
     if (fetchError) throw fetchError;
@@ -4914,7 +4932,15 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 
     const updateData = {};
     if (estado !== undefined) updateData.estado = estado;
-    if (estado === "completado" && estado !== turnoExistente.estado) {
+    if (cobro_final !== undefined) {
+      if (!cambiaAsistenciaOCancela || (req.auth?.rol === "empleado" && !req.sucursalAdmin)
+          || !["confirmado", "completado", "no_asistio"].includes(turnoExistente.estado)) {
+        return res.status(400).json({ error: "No corresponde ajustar el pago de este turno." });
+      }
+      const resultado = await ajusteAnularTurno(turnoExistente, slugClean, cobro_final, req.sucursalAdmin?.id);
+      if (resultado.error) return res.status(resultado.status).json({ error: resultado.error });
+      updateData.ajuste_cobro = resultado.ajuste;
+    } else if (estado === "completado" && estado !== turnoExistente.estado) {
       const ajuste = await ajusteCompletarTurno(turnoExistente, slugClean, req.sucursalAdmin?.id);
       if (ajuste) updateData.ajuste_cobro = ajuste;
     }
@@ -4946,6 +4972,10 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
     const actualizar = branchPanel.from(req, "turnos").update(updateData).eq("id", id).eq("slug", slugClean);
     if (cambiaAsistenciaOCancela) actualizar.eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora).eq("estado", turnoExistente.estado);
     if (updateData.ajuste_cobro) {
+      if (cobro_final !== undefined) {
+        if (turnoExistente.ausente == null) actualizar.is("ausente", null);
+        else actualizar.eq("ausente", turnoExistente.ausente);
+      }
       if (!cambiaAsistenciaOCancela) actualizar.eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora).eq("estado", turnoExistente.estado);
       compararCobroOriginal(actualizar, turnoExistente);
     }
@@ -5443,9 +5473,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         metodo_pago:    t.metodo_pago     || "none",
         estado:         t.estado,
         ausente:        t.ausente,
-        cobrado_centavos: montoDelTurno(t),
-        computado_centavos: montoDelTurno(t),
-        estado_cobro: t.ajuste_cobro?.estado_pago?.tipo ?? t.ajuste_cobro?.tipo ?? null,
+        ...resumenCobroTurno(t),
         tiene_comprobante: Boolean(t.comprobante_path),
         email:          t.email,
         telefono:       t.telefono,
@@ -7407,7 +7435,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       return filas;
     };
     const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo, cobroTurno] = await Promise.all([
-      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, estado, equipo_id, servicio_nombre," + camposIngreso + "," + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).not("estado", "in", "(cancelado,pendiente)").order("id", { ascending: true })),
+      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, estado, equipo_id, servicio_nombre," + camposIngreso + "," + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).neq("estado", "pendiente").order("id", { ascending: true })),
       cargarPaginas(() => branchPanel.from(req, "finanzas_gastos").select("id, descripcion, categoria, monto, fecha, tipo, recurrente, recurrencia_hasta, created_at").eq("slug", slug).lte("fecha", hasta).order("fecha", { ascending: true })),
       req.sucursalAdmin ? Promise.resolve({data:[],error:null}) : supabase.from("turnits_comisiones").select("importe, turno_id").eq("slug", slug).eq("periodo", desde).neq("estado", "anulada"),
       cargarPaginas(() => branchPanel.from(req, "equipo").select("id, nombre, apellido, es_dueño").eq("slug", slug).order("id")),
@@ -7419,7 +7447,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       const fecha = String(t.fecha || "").slice(0, 10);
       return fecha >= desde && fecha <= hasta;
     });
-    const turnos = turnosDelPeriodo.filter(t => t.estado !== "cancelado" && t.estado !== "pendiente");
+    const turnos = turnosDelPeriodo.filter(t => t.estado !== "pendiente" && (t.estado !== "cancelado" || montoDelTurno(t) > 0));
     const importeEstimado = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Number(turno.precio_cobrado || 0) : 0), 0);
     const saldoPendiente = turnos.reduce((total, turno) => total + saldoDelTurno(turno), 0) / 100;
     const gastos = [];
@@ -7453,7 +7481,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       turnitsOnline += cobro.turnits;
       if (cobro.faltaComisionMp) turnosSinComisionMp++;
       const miembro = colaboradores.get(turno.equipo_id);
-      if (!miembro || cobro.bruto <= 0) continue;
+      if (!miembro || cobro.bruto <= 0 || turno.estado === "cancelado") continue;
       const nombre = turno.servicio_nombre || "Servicio";
       const servicio = miembro.servicios.get(nombre) || { nombre, turnos: 0, cobrado: 0, neto: 0 };
       servicio.turnos++;
@@ -7493,7 +7521,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const ratioVariable = ingresosBrutos > 0 ? gastosVariables / ingresosBrutos : null;
     const puntoEquilibrio = ratioVariable !== null && ratioVariable < 1 ? gastosFijos / (1 - ratioVariable) : null;
     res.json({ success: true, periodo: mes, summary: {
-      ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: (turnos || []).length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
+      ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: turnos.filter(t => t.estado !== "cancelado").length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
       ticket, turnosAtendidos: atendidos.length, actividadDiaria: financeDailyActivity(atendidos, cobroTurno),
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
@@ -7582,7 +7610,11 @@ function ajusteCompletarTurno(turno, slug, alcance) {
   });
 }
 
-registerAnalysis({ app, supabase, ajusteCompletarTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+function ajusteAnularTurno(turno, slug, entrada, alcance) {
+  return ajusteDeCajaAlAnular(supabase, turno, entrada, { slug, fecha: fechaArgentinaISO(), alcance, ahora: new Date() });
+}
+
+registerAnalysis({ app, supabase, ajusteCompletarTurno, ajusteAnularTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
   obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX, invalidateCache });
 
 app.get("/admin/analisis/:slug", requireAuth, async (req, res) => {
