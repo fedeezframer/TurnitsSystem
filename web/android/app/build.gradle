@@ -14,7 +14,8 @@ android {
         applicationId "com.turnits.business"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+        // Local Android Studio releases use the next release code, overridable if Play requires a higher one.
+        versionCode = (findProperty("turnitsVersionCode") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "19").toInteger()
         versionName "1.0.8"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
