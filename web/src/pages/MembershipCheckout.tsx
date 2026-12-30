@@ -171,7 +171,7 @@ export default function MembershipCheckout({ slug, business }: { slug: string; b
         <PagoBlock metodos={methods.map(key => ({ key, label: methodData[key].label, detalle: methodData[key].hint }))}
           seleccionado={chosen} onSelect={(value: Method) => { setMethod(previous => previous === value ? "" : value); setError(""); setFileError("") }}
           logos={Object.fromEntries(Object.entries(methodData).map(([key, item]) => [key, item.logo]))}
-          iconoAdjuntar={appConfig.booking.iconoAdjuntar} datosBancarios={bank} comprobante={proof} errorArchivo={fileError}
+          datosBancarios={bank} comprobante={proof} errorArchivo={fileError}
           onArchivo={(file: File | null) => {
             if (file && (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 3 * 1024 * 1024)) {
               setFileError("Adjuntá una imagen JPG, PNG o WEBP de hasta 3 MB."); setProof(null)

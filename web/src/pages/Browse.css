@@ -624,32 +624,10 @@
 .browse-profile-photo {
   position: relative;
   display: block;
-  width: 100px;
+  --image-dropzone-width: 100px;
   height: 100px;
   flex: none;
   cursor: pointer;
-}
-.browse-profile-photo > .browse-avatar {
-  width: 100%;
-  height: 100%;
-  background: #dadada;
-  color: #555;
-  font-size: 40px;
-}
-.browse-profile-photo > span:last-child {
-  position: absolute;
-  bottom: 12px;
-  right: 12px;
-  background: #dadada;
-  border-radius: 4px;
-  pointer-events: none;
-}
-.browse-profile-photo input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-  width: 100%;
 }
 .browse-profile-settings {
   background: #fff;
@@ -981,7 +959,7 @@
     gap: 15px;
   }
   .browse-profile-photo {
-    width: 78px;
+    --image-dropzone-width: 78px;
     height: 78px;
   }
   .browse-profile-heading h2 {
@@ -1325,35 +1303,6 @@
 .browse-profile-heading p {
   font-size: 14px;
   color: var(--browse-muted);
-}
-.browse-profile-photo > .browse-avatar {
-  background: #e9ede5;
-  color: #809375;
-  font-size: 36px;
-}
-.browse-profile-photo > span:last-child {
-  bottom: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  background: white;
-  border: 1px solid var(--browse-border);
-  color: #789269;
-  border-radius: 50%;
-}
-.browse-profile-photo > span:last-child > svg {
-  width: 17px;
-  height: 17px;
-}
-.browse-profile-photo input {
-  height: 100%;
-  border-radius: 50%;
-}
-.browse-profile-photo:focus-within {
-  outline: 2px solid var(--browse-green);
-  outline-offset: 5px;
 }
 .browse-profile-settings > label {
   font-size: 13px;
@@ -1751,7 +1700,7 @@
     gap: 22px;
   }
   .browse-view-perfil .browse-profile-photo {
-    width: 112px;
+    --image-dropzone-width: 112px;
     height: 112px;
   }
   .browse-view-perfil > .browse-profile-settings {

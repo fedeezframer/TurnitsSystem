@@ -1,0 +1,516 @@
+/* Store templates apply to the public business profile. */
+.bl-page.bl-store { background: var(--store-bg); color: var(--store-ink); }
+.bl-store :is(.bl-tagline,.bl-info-item,.bl-section-heading p,.bl-contact p,.bl-member-copy small,.bl-service-duration,.bl-work-copy p,.bl-promo-hours,.bl-review p,.bl-review strong,.bl-share-status,.bl-nav a,.bl-signup) { color: var(--store-muted); }
+.bl-store :is(.bl-service,.bl-member,.bl-promo,.bl-work,.bl-review,.bl-socials a,.bl-nav a) {
+  background: var(--store-surface);
+  border-color: var(--store-border);
+}
+.bl-store :is(.bl-service,.bl-member,.bl-promo,.bl-work,.bl-review) { color: var(--store-ink); }
+.bl-store :is(.bl-service-placeholder,.bl-promo-img,.bl-work-photo) { background: color-mix(in srgb,var(--store-accent) 14%,var(--store-surface)); }
+.bl-store :is(.bl-promo-today-badge,.bl-promo-quantity) { color: var(--store-on-accent); }
+.bl-store :is(.bl-bar,.bl-final-cta,.bl-offer) { color: var(--store-on-accent); background: var(--store-accent); }
+.bl-store :is(.bl-service-price b,.bl-member-copy small b,.bl-reviews .bl-review-score,.bl-section-heading>a,.bl-kicker,.bl-contact>a,.bl-signup>a,.bl-share,.bl-info-item:hover) { color: var(--store-link); }
+.bl-store :is(.bl-service-price s,.bl-promo-price s) { color: var(--store-muted); }
+.bl-store .bl-final-cta p { opacity: 1; }
+
+.bl-store .bl-logo { border-color: var(--store-surface); background: var(--store-surface); }
+.bl-store .bl-hero-pattern { background-image: radial-gradient(color-mix(in srgb,var(--store-accent) 22%,transparent) 1.5px,transparent 1.5px); }
+.bl-store .bl-service-list { gap: 16px; }
+.bl-store-catalogo .bl-service-list { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.bl-store-catalogo .bl-service {
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  padding: 12px 12px 48px; border-radius: 16px;
+}
+.bl-store-catalogo .bl-service > :is(img,.bl-service-placeholder) { width: 100%; height: auto; aspect-ratio: 1.5; }
+.bl-store-catalogo .bl-service-duration { position: static; }
+.bl-store-editorial .bl-hero { align-items: flex-start; text-align: left; padding-inline: max(20px,calc((100vw - 1160px)/2)); }
+.bl-store-editorial :is(.bl-info,.bl-socials) { justify-content: flex-start; }
+.bl-store-editorial .bl-service-list { grid-template-columns: minmax(0,1fr); }
+.bl-store-editorial .bl-service { min-height: 120px; border-radius: 8px; padding: 12px 65px 12px 12px; gap: 20px; }
+.bl-store-editorial .bl-service > :is(img,.bl-service-placeholder) { width: 130px; height: 95px; border-radius: 6px; }
+.bl-store-editorial .bl-service > div strong { font-size: 19px; }
+.bl-store-editorial .bl-promo-grid { grid-template-columns: minmax(0,1fr); }
+.bl-store-editorial .bl-promo { flex-direction: row; align-items: stretch; border-radius: 8px; }
+.bl-store-editorial .bl-promo-img { width: min(32%,220px); flex: none; }
+.bl-store-vitrina .bl-hero { background: color-mix(in srgb,var(--store-accent) 8%,var(--store-bg)); }
+.bl-store-vitrina .bl-service-list { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.bl-store-vitrina .bl-service:first-child { grid-column: span 2; grid-row: span 2; flex-direction: column; align-items: stretch; padding: 14px 14px 48px; }
+.bl-store-vitrina .bl-service:first-child > :is(img,.bl-service-placeholder) { width: 100%; height: auto; flex: 1; min-height: 170px; }
+.bl-store-vitrina .bl-service:first-child > div strong { font-size: clamp(20px,3vw,30px); }
+.bl-store-vitrina .bl-promo-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.bl-store-vitrina .bl-promo:first-child { border-color: var(--store-accent); }
+@media(max-width:760px) {
+  .bl-store-catalogo .bl-service-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .bl-store-vitrina .bl-service-list { grid-template-columns: minmax(0,1fr); }
+  .bl-store-vitrina .bl-service:first-child { grid-column: auto; grid-row: auto; }
+  .bl-store-editorial .bl-service > :is(img,.bl-service-placeholder) { width: 75px; height: 75px; }
+}
+@media(max-width:440px) {
+  .bl-store-catalogo .bl-service-list, .bl-store-vitrina .bl-promo-grid { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Store typography and layout choices are independent of the business palette. */
+.bl-page { font-family: var(--store-body-font, Inter, sans-serif); }
+.bl-page :is(h1,h2,h3,.bl-service strong,.bl-promo strong,.bl-member-copy strong,.bl-store-wordmark) {
+  font-family: var(--store-heading-font, Georgia, serif);
+}
+.bl-business-info { display: flex; flex-direction: column; align-items: center; }
+.bl-business-info[hidden] { display: none; }
+.bl-store-editorial .bl-business-info { align-items: flex-start; }
+.bl-store-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; min-height: 52px; padding: 5px max(20px,calc((100vw - 1160px)/2));
+  border-bottom: 1px solid var(--store-border); background: var(--store-bg); color: var(--store-ink);
+}
+.bl-store-wordmark { font-size: clamp(18px,3vw,26px); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+.bl-header-brand { display: flex; align-items: center; min-width: 0; }
+.bl-store-header-actions, .bl-store-hero-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.bl-store-reserve, .bl-store-hero-actions a, .bl-store-hero-actions button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 37px; padding: 8px 13px;
+  border: 1px solid transparent; border-radius: 10px; background: var(--store-button); color: var(--store-on-button)!important;
+  font: 600 14px/1.2 "Turnits Store Inter", Inter, sans-serif; cursor: pointer;
+}
+.bl-store-header-actions button { color: var(--store-ink)!important; }
+.bl-store-catalogo .bl-hero {
+  min-height: clamp(420px, 63vh, 720px); justify-content: center; gap: 13px;
+  padding: 45px 22px; background: #202020; color: #fff;
+}
+.bl-store-hero-image { position: absolute; inset: 0; overflow: hidden; z-index: -1; background: linear-gradient(135deg,#171717,#616161); }
+.bl-store-hero-image img { width: 100%; height: 100%; object-fit: cover; object-position: center; animation: bl-store-drift 22s ease-in-out infinite alternate; }
+.bl-store-hero-image::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,#101010a6,#10101080 45%,#101010b8); }
+.bl-store-catalogo .bl-hero h1 { max-width: 840px; margin: 0; font-size: clamp(37px,7vw,76px); line-height: 1.08; text-wrap: balance; }
+.bl-store-catalogo .bl-tagline { color: #ffffffe0; margin: 0; font-size: clamp(16px,2.3vw,23px); text-wrap: balance; }
+.bl-store-hero-actions { margin-top: 24px; flex-wrap: wrap; justify-content: center; }
+.bl-store-hero-actions button { background: #ffffff12; border-color: #ffffffb8; color: white!important; }
+.bl-store-hero-actions a { background: var(--store-button); border-color: #ffffff38; }
+.bl-store-catalogo .bl-business-info:not([hidden]) {
+  width: min(100%,650px); padding: 15px; border-radius: 14px; background: var(--store-bg); color: var(--store-ink);
+}
+.bl-store-catalogo .bl-hero :is(h1,.bl-tagline,.bl-store-hero-actions) { animation: bl-store-enter .7s both; }
+.bl-store-catalogo .bl-hero .bl-tagline { animation-delay: .12s; }
+.bl-store-catalogo .bl-store-hero-actions { animation-delay: .24s!important; }
+/* Thurn only: a continuous, opaque surface scrolls over the pinned hero.
+   Sections follow the selected DOM order, with unchanged spacing and colors. */
+.bl-store-catalogo:not(.bl-store-minimals) .bl-wrap > .bl-thurn-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-hero {
+    position: sticky;
+    top: var(--thurn-hero-top, 0px);
+    flex-shrink: 0;
+    z-index: 0;
+  }
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-hero:has(:focus-visible) {
+    position: relative;
+    top: auto;
+  }
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-wrap > .bl-thurn-content {
+    position: relative;
+    z-index: 1;
+    margin-top: calc(-1 * clamp(12px, 2cqi, 24px));
+    border-radius: clamp(18px, 3cqi, 34px) clamp(18px, 3cqi, 34px) 0 0;
+    background: var(--store-bg);
+  }
+}
+
+.bl-store-catalogo .bl-section { margin-top: clamp(35px,5vw,72px); }
+.bl-store-catalogo .bl-section-heading { justify-content: center; text-align: center; margin-bottom: 20px; }
+.bl-store-catalogo .bl-section-heading h2 { font-size: clamp(26px,4vw,44px); font-weight: 600; }
+.bl-store-catalogo .bl-section-heading p { color: var(--store-muted); font-size: clamp(14px,2vw,18px); }
+.bl-store-catalogo .bl-kicker { display: none; }
+.bl-store-catalogo .bl-offer {
+  background: var(--store-surface); color: var(--store-ink)!important; border: 1px solid var(--store-border);
+  padding: 0; gap: 0; min-height: 180px; border-radius: 14px;
+}
+.bl-store-catalogo .bl-offer-img { border-radius: 0; min-height: 180px; background: var(--store-border); }
+.bl-store-catalogo .bl-offer-body { padding: 16px; }
+.bl-store-catalogo .bl-offer-body strong { font-family: var(--store-heading-font); }
+.bl-store-catalogo .bl-offer-timer { top: 9px; left: 9px; font: 600 11px "Turnits Store Inter", sans-serif; }
+.bl-store-catalogo .bl-promo-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.bl-store-catalogo .bl-promo {
+  display: grid; grid-template-columns: 45% minmax(0,1fr); padding: 0; gap: 12px; overflow: hidden; border-radius: 14px;
+}
+.bl-store-catalogo .bl-promo-img { height: 100%; min-height: 150px; aspect-ratio: auto; border-radius: 0; }
+.bl-store-catalogo .bl-promo-body { padding: 13px 12px 13px 0; }
+.bl-store-catalogo .bl-promo-body strong { font-size: clamp(17px,2.5vw,26px); }
+.bl-store-catalogo .bl-promo-cta { padding: 8px 12px; border-radius: 8px; background: var(--store-button); color: var(--store-on-button); }
+.bl-type-rail { display: flex; justify-content: safe center; gap: 9px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.bl-type-card { position: relative; flex: 0 0 calc((100% - 27px)/4); min-height: 130px; aspect-ratio: 1.2; overflow: hidden; border-radius: 10px; background: var(--store-border); scroll-snap-align: start; }
+.bl-type-card img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
+.bl-type-card:hover img { transform: scale(1.06); }
+.bl-type-card span { position: absolute; top: 8px; left: 8px; padding: 5px 8px; border-radius: 6px; background: var(--store-bg); color: var(--store-ink); font-family: var(--store-heading-font); }
+.bl-store-catalogo .bl-availability .bl-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.bl-store-catalogo .bl-member { border-radius: 12px; }
+.bl-store-catalogo .bl-member-next { display: none; }
+.bl-store-catalogo .bl-member-arrow { border-radius: 50%; }
+.bl-store-editorial.bl-layout-compacta .bl-service-list { gap: 5px; }
+.bl-store-editorial.bl-layout-inmersiva .bl-service > :is(img,.bl-service-placeholder) { width: 30%; height: 160px; }
+.bl-store-vitrina.bl-layout-compacta .bl-service-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.bl-store-vitrina.bl-layout-compacta .bl-service:first-child { grid-column: auto; grid-row: auto; }
+.bl-store-vitrina.bl-layout-inmersiva .bl-service:first-child { grid-column: 1/-1; }
+@keyframes bl-store-drift { from { transform: scale(1); } to { transform: scale(1.075); } }
+@keyframes bl-store-enter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@media(max-width:760px) {
+  .bl-store-catalogo .bl-promo-grid, .bl-store-catalogo .bl-availability .bl-list { grid-template-columns: minmax(0,1fr); }
+  .bl-type-card { flex-basis: 43%; }
+  .bl-store-catalogo .bl-section { width: calc(100% - 32px); }
+  .bl-store-header { padding-inline: 14px; }
+  .bl-store-catalogo .bl-hero h1 { font-size: clamp(34px,9vw,54px); }
+  .bl-store-catalogo .bl-offer-body { padding: 10px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .bl-store-catalogo *, .bl-store-catalogo *::before, .bl-store-catalogo *::after { animation: none!important; transition: none!important; scroll-behavior: auto!important; }
+}
+.bl-store-catalogo .bl-promo-discount { font: 700 clamp(20px,3.5vw,36px)/1 var(--store-heading-font,Georgia,serif); }
+.bl-store-catalogo .bl-promo-items { font-size: 14px; color: var(--store-muted); line-height: 1.35; }
+.bl-preview [data-studio-field] { cursor: pointer; outline: 1px solid transparent; outline-offset: -2px; }
+.bl-preview [data-studio-field]:hover { outline: 2px dashed #5ca66a; }
+
+.bl-page :is(.bl-reserve, .bl-final-cta a, .bl-offer-cta, .bl-service>a, .bl-member-arrow) {
+  background: var(--store-button); color: var(--store-on-button) !important;
+}
+
+.bl-page { container: storefront / inline-size; }
+@container storefront (max-width: 760px) {
+  :is(.bl-wrap, .bl-thurn-content) > :is(.bl-section, .bl-nav, .bl-final-cta, .bl-signup) {
+    min-width: 0;
+    margin-inline: auto;
+  }
+  .bl-page .bl-hero { align-items: center; text-align: center; }
+  .bl-page :is(.bl-info, .bl-socials) { justify-content: center; }
+  .bl-page :is(.bl-nav, .bl-type-rail, .bl-review-list) { justify-content: safe center; }
+  .bl-page .bl-work-list:not(:has(.bl-work[aria-hidden])) .bl-work-track {
+    margin-inline: auto;
+  }
+  .bl-page .bl-section-heading,
+  .bl-page .bl-contact {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+  }
+  .bl-page :is(.bl-final-cta, .bl-signup, .bl-footer) { text-align: center; }
+}
+
+.bl-store-catalogo .bl-store-header {
+  background: color-mix(in srgb, var(--store-bg) 86%, transparent);
+  backdrop-filter: blur(18px);
+}
+.bl-store-catalogo .bl-hero {
+  min-height: clamp(465px, 78svh, 860px);
+  padding-block: clamp(48px, 10svh, 104px);
+}
+.bl-store-catalogo .bl-store-hero-image::after {
+  background: radial-gradient(ellipse at 50% 68%, #080808bd, transparent 88%),
+    rgb(0 0 0 / 65%);
+}
+.bl-store-catalogo .bl-hero h1 {
+  max-width: min(16ch, 100%);
+  font-size: clamp(44px, 8cqi, 100px);
+  line-height: .99;
+}
+.bl-store-catalogo .bl-store-hero-actions :is(a, button) {
+  min-height: 45px;
+  padding-inline: 18px;
+  border-radius: 999px;
+}
+.bl-store-catalogo .bl-store-hero-actions button { backdrop-filter: blur(10px); }
+.bl-store-catalogo .bl-section-heading h2 { letter-spacing: -.055em; text-wrap: balance; }
+.bl-store-catalogo .bl-section-heading p { text-wrap: pretty; }
+.bl-store-catalogo :is(.bl-promo, .bl-offer) { border-radius: 22px; }
+.bl-store-catalogo .bl-type-card { isolation: isolate; border-radius: 17px; }
+.bl-store-catalogo .bl-type-card:has(img)::after {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: linear-gradient(0deg, #000d, transparent 65%);
+}
+.bl-store-catalogo .bl-type-card span {
+  inset: auto 12px 12px; z-index: 1; padding: 0; background: transparent;
+  text-wrap: balance; font-size: 16px; text-align: left;
+}
+.bl-store-catalogo .bl-type-card:has(img) span { color: white; }
+.bl-store-catalogo .bl-availability {
+  box-sizing: border-box;
+  padding: clamp(16px, 4cqi, 42px);
+  border: 1px solid var(--store-border);
+  border-radius: 26px;
+  background: var(--store-surface);
+}
+@container storefront (max-width: 760px) {
+  .bl-page.bl-store-catalogo .bl-hero h1 { font-size: clamp(38px, 10cqi, 70px); }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .bl-store-catalogo .bl-hero { view-timeline: --store-cover block; }
+    .bl-store-catalogo .bl-store-hero-image {
+      animation: bl-cover-scroll linear both;
+      animation-timeline: --store-cover;
+      animation-range: exit 0% exit 100%;
+    }
+    .bl-store-catalogo .bl-store-hero-image img { animation: none; }
+    .bl-store-catalogo:not(.bl-store-minimals) .bl-store-hero-image {
+      animation: none;
+      transform: scale(1.02);
+    }
+    .bl-store .bl-section-heading {
+      animation: bl-heading-scroll linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+@keyframes bl-cover-scroll { from { transform: scale(1.02); } to { transform: translateY(15%) scale(1.13); } }
+@keyframes bl-heading-scroll { from { opacity: .65; translate: 0 22px; } to { opacity: 1; translate: 0; } }
+
+.bl-service-rail {
+  --service-card-width: clamp(174px, 48cqi, 276px);
+  position: relative;
+  display: flex;
+  justify-content: safe center;
+  gap: clamp(12px, 3cqi, 34px);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-block: 8px 24px;
+}
+.bl-service-rail[data-loop] { justify-content: flex-start; padding-inline: max(0px, calc((100% - var(--service-card-width)) / 2)); cursor: grab; }
+.bl-service-rail::-webkit-scrollbar { display: none; }
+.bl-service-rail[data-dragging] { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.bl-service-slide {
+  flex: 0 0 var(--service-card-width);
+  min-width: 0;
+  scroll-snap-align: center;
+  perspective: 700px;
+}
+.bl-store-catalogo .bl-coverflow-card {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--store-border);
+  border-radius: 13px;
+  background: var(--store-bg);
+  box-shadow: 0 8px 20px #0002;
+  opacity: clamp(.48, calc(1 - var(--slide-distance, 0) * .36), 1);
+  transform: translateY(calc(var(--slide-distance, 0) * 13px)) translateZ(calc(var(--slide-distance, 0) * -108px));
+  filter: brightness(clamp(.63, calc(1 - var(--slide-distance, 0) * .3), 1));
+}
+.bl-service-slide .bl-coverflow-card { --slide-distance: var(--service-depth, 0); }
+.bl-coverflow-card:focus-within { opacity: 1; filter: none; }
+.bl-coverflow-title { padding: 7px 10px; }
+.bl-coverflow-title strong { font-size: clamp(14px, 2cqi, 20px); line-height: 1.2; }
+.bl-coverflow-photo { position: relative; aspect-ratio: 4 / 5; background: var(--store-surface); }
+.bl-coverflow-photo img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.bl-coverflow-photo a {
+  position: absolute; left: 50%; bottom: 0; translate: -50% 0;
+  display: grid; place-items: center;
+  min-height: 40px; padding: 5px 18px; border-radius: 12px 12px 0 0;
+  background: var(--store-bg); color: var(--store-ink); white-space: nowrap;
+  font: 600 14px/1.2 var(--store-heading-font);
+}
+.bl-coverflow-details { display: flex; justify-content: space-between; gap: 4px 9px; align-items: baseline; flex-wrap: wrap; padding: 6px 10px; }
+.bl-coverflow-details .bl-service-duration { position: static; }
+.bl-coverflow-details .bl-service-price b { font-size: 13px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-service-slide { perspective: 580px; }
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-service-rail[data-loop]:not(:focus-within) {
+    mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
+  }
+  .bl-store-catalogo:not(.bl-store-minimals) .bl-coverflow-card:not(:focus-within) {
+    transform: translateY(calc(var(--slide-distance, 0) * 18px))
+      translateZ(calc(var(--slide-distance, 0) * -145px))
+      rotateY(calc(var(--service-side, 0) * -30deg));
+    opacity: clamp(.16, calc(1 - var(--slide-distance, 0) * .46), 1);
+    filter: brightness(clamp(.58, calc(1 - var(--slide-distance, 0) * .25), 1));
+  }
+}
+
+.bl-thurn-fold { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .bl-work-list:has(.bl-work-folded) { position: relative; padding-block-start: 16px; padding-block-end: 4px; }
+    .bl-store .bl-work.bl-work-folded {
+      /* A flat central zone turns into a smooth curl only near the
+         rail edges. The threshold follows the actual card spacing. */
+      --thurn-left-amount: clamp(0, calc((-1 * var(--thurn-fold-progress) - var(--thurn-arc-start, .60)) / (1 - var(--thurn-arc-start, .60))), 1);
+      --thurn-right-amount: clamp(0, calc((var(--thurn-fold-progress) - var(--thurn-arc-start, .60)) / (1 - var(--thurn-arc-start, .60))), 1);
+      --thurn-left-eased: calc(var(--thurn-left-amount) * var(--thurn-left-amount) * (3 - 2 * var(--thurn-left-amount)));
+      --thurn-right-eased: calc(var(--thurn-right-amount) * var(--thurn-right-amount) * (3 - 2 * var(--thurn-right-amount)));
+      --thurn-arc-spin: calc(var(--thurn-right-eased) - var(--thurn-left-eased));
+      --thurn-arc-activation: calc(var(--thurn-left-eased) + var(--thurn-right-eased));
+      --thurn-arc-depth: calc(var(--thurn-arc-activation) * var(--thurn-arc-activation));
+      /* Each half is part of the same cylindrical surface. Both the
+         outer edge and the edge facing the flat center curve gradually,
+         rather than leaving the visible half as a rigid tilted panel. */
+      --thurn-fold-left: var(--thurn-arc-activation);
+      --thurn-fold-right: var(--thurn-arc-activation);
+      --thurn-fold-opacity: min(1, calc(2500 * var(--thurn-arc-activation)));
+      --thurn-face-angle: 63deg;
+      --thurn-hinge-angle: 10.5deg;
+      --thurn-arc-recede: 100px;
+      position: relative;
+      isolation: isolate;
+      border-color: transparent;
+      background: transparent;
+      overflow: visible;
+    }
+    .bl-work-folded:not(:focus-within) {
+    }
+    .bl-work-folded:not(:focus-within) {
+      translate: var(--thurn-edge-offset, 0px) 0;
+      opacity: var(--thurn-edge-opacity, 1);
+    }
+    .bl-work-folded[data-outside-turn]:not(:focus-within) {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .bl-thurn-media {
+      position: relative;
+      aspect-ratio: 1;
+      isolation: isolate;
+      perspective: 780px;
+    }
+    .bl-thurn-media .bl-work-photo {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 16px;
+      padding: 0;
+      border: 0;
+    }
+    .bl-thurn-fold {
+      display: block;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transform-style: preserve-3d;
+      transform: translateZ(calc(-1 * var(--thurn-arc-recede) * var(--thurn-arc-depth)))
+        rotateY(calc(var(--thurn-face-angle) * var(--thurn-arc-spin)))
+        scale(calc(1 - .06 * var(--thurn-arc-depth)));
+      opacity: var(--thurn-fold-opacity);
+    }
+    .bl-thurn-strip {
+      position: absolute;
+      inset-block: 0;
+      transform-style: preserve-3d;
+    }
+    .bl-thurn-fold > .bl-thurn-strip { width: calc(100% / var(--thurn-strip-count)); }
+    .bl-thurn-fold > .bl-thurn-strip-left { right: 50%; }
+    .bl-thurn-fold > .bl-thurn-strip-right { left: 50%; }
+    .bl-thurn-strip > .bl-thurn-strip { width: 100%; }
+    .bl-thurn-strip > .bl-thurn-strip-left {
+      right: 100%;
+      transform-origin: right center;
+      transform: rotateY(calc(-1 * var(--thurn-hinge-angle) * var(--thurn-fold-left)));
+    }
+    .bl-thurn-strip > .bl-thurn-strip-right {
+      left: 100%;
+      transform-origin: left center;
+      transform: rotateY(calc(var(--thurn-hinge-angle) * var(--thurn-fold-right)));
+    }
+    .bl-thurn-texture {
+      /* Overlap neighboring texture strips on both sides of each hinge.
+         Their source image stays in the same coordinate system: the
+         extra pixels are bleed, never a stretched strip or a gap.
+         Avoid individual brightness filters, which draw vertical bands. */
+      --thurn-bleed-left: 1.25px;
+      --thurn-bleed-right: 1.25px;
+      --thurn-fragment-width: calc(100% - var(--thurn-bleed-left) - var(--thurn-bleed-right));
+      position: absolute;
+      inset: 0 calc(-1 * var(--thurn-bleed-right)) 0 calc(-1 * var(--thurn-bleed-left));
+      overflow: hidden;
+      backface-visibility: hidden;
+      background: var(--store-surface);
+    }
+    .bl-thurn-strip-left[data-outer-edge] > .bl-thurn-texture {
+      --thurn-bleed-left: 0px;
+      border-radius: 16px 0 0 16px;
+    }
+    .bl-thurn-strip-right[data-outer-edge] > .bl-thurn-texture {
+      --thurn-bleed-right: 0px;
+      border-radius: 0 16px 16px 0;
+    }
+    .bl-thurn-texture img {
+      position: absolute;
+      top: 0;
+      left: calc(var(--thurn-bleed-left) - var(--thurn-fragment-width) * var(--thurn-image-index));
+      width: calc(var(--thurn-fragment-width) * var(--thurn-strip-count));
+      aspect-ratio: 1;
+      object-fit: cover;
+    }
+    .bl-store .bl-work-folded .bl-work-photo { position: relative; }
+    .bl-work-folded .bl-work-copy { position: relative; background: transparent; }
+    .bl-store .bl-work-folded:not(:focus-within) .bl-thurn-media[data-fold-ready] .bl-work-photo { background: transparent; }
+    .bl-work-folded:not(:focus-within) .bl-thurn-media[data-fold-ready] .bl-work-photo img { opacity: calc(1 - var(--thurn-fold-opacity)); }
+    .bl-work-folded:focus-within .bl-thurn-fold { visibility: hidden; }
+    .bl-work-folded:focus-within .bl-work-photo img { opacity: 1; }
+    .bl-work-folded .bl-work-copy { padding-inline: clamp(12px, 9%, 24px); text-align: center; }
+    .bl-work-folded .bl-work-copy > a { justify-content: center; gap: 7px; }
+    @container storefront (max-width: 760px) {
+      .bl-store .bl-work.bl-work-folded {
+        --thurn-face-angle: 35deg;
+        --thurn-hinge-angle: 8deg;
+        --thurn-arc-recede: 48px;
+      }
+    }
+}
+
+.bl-offer-img { position: relative; }
+.bl-offer-timer, .bl-offer-time, .bl-offer-time > span, .bl-offer-provider {
+  display: flex; align-items: center; gap: 5px;
+}
+.bl-offer-time { flex-wrap: wrap; gap: 5px 12px; }
+.bl-offer-timer .bl-mask-icon, .bl-offer-time .bl-mask-icon { width: 13px; height: 13px; flex: none; }
+.bl-store-catalogo .bl-offer {
+  grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+  width: min(100%, 575px); margin-inline: auto;
+  border-radius: 12px; background: var(--store-bg);
+}
+.bl-store-catalogo .bl-offer-img img { position: absolute; inset: 0; }
+.bl-store-catalogo .bl-offer-timer { color: #222; top: 8px; left: 8px; padding: 4px 7px; }
+.bl-store-catalogo .bl-offer-body { justify-content: space-between; align-items: stretch; gap: 7px; padding: clamp(10px, 2.3cqi, 22px); }
+.bl-store-catalogo .bl-offer-time { font-size: clamp(11px, 1.7cqi, 14px); }
+.bl-store-catalogo .bl-offer-body .bl-offer-price { gap: 5px 9px; font-size: clamp(16px, 3.5cqi, 25px); }
+.bl-store-catalogo .bl-offer-cta { width: 100%; box-sizing: border-box; justify-content: center; min-height: 38px; padding: 6px; }
+.bl-store-catalogo .bl-offer-dots { margin-top: 9px; }
+
+.bl-store-catalogo .bl-promo-grid { gap: clamp(15px, 3.5cqi, 36px); }
+.bl-store-catalogo .bl-promo {
+  grid-template-columns: minmax(0, 54%) minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(10px, 3cqi, 22px);
+  border: 0; border-radius: 0; background: transparent;
+}
+.bl-store-catalogo .bl-promo-img { min-height: 170px; aspect-ratio: 1; height: auto; border-radius: 6px; }
+.bl-store-catalogo .bl-promo-img > img { position: absolute; inset: 0; }
+.bl-store-catalogo .bl-promo-products { inset: 7px 7px auto auto; flex-direction: column; gap: 4px; }
+.bl-store-catalogo .bl-promo-products img { width: clamp(31px, 11cqi, 55px); height: clamp(31px, 11cqi, 55px); }
+.bl-store-catalogo .bl-promo-body { justify-content: center; gap: 4px; padding: 0; }
+/* Thurn promotions sit directly on the business page rather than a tinted card. */
+.bl-page.bl-store-catalogo:not(.bl-store-minimals) .bl-promo,
+.bl-page.bl-store-catalogo:not(.bl-store-minimals) .bl-promo:hover {
+  background: var(--store-bg);
+  border: 0;
+  box-shadow: none;
+}
+.bl-page.bl-store-catalogo:not(.bl-store-minimals) .bl-promo-body { background: transparent; }
+
+.bl-store-catalogo .bl-promo-discount { font-size: clamp(23px, 7cqi, 44px); line-height: 1; }
+.bl-store-catalogo .bl-promo-body strong { font-size: clamp(16px, 4.8cqi, 26px); }
+.bl-store-catalogo .bl-promo-items { margin: 0; padding: 0; list-style: none; font-size: clamp(12px, 3cqi, 16px); }
+.bl-store-catalogo .bl-promo-cta { justify-content: center; width: fit-content; margin-top: 4px; padding: 7px 10px; }
+@container storefront (max-width: 760px) {
+  .bl-store-catalogo .bl-service-rail-wrap { width: 100cqi; margin-inline: calc((100% - 100cqi) / 2); }
+  .bl-store-catalogo .bl-promo-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.bl-page .bl-availability .bl-section-heading {
+  flex-direction: column; justify-content: center; align-items: center; gap: 9px; text-align: center;
+}

@@ -416,10 +416,10 @@ export function NavSubmenu({ open, children }: { open: boolean; children: React.
     return (
         <AnimatePresence initial={false}>
             {open && <motion.div
-                initial={{height:0,opacity:0,y:-7}}
-                animate={{height:"auto",opacity:1,y:0}}
-                exit={{height:0,opacity:0,y:-5}}
-                transition={{height:{duration:.28,ease:[.22,1,.36,1]},opacity:{duration:.18},y:{duration:.22,ease:[.22,1,.36,1]}}}
+                initial={{height:0,opacity:0}}
+                animate={{height:"auto",opacity:1}}
+                exit={{height:0,opacity:0}}
+                transition={{height:{duration:.28,ease:[.22,1,.36,1]},opacity:{duration:.18}}}
                 style={{overflow:"hidden"}}
             >
                 <div style={{display:"flex",flexDirection:"column",gap:0,padding:"2px 0 0 16px"}}>
@@ -531,7 +531,7 @@ export function MobilePanelMenu({open, onClose, logoImage, logoText, accentColor
                                     <BackButton aria-label="Cerrar menú" onClick={onClose} />
                             </div>
 
-                            <div style={{position:"relative",display:"grid",gridTemplateColumns:"1fr",gap:2}}>{children}</div>
+                            <nav className="turnits-panel-menu-nav turnits-mobile-menu-nav" aria-label="Menú del panel">{children}</nav>
 
                             <div style={{ marginTop: "auto", paddingTop: 16 }}>
                                 {footer}

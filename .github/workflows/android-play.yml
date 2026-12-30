@@ -59,7 +59,8 @@ jobs:
           chmod +x gradlew
           if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/turnits-upload-key.jks"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/turnits-upload-key.jks" >> "$GITHUB_ENV"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/turnits-upload-key.jks"
+            echo "ANDROID_KEYSTORE_PATH=$ANDROID_KEYSTORE_PATH" >> "$GITHUB_ENV"
           fi
           ./gradlew --no-daemon --stacktrace bundleRelease
         env:
@@ -72,20 +73,25 @@ jobs:
         working-directory: web/android
         run: |
           set -euo pipefail
-          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
-            "$JAVA_HOME/bin/jarsigner" -verify app/build/outputs/bundle/release/app-release.aab
+          if [[ -n "${ANDROID_KEYSTORE_PATH:-}" ]]; then
+            "$JAVA_HOME/bin/jarsigner" -verify app/build/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/turnits-signature.txt"
+            grep -F "jar verified." "$RUNNER_TEMP/turnits-signature.txt"
           else
             echo "Built an unsigned AAB for build inspection. Configure the Play upload key before uploading to Google Play."
           fi
 
-      - name: Upload signed App Bundle artifact
-        if: ${{ !inputs.upload_internal }}
+      - name: Save App Bundle artifact
         uses: actions/upload-artifact@v4
         with:
           name: turnits-negocios-android-aab
           path: web/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+
+      - name: Require signed bundle for Play upload
+        if: ${{ inputs.upload_internal }}
+        run: |
+          test -n "${ANDROID_KEYSTORE_PATH:-}" || { echo "::error::Configure the Android upload key before publishing to Play."; exit 1; }
 
       - name: Upload signed bundle to Play internal testing
         if: ${{ inputs.upload_internal }}

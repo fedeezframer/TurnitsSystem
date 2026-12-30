@@ -338,7 +338,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
         if (estado === "cancelado") return <Status title="Turno cancelado" text={canceladoAhora
             ? "Si pagaste una seña, consultá las condiciones de devolución del negocio."
             : "Este turno ya estaba cancelado."} />
-        if (estado === "enviado") return <Status title="Solicitud enviada" text="El negocio te confirmará el cambio. Hasta entonces, tu turno actual sigue vigente.">
+        if (estado === "enviado") return <Status title="Solicitud enviada" text={turno?.estado === "pendiente" ? "El negocio te confirmará el cambio y tu reserva sigue pendiente de confirmación." : "El negocio te confirmará el cambio. Hasta entonces, tu turno actual sigue vigente."}>
             <p className="rs-choice">{formatDate(nuevaFecha)} · {nuevaHora} h</p>
         </Status>
 
@@ -357,7 +357,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
         </>
 
         if (estado === "pendiente_ya") return <>
-            <Status title="Reprogramación pendiente" text="El negocio todavía tiene que confirmar el cambio. Tu turno actual sigue vigente." />
+            <Status title="Reprogramación pendiente" text={turno?.estado === "pendiente" ? "El negocio todavía tiene que confirmar el cambio y tu reserva." : "El negocio todavía tiene que confirmar el cambio. Tu turno actual sigue vigente."} />
             {puedeCancelar && <button type="button" className="rs-button rs-outline" onClick={abrirCancelacion}>Cancelar turno</button>}
         </>
         if (estado === "no_disponible") return <Status title="El turno ya no se puede reprogramar" text={errorMsg} />
@@ -454,7 +454,7 @@ export default function ReprogramarTurno({ baseUrl }: { baseUrl: string }) {
                         <path d="M8 3.5v4m8-4v4M3.5 10.5h17m-11 5 1.5 1.5 3.5-3.5" />
                     </svg>
                 </div>
-                <p className="rs-current-label">{estado === "cancelado" ? "Turno cancelado" : "Turno actual"}</p>
+                <p className="rs-current-label">{estado === "cancelado" ? "Turno cancelado" : turno.estado === "pendiente" ? "Turno pendiente de confirmación" : turno.estado === "confirmado" ? "Turno actual" : "Detalle del turno"}</p>
                 <h2>{turno.servicio || "Tu reserva"}</h2>
                 {negocio?.business_name && <p>{negocio.business_name}</p>}
                 <p className="rs-current-date">{formatDate(turno.fecha)} · {turno.hora} h</p>

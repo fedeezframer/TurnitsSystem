@@ -1,13 +1,16 @@
 export type CardShape = "original" | "rectas" | "suaves" | "redondeadas";
 export type IconShape = "original" | "cuadrado" | "redondeado" | "circular";
-export type StoreTemplate = "original" | "catalogo" | "editorial" | "vitrina";
+export type StoreTemplate = "original" | "catalogo" | "editorial" | "vitrina" | "minimals";
 export type StoreVariant = "equilibrada" | "compacta" | "inmersiva";
 export type StoreFont = "editorial" | "moderna" | "suave" | "clasica" | "expresiva";
-export const STORE_TEMPLATES: { value: Exclude<StoreTemplate, "original">; label: string; description: string }[];
-export const STORE_VARIANTS: { value: StoreVariant; label: string; description: string }[];
+export const STORE_TEMPLATES: { value: "original" | "catalogo" | "minimals"; label: string; description: string }[];
+export type StoreSection = "offers" | "promotions" | "featured" | "categories" | "availability" | "publication-notice" | "works" | "memberships" | "services" | "products" | "reviews" | "final" | "contact" | "signup" | "footer";
+export const STORE_VARIANTS: { value: StoreVariant; label: string; description: string; order: StoreSection[] }[];
+export function storeSectionOrder(variant?: StoreVariant): StoreSection[];
 export const STORE_FONTS: { value: StoreFont; label: string; sample: string }[];
 
-export function storeVariables(variant?: StoreVariant, theme?: Partial<Record<"fondo" | "texto" | "acento", string>>): Record<string, string>;
+export function storeVariables(variant?: StoreVariant, theme?: Partial<Record<"fondo" | "texto" | "acento" | "primario", string>>): Record<string, string>;
+export function storeCopyColor(theme: BusinessAppearance & { fondo?: string; texto?: string; acento?: string }, key: StoreCopyKey): string;
 export function storeTheme(raw?: Partial<BusinessAppearance> | null): Required<Pick<BusinessAppearance, "plantilla_tienda" | "variante_tienda" | "fuente_tienda" | "contenido_tienda">>;
 export type StoreCopyKey = "portada_titulo" | "portada_texto" | "ofertas_titulo" | "promos_titulo" | "servicios_titulo" | "categorias_titulo" | "disponibilidad_titulo";
 export type StoreContent = {

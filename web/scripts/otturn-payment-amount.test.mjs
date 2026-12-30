@@ -9,6 +9,15 @@ test("reconoce importes pagados sin símbolo ni medio explícito",()=>{
  assert.equal(paymentFromText("Me pagó 5 mil en efectivo").cents,500000)
  assert.equal(paymentFromText("Me pagó $5.000,50 por transferencia").cents,500050)
  assert.equal(paymentFromText("Me pagó 5 lucas").cents,500000)
+ const frasesDeCincoMil=[
+  "Agendame para Tiago el 29 a las 17hs, me pagó 5000mil pesos",
+  "Para Tiago el martes, me pagó 5 mil pesos",
+  "Le cobré 5.000 pesos en efectivo",
+  "Me transfirió 5k",
+  "Me dejó cinco lucas",
+  "Me pagó cinco mil pesos",
+ ]
+ for(const frase of frasesDeCincoMil) assert.equal(paymentFromText(frase).cents,500000,frase)
  assert.equal(paymentFromText("Me pagó -5000").cents,0)
 })
 test("distingue pago total, parcial y monto excesivo",()=>{

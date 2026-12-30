@@ -1,3 +1,4 @@
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
 import { confirmDeletion } from "../../components/confirmDeletion"
@@ -82,21 +83,16 @@ function TeamManager_Avatar({
 function TeamManager_FotoUploader({
     value,
     nombre,
-    color,
     onChange,
     apiUrl,
 }: {
     value: string
     nombre: string
-    color: string
     onChange: (url: string) => void
     apiUrl: string
 }) {
     const [uploading, setUploading] = React.useState(false)
-    const [imgError, setImgError] = React.useState(false)
     const [cropFile, setCropFile] = React.useState<File | null>(null)
-    const [menuFotoAbierto, setMenuFotoAbierto] = React.useState(false)
-    const inputRef = React.useRef<HTMLInputElement>(null)
 
     const uploadFile = async (file: File) => {
         if (!file.type.startsWith("image/")) {
@@ -124,104 +120,27 @@ function TeamManager_FotoUploader({
             if (!res.ok || !data.success)
                 throw new Error(data.error || "Error al subir la foto")
             onChange(data.url)
-            setImgError(false)
         } catch (e: any) {
             alert("Error al subir: " + e.message)
         }
         setUploading(false)
     }
 
-    const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (file) {
-            if (file.size > 3 * 1024 * 1024)
-                alert("La imagen no puede superar 3 MB.")
-            else if (
-                ["image/jpeg", "image/png", "image/webp"].includes(file.type)
-            )
-                setCropFile(file)
-            else alert("Elegí una imagen JPG, PNG o WEBP.")
-        }
-        e.target.value = ""
+    const chooseFile = (file: File) => {
+        if (file.size > 3 * 1024 * 1024) alert("La imagen no puede superar 3 MB.")
+        else if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) setCropFile(file)
+        else alert("Elegí una imagen JPG, PNG o WebP.")
     }
 
-    const showImg = value && !imgError
-
-    return (
-        <>
-            {cropFile && (
-                <Turnits_ImageAdjustDialog
-                    file={cropFile}
-                    aspect={1}
-                    onCancel={() => setCropFile(null)}
-                    onApply={(adjusted) => {
-                        setCropFile(null)
-                        uploadFile(adjusted)
-                    }}
-                />
-            )}
-            <div className="equipo-foto-control">
-                <button
-                    type="button"
-                    className="equipo-foto-avatar"
-                    aria-label="Acciones de foto de perfil"
-                    aria-expanded={menuFotoAbierto}
-                    aria-haspopup="menu"
-                    disabled={uploading}
-                    onClick={() => setMenuFotoAbierto((abierto) => !abierto)}
-                    style={{ "--equipo-foto-color": color } as React.CSSProperties}
-                >
-                    <span className="equipo-foto-image">
-                        {uploading ? (
-                            <span className="equipo-foto-spinner" />
-                        ) : showImg ? (
-                            <img src={value} alt="" onError={() => setImgError(true)} />
-                        ) : (
-                            (nombre || "?").charAt(0).toUpperCase()
-                        )}
-                    </span>
-                    <span className="equipo-foto-dots" aria-hidden="true">···</span>
-                </button>
-
-                {menuFotoAbierto && <div className="equipo-foto-menu" role="menu" aria-label="Acciones de foto">
-                        <button
-                            type="button"
-                            role="menuitem"
-                            className="turnits-image-action"
-                            onClick={() => { setMenuFotoAbierto(false); inputRef.current?.click() }}
-                            disabled={uploading}
-                        >
-                            {uploading
-                                ? "Subiendo…"
-                                : showImg
-                                  ? "Cambiar foto"
-                                  : "Subir foto"}
-                        </button>
-                        {showImg && (
-                            <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    onChange("")
-                                    setImgError(false)
-                                    setMenuFotoAbierto(false)
-                                }}
-                            >
-                                Quitar
-                            </button>
-                        )}
-                </div>}
-
-                <input
-                    ref={inputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFile}
-                    style={{ display: "none" }}
-                />
-            </div>
-        </>
-    )
+    return <>
+        {cropFile && <Turnits_ImageAdjustDialog file={cropFile} aspect={1} onCancel={() => setCropFile(null)}
+            onApply={adjusted => { setCropFile(null); void uploadFile(adjusted) }} />}
+        <div className="equipo-foto-control">
+            <ImageDropzone className="equipo-foto-dropzone" label={"Foto de " + nombre} compact image={value}
+                busy={uploading} disabled={!!cropFile} onFile={chooseFile} />
+            {value && <ImageRemoveButton label={"Quitar foto de " + nombre} disabled={uploading || !!cropFile} onClick={() => onChange("")} />}
+        </div>
+    </>
 }
 
 function TeamManager_RolBadge({
@@ -953,7 +872,6 @@ function TeamManager_MiembroForm({
             <TeamManager_FotoUploader
                 value={form.foto_url}
                 nombre={form.nombre || "?"}
-                color={form.color}
                 onChange={set("foto_url")}
                 apiUrl={apiUrl}
             />

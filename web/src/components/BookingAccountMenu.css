@@ -87,3 +87,7 @@ button.bam-field { cursor:pointer; text-align:left; }
 }
 @keyframes bam-drawer-enter { from { transform:translateX(100%); } to { transform:translateX(0); } }
 @keyframes bam-drawer-exit { from { transform:translateX(0); } to { transform:translateX(100%); } }
+
+.bam-pending-explanation { color:#676a66; font-size:12px; line-height:1.4; margin:-7px 0 10px!important; }
+.bam-pending-reservations li { border-color:#e2c9a2; }
+.bam-reservation-name .bam-pending-status { display:table; margin-top:5px; padding:3px 6px; border-radius:6px; background:#fff1db; color:#86551d; font-size:10px; font-weight:650; }

@@ -2,7 +2,7 @@ import { useNativeDialogExit } from "./useNativeDialogExit"
 import React from "react"
 import BackButton from "./BackButton"
 
-export default function PublicOverlay({ title, onClose, children, open = true }: { title: string; onClose: () => void; children: React.ReactNode; open?: boolean }) {
+export default function PublicOverlay({ title, onClose, children, open = true, fullViewport = false }: { title: string; onClose: () => void; children: React.ReactNode; open?: boolean; fullViewport?: boolean }) {
     const ref = React.useRef<HTMLDialogElement>(null)
     const label = React.useId()
     const finishClose = useNativeDialogExit(onClose)
@@ -13,7 +13,7 @@ export default function PublicOverlay({ title, onClose, children, open = true }:
     }, [open])
     return <dialog ref={ref} className="turnits-public-overlay" aria-labelledby={label}
         onClose={finishClose}
-        style={{ position: "fixed", inset: 0, margin: 0, width: "100%", maxWidth: "none", height: "100dvh", maxHeight: "none",
+        style={{ position: "fixed", inset: 0, margin: 0, width: fullViewport ? "100vw" : "100%", maxWidth: "none", height: "100dvh", maxHeight: "none",
             padding: 0, border: 0, boxSizing: "border-box", overscrollBehavior: "contain", background: "var(--bf-bg, #fff)", color: "var(--bf-text, #172019)" }}>
         <style>{`html:has(.turnits-public-overlay[open]){overflow:hidden;scrollbar-gutter:stable}`}</style>
         <div style={{ maxWidth: 1080, padding: "18px max(16px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom))", margin: "0 auto" }}>
