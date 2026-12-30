@@ -1,7 +1,7 @@
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
-import { Capacitor } from "@capacitor/core"
+import { Link } from "react-router"
 import * as React from "react"
 import {
     useState,
@@ -636,7 +636,7 @@ function PlanEstado(props: any) {
                             {etiquetaDias}
                         </span>
                     ) : null
-                ) : menuStyle && appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" ? null : (
+                ) : appConfig.nativeBusinessApp ? null : (
                     <button
                         onClick={handleCheckout}
                         disabled={redirigiendo}
@@ -660,10 +660,9 @@ function PlanEstado(props: any) {
                 )}
             </div>
 
-            {/* Básico con 3 días o menos (o vencido): botón de renovar.
-                Tiene un brillo que lo cruza cada tanto, para que no se
-                vea como un botón estático. */}
-            {(esPremium || esVip) && enAlerta && (
+            {/* En las apps nativas, /planes no está disponible: conservar solo el estado.
+                En web, ofrecer renovación desde la página de planes. */}
+            {!appConfig.nativeBusinessApp && (esPremium || esVip) && enAlerta && (
                 <div
                     className="pe-renovar-wrap"
                     data-busy={redirigiendo ? "true" : "false"}
@@ -704,12 +703,14 @@ function PlanEstado(props: any) {
                             .pe-renovar-shine { display: none; }
                         }
                     `}</style>
-                    <button
+                    <Link
                         className="pe-renovar-btn"
-                        onClick={handleCheckout}
-                        disabled={redirigiendo}
-                        title={`Se suman 30 días a los que te quedan${precioTxt}`}
+                        to="/planes#planes"
+                        title="Ver planes y opciones de renovación"
                         style={{
+                            display: "block",
+                            textAlign: "center",
+                            textDecoration: "none",
                             width: "100%",
                             padding: "8px 12px",
                             borderRadius: 10,
@@ -726,9 +727,9 @@ function PlanEstado(props: any) {
                     >
                         <span className="pe-renovar-shine" aria-hidden="true" />
                         <span style={{ position: "relative" }}>
-                            {redirigiendo ? "Redirigiendo…" : "Renovar plan"}
+                            Renovar plan
                         </span>
-                    </button>
+                    </Link>
                 </div>
             )}
 

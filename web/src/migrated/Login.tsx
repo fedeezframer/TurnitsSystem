@@ -9,6 +9,10 @@ import { safeMessagesReturn } from "../shared/consultation-session.js"
 import { planRecoveryPath } from "../shared/session-startup"
 
 
+function AppleSignInIcon() {
+    return <svg aria-hidden="true" width="18" height="20" viewBox="0 0 24 24" fill="currentColor" focusable="false" style={{ flexShrink: 0 }}><path d="M17.1 1c.2 2.4-1.9 5-4.5 5 .01-2.5 2.1-4.8 4.5-5ZM20 17.5c-.6 1.5-2.5 5.2-4.6 5.2-1.1 0-2-.8-3.5-.8-1.6 0-2.5.8-3.6.8C6 22.7 2 16.6 2 12c0-3.6 2.4-6 5.4-6 1.6 0 3.1 1 4.1 1s2.8-1.2 4.6-1.2c1.9 0 3.5.9 4.4 2.3-4 2.4-3.7 7.5.5 9.4Z"/></svg>
+}
+
 type Props = {
     apiUrl?: string
     registerUrl?: string
@@ -171,7 +175,6 @@ const css = `
 .tt-login-v2-native-social{display:grid;gap:10px}
 .tt-login-v2-native-social .tt-login-v2-google-divider{margin:0 0 4px}
 .tt-login-v2-native-social img{width:18px;height:18px}
-.tt-login-v2-native-social button span{font-family:-apple-system,sans-serif;font-size:20px}
 .tt-login-v2-google-area{margin-top:18px;min-height:40px}
 .tt-login-v2-google-divider{display:flex;align-items:center;gap:12px;color:#929892;font-size:12px;margin-bottom:16px}
 .tt-login-v2-google-divider::before,.tt-login-v2-google-divider::after{content:"";height:1px;flex:1;background:#eaede9}
@@ -891,7 +894,7 @@ export default function LoginApp(props: Props) {
                         </button>
                         <button type="button" className="tt-login-v2-primary" disabled={loading}
                             onClick={() => void authenticateApple()}>
-                            <span aria-hidden="true">&#xF8FF;</span> Continuar con Apple
+                            <AppleSignInIcon /> Continuar con Apple
                         </button>
                     </div>}
                     {!recover && !appConfig.nativeBusinessApp && (
@@ -917,7 +920,7 @@ export default function LoginApp(props: Props) {
                                 {accountType === "negocio" && <>
                                     <button type="button" className="tt-login-v2-primary" style={{width:"100%",maxWidth:340,justifySelf:"center"}} disabled={loading || (!appleLogin && !appleError)}
                                         onClick={() => appleError ? setAppleAttempt(n => n + 1) : void authenticateApple()}>
-                                        <svg aria-hidden="true" width="18" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M17.1 1c.2 2.4-1.9 5-4.5 5 .01-2.5 2.1-4.8 4.5-5ZM20 17.5c-.6 1.5-2.5 5.2-4.6 5.2-1.1 0-2-.8-3.5-.8-1.6 0-2.5.8-3.6.8C6 22.7 2 16.6 2 12c0-3.6 2.4-6 5.4-6 1.6 0 3.1 1 4.1 1s2.8-1.2 4.6-1.2c1.9 0 3.5.9 4.4 2.3-4 2.4-3.7 7.5.5 9.4Z"/></svg>
+                                        <AppleSignInIcon />
                                         Continuar con Apple
                                     </button>
                                     {appleError && <p role="status" className="tt-login-v2-google-status">{appleError}</p>}
