@@ -16,7 +16,7 @@ export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
     duracion_reservada?: number; gestion_url?: string | null
-    tiene_comprobante?: boolean; metodo_pago?: string; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number
+    tiene_comprobante?: boolean; metodo_pago?: string; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number; estado_cobro?: "total" | "sena" | "otro" | "sin_cobro" | null; cobro_estimado?: boolean
     reprogramacion_pendiente?: { id: string } | null
 }
 type Dia = { fecha: string; turnos: Turno[] }
@@ -82,8 +82,10 @@ function abonado(turno: Turno) {
     return turno.cobrado_centavos === undefined ? Number(turno.monto_pagado) || 0 : turno.cobrado_centavos / 100
 }
 
-function saldoPendiente(turno: Turno) {
+function saldoPendiente(turno: Turno, fecha: string, ahora: number) {
     if (turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado") return null
+    if (!turno.estado_cobro && ["confirmado", "completado"].includes(turno.estado || "")
+        && (turno.estado === "completado" || ahora >= finAgendaTurno(turno, fecha))) return 0
     const computado = turno.computado_centavos === undefined ? abonado(turno) : turno.computado_centavos / 100
     return Math.max(0, turno.precio_cobrado - computado)
 }
@@ -106,7 +108,7 @@ function esProximoConfirmado(turno: Turno, inicio: number, ahora: number) {
 function ReservaRow({ turno, fecha, showDate, onClick, acciones, ahora, siguiente }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void; acciones?: React.ReactNode; ahora: number; siguiente?: boolean }) {
     const pending = Boolean(turno.reprogramacion_pendiente || AgendaPanel_esPendienteAprobacion(turno))
     const pagado = abonado(turno)
-    const saldo = saldoPendiente(turno)
+    const saldo = saldoPendiente(turno, fecha, ahora)
     const deposit = turno.tipo_cobro === "sena"
     const expected = deposit ? Math.round(turno.precio_cobrado * (turno.porcentaje_sena || 30) / 100) : turno.precio_cobrado
     const amount = saldo === 0 && turno.precio_cobrado > 0 ? "Pago completo"
@@ -164,7 +166,7 @@ export function accionesTurno(turno: Turno, fecha: string, asistenciaHabilitada:
     if (!Number.isFinite(edad)) return { asistencia: false, cancelar: false, motivo: "No pudimos verificar el horario." }
     if (edad >= horas24) return { asistencia: false, cancelar: false, motivo: "Pasaron más de 24 horas desde el inicio del turno." }
     const cancelar = turno.estado !== "cancelado"
-    const asistencia = asistenciaHabilitada && edad >= 0 && ["confirmado", "completado"].includes(turno.estado || "")
+    const asistencia = asistenciaHabilitada && edad >= 0 && ["confirmado", "completado", "no_asistio"].includes(turno.estado || "")
     return { asistencia, cancelar, motivo: edad < 0 ? "La asistencia se registra desde el inicio del turno." : "" }
 }
 
@@ -211,7 +213,7 @@ function AccionesReserva({ turno, fecha, ahora, asistenciaHabilitada, ocupado, o
             aria-expanded={abierto} aria-disabled={ocupado} onClick={() => { if (!ocupado) setAbierto(value => !value) }}>•••</button>
         <AnimatePresence>{abierto && <ServiciosManager_RowMenu anchor={anchor}>
             {finalizado && <button ref={permiso.asistencia ? primeraAccion : undefined} type="button" disabled={!permiso.asistencia} onClick={() => elegir("asistencia")}>
-                {turno.ausente ? "Quitar ausencia" : "Ausente"}
+                {turno.ausente || turno.estado === "no_asistio" ? "Quitar ausencia" : "Ausente"}
             </button>}
             <button ref={finalizado && permiso.asistencia ? undefined : primeraAccion} type="button" className="is-danger" disabled={!permiso.cancelar} onClick={() => elegir("cancelar")}>Cancelar turno</button>
             {finalizado && <button type="button" disabled={!permiso.asistencia} onClick={() => elegir("completar")}>Completo</button>}

@@ -224,3 +224,10 @@ body.otturn-launcher-dragging .panel-assistant-launcher { pointer-events:auto !i
  .panel-assistant-options button:hover { border-color:#438448; background:#edf7ed; }
  .panel-assistant-confirm button:hover { filter:brightness(.96); }
 }
+
+/* Mobile navigation owns layers 60 (bottom bar) and 100 (menu sheet).
+   Keep the draggable launcher below the bar, and every chat layer below
+   the full menu, without changing the desktop stack. */
+.turnits-root--mobile .panel-assistant-launcher { z-index:59; }
+.turnits-root--mobile .panel-assistant-expansion { z-index:98; }
+.turnits-root--mobile .panel-assistant-window { z-index:99; }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ajusteAlCompletar, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, centavos, montoDelTurno, pagoAprobado, saldoDelTurno } from "./booking-income.js";
+import { ajusteAlCompletar, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, compararCobroOriginal, centavos, montoDelTurno, pagoAprobado, saldoDelTurno, validarCobroAlAnular } from "./booking-income.js";
 
 const TOTAL_KEYS = ["efectivo", "transferencia", "mercadopago", "otros"];
 const INPUTS = ["fondo_centavos", "entradas_centavos", "salidas_centavos", "contado_centavos"];
@@ -18,8 +18,7 @@ async function getCierre(db, { slug, fecha, alcance }) {
 }
 
 export async function ajusteDeCajaAlCompletar(db, turno, { slug, fecha, alcance, ahora }) {
-  const medio = ["efectivo", "transferencia"].includes(turno.metodo_pago) ? turno.metodo_pago :
-    "transferencia";
+  const medio = "transferencia";
   const ajuste = ajusteAlCompletar(turno, { id: randomUUID(), medio, fecha: ahora.toISOString() });
   if (ajuste.centavos !== montoDelTurno(turno)) {
     const cierre = await getCierre(db, { slug, fecha, alcance: "negocio" });
@@ -29,6 +28,62 @@ export async function ajusteDeCajaAlCompletar(db, turno, { slug, fecha, alcance,
     if (cierre || cierreSucursal) return undefined;
   }
   return ajuste;
+}
+
+export async function ajusteDeCajaAlAnular(db, turno, entrada, { slug, fecha, alcance, ahora }) {
+  const validado = validarCobroAlAnular(turno, entrada);
+  if (validado.error) return validado;
+  if (validado.monto !== montoDelTurno(turno)) {
+    const cierre = await getCierre(db, { slug, fecha, alcance: "negocio" });
+    const cierreSucursal = (alcance || turno.sucursal_id) && await getCierre(db, { slug, fecha, alcance: alcance || turno.sucursal_id });
+    if (cierre || cierreSucursal) return { error: "La caja correspondiente al ajuste está cerrada.", status: 409 };
+  }
+  return { ajuste: actualizarCobro(turno, validado.monto, validado.tipo, { id: randomUUID(), medio: validado.medio, fecha: ahora.toISOString() }) };
+}
+
+// Default a completed appointment to a transfer of the unpaid balance.
+// Only settle into its still-open cash day. Existing receipts and explicit
+// payment edits are immutable inputs, and concurrent reads cannot double it.
+export async function completarCobrosPorDefecto({ supabase, branchPanel, req, slug, fecha, ahora = new Date() }) {
+  if (req.auth?.rol === "empleado" && !req.sucursalAdmin) return 0;
+  const desde = Date.parse(fecha + "T00:00:00-03:00");
+  const hasta = desde + DAY_MS;
+  if (!Number.isFinite(desde) || ahora.getTime() < desde || ahora.getTime() >= hasta) return 0;
+  const ayer = new Date(desde - DAY_MS).toISOString().slice(0, 10);
+  if (await getCierre(supabase, { slug, fecha, alcance: "negocio" })) return 0;
+  const alcance = req.sucursalAdmin?.id;
+  const cerradas = new Map();
+  const turnos = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await branchPanel.from(req, "turnos")
+      .select("id,estado,sucursal_id," + camposIngreso + "," + camposCobroTurno)
+      .eq("slug", slug).in("estado", ["confirmado", "completado"]).is("ajuste_cobro", null)
+      .gte("fecha", ayer).lte("fecha", fecha).order("id").range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw error;
+    turnos.push(...data.filter(t => !t.ausente && centavos(t.precio_cobrado) > montoDelTurno(t)));
+    if (data.length < PAGE_SIZE) break;
+  }
+  if (!turnos.length) return 0;
+  const evaluar = await cargarCobroTurno(supabase, slug, ahora.getTime());
+  let cambios = 0;
+  for (const turno of turnos) {
+    const cobro = evaluar(turno);
+    if (!cobro.finalizado || cobro.fin < desde || cobro.fin >= hasta) continue;
+    const sede = alcance || turno.sucursal_id;
+    if (sede) {
+      if (!cerradas.has(sede)) cerradas.set(sede, Boolean(await getCierre(supabase, { slug, fecha, alcance: sede })));
+      if (cerradas.get(sede)) continue;
+    }
+    const ajuste = ajusteAlCompletar(turno, { id: randomUUID(), medio: "transferencia", fecha: new Date(cobro.fin).toISOString() });
+    const query = branchPanel.from(req, "turnos").update({ estado: "completado", ajuste_cobro: ajuste })
+      .eq("slug", slug).eq("id", turno.id).eq("estado", turno.estado).eq("fecha", turno.fecha).eq("hora", turno.hora);
+    if (turno.ausente == null) query.is("ausente", null); else query.eq("ausente", turno.ausente);
+    compararCobroOriginal(query, turno);
+    const { data, error } = await query.select("id").maybeSingle();
+    if (error) throw error;
+    if (data) cambios++;
+  }
+  return cambios;
 }
 
 function cierreConBalance(row) {
@@ -139,7 +194,7 @@ function vistaTurno(turno, cobroTurno) {
   return {
     id: turno.id, hora: turno.hora, servicio: turno.servicio_nombre,
     cliente: [turno.nombre, turno.apellido].filter(Boolean).join(" "), estado: turno.estado,
-    importe: montoDelTurno(turno), computado_centavos: cobro.bruto, finalizado: cobro.finalizado || turno.estado === "completado", precio: centavos(turno.precio_cobrado),
+    importe: montoDelTurno(turno), computado_centavos: cobro.computado_centavos, cobro_estimado: cobro.cobro_estimado, finalizado: cobro.finalizado || turno.estado === "completado", precio: centavos(turno.precio_cobrado),
     saldo_pendiente_centavos: saldoDelTurno(turno),
     pago_registrado: pagoAprobado(turno), pago_verificado: turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0,
     sena_sugerida: turno.tipo_cobro === "sena" ? pagoAprobado(turno) || Math.round(centavos(turno.precio_cobrado) * Number(turno.porcentaje_sena || 0) / 100) : 0,
@@ -171,7 +226,12 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     }
   };
 
+  const aplicarPredeterminados = async (req, context) => {
+    if (await completarCobrosPorDefecto({ supabase, branchPanel, req, slug: context.slug, fecha: context.fecha, ahora: new Date(now()) })) invalidateCache(context.slug);
+  };
+
   app.get(path, requireAuth, route(async (req, res, context) => {
+    await aplicarPredeterminados(req, context);
     const [cierre, { totals: cobros, movimientos }] = await Promise.all([
       getCierre(supabase, context),
       cobrosDelDia(branchPanel, req, context),
@@ -185,6 +245,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
   }));
 
   app.get(path + "/actividad", requireAuth, route(async (req, res, context) => {
+    await aplicarPredeterminados(req, context);
     const cobroTurno = await cargarCobroTurno(supabase, context.slug, now());
     const [actividad, { totals: cobros }] = await Promise.all([
       actividadDelDia(branchPanel, req, context, cobroTurno), cobrosDelDia(branchPanel, req, context),
@@ -256,13 +317,10 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     const { data: turno, error } = await consulta.maybeSingle();
     if (error) throw error;
     if (!turno) return res.status(404).json({ success: false, error: "Este turno ya no figura en la actividad de hoy." });
-    if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
+    if (!["confirmado", "completado", "no_asistio", ...(cambioEstado ? ["cancelado"] : [])].includes(turno.estado)) {
       return res.status(409).json({ success: false, error: "El estado del turno no permite registrar un cobro." });
     }
 
-    if (cambioEstado && (turno.ausente || turno.estado === "no_asistio")) {
-      return res.status(409).json({ error: "El estado del turno no permite editar el pago." });
-    }
     if (!cambioEstado && turno.ajuste_cobro?.pagos?.length) {
       if (desdeTurnos && montoDelTurno(turno) === importe && importe < centavos(turno.precio_cobrado)) {
         return res.json({ success: true, turno: { importe } });
@@ -325,6 +383,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     const previous = await getCierre(supabase, context);
     if (previous) return respondWithExisting(previous);
 
+    await aplicarPredeterminados(req, context);
     const { totals: cobros } = await cobrosDelDia(branchPanel, req, context);
     const { data, error } = await supabase.from("finanzas_cierres_caja")
       .insert({ ...context, ...amounts, cobros }).select("*").single();

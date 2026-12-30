@@ -56,13 +56,34 @@ export function actualizarCobro(turno, total, tipo, movimiento) {
 
 export const camposAjusteTurno = "ajuste_cobro,monto_pagado,pago_estado,metodo_pago,precio_cobrado";
 
-export function resumenCobroTurno(turno) {
+// A completed visit defaults to fully paid in the agenda. For older or
+// closed cash periods this remains a display default; never backdate cash.
+export function resumenCobroTurno(turno, finalizado = finTurno(turno) <= Date.now()) {
   const importe = montoDelTurno(turno);
+  const estado = turno.ajuste_cobro?.estado_pago?.tipo ?? turno.ajuste_cobro?.tipo ?? null;
+  const precio = centavos(turno.precio_cobrado);
+  const estimado = !estado && !turno.ausente && ["confirmado", "completado"].includes(turno.estado)
+    && (finalizado || turno.estado === "completado") && precio > importe;
   return {
     cobrado_centavos: importe,
-    computado_centavos: importe,
-    estado_cobro: turno.ajuste_cobro?.estado_pago?.tipo ?? turno.ajuste_cobro?.tipo ?? null,
+    computado_centavos: estimado ? precio : importe,
+    estado_cobro: estado,
+    cobro_estimado: estimado,
   };
+}
+
+// A no-show or cancellation can retain a deposit, another amount, or none.
+// Confirmed Mercado Pago funds are real and cannot be erased here.
+export function validarCobroAlAnular(turno, entrada) {
+  const { tipo, centavos: monto, medio = "otros" } = entrada || {};
+  const precio = centavos(turno.precio_cobrado);
+  if (!["sena", "otro", "sin_cobro", "total"].includes(tipo) || !["efectivo", "transferencia", "otros"].includes(medio)
+      || !Number.isSafeInteger(monto) || monto < 0 || (tipo === "sin_cobro" ? monto !== 0 : tipo === "total" ? monto !== precio || monto > montoDelTurno(turno) : monto <= 0 || monto >= precio))
+    return { error: "Elegí un estado de pago y un importe parcial válido.", status: 400 };
+  const verificado = turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0;
+  if (monto < verificado)
+    return { error: "El importe no puede ser menor que el pago confirmado por Mercado Pago.", status: 409 };
+  return { tipo, monto, medio };
 }
 
 export function ajusteAlCompletar(turno, movimiento) {
@@ -81,7 +102,8 @@ export function compararCobroOriginal(query, turno) {
 export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) {
   const duraciones = new Map(servicios.map(s => [s.id, s.duracion]));
   return turno => {
-    const finalizado = finTurno(turno, duraciones, duracionDefault) <= ahora;
+    const fin = finTurno(turno, duraciones, duracionDefault);
+    const finalizado = fin <= ahora;
     const bruto = montoDelTurno(turno);
     const cobradoPorMp = turno.metodo_pago === "mercadopago" && pagoAprobado(turno) > 0;
     const mp = cobradoPorMp ? centavos(turno.comision_mp) : 0;
@@ -91,7 +113,7 @@ export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) 
     const turnits = turnitsOnline +
       filas.reduce((total, cargo) => total + (cargo.estado === "anulada" ? 0 : centavos(cargo.importe)), 0);
     const faltaComisionMp = cobradoPorMp && turno.comision_mp == null;
-    return { bruto, mp, turnits, turnitsOnline, neto: bruto - mp - turnits, faltaComisionMp, finalizado };
+    return { bruto, mp, turnits, turnitsOnline, neto: bruto - mp - turnits, faltaComisionMp, finalizado, fin, ...resumenCobroTurno(turno, finalizado) };
   };
 }
 
