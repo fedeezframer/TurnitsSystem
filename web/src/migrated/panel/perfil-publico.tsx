@@ -1,3 +1,4 @@
+import { PublicationDialog, usePublicationBlock, type Publication } from "../../components/PublicationDialog";
 import { InlineLoading } from "../../components/LoadingRunner";
 import * as React from "react";
 import { Link } from "react-router";
@@ -82,6 +83,8 @@ export function PerfilContenido({
   const [reviewError, setReviewError] = React.useState("");
   const [reviewNotice, setReviewNotice] = React.useState("");
   const signedInConsumer = !!consumerHeaders().Authorization;
+  const [publication, setPublication] = React.useState<Publication | null>(null);
+  const { blocked, setBlocked } = usePublicationBlock(slug || "");
   const photos = (Array.isArray(perfil.fotos) ? perfil.fotos : []).filter((url: any) => typeof url === "string" && url);
   React.useEffect(() => setExpanded(initialExpanded), [slug, initialExpanded]);
   React.useEffect(() => {
@@ -377,13 +380,24 @@ export function PerfilContenido({
           </div>
         </section>
       )}
-      {photos.length > 0 && <section className="perfil-inline-publications" aria-labelledby="perfil-inline-publications-title">
+      {!blocked && photos.length > 0 && <section className="perfil-inline-publications" aria-labelledby="perfil-inline-publications-title">
         <div className="perfil-inline-section-heading"><h2 id="perfil-inline-publications-title">Publicaciones</h2><span>{photos.length}</span></div>
         <div className="perfil-publications-grid" id="perfil-inline-gallery">
-          {photos.slice(0, expanded ? photos.length : 6).map((url: string, index: number) => <PublicationPhoto key={`${url}-${index}`} src={url} crop={perfil.publicaciones?.[url]} serviceName={perfil.publicaciones?.[url]?.servicio_nombre} caption={perfil.publicaciones?.[url]?.descripcion || perfil.titulos_fotos?.[url]} name={name} index={index} onOpen={() => setPhoto({ src: url, alt: perfil.publicaciones?.[url]?.descripcion || perfil.titulos_fotos?.[url] || `Publicación ${index + 1} de ${name}` })} />)}
+          {photos.slice(0, expanded ? photos.length : 6).map((url: string, index: number) => <PublicationPhoto key={`${url}-${index}`} src={url} crop={perfil.publicaciones?.[url]} serviceName={perfil.publicaciones?.[url]?.servicio_nombre} caption={perfil.publicaciones?.[url]?.descripcion || perfil.titulos_fotos?.[url]} name={name} index={index} onOpen={() => setPublication({ url, post: perfil.publicaciones?.[url], description: perfil.publicaciones?.[url]?.descripcion || perfil.titulos_fotos?.[url] || "" })} />)}
         </div>
         {photos.length > 6 && <button type="button" className="perfil-publications-more" aria-expanded={expanded} aria-controls="perfil-inline-gallery" onClick={() => setExpanded(value => !value)}>{expanded ? "Ver menos" : "Ver más publicaciones"}</button>}
       </section>}
+      {blocked && <p>Bloqueaste las publicaciones de este negocio. <button type="button" onClick={() => setBlocked(false)}>Desbloquear autor</button></p>}
+      {publication && !blocked && slug && <PublicationDialog
+        key={publication.url}
+        publication={publication}
+        author={name}
+        serviceName={publication.post?.servicio_nombre}
+        api={appConfig.apiUrl}
+        slug={slug}
+        onBlock={() => { setBlocked(true); setPublication(null) }}
+        onClose={() => setPublication(null)}
+      />}
       <section className="perfil-reviews" id="perfil-reviews" aria-labelledby="perfil-reviews-title">
         <div className="perfil-reviews-heading">
           <div><h2 id="perfil-reviews-title">Reseñas</h2><p>Experiencias de personas que reservaron en {name}.</p></div>

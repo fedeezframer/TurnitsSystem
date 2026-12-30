@@ -1,3 +1,4 @@
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
 import { confirmDeletion } from "../../components/confirmDeletion"
@@ -82,21 +83,16 @@ function TeamManager_Avatar({
 function TeamManager_FotoUploader({
     value,
     nombre,
-    color,
     onChange,
     apiUrl,
 }: {
     value: string
     nombre: string
-    color: string
     onChange: (url: string) => void
     apiUrl: string
 }) {
     const [uploading, setUploading] = React.useState(false)
-    const [imgError, setImgError] = React.useState(false)
     const [cropFile, setCropFile] = React.useState<File | null>(null)
-    const [menuFotoAbierto, setMenuFotoAbierto] = React.useState(false)
-    const inputRef = React.useRef<HTMLInputElement>(null)
 
     const uploadFile = async (file: File) => {
         if (!file.type.startsWith("image/")) {
@@ -124,104 +120,27 @@ function TeamManager_FotoUploader({
             if (!res.ok || !data.success)
                 throw new Error(data.error || "Error al subir la foto")
             onChange(data.url)
-            setImgError(false)
         } catch (e: any) {
             alert("Error al subir: " + e.message)
         }
         setUploading(false)
     }
 
-    const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (file) {
-            if (file.size > 3 * 1024 * 1024)
-                alert("La imagen no puede superar 3 MB.")
-            else if (
-                ["image/jpeg", "image/png", "image/webp"].includes(file.type)
-            )
-                setCropFile(file)
-            else alert("Elegí una imagen JPG, PNG o WEBP.")
-        }
-        e.target.value = ""
+    const chooseFile = (file: File) => {
+        if (file.size > 3 * 1024 * 1024) alert("La imagen no puede superar 3 MB.")
+        else if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) setCropFile(file)
+        else alert("Elegí una imagen JPG, PNG o WebP.")
     }
 
-    const showImg = value && !imgError
-
-    return (
-        <>
-            {cropFile && (
-                <Turnits_ImageAdjustDialog
-                    file={cropFile}
-                    aspect={1}
-                    onCancel={() => setCropFile(null)}
-                    onApply={(adjusted) => {
-                        setCropFile(null)
-                        uploadFile(adjusted)
-                    }}
-                />
-            )}
-            <div className="equipo-foto-control">
-                <button
-                    type="button"
-                    className="equipo-foto-avatar"
-                    aria-label="Acciones de foto de perfil"
-                    aria-expanded={menuFotoAbierto}
-                    aria-haspopup="menu"
-                    disabled={uploading}
-                    onClick={() => setMenuFotoAbierto((abierto) => !abierto)}
-                    style={{ "--equipo-foto-color": color } as React.CSSProperties}
-                >
-                    <span className="equipo-foto-image">
-                        {uploading ? (
-                            <span className="equipo-foto-spinner" />
-                        ) : showImg ? (
-                            <img src={value} alt="" onError={() => setImgError(true)} />
-                        ) : (
-                            (nombre || "?").charAt(0).toUpperCase()
-                        )}
-                    </span>
-                    <span className="equipo-foto-dots" aria-hidden="true">···</span>
-                </button>
-
-                {menuFotoAbierto && <div className="equipo-foto-menu" role="menu" aria-label="Acciones de foto">
-                        <button
-                            type="button"
-                            role="menuitem"
-                            className="turnits-image-action"
-                            onClick={() => { setMenuFotoAbierto(false); inputRef.current?.click() }}
-                            disabled={uploading}
-                        >
-                            {uploading
-                                ? "Subiendo…"
-                                : showImg
-                                  ? "Cambiar foto"
-                                  : "Subir foto"}
-                        </button>
-                        {showImg && (
-                            <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                    onChange("")
-                                    setImgError(false)
-                                    setMenuFotoAbierto(false)
-                                }}
-                            >
-                                Quitar
-                            </button>
-                        )}
-                </div>}
-
-                <input
-                    ref={inputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFile}
-                    style={{ display: "none" }}
-                />
-            </div>
-        </>
-    )
+    return <>
+        {cropFile && <Turnits_ImageAdjustDialog file={cropFile} aspect={1} onCancel={() => setCropFile(null)}
+            onApply={adjusted => { setCropFile(null); void uploadFile(adjusted) }} />}
+        <div className="equipo-foto-control">
+            <ImageDropzone className="equipo-foto-dropzone" label={"Foto de " + nombre} compact image={value}
+                busy={uploading} disabled={!!cropFile} onFile={chooseFile} />
+            {value && <ImageRemoveButton label={"Quitar foto de " + nombre} disabled={uploading || !!cropFile} onClick={() => onChange("")} />}
+        </div>
+    </>
 }
 
 function TeamManager_RolBadge({
@@ -351,10 +270,12 @@ function TeamManager_TmInput({
 }
 
 async function respuestaEquipo(res: Response) {
-    if (!res.ok) throw new Error("No se pudo completar el cambio (" + res.status + ").")
-    if (!res.headers.get("content-type")?.includes("application/json")) throw new Error("Respuesta inesperada del servidor.")
-    const data = await res.json()
-    if (!data.success) throw new Error(data.error || "No se pudo completar la solicitud.")
+    const esJson = res.headers.get("content-type")?.includes("application/json")
+    const data = esJson ? await res.json().catch(() => null) : null
+    const detalle = typeof data?.error === "string" ? data.error.trim() : ""
+    if (!res.ok) throw new Error(detalle || "No se pudo completar el cambio (" + res.status + ").")
+    if (!data) throw new Error("Respuesta inesperada del servidor.")
+    if (!data.success) throw new Error(detalle || "No se pudo completar la solicitud.")
     return data
 }
 
@@ -951,7 +872,6 @@ function TeamManager_MiembroForm({
             <TeamManager_FotoUploader
                 value={form.foto_url}
                 nombre={form.nombre || "?"}
-                color={form.color}
                 onChange={set("foto_url")}
                 apiUrl={apiUrl}
             />
@@ -1111,6 +1031,11 @@ function TeamManager_MiembroForm({
                         {(
                             [
                                 [
+                                    "puede_registrar_turnos_manuales",
+                                    "Permitir que registre turnos manualmente",
+                                    "Puede agendar en su propia agenda. Cada turno usa un crédito del negocio.",
+                                ],
+                                [
                                     "puede_configurar_horarios",
                                     "Puede configurar sus horarios",
                                     "Su disponibilidad y excepciones solo afectan su agenda.",
@@ -1146,7 +1071,7 @@ function TeamManager_MiembroForm({
                                             [key]: e.target.checked,
                                         }))
                                     }
-                                    style={{ marginTop: 2, accentColor }}
+                                    style={{ width: 16, height: 16, flex: "0 0 16px", margin: "2px 0 0", accentColor }}
                                 />
                                 <span>
                                     <span
@@ -1173,6 +1098,33 @@ function TeamManager_MiembroForm({
                             </label>
                         ))}
                     </div>
+                    <TeamManager_Field
+                        label="% por servicio"
+                        hint="Es un valor administrativo para calcular la comisión sobre los cobros netos. Con medios de pago propios habilitados, al integrante le corresponde el 100% del servicio y los cargos del medio de pago se descuentan del cobro."
+                    >
+                        <div style={{ position: "relative", width: 152 }}>
+                        <input
+                            className="tm-input"
+                            aria-label="% por servicio"
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            placeholder="Sin definir"
+                            disabled={form.puede_recibir_pagos_personales}
+                            value={form.puede_recibir_pagos_personales ? "100" : form.comision_por_servicio}
+                            style={{ width: "100%", height: 42, padding: "0 34px 0 12px", borderRadius: 10, border: "1px solid var(--turnits-line, #e2e8f0)", background: "var(--turnits-surface, #fff)", color: "var(--turnits-ink, #172033)", fontVariantNumeric: "tabular-nums" }}
+                            onChange={event => {
+                                const value = event.target.value
+                                if (value === "" || (Number(value) >= 0 && Number(value) <= 100)) {
+                                    setForm(current => ({ ...current, comision_por_servicio: value }))
+                                }
+                            }}
+                        />
+                        <span aria-hidden="true" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", borderRadius: 6, background: "var(--turnits-soft, #edf4e9)", color: "var(--turnits-green, #196b1f)", padding: "3px 6px", fontSize: 12, fontWeight: 700, pointerEvents: "none" }}>%</span>
+                        </div>
+                    </TeamManager_Field>
                 </>
             )}
 
@@ -1853,6 +1805,7 @@ function TeamManager(props: any) {
                     nombre: form.nombre.trim(),
                     apellido: form.apellido.trim() || null,
                     login_email: form.login_email.trim() || null,
+                    sucursal_id: !branch ? new URLSearchParams(window.location.search).get("sucursal_nueva") : null,
                     color: form.color,
                     rol: form.rol,
                     foto_url: form.foto_url.trim() || null,
@@ -1860,11 +1813,10 @@ function TeamManager(props: any) {
                     puede_recibir_pagos_personales:
                         form.puede_recibir_pagos_personales,
                     puede_crear_servicios: form.puede_crear_servicios,
+                    ...(branch ? {} : { puede_registrar_turnos_manuales: !!form.puede_registrar_turnos_manuales, comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio) }),
                 }),
             })
             const data = await respuestaEquipo(res)
-            if (!res.ok || !data.success)
-                throw new Error(data.error || `Error ${res.status}`)
             setEquipo((p) => [...p, data.miembro])
             setAviso(
                 form.login_email.trim()
@@ -1906,17 +1858,17 @@ function TeamManager(props: any) {
                     ...(editando.es_dueño || branch
                         ? {}
                         : {
+                              puede_registrar_turnos_manuales: !!form.puede_registrar_turnos_manuales,
                               puede_configurar_horarios:
                                   form.puede_configurar_horarios,
                               puede_recibir_pagos_personales:
                                   form.puede_recibir_pagos_personales,
                               puede_crear_servicios: form.puede_crear_servicios,
+                              comision_por_servicio: form.comision_por_servicio === "" ? null : Number(form.comision_por_servicio),
                           }),
                 }),
             })
             const data = await respuestaEquipo(res)
-            if (!res.ok || !data.success)
-                throw new Error(data.error || `Error ${res.status}`)
             setEquipo((p) =>
                 p.map((m) => (m.id === editando.id ? data.miembro : m))
             )
@@ -2049,10 +2001,12 @@ function TeamManager(props: any) {
               rol: editando.rol,
               foto_url: editando.foto_url || "",
               login_email: editando.login_email || "",
+              puede_registrar_turnos_manuales: !!editando.puede_registrar_turnos_manuales,
               puede_configurar_horarios: !!editando.puede_configurar_horarios,
               puede_recibir_pagos_personales:
                   !!editando.puede_recibir_pagos_personales,
               puede_crear_servicios: !!editando.puede_crear_servicios,
+              comision_por_servicio: editando.comision_por_servicio == null ? "" : String(editando.comision_por_servicio),
           }
         : undefined
 

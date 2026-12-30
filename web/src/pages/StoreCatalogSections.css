@@ -1,0 +1,101 @@
+/* The two storefront designs intentionally have different card geometry.
+   Shared content is populated by the real catalog, never mock data. */
+.bl-page .sc-heading { text-align:center; margin:0 auto 26px; padding-inline:20px; }
+.bl-page .sc-heading h2 { font:600 clamp(24px,3.5cqi,40px)/1.13 var(--store-heading-font,Georgia,serif); color:var(--store-ink,#181818); letter-spacing:normal; margin:0; }
+.bl-page .sc-heading p { font:400 clamp(16px,1.7cqi,19px)/1.2 var(--store-body-font,Georgia,serif); color:var(--store-muted,#666); margin:0; }
+.bl-page .sc-memberships { width:min(100%,1160px); margin:clamp(40px,6cqi,72px) auto 0; }
+.bl-page .sc-memberships .sc-heading { margin-bottom:8px; }
+.sc-membership-rail { display:flex; align-items:stretch; justify-content:safe center; gap:16px; padding:0 20px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; }
+.sc-membership-rail::-webkit-scrollbar { display:none; }
+.sc-membership-card { position:relative; width:min(72cqi,460px); min-width:0; flex:0 0 min(72cqi,460px); scroll-snap-align:center; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--store-border,#aaa); border-radius:7px 7px 15px 15px; background:var(--store-bg,#fff); color:var(--store-ink,#181818); }
+.sc-membership-photo { position:relative; flex:none; aspect-ratio:288/244; background:var(--store-surface,#f0f0f0); }
+.sc-membership-photo img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
+.sc-membership-copy { padding:8px 13px 7px; display:flex; flex-direction:column; align-items:flex-start; }
+.bl-page .sc-membership-copy h3 { margin:0; font:600 clamp(18px,2cqi,23px)/1.1 var(--store-heading-font,Georgia,serif); color:inherit; letter-spacing:normal; }
+.bl-store-catalogo:not(.bl-store-minimals) .sc-membership-price { margin:5px 0 8px; color:inherit; font:400 15px/1.16 var(--store-body-font,Georgia,serif); }
+.bl-store-catalogo:not(.bl-store-minimals) .sc-membership-price strong { font-size:clamp(18px,2.2cqi,23px); font-weight:600; }
+.bl-store-catalogo:not(.bl-store-minimals) .sc-membership-price span { color:var(--store-muted,#666); }
+.sc-includes { margin:1px 0 5px; color:var(--store-muted,#666); font:400 16px/1.15 var(--store-body-font,Georgia,serif); }
+.sc-membership-copy ul { padding:0; margin:0 0 9px; list-style:none; display:flex; flex-direction:column; gap:5px; }
+.sc-membership-copy li { display:flex; align-items:flex-start; gap:4px; font:600 16px/1.15 var(--store-body-font,Georgia,serif); overflow-wrap:anywhere; }
+.sc-membership-copy li svg { flex:0 0 18px; width:18px; height:18px; color:var(--store-muted,#aaa); }
+.bl-page .sc-subscribe { display:flex; align-items:center; justify-content:center; align-self:center; min-height:36px; min-width:min(156px,100%); padding:7px 15px; margin-top:auto; border-radius:10px; font:600 17px/1.15 var(--store-body-font,Georgia,serif); background:linear-gradient(110deg,var(--store-button,#000),color-mix(in srgb,var(--store-button,#000) 64%,var(--store-bg,#fff))); color:var(--store-on-button,#fff); }
+.bl-page .sc-catalog, .bl-page.bl-store .sc-catalog { width:min(calc(100% - 40px),1160px); margin:clamp(40px,6cqi,76px) auto 0; }
+.sc-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); column-gap:20px; row-gap:22px; }
+.sc-card { min-width:0; }
+.sc-item-link { display:block; position:relative; color:var(--store-ink,#181818); }
+.sc-card-photo { aspect-ratio:169/228; background:var(--store-surface,#f0f0f0); overflow:hidden; border-radius:10px 10px 0 0; }
+.sc-card-photo img { display:block; width:100%; height:100%; object-fit:cover; }
+.sc-card-copy { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 6px; border-bottom:1px solid var(--store-border,#aaa); padding:7px 0 5px; font:400 16px/1.05 var(--store-body-font,Georgia,serif); }
+.sc-card-name { grid-column:1; overflow-wrap:anywhere; }
+.sc-card-price { grid-column:1; font-weight:700; }
+.sc-card-arrow { grid-column:2; grid-row:1/3; align-self:center; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; background:var(--store-button,#000); color:var(--store-on-button,#fff); }
+.sc-card-arrow svg { width:24px; height:24px; }
+.sc-card-unavailable { font:600 12px/1.2 var(--store-body-font,sans-serif); grid-column:1/-1; color:var(--store-muted,#666); }
+.sc-card-detail { margin:6px 0 0; color:var(--store-muted,#666); font-size:13px; line-height:1.35; overflow-wrap:anywhere; }
+.bl-page .sc-more { display:table; margin:15px auto 0; padding:8px 10px; font:600 16px/1.3 var(--store-body-font,Georgia,serif); color:var(--store-ink,#181818); }
+.bl-page :is(.sc-more,.sc-item-link,.sc-subscribe):focus-visible { outline:2px solid var(--store-link,#000); outline-offset:4px; }
+.bl-page.bl-store-minimals .sc-memberships { width:100%; }
+.bl-store-minimals .sc-memberships .sc-heading { margin-bottom:32px; }
+.bl-store-minimals .sc-membership-rail { padding:0; gap:0; justify-content:flex-start; overscroll-behavior-inline:contain; }
+.bl-store-minimals .sc-membership-card { color:#fff; background:#222; border:0; border-radius:0; width:100%; flex-basis:100%; justify-content:center; min-height:244px; scroll-snap-align:start; }
+.bl-store-minimals .sc-membership-photo { position:absolute; inset:0; aspect-ratio:auto; background:#282828; }
+.bl-store-minimals .sc-membership-photo::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgba(0,0,0,.74),rgba(0,0,0,.16)); }
+.bl-store-minimals .sc-membership-copy { position:relative; z-index:1; padding:30px 20px 28px; align-items:flex-start; max-width:min(100%,430px); }
+@container storefront (min-width:761px) {
+  .bl-store-minimals .sc-membership-card { min-height:clamp(244px,28cqi,380px); }
+  .bl-store-minimals .sc-membership-copy { margin-inline-start:max(0px,calc((100cqi - 1160px)/2)); }
+}
+.bl-store-minimals .sc-membership-price { margin:5px 0 9px; color:inherit; font:400 16px/1.16 var(--store-body-font,Georgia,serif); }
+.bl-store-minimals .sc-membership-price strong { font-size:clamp(19px,2.5cqi,26px); font-weight:600; }
+.bl-store-minimals .sc-membership-price span { opacity:.85; }
+.bl-store-minimals .sc-membership-controls { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:2px; padding:8px 20px 0; }
+.bl-store-minimals .sc-membership-controls button { display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; background:transparent; color:var(--store-ink,#181818); cursor:pointer; }
+.bl-store-minimals .sc-membership-controls button span { width:7px; height:7px; border-radius:50%; background:currentColor; opacity:.3; transition:width .2s,opacity .2s; }
+.bl-store-minimals .sc-membership-controls button[aria-current="true"] span { width:18px; border-radius:8px; opacity:1; }
+.bl-store-minimals .sc-membership-play svg { width:16px; height:16px; }
+@media (prefers-reduced-motion:reduce) { .bl-store-minimals .sc-membership-controls button span { transition:none; } }
+.bl-store-minimals .sc-includes { color:#fff9; }
+.bl-store-minimals .sc-membership-copy li svg { color:#eee; fill:#fff3; }
+.bl-store-minimals .sc-subscribe { align-self:flex-start; margin-left:5px; margin-top:7px; background:linear-gradient(100deg,#fff,#b8b8b8); color:#181818; }
+.bl-page.bl-store-minimals .sc-catalog { margin-top:clamp(70px,10cqi,84px); }
+.bl-store-minimals .sc-grid { row-gap:12px; }
+.bl-store-minimals .sc-card-photo { aspect-ratio:169/315; border-radius:10px; }
+/* The name spans both columns. The price absorbs any extra width, or
+   the name expands when the total price + fixed arrow is wider. */
+.bl-store-minimals .sc-card-copy {
+  position:absolute; left:4px; bottom:4px; width:max-content; max-width:calc(100% - 8px);
+  border:0; padding:0; display:grid; grid-template-columns:minmax(0,1fr) 32px;
+  gap:4px 6px; align-items:stretch; justify-items:stretch;
+  font-weight:400; color:var(--store-ink,#181818);
+}
+.bl-store-minimals .sc-card-name,
+.bl-store-minimals .sc-card-price {
+  min-width:0; background:var(--store-bg,#fff); padding:3px 4px;
+  display:grid; place-items:center; text-align:center; overflow-wrap:anywhere; font-weight:400;
+}
+.bl-store-minimals .sc-card-name { grid-column:1/-1; }
+.bl-store-minimals .sc-card-price { grid-column:1; grid-row:2; min-height:25px; }
+.bl-store-minimals .sc-card-arrow { grid-column:2; grid-row:2; width:32px; height:25px; align-self:start; border-radius:0; background:var(--store-bg,#fff); color:var(--store-ink,#181818); }
+.bl-store-minimals .sc-card-arrow svg { width:24px; height:24px; }
+.bl-store-minimals .sc-card-unavailable { grid-row:3; background:var(--store-bg,#fff); padding:3px 4px; overflow-wrap:anywhere; }
+.bl-store-minimals .sc-card-copy:has(.sc-card-unavailable) .sc-card-price { grid-column:1/-1; }
+.bl-page.bl-store-minimals .sc-more { margin-left:0; background:var(--store-button,#000); color:var(--store-on-button,#fff); font-weight:400; padding:9px 10px; }
+.sc-catalog-page { background:var(--store-bg,#fff); min-height:100dvh; color:var(--store-ink,#181818); }
+.sc-catalog-page .sc-catalog { margin-top:24px; padding-bottom:50px; }
+.sc-catalog-page-head { display:flex; align-items:center; justify-content:space-between; gap:15px; padding:16px 20px; border-bottom:1px solid var(--store-border,#ddd); }
+.sc-catalog-page-head a { display:inline-flex; gap:7px; align-items:center; font-weight:600; }
+.sc-catalog-page-head strong { text-align:right; overflow-wrap:anywhere; }
+.sc-catalog-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; margin-bottom:24px; }
+.sc-catalog-filters input { width:min(100%,330px); padding:10px 12px; background:var(--store-bg,#fff); color:inherit; border:1px solid var(--store-border,#ddd); border-radius:10px; font:inherit; }
+.sc-category { border:1px solid var(--store-border,#ddd); background:var(--store-bg,#fff); color:inherit; padding:9px 12px; border-radius:999px; cursor:pointer; }
+.sc-category[aria-pressed=true] { background:var(--store-button,#292929); color:var(--store-on-button,#fff); }
+@container storefront (max-width:760px) {
+  .sc-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .bl-page .sc-catalog, .bl-page.bl-store .sc-catalog { width:calc(100% - 40px); }
+  .bl-store-minimals .sc-membership-card { min-height:244px; }
+  .bl-store-minimals .sc-membership-copy { max-width:min(220px,100%); }
+}
+@media (max-width:760px) {
+  .sc-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

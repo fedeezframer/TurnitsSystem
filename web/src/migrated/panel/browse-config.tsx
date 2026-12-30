@@ -96,16 +96,24 @@ export default function BrowseBusiness({
   api,
   view,
   editIcon,
+  ofertaInicialId,
 }: {
   api: string;
   view: "offers" | "coins";
   editIcon?: string;
+  ofertaInicialId?: string | null;
 }) {
   const { data, draft, error, busy, update, patch, retry } =
     useBrowseBusiness(api);
   const [editingOfferId, setEditingOfferId] = React.useState<string | null>(null);
   const [offerFilter, setOfferFilter] = React.useState<"all" | "active" | "paused">("all");
   const [offerSearch, setOfferSearch] = React.useState("");
+  const abiertaDesdeInicio = React.useRef<string>();
+  React.useEffect(() => {
+    if (!ofertaInicialId || view !== "offers" || !data?.offersAllowed || abiertaDesdeInicio.current === ofertaInicialId) return;
+    abiertaDesdeInicio.current = ofertaInicialId;
+    if (draft.offers.some((oferta: { id: string }) => oferta.id === ofertaInicialId)) setEditingOfferId(ofertaInicialId);
+  }, [data, ofertaInicialId, view, draft.offers]);
   React.useEffect(() => {
     if (!editingOfferId) return;
     const previous = document.body.style.overflow;
@@ -192,6 +200,10 @@ export default function BrowseBusiness({
                   />
                 </label>
               </div>
+              {o.franjas?.some((franja: { fecha?: string }) => franja.fecha) && <label>
+                <input type="checkbox" checked={o.activo === true} onChange={event => patch("offers", i, { activo: event.target.checked })} />
+                Activar descuento
+              </label>}
               <OfferSchedule windows={o.franjas} onChange={franjas => patch("offers", i, { franjas })} />
             </fieldset>
           ))}

@@ -1,30 +1,34 @@
 import React, { lazy, Suspense } from "react"
-import { Browser } from "@capacitor/browser"
 import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-router"
 import { appConfig } from "./config"
-import Receipt from "./pages/Receipt"
-import ResetPassword from "./pages/ResetPassword"
 import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
+import AgendaClosed, { MissingPage } from "./pages/AgendaClosed"
 import { loadBrowse, loadPanel } from "./shared/session-routes"
 import { isBusinessSession, storedSessionToken } from "./shared/consultation-session.js"
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
 import { selectStoredSession } from "./shared/session-startup"
 
+const ResetPassword = lazy(() => import("./pages/ResetPassword"))
 const Login = lazy(() => import("./migrated/Login"))
+const Receipt = lazy(() => import("./pages/Receipt"))
 const Register = lazy(() => import("./migrated/Register"))
 const Browse = lazy(loadBrowse)
 const Booking = lazy(() => import("./migrated/Booking"))
 const Panel = lazy(loadPanel)
-const Home = lazy(() => import("./pages/Home"))
+const Home = lazy(() => import("./pages/MarketingLab"))
 const Legal = lazy(() => import("./pages/Legal"))
+const AccountDeletion = lazy(() => import("./pages/AccountDeletion"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
 const Store = lazy(() => import("./pages/Store"))
+const ExpiredPlan = lazy(() => import("./pages/ExpiredPlan"))
+const NativeExpiredPlan = lazy(() => import("./pages/NativeExpiredPlan"))
 const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
 const AnimationTest = lazy(() => import("./pages/AnimationTest"))
 const BusinessLanding = lazy(() => import("./pages/BusinessLanding"))
+const StoreCommerceRoute = lazy(() => import("./pages/StoreCommerceRoute"))
 const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
@@ -35,6 +39,7 @@ function LegacyRenewalRedirect() {
   const status = new URLSearchParams(search).get("status")
   const query = new URLSearchParams({ seccion: "plan" })
   if (status?.startsWith("renovacion_")) query.set("status", status)
+  else return <Navigate to="/planes" replace />
   return <Navigate to={`/app/cuenta?${query}`} replace />
 }
 
@@ -49,6 +54,7 @@ function PanelRoute() {
 }
 function LegacyConsultationsRoute() {
   const location = useLocation()
+  if (appConfig.nativeBusinessApp) return <Navigate to="/app" replace />
   if (!appConfig.consumerAccountsEnabled && !isBusinessSession()) return <Navigate to="/" replace />
   if (!appConfig.quoteBookingEnabled) return <Navigate to="/browse" replace />
   const business = isBusinessSession()
@@ -83,11 +89,16 @@ function BookingRoute() {
   const [loadedBusiness, setLoadedBusiness] = React.useState<{ slug: string; data: any } | null>(null)
   const business = loadedBusiness?.slug === slug ? loadedBusiness.data : null
   const [error, setError] = React.useState(false)
+  const [missingSlug, setMissingSlug] = React.useState("")
   const [retry, setRetry] = React.useState(0)
   React.useEffect(() => {
     if (!slug) return
-    const controller = new AbortController(); setLoadedBusiness(null); setError(false)
+    const controller = new AbortController(); setLoadedBusiness(null); setError(false); setMissingSlug("")
     fetch(`${appConfig.apiUrl}/negocio/${encodeURIComponent(slug)}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+      if (response.status === 404) {
+        if (!controller.signal.aborted) setMissingSlug(slug)
+        return
+      }
       if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error("Negocio no disponible")
       const data = await response.json()
       if (!response.ok || !data.success || !data.negocio) throw Error("Negocio no disponible")
@@ -96,9 +107,10 @@ function BookingRoute() {
     return () => controller.abort()
   }, [slug, retry])
   if (slug) {
+    if (missingSlug === slug) return <MissingPage />
     if (error) return <main className="app-page"><section className="app-card"><h1>No pudimos abrir la agenda</h1><button onClick={() => setRetry(value => value + 1)}>Reintentar</button></section></main>
     if (!business) return <BrandPreloader />
-    if (business.suspendido) return <main className="app-page"><section className="app-card"><h1>Esta agenda no se encuentra disponible por ahora</h1><p>Volvé a intentarlo más tarde.</p></section></main>
+    if (business.suspendido) return <AgendaClosed />
     if (new URLSearchParams(location.search).has("suscripcion")) return <MembershipCheckout key={slug} slug={slug} business={business} />
     if (business.modo_agenda === "presupuesto") {
       if (appConfig.quoteBookingEnabled) return <QuoteAvailability slug={slug} business={business} />
@@ -106,9 +118,6 @@ function BookingRoute() {
     }
   }
   return <Booking {...appConfig.booking} baseUrl={appConfig.apiUrl} manualSlug={slug || ""} initialBusiness={business} useNegocioTheme={true} />
-}
-function MissingPage() {
-  return <div className="app-page"><section className="app-card"><img className="app-brand" src={appConfig.logoUrl} alt="Turnits" /><h1>Página no encontrada</h1><p>Revisá el enlace o volvé a iniciar sesión.</p><Link className="app-button" to="/login">Ir al login</Link></section></div>
 }
 function CustomerExperiencePaused() {
   return <main className="app-page"><section className="app-card" aria-labelledby="customer-experience-title"><img className="app-brand" src={appConfig.logoUrl} alt="Turnits" /><p style={{ margin: "0 0 8px", color: "#1b6b1a", fontSize: 12, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase" }}>Turnits para clientes</p><h1 id="customer-experience-title">Estamos sumando negocios</h1><p>Primero estamos armando una buena oferta de agendas. Muy pronto vas a poder descubrir negocios y gestionar tus turnos desde acá.</p><Link className="app-button" to="/registro/negocio">Sumá tu negocio a Turnits</Link><p style={{ marginTop: 16 }}><Link to="/">Volver al inicio</Link></p></section></main>
@@ -125,37 +134,23 @@ function BusinessRegisterRedirect() {
   query.delete("tipo")
   return <Navigate to={`/registro/negocio${query.size ? `?${query}` : ""}`} replace />
 }
-function NativeBusinessRoutes() {
+export default function App() {
+  const location = useLocation()
+  const loginType = new URLSearchParams(location.search).get("tipo")
   React.useEffect(() => {
+    if (!appConfig.nativeBusinessApp) return
     const openExternal = (event: MouseEvent) => {
-      const target = event.target
-      const link = target instanceof Element ? target.closest("a[href]") : null
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null
       if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return
       const url = new URL(link.href, window.location.href)
-      if (!["http:", "https:"].includes(url.protocol) || url.origin === window.location.origin) return
+      if (!["https:", "http:"].includes(url.protocol) || url.origin === window.location.origin) return
       event.preventDefault()
-      void Browser.open({ url: url.href }).catch(() => window.open(url.href, "_blank", "noopener,noreferrer"))
+      void import("@capacitor/browser").then(({ Browser }) => Browser.open({ url: url.href }))
+        .catch(() => window.open(url.href, "_blank", "noopener,noreferrer"))
     }
     document.addEventListener("click", openExternal, true)
     return () => document.removeEventListener("click", openExternal, true)
   }, [])
-  return <Routes>
-    <Route path="/" element={<Navigate to="/app" replace />} />
-    <Route path="/app" element={<AppGateway />} />
-    <Route path="/login" element={<Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/login" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
-    <Route path="/panel" element={<PanelRoute />} />
-    <Route path="/panel/:slug" element={<PanelRoute />} />
-    <Route path="/app/cuenta" element={<BusinessAccount />} />
-    <Route path="/cambiar-contraseña" element={<ResetPassword />} />
-    <Route path="/cambiar-contrasena" element={<ResetPassword />} />
-    <Route path="/terminos" element={<Legal document="terms" />} />
-    <Route path="/privacidad" element={<Legal document="privacy" />} />
-    <Route path="*" element={<Navigate to="/app" replace />} />
-  </Routes>
-}
-export default function App() {
-  const location = useLocation()
-  const loginType = new URLSearchParams(location.search).get("tipo")
   React.useLayoutEffect(() => {
     const view = location.pathname.startsWith("/panel") ? "panel" : location.pathname === "/app/cuenta" ? "account" : ""
     applyAccountAppearance(storedAccountAppearance(), view)
@@ -168,24 +163,25 @@ export default function App() {
       .catch(() => { if (!controller.signal.aborted) applyAccountAppearance(storedAccountAppearance(), view) })
     return () => controller.abort()
   }, [location.pathname])
-  if (appConfig.nativeBusinessApp) return <Suspense fallback={<BrandPreloader />}><NativeBusinessRoutes /><StartupRouteReady /></Suspense>
   return <Suspense fallback={<BrandPreloader />}>{appConfig.staging && location.pathname !== "/consultas" && <div role="status" style={{position:"relative",zIndex:10000,padding:"8px 16px",textAlign:"center",background:"#fff0b3",color:"#604700",font:"600 13px Arial,sans-serif"}}>TURNITS TEST · Datos de prueba · Sin cobros reales · Funciones en desarrollo</div>}<Routes>
-    <Route path="/" element={<Home />} />
+    <Route path="/" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Home />} />
     <Route path="/login" element={!appConfig.consumerAccountsEnabled && loginType === "usuario" ? <Navigate to="/" replace /> : <Login {...appConfig.login} apiUrl={appConfig.apiUrl} registerUrl="/registro" logoUrl={appConfig.loginLogoUrl} accentColor={appConfig.accentColor} />} />
     <Route path="/registro" element={<BusinessRegisterRedirect />} />
     <Route path="/registro/negocio" element={<RegisterPage accountType="negocio" />} />
     <Route path="/registro/negocios" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
     <Route path="/register" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
-    <Route path="/browse" element={appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
-    <Route path="/consultas" element={<LegacyConsultationsRoute />} />
+    <Route path="/browse" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
+    <Route path="/consultas" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
-    <Route path="/app/cuenta" element={<Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
+    <Route path="/app/cuenta" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
+    <Route path="/plan-vencido" element={appConfig.nativeBusinessApp ? <NativeExpiredPlan /> : <ExpiredPlan />} />
     <Route path="/renovar" element={<LegacyRenewalRedirect />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
+    <Route path="/catalogo/:slug/:kind?/:productId?" element={<StoreCommerceRoute />} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />
-    <Route path="/planes" element={<PublicPlans />} />
+    <Route path="/planes" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <PublicPlans />} />
     <Route path="/perfil/:slug" element={<LegacyProfileRedirect />} />
     <Route path="/perfil/:slug/publicaciones" element={<LegacyProfileRedirect publications />} />
     <Route path="/store-login" element={<Store />} />
@@ -206,6 +202,7 @@ export default function App() {
     <Route path="/terminos-y-condiciones" element={<Legal document="terms" />} />
     <Route path="/privacidad" element={<Legal document="privacy" />} />
     <Route path="/politica-de-privacidad" element={<Legal document="privacy" />} />
+    <Route path="/eliminar-cuenta" element={<AccountDeletion />} />
     <Route path="/cambiar-contraseña" element={<ResetPassword />} />
     <Route path="/cambiar-contrasena" element={<ResetPassword />} />
     {/* turnits.com/{slug}: las rutas fijas de arriba tienen prioridad sobre este comodín. */}

@@ -1,9 +1,11 @@
+import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { validNewPassword, PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
 import { validInternationalPhone } from "../web/src/shared/phone-policy.js";
 import crypto from "node:crypto";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const quoteBookingEnabled = process.env.QUOTE_BOOKING_ENABLED === "true" && process.env.QUOTE_BOOKING_ROLLOUT_ENABLED === "true";
 const active = (v) => v === true || v === "true";
+export const offersAllowed = (plan) => plan === "basico" || plan === "premium";
 const result = (r) => {
   if (r.error) throw r.error;
   return r.data;
@@ -257,7 +259,7 @@ export function createBrowse({
         .limit(1000),
       supabase
         .from("equipo")
-        .select("id,slug,nombre,apellido,activo,sucursal_id")
+        .select("id,slug,nombre,apellido,activo,sucursal_id,sucursales_ids")
         .in("slug", slugs)
         .eq("activo", true),
       supabase
@@ -287,14 +289,9 @@ export function createBrowse({
     );
     const branches = result(br) || [],
       members = (result(er) || []).filter(
-        (m) =>
-          !m.sucursal_id ||
-          branches.some(
-            (b) =>
-              b.id === m.sucursal_id &&
-              (b.es_principal ||
-                users.find((n) => n.slug === m.slug)?.plan === "premium"),
-          ),
+        (m) => sedesDelProfesional(m).some(id => id === "principal" || branches.some(
+          b => b.id === id && users.find(n => n.slug === m.slug)?.plan === "premium",
+        )),
       ),
       variants = result(vr) || [],
       services = result(sr) || [],
@@ -315,7 +312,7 @@ export function createBrowse({
           longitud: b?.longitud ?? null,
           sucursales: [
             ...branches.filter((branch) => branch.slug === p.slug && (branch.es_principal || n.plan === "premium")).map(branch=>({...branch,id:branch.es_principal?"principal":branch.id})),
-            ...(!branches.some(branch=>branch.slug===p.slug && branch.es_principal) && members.some(member=>member.slug===p.slug && !member.sucursal_id) ? [{id:"principal",nombre:"Sede principal",latitud:null,longitud:null}] : []),
+            ...(!branches.some(branch=>branch.slug===p.slug && branch.es_principal) && members.some(member=>member.slug===p.slug && sedesDelProfesional(member).includes("principal")) ? [{id:"principal",nombre:"Sede principal",latitud:null,longitud:null}] : []),
           ],
         };
       });
@@ -386,13 +383,35 @@ export function createBrowse({
   app.get("/perfil/:slug/resenas", limiterRead, route(async (req, res) => {
     const slug = req.params.slug;
     if (!/^[a-z0-9_-]{1,100}$/.test(slug || "")) fail("Negocio inválido.");
+    const serviceId = req.query.servicio_id;
+    if (serviceId !== undefined && (typeof serviceId !== "string" || !UUID.test(serviceId)))
+      fail("Servicio inválido.");
     await visibleBusiness(slug);
-    const rows = result(await supabase.from("resenas").select("id,consumidor_id,puntuacion,comentario,created_at,updated_at").eq("slug", slug).order("created_at", { ascending: false }).limit(200)) || [];
-    const ids = [...new Set(rows.map(row => row.consumidor_id))];
+    let reviews = supabase.from("resenas").select("id,consumidor_id,puntuacion,comentario,created_at,updated_at").eq("slug", slug);
+    if (serviceId) reviews = reviews.eq("servicio_resena_id", serviceId);
+    const rows = result(await reviews.order("created_at", { ascending: false }).limit(200)) || [];
+    const ids = [...new Set(rows.map(row => row.consumidor_id).filter(Boolean))];
     const people = ids.length ? result(await supabase.from("consumidores").select("id,nombre_persona,apellido").in("id", ids)) || [] : [];
     const names = new Map(people.map(person => [person.id, `${person.nombre_persona || "Usuario"}${person.apellido ? ` ${person.apellido.trim().slice(0, 1)}.` : ""}`]));
     const ratings = rows.map(row => Number(row.puntuacion));
-    res.json({ success: true, cantidad: rows.length, promedio: ratings.length ? Math.round(ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length * 10) / 10 : 0, resenas: rows.map(({ consumidor_id, ...row }) => ({ ...row, nombre: names.get(consumidor_id) || "Usuario" })) });
+    res.json({ success: true, cantidad: rows.length, promedio: ratings.length ? Math.round(ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length * 10) / 10 : 0, resenas: rows.map(({ consumidor_id, ...row }) => ({ ...row, nombre: consumidor_id ? names.get(consumidor_id) || "Usuario" : "Cliente verificado" })) });
+  }));
+  app.post("/perfil/:slug/publicaciones/reportes", limiterBooking, route(async (req, res) => {
+    const { slug } = req.params;
+    const { foto, motivo } = req.body || {};
+    if (!/^[a-z0-9_-]{1,100}$/.test(slug || "") ||
+        typeof foto !== "string" || foto.length === 0 || foto.length > 2048 ||
+        !["inapropiado", "privacidad", "enganoso", "otro"].includes(motivo))
+      fail("Revisá los datos del reporte.");
+    await visibleBusiness(slug);
+    const profile = result(await supabase.from("negocio_perfiles")
+      .select("fotos").eq("slug", slug).eq("publicado", true).maybeSingle());
+    if (!Array.isArray(profile?.fotos) || !profile.fotos.includes(foto))
+      fail("La publicación no está disponible.", 404);
+    result(await supabase.from("publication_reports").insert({
+      business_slug: slug, photo_url: foto, reason: motivo,
+    }));
+    res.status(201).json({ success: true });
   }));
   app.get("/browse/perfil/:slug/resena", auth, limiterRead, route(async (req, res) => {
     const slug = req.params.slug;
@@ -531,6 +550,18 @@ export function createBrowse({
     auth,
     route(async (req, res) => {
       const { nombre_persona, apellido, telefono } = req.body || {};
+      if (req.body?.completar_telefono === true) {
+        if (typeof telefono !== "string" || !validInternationalPhone(telefono))
+          fail("Revisá el número de teléfono e incluí el código de país.");
+        result(
+          await supabase
+            .from("consumidores")
+            .update({ telefono: telefono.replace("+", "") })
+            .eq("id", req.consumer.id)
+            .is("telefono", null),
+        );
+        return res.json({ success: true });
+      }
       if (
         [nombre_persona, apellido].some(
           (v) =>
@@ -748,7 +779,7 @@ export function createBrowse({
         try {
           const ctx = await context(o.slug, o.servicio_id, o.equipo_id, read);
           if (
-            ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token ||
+            !offersAllowed(ctx.user.plan) || ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token ||
             (await read(["commissions", o.slug, ctx.user.plan], () => checkCommissions(o.slug, ctx.user.plan)))
           )
             return offers;
@@ -801,7 +832,7 @@ export function createBrowse({
                   slug: o.slug,
                   servicio_id: o.servicio_id,
                   equipo_id: o.equipo_id,
-                  sucursal_id: ctx.member.sucursal_id || "principal",
+                  sucursal_id: sedeDelDia(ctx.member, today),
                   nombre: ctx.service.nombre,
                   precio: price,
                   precio_original: ctx.service.precio,
@@ -834,7 +865,7 @@ export function createBrowse({
     if (!offer || offer.slug !== input.slug || offer.servicio_id !== input.servicio_id || offer.equipo_id !== input.equipo_id)
       fail("Esta oferta ya no está disponible.", 409);
     const ctx = await context(offer.slug, offer.servicio_id, offer.equipo_id);
-    if (ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token || await checkCommissions(offer.slug, ctx.user.plan)) fail("El negocio desactivó los cobros o la oferta no admite pagos en este momento.", 409);
+    if (!offersAllowed(ctx.user.plan) || ctx.config.agenda_sin_pagos || !ctx.config.mp_access_token || await checkCommissions(offer.slug, ctx.user.plan)) fail("La oferta no está disponible en este momento.", 409);
     const lead = Number.isInteger(Number(ctx.config.anticipacion_minutos)) && Number(ctx.config.anticipacion_minutos) >= 1 ? Math.min(43200, Number(ctx.config.anticipacion_minutos)) : 30;
     const start = new Date(`${input.fecha}T${input.hora}:00-03:00`);
     const close = new Date(start.getTime() - lead * 60000);
@@ -844,7 +875,8 @@ export function createBrowse({
     const duration = Number(ctx.service.duracion || 30);
     if (!offerWindowAllowed(offer.franjas, input.fecha, input.hora, duration)) fail("La oferta no está disponible en este día y horario.", 409);
     if (!(intervals(ctx.config.horarios, ctx.config.excepciones, input.fecha) || []).some(([start, end]) => minute >= start && minute + duration <= end && (minute - start) % duration === 0)) fail("Este horario ya no está disponible.", 409);
-    return { ctx, quote: { id: offer.id, slug: offer.slug, servicio_id: offer.servicio_id, equipo_id: offer.equipo_id, sucursal_id: ctx.member.sucursal_id || "principal", fecha: input.fecha, hora: input.hora, precio: price, precio_original: ctx.service.precio, cierre: close.toISOString() } };
+    await validateMember(offer.slug, offer.equipo_id, input.fecha, input.sucursal_id);
+    return { ctx, quote: { id: offer.id, slug: offer.slug, servicio_id: offer.servicio_id, equipo_id: offer.equipo_id, sucursal_id: sedeDelDia(ctx.member, input.fecha), fecha: input.fecha, hora: input.hora, precio: price, precio_original: ctx.service.precio, cierre: close.toISOString() } };
   }
   app.get("/browse/ofertas/:id/cotizacion", limiterRead, (req,res,next)=>req.headers.authorization?auth(req,res,next):next(), route(async (req, res) => {
     const { quote } = await quoteOffer(req.params.id, req.query);
@@ -992,6 +1024,7 @@ export function createBrowse({
       if (!t.browse_cierre || Date.parse(t.browse_cierre) <= Date.now())
         fail("Finalizó el plazo para pagar esta oferta.");
       const ctx = await context(t.slug, t.servicio_id, t.equipo_id);
+      if (!offersAllowed(ctx.user.plan)) fail("La oferta ya no está disponible.", 409);
       if (await checkCommissions(t.slug, ctx.user.plan))
         fail("La agenda está pausada. Contactá al negocio.", 403);
       res.json(await createCheckout(t, ctx, req.body?.card_checkout === true));
@@ -1002,18 +1035,20 @@ export function createBrowse({
     auth,
     route(async (req, res) => {
       if (!UUID.test(req.params.id)) fail("Turno inválido.");
+      const receiptFields = "id,slug,nombre,apellido,fecha,hora,servicio_nombre,equipo_nombre,estado,pago_estado,precio_cobrado,monto_pagado,metodo_pago,tipo_cobro,extras,monto_extras,grupo_reserva_id,grupo_reserva_orden" + (quoteBookingEnabled ? ",presupuesto_detalle" : "");
       const t = result(
         await supabase
           .from("turnos")
-          .select(
-            "id,slug,nombre,apellido,email,telefono,fecha,hora,servicio_nombre,equipo_nombre,estado,pago_estado,precio_cobrado,monto_pagado,metodo_pago,tipo_cobro,extras,monto_extras,gestion_token,browse_tipo,browse_cierre,tc_gastados" + (quoteBookingEnabled ? ",presupuesto_detalle" : ""),
-          )
+          .select(receiptFields + ",email,telefono,gestion_token,browse_tipo,browse_cierre,tc_gastados")
           .eq("id", req.params.id)
           .eq("consumidor_id", req.consumer.id)
           .maybeSingle(),
       );
       if (!t || (t.browse_tipo === "offer" && !["aprobado", "reembolsado"].includes(t.pago_estado))) fail("Turno no encontrado.", 404);
-      res.json({ success: true, turno: t });
+      const turnos = t.grupo_reserva_id ? result(await supabase.from("turnos")
+        .select(receiptFields).eq("slug", t.slug).eq("grupo_reserva_id", t.grupo_reserva_id)
+        .eq("consumidor_id", req.consumer.id).order("grupo_reserva_orden")) : undefined;
+      res.json({ success: true, turno: t, ...(turnos ? { turnos } : {}) });
     }),
   );
   app.get(
@@ -1039,13 +1074,14 @@ export function createBrowse({
           .eq("slug", slug),
         supabase
           .from("usuarios")
-          .select("agenda_sin_pagos,mp_access_token")
+          .select("plan,agenda_sin_pagos,mp_access_token")
           .eq("slug", slug)
           .maybeSingle(),
       ]);
       const paymentSettings = result(paymentConfig);
       res.json({
         success: true,
+        offersAllowed: offersAllowed(paymentSettings?.plan),
         offers: result(o) || [],
         recompensas: result(r) || [],
         servicios: result(s) || [],
@@ -1070,6 +1106,7 @@ export function createBrowse({
         recompensas.length > 100
       )
         fail("Revisá la configuración.");
+      const plan = result(await supabase.from("usuarios").select("plan").eq("slug", slug).maybeSingle())?.plan;
       const cleanOffers = [],
         cleanRewards = [];
       for (const o of offers) {

@@ -78,7 +78,7 @@ export function validateReferenceText(value) {
 export function createQuoteBooking({ app, supabase, consumerAuth, requireAuth, limiter, guestLimiter = limiter, context, available, multer, payments, webhookSecret = process.env.MP_WEBHOOK_SECRET, enabled = process.env.QUOTE_BOOKING_ENABLED === "true" && process.env.QUOTE_BOOKING_ROLLOUT_ENABLED === "true" }) {
   const route = handler => async (req, res) => {
     try { await handler(req, res); }
-    catch (error) { res.status(error.status || (error.promoValidacion || error.code === "P0001" || error.code === "23505" ? 409 : 503)).json({ success: false, error: error.publicMessage || (error.promoValidacion || error.code === "P0001" ? error.message : "No pudimos completar la consulta. Volvé a intentar.") }); }
+    catch (error) { res.status(error.status || (error.promoValidacion || error.code === "P0001" || error.code === "23505" || error.code === "PST01" ? 409 : 503)).json({ success: false, error: error.publicMessage || (error.promoValidacion || error.code === "P0001" || error.code === "PST01" ? error.message : "No pudimos completar la consulta. Volvé a intentar.") }); }
   };
   const feature = (_req, res, next) => enabled ? next() : res.status(404).json({ success: false, error: "Esta modalidad todavía no está habilitada." });
   app.post(["/turnos/reservar", "/turnos/reservar-manual", "/api/create-preference"], (req,res,next) => route(async () => {

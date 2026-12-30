@@ -1,3 +1,4 @@
+import { appConfig } from "../../config";
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { AnimatePresence } from "framer-motion";
 import { OverlayFade } from "../../components/OverlayFade";
@@ -21,7 +22,7 @@ import "./perfil-publico.css";
 import { SOCIAL_LINKS } from "../../shared/socials.js";
 import { perfilVacio, perfilDraft } from "../../shared/profile-draft";
 import { SocialProfileField } from "../../components/SocialProfileField";
-import { BusinessAvatar } from "../../components/BusinessAvatar";
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone";
 
 export function NegocioIcon({
   kind = "sucursal",
@@ -111,7 +112,7 @@ function PublicationEditor({ url, post, services, onApply, onClose }: {
           </div>
           <div className="publicacion-dialog-fields">
             <label>Servicio<select value={draft.servicio_id} onChange={(event) => { const selected = services.find((service) => service.id === event.target.value); setDraft((current) => ({ ...current, servicio_id: selected?.id || "", servicio_nombre: selected?.nombre || "" })); }}><option value="">Elegí un servicio</option>{services.map((service) => <option key={service.id} value={service.id}>{service.nombre}</option>)}</select></label>
-            <label>Descripción<textarea maxLength={1500} rows={6} placeholder="Contá qué se ve en esta foto…" value={draft.descripcion} onChange={(event) => setDraft((current) => ({ ...current, descripcion: event.target.value }))} /></label>
+            <label>Descripción<textarea maxLength={1500} rows={3} placeholder="Contá qué se ve en esta foto…" value={draft.descripcion} onChange={(event) => setDraft((current) => ({ ...current, descripcion: event.target.value }))} /></label>
             <small>{draft.descripcion.length}/1500</small>
           </div>
         </div>
@@ -267,13 +268,11 @@ export function PerfilNegocio({
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = previous; };
   }, [editingUrl]);
   const subir = async (
-    e: React.ChangeEvent<HTMLInputElement>,
+    file: File,
     destino: "fotos" | "foto_perfil_url" | "banner_url" = "fotos",
   ) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = "";
+    const files = [file];
     if (
-      !files.length ||
       uploading ||
       TurnitsGlobalSaveManager_get()?.getBlocker()
     )
@@ -378,26 +377,11 @@ export function PerfilNegocio({
                 ).map(([key, label]) => (
                   <div className={`negocio-brand-upload negocio-stack perfil-brand-card perfil-brand-${key === "banner_url" ? "banner" : "avatar"}`} key={key}>
                     <h3>{label}</h3>
-                    <div className="perfil-media-preview">
-                      {key === "foto_perfil_url" ? (
-                        <BusinessAvatar
-                          name={form.nombre || "Negocio"}
-                          src={form.foto_perfil_url}
-                          shape="circular"
-                        />
-                      ) : (
-                        form.banner_url ? (
-                          <img src={form.banner_url} alt="Banner del negocio" />
-                        ) : null
-                      )}
-                    </div>
+                    <ImageDropzone className="perfil-media-preview" label={label} image={form[key]}
+                      fit={key === "foto_perfil_url" ? "contain" : "cover"}
+                      disabled={busy || !habilitado || !imagenesHabilitadas} busy={uploading} onFile={file => void subir(file, key)} />
                     <p className="negocio-muted">{key === "foto_perfil_url" ? "Se usa como ícono de tu negocio en el perfil y en la agenda." : "Una imagen horizontal, sin texto agregado por Turnits."}</p>
-                    <div className="negocio-row perfil-media-buttons">
-                      <label className="negocio-button secondary">{form[key] ? "Cambiar imagen" : "Subir imagen"}
-                        <input aria-label={`Subir ${label.toLowerCase()}`} type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading || !imagenesHabilitadas} onChange={e=>subir(e,key)} />
-                      </label>
-                      {form[key] && <button className="negocio-button secondary" type="button" disabled={uploading || !imagenesHabilitadas} onClick={()=>change(key,"")}>Quitar</button>}
-                    </div>
+                    {form[key] && <ImageRemoveButton label={`Quitar ${label.toLowerCase()}`} disabled={uploading || !imagenesHabilitadas} onClick={()=>change(key,"")} />}
                   </div>
                 ))}
               </section>
@@ -459,13 +443,12 @@ export function PerfilNegocio({
               {publicaciones && <>
                 {uploadProgress && <p role="status">{uploadProgress}</p>}
                 <div className="publicacion-grid">
-                  <label className="publicacion-upload">
-                    <span aria-hidden="true">＋</span>{uploading ? "Subiendo…" : "Crear publicación"}<small>JPG, PNG o WebP · hasta 3 MB</small>
-                    <input aria-label="Subir foto de publicación" type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={e => subir(e)} />
-                  </label>
+                  <ImageDropzone className="publicacion-upload" label="Foto de publicación" busy={uploading}
+                    disabled={busy || !habilitado} onFile={file => void subir(file)} />
                   {form.fotos.map((url) => (
                     <article className="publicacion-tile" key={url}>
-                      <div className="publicacion-image"><img src={url} alt={form.publicaciones[url]?.descripcion || "Foto de la publicación"} loading="lazy" style={cropStyle(form.publicaciones[url])} /><button type="button" aria-label="Eliminar publicación" disabled={uploading} onClick={() => setDeleteUrl(url)}><img src="/assets/basil_cross-outline.svg" alt="" aria-hidden="true" /></button></div>
+                      <div className="publicacion-image"><img src={url} alt={form.publicaciones[url]?.descripcion || "Foto de la publicación"} loading="lazy" style={cropStyle(form.publicaciones[url])} /></div>
+                      <ImageRemoveButton label="Quitar publicación" disabled={uploading} onClick={() => setDeleteUrl(url)} />
                       <div className="publicacion-fields"><strong>{form.publicaciones[url]?.servicio_nombre || "Sin servicio"}</strong><p>{form.publicaciones[url]?.descripcion || form.titulos_fotos[url] || "Agregá una descripción"}</p><button type="button" onClick={() => setEditingUrl(url)}>Editar publicación</button></div>
                     </article>
                   ))}
@@ -489,7 +472,7 @@ export function PerfilNegocio({
               <div className="negocio-row">
                 {form.publicado && (
                   <a
-                    href={`/${slug}`}
+                    href={`${appConfig.siteUrl}/${encodeURIComponent(slug)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="negocio-button secondary"
@@ -510,6 +493,9 @@ export function PerfilNegocio({
     </div>
   );
 }
+const sedesAsignadas = (miembro: { sucursales_ids?: string[]; sucursal_id?: string }) =>
+  miembro.sucursales_ids?.length ? miembro.sucursales_ids : [miembro.sucursal_id || "principal"];
+
 const sucursalVacia = {
   id: null as string | null,
   nombre: "",
@@ -521,7 +507,7 @@ const sucursalVacia = {
   latitud: null as number | null,
   longitud: null as number | null,
 };
-export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUrl: string; iconoCheck?: string; iconoEditar?: string }) {
+export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar, onCrearAcceso }: { baseUrl: string; iconoCheck?: string; iconoEditar?: string; onCrearAcceso?: (sede: string | null) => void }) {
   const api = baseUrl.replace(/\/+$/, ""),
     slug = MenuFooter_getSlug();
   const [data, setData] = React.useState<any>(null),
@@ -682,26 +668,22 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
             <div className="negocio-stack" style={{ gap: 10 }}>
               <h3>Profesionales que trabajan aquí</h3>
               <p className="negocio-muted">
-                Cada profesional trabaja en una sede. Al moverlo, sus reservas
-                anteriores conservan su sucursal.
-                {form.id === "principal"
-                  ? " Para quitar a alguien de la principal, asignalo desde otra sede."
-                  : " Los que quites vuelven a la sede principal."}
+                Podés asignar un profesional a varias sedes. Sus horarios definen en qué sucursal atiende cada día.
               </p>
               <div className="sucursal-profesionales">
                 {data.equipo
                   .filter((m: any) => form.id === "principal" || !m.es_dueño)
                   .map((m: any) => {
-                    const selected = form.miembros.includes(m.id),
-                      sede = data.sucursales.find(
-                        (s: any) => s.id === m.sucursal_id,
-                      );
+                    const selected = form.miembros.includes(m.id);
+                    const sedes = sedesAsignadas(m).map(id => id === "principal"
+                      ? data.principal?.nombre || "Sede principal"
+                      : data.sucursales.find((s: any) => s.id === id)?.nombre).filter(Boolean).join(", ");
                     return (
                       <button
                         className="negocio-chip"
                         type="button"
                         aria-pressed={selected}
-                        disabled={form.id === "principal" && !m.sucursal_id}
+                        disabled={form.id === "principal" && (m.es_dueño || selected && sedesAsignadas(m).length === 1)}
                         key={m.id}
                         onClick={() =>
                           setForm({
@@ -720,7 +702,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
                           {m.foto_url ? <img src={m.foto_url} alt=""/> : [m.nombre,m.apellido].filter(Boolean).map(v => v[0]).join("")}
                           {selected && <b aria-hidden="true">{iconoCheck && <img src={iconoCheck} alt=""/>}</b>}
                         </span>
-                        <span>{m.nombre} {m.apellido}<small>{sede?.nombre || data.principal?.nombre || "Sede principal"}{!m.activo && " · Inactivo"}</small></span>
+                        <span>{m.nombre} {m.apellido}<small>{sedes}{!m.activo && " · Inactivo"}</small></span>
                       </button>
                     );
                   })}
@@ -733,14 +715,12 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
               )}
             </div>
             </section><section className="sucursal-columna">
-            {data.fotos_habilitadas && <label className="negocio-field sucursal-photo-picker">Imagen de la sucursal
-              <span className="sucursal-photo-preview">
-                <span className="sucursal-photo-empty"><NegocioIcon kind="sucursal"/><strong>Sumá una imagen</strong><small>La tarjeta siempre conserva este espacio</small></span>
-                {form.foto_url && <img src={form.foto_url} alt={"Foto de " + form.nombre} onError={e => { e.currentTarget.style.display = "none"; }}/>}
-              </span>
-              <input className="sucursal-photo-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; void subirFoto(file); }}/>
+            {data.fotos_habilitadas && <div className="negocio-field sucursal-photo-picker">Imagen de la sucursal
+              <ImageDropzone className="sucursal-photo-preview" label="Imagen de la sucursal"
+                image={form.foto_url} disabled={busy || disabled} onFile={file => void subirFoto(file)} />
+              {form.foto_url && <ImageRemoveButton label="Quitar imagen de la sucursal" disabled={busy || disabled} onClick={()=>setForm(previous=>previous&&({...previous,foto_url:null}))} />}
               <small className="sucursal-photo-hint">JPG, PNG o WebP · hasta 3 MB</small>
-            </label>}
+            </div>}
             <label className="negocio-field">
               Encargado de la sucursal
               <select
@@ -767,10 +747,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
                   ))}
               </select>
             </label>
-            <div className="negocio-row">
-              <a className="negocio-button secondary" target="_blank" rel="noreferrer" href={window.location.pathname + "?" + new URLSearchParams({...Object.fromEntries(new URLSearchParams(window.location.search)),seccion:"equipo",vista:"miembros",nuevo:"1"})}>Crear acceso nuevo</a>
-              <button type="button" className="negocio-button secondary" onClick={() => cargar().catch(e => setError(e.message))}>Actualizar profesionales</button>
-            </div>
+            {onCrearAcceso && <button type="button" className="negocio-button secondary" onClick={() => onCrearAcceso(form.id)}>Crear acceso nuevo</button>}
             <p className="negocio-muted">
               El encargado usa su acceso de empleado para ver los turnos de esta
               sede, aprobar pagos manuales pendientes y gestionar sus miembros.
@@ -803,7 +780,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
           ...data.sucursales,
         ].map((s: any) => {
           const miembros = data.equipo.filter(
-              (m: any) => (m.sucursal_id || "principal") === s.id,
+              (m: any) => sedesAsignadas(m).includes(s.id),
             ),
             admin = miembros.find((m: any) => m.id === s.admin_equipo_id),
             reservas = Number.isInteger(s.reservas) ? s.reservas : 0;
@@ -882,7 +859,7 @@ export function SucursalesNegocio({ baseUrl, iconoCheck, iconoEditar }: { baseUr
 }
 export function EquipoSecciones(props: any) {
   const branch = useBranchAdmin();
-  return props.sucursales && !branch ? <SucursalesNegocio baseUrl={props.baseUrl} iconoCheck={props.iconoCheck} iconoEditar={props.iconoEditar}/> : <TeamManager {...props}/>;
+  return props.sucursales && !branch ? <SucursalesNegocio baseUrl={props.baseUrl} iconoCheck={props.iconoCheck} iconoEditar={props.iconoEditar} onCrearAcceso={props.onCrearAcceso}/> : <TeamManager {...props}/>;
 }
 
 export function SucursalEmpleado({

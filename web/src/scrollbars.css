@@ -1,0 +1,29 @@
+:root {
+ --turnits-scroll-track: #e9f0e8;
+ --turnits-scroll-thumb: #93ad95;
+ --turnits-scroll-hover: #688c6e;
+}
+html[data-turnits-ui-theme="dark"] {
+ --turnits-scroll-track: #273329;
+ --turnits-scroll-thumb: #59735e;
+ --turnits-scroll-hover: #78977d;
+}
+
+* {
+ scrollbar-width: thin;
+ scrollbar-color: var(--turnits-scroll-thumb) var(--turnits-scroll-track);
+}
+
+@supports selector(::-webkit-scrollbar) {
+ * { scrollbar-width: auto; scrollbar-color: auto; }
+ *::-webkit-scrollbar { width: 11px; height: 11px; }
+ *::-webkit-scrollbar-track { background: var(--turnits-scroll-track); }
+ *::-webkit-scrollbar-thumb {
+  background: var(--turnits-scroll-thumb);
+  border: 2px solid var(--turnits-scroll-track);
+  border-radius: 999px;
+  background-clip: padding-box;
+ }
+ *::-webkit-scrollbar-thumb:hover { background-color: var(--turnits-scroll-hover); }
+ *::-webkit-scrollbar-corner { background: var(--turnits-scroll-track); }
+}

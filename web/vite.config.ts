@@ -17,7 +17,7 @@ export default defineConfig(({ mode, command }) => {
     name: "turnits-public-metadata",
     transformIndexHtml: {
       order: "pre",
-      handler: html => html.replaceAll("__TURNITS_PUBLIC_ORIGIN__", siteUrl.origin).replaceAll("__TURNITS_API_ORIGIN__", apiUrl.origin).replace("<!-- TURNITS_SESSION_STARTUP -->", sessionStartupHtml(startupApiUrl)).replace("<!-- TURNITS_STARTUP_PRELOADER -->", startupPreloaderHtml()),
+      handler: html => html.replaceAll("__TURNITS_PUBLIC_ORIGIN__", siteUrl.origin).replaceAll("__TURNITS_API_ORIGIN__", apiUrl.origin).replace("<!-- TURNITS_SESSION_STARTUP -->", sessionStartupHtml(startupApiUrl, mode === "native")).replace("<!-- TURNITS_STARTUP_PRELOADER -->", startupPreloaderHtml(mode === "native")),
     },
   }, {
     name: "turnits-session-module-preload",
@@ -48,7 +48,7 @@ export default defineConfig(({ mode, command }) => {
         const hashes = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
           .filter(([, attrs, code]) => !/\bsrc\s*=/i.test(attrs) && code.trim())
           .map(([, , code]) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`)
-        const policy = `script-src 'self' ${hashes.join(" ")} https://accounts.google.com https://apis.google.com https://sdk.mercadopago.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`
+        const policy = `script-src 'self' ${hashes.join(" ")} https://accounts.google.com https://appleid.cdn-apple.com https://apis.google.com https://sdk.mercadopago.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`
         return page.replace(/<head>/i, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`)
       },
     },

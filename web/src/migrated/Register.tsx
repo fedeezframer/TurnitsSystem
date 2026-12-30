@@ -2,10 +2,13 @@ import { validRegistrationPassword, REGISTRATION_PASSWORD_ERROR, PASSWORD_MIN_LE
 import { PHONE_COUNTRIES, phoneLimit, validNationalPhone, parsePhoneInput, phoneHint } from "../shared/phone-policy.js";
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import "./Register.css";
 import { appConfig } from "../config";
 import { readQuoteBookingDraft } from "../shared/quote-booking-draft";
+import { clearSocialRegistration, readSocialRegistration } from "../shared/social-registration";
 import { safeMessagesReturn } from "../shared/consultation-session.js";
+import handshakeIcon from "../components/mdi_handshake-outline.svg";
 import arrowUpRightIcon from "../components/akar-icons-arrow-up-right.svg";
 
 type AccountType = "usuario" | "negocio";
@@ -26,6 +29,8 @@ const empty: Fields = {
   password: "",
 };
 const cleanEmail = (email: string) => email.trim().toLowerCase();
+const cleanReferral = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const REFERRAL_CODE_LENGTH = 8;
 function internationalPhone(
   number: string,
   country: (typeof PHONE_COUNTRIES)[number],
@@ -63,6 +68,8 @@ export default function Register({
 }: any) {
   const [step, setStep] = useState(2);
   const type = accountType as AccountType;
+  const [social] = useState(() => type === "negocio" ? readSocialRegistration() : null);
+  const missingSocial = type === "negocio" && !social && new URLSearchParams(window.location.search).has("vinculacion");
   const [quoteDraft] = useState(() => type === "usuario" ? readQuoteBookingDraft() : null);
   const [fields, setFields] = useState<Fields>(() => quoteDraft ? {
     ...empty,
@@ -70,7 +77,7 @@ export default function Register({
     apellido: quoteDraft.apellido,
     email: quoteDraft.email,
     telefono: quoteDraft.telefono,
-  } : empty);
+  } : { ...empty, email: social?.email || "", nombre_persona: social?.name || "", apellido: social?.surname || "" });
   const [phoneCountry, setPhoneCountry] = useState(() => PHONE_COUNTRIES.some((country) => country.code === quoteDraft?.countryCode) ? quoteDraft!.countryCode : "AR");
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [registrationId, setRegistrationId] = useState("");
@@ -95,19 +102,60 @@ export default function Register({
       ? value
       : "gratis";
   });
-  const [referral] = useState(() => {
-    try {
-      const value =
-        new URLSearchParams(window.location.search).get("ref") ||
-        localStorage.getItem("turnits_ref") ||
-        "";
-      if (!/^[a-z0-9]{6,12}$/i.test(value)) return "";
-      localStorage.setItem("turnits_ref", value);
-      return value;
-    } catch {
-      return "";
+  const [codigoReferido, setCodigoReferido] = useState("");
+  const [referidoAbierto, setReferidoAbierto] = useState(false);
+  const [referidoValidado, setReferidoValidado] = useState("");
+  const [referidoError, setReferidoError] = useState("");
+  const [verificandoReferido, setVerificandoReferido] = useState(false);
+  const referidoBoton = useRef<HTMLButtonElement>(null);
+  const referidoInput = useRef<HTMLInputElement>(null);
+  const referidoId = React.useId();
+  const sinAnimacion = useReducedMotion();
+  const referidoCompleto = Boolean(codigoReferido && referidoValidado === codigoReferido);
+  function cerrarReferido() {
+    setReferidoAbierto(false);
+    referidoBoton.current?.focus();
+  }
+  useEffect(() => {
+    if (!referidoAbierto || referidoCompleto || codigoReferido.length !== REFERRAL_CODE_LENGTH) {
+      setVerificandoReferido(false);
+      return;
     }
-  });
+    const controller = new AbortController();
+    let cancelled = false;
+    setVerificandoReferido(true);
+    const debounce = window.setTimeout(async () => {
+      const timeout = window.setTimeout(() => controller.abort(), 10000);
+      try {
+        const api = baseUrl.replace(/\/+$/, "");
+        const response = await fetch(api + "/registro/referido/validar", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ codigo: codigoReferido }),
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (cancelled) return;
+        if (result.valido !== true) {
+          setReferidoError("No encontramos ese código de referido.");
+          return;
+        }
+        setReferidoValidado(codigoReferido);
+        setReferidoAbierto(false);
+        if (document.activeElement === referidoInput.current) referidoBoton.current?.focus();
+      } catch {
+        if (!cancelled) setReferidoError("No pudimos comprobar el código. Volvé a intentar.");
+      } finally {
+        window.clearTimeout(timeout);
+        if (!cancelled) setVerificandoReferido(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(debounce);
+      controller.abort();
+    };
+  }, [baseUrl, codigoReferido, referidoAbierto, referidoCompleto]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -162,10 +210,19 @@ export default function Register({
       setError(invalid);
       return;
     }
+    if (verificandoReferido) return;
+    if (codigoReferido && !referidoCompleto) {
+      setReferidoAbierto(true);
+      requestAnimationFrame(() => {
+        referidoInput.current?.focus();
+        if (codigoReferido.length < REFERRAL_CODE_LENGTH) setReferidoError("Completá los ocho caracteres del código.");
+      });
+      return;
+    }
     void start();
   }
   async function start() {
-    if (lock.current) return;
+    if (lock.current || missingSocial) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -190,7 +247,7 @@ export default function Register({
               business_name: fields.usuario,
               ...(appConfig.quoteBookingEnabled ? { modo_agenda: "normal" } : {}),
               plan,
-              ref: referral,
+              ...(referidoCompleto ? { codigo_referido: codigoReferido } : {}),
             },
       );
       if (mounted.current) {
@@ -209,7 +266,7 @@ export default function Register({
       if (mounted.current) setBusy(false);
     }
   }
-  function saveSession(result: any) {
+  async function saveSession(result: any) {
     const consumer =
       result.rol === "consumidor" && result.tipo_cuenta === "usuario";
     if (
@@ -243,11 +300,14 @@ export default function Register({
         result.business_name || fields.usuario,
       );
       localStorage.setItem("just_registered", "1");
-      localStorage.removeItem("turnits_ref");
     }
     setFields((values) => ({ ...values, password: "" }));
     const requestedReturn = new URLSearchParams(window.location.search).get("volver") || "";
     const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin);
+    if (appConfig.nativeBusinessApp) {
+      const { requestFirstSessionPermissions } = await import("../shared/native-session-permissions");
+      await requestFirstSessionPermissions();
+    }
     window.location.replace(
       consumer ? messagesReturn || "/browse" : `/panel/${encodeURIComponent(result.slug)}`,
     );
@@ -266,10 +326,13 @@ export default function Register({
         {
           email: cleanEmail(fields.email),
           codigo: code,
-          ...(type === "usuario" ? { registro_id: registrationId } : {}),
+          ...(type === "usuario" ? { registro_id: registrationId } : social ? { registro_social: social.ticket } : {}),
         },
       );
-      if (mounted.current) saveSession(result);
+      if (mounted.current) {
+        if (social) clearSocialRegistration();
+        await saveSession(result);
+      }
     } catch (e) {
       if (mounted.current)
         setError(
@@ -348,6 +411,7 @@ export default function Register({
           minLength={key === "password" ? PASSWORD_MIN_LENGTH : undefined}
           maxLength={key === "email" ? 254 : key === "usuario" ? 30 : 80}
           value={fields[key]}
+          readOnly={key === "email" && social?.provider === "google"}
           onChange={(event) => {
             setFields((values) => ({
               ...values,
@@ -387,6 +451,54 @@ export default function Register({
         </Link>
         <Link className="registration-login" to="/login">Ya tengo cuenta <img className="registration-login-arrow" src={arrowUpRightIcon} alt="" aria-hidden="true" /></Link>
       </header>
+      <div className="registration-referral-sticky">
+        {type === "negocio" && step === 2 && <div className="registration-referral" onKeyDown={(event) => {
+          if (event.key === "Escape" && referidoAbierto) {
+            event.preventDefault();
+            cerrarReferido();
+          }
+        }}>
+          <button ref={referidoBoton} className="registration-referral-toggle" type="button"
+            aria-expanded={referidoAbierto} aria-controls={referidoId}
+            data-valid={referidoCompleto}
+            aria-label={referidoCompleto ? "Editar código de referido" : "Agregar código de referido"}
+            title={referidoCompleto ? "Editar código de referido" : "Agregar código de referido"}
+            onClick={() => { setReferidoError(""); setReferidoAbierto((open) => !open); }}>
+            <img src={handshakeIcon} alt="" />
+          </button>
+          <AnimatePresence initial={false}>
+            {referidoAbierto && <motion.div id={referidoId} className="registration-referral-popover"
+              initial={sinAnimacion ? false : { opacity: 0, scale: 0.95, y: -5 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: sinAnimacion ? 1 : 0.96, y: sinAnimacion ? 0 : -4 }}
+              transition={{ duration: sinAnimacion ? 0 : 0.18, ease: "easeOut" }}
+              aria-busy={verificandoReferido}>
+              <label htmlFor={referidoId + "-codigo"}>Código de referido</label>
+              <div className="registration-referral-entry">
+                <input ref={referidoInput} id={referidoId + "-codigo"} type="text" value={codigoReferido}
+                  autoFocus autoComplete="off" autoCapitalize="characters" enterKeyHint="done" spellCheck={false}
+                  maxLength={REFERRAL_CODE_LENGTH} placeholder="Ingresá tu código"
+                  title="Ocho letras o números"
+                  aria-describedby={referidoError ? referidoId + "-error" : undefined}
+                  onPaste={(event) => {
+                    const code = cleanReferral(event.clipboardData.getData("text"));
+                    if (code.length !== REFERRAL_CODE_LENGTH) return;
+                    event.preventDefault();
+                    setCodigoReferido(code);
+                    setReferidoError("");
+                  }}
+                  onChange={(event) => {
+                    setCodigoReferido(cleanReferral(event.target.value));
+                    setReferidoError("");
+                  }} />
+                {verificandoReferido && <img className="registration-referral-spinner"
+                  src="/assets/mingcute_loading-line.svg" alt="" aria-hidden="true" />}
+              </div>
+              {referidoError && <p id={referidoId + "-error"} className="registration-referral-error" role="status">{referidoError}</p>}
+            </motion.div>}
+          </AnimatePresence>
+        </div>}
+      </div>
       <div className="registration-shell">
       <div className="registration-content">
       {step > 2 && (
@@ -396,6 +508,7 @@ export default function Register({
           disabled={busy}
           onClick={() => {
             setStep(2);
+            setReferidoAbierto(false);
             setError("");
             setNotice("");
           }}
@@ -415,13 +528,21 @@ export default function Register({
         </h1>
           <p className="registration-subtitle">
             {step === 2 ? (
-              type === "usuario" ? "Encontrá servicios, descubrí negocios y reservá en Turnits." : "Creá tu cuenta y empezá a preparar tu agenda."
+              social ? "Completá los datos de tu negocio para terminar de vincular tu acceso." : type === "usuario" ? "Encontrá servicios, descubrí negocios y reservá en Turnits." : "Creá tu cuenta y empezá a preparar tu agenda."
             ) : (
               <>
                 Hemos enviado un código a {maskEmail(cleanEmail(fields.email))}
               </>
             )}
           </p>
+        {step === 2 && missingSocial && <p className="registration-business-link">
+          La vinculación venció. <Link to="/login">Volvé a iniciar sesión con Apple o Google</Link>
+        </p>}
+        {step === 2 && social && <p className="registration-business-link">
+          ¿Ya tenés una cuenta? <Link to={social.provider === "apple" ? "/login?vinculacion=" + encodeURIComponent(social.id) : "/login"}>
+            {social.provider === "apple" ? "Ingresá para vincular Apple" : "Iniciá sesión"}
+          </Link>
+        </p>}
         {step === 2 && (
           <form className={`registration-form ${type}`} noValidate onSubmit={nextDetails}>
             {field("nombre_persona", "Nombre", "text", "given-name")}
@@ -475,7 +596,7 @@ export default function Register({
             </div>
             {field("email", "Correo Electrónico", "email", "email")}
             {type === "negocio" &&
-              field("usuario", "Tu enlace", "text", "username")}
+              field("usuario", "Nombre de usuario", "text", "username")}
             {field("password", "Contraseña", "password", "new-password")}
             <div
               className="registration-actions"
@@ -485,7 +606,7 @@ export default function Register({
                 className="registration-next"
                 type="submit"
                 data-ready={detailsComplete}
-                disabled={busy}
+                disabled={busy || missingSocial}
                 aria-describedby="registration-consent"
               >
                 {busy ? "Enviando código…" : "Crear cuenta"}

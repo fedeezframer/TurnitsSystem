@@ -1,3 +1,4 @@
+import { useOverlayScrollLock } from "../../components/useOverlayScrollLock"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
@@ -132,14 +133,15 @@ function TurnitsDashboard_Sparkline({ values, accentColor }: any) {
     )
 }
 
-function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = "month", onRangeChange }: any) {
+function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = "month", onRangeChange, revenueLabel = "Ingresos" }: any) {
     const [hoveredPoint, setHoveredPoint] = React.useState<number | null>(null)
     // Ancho real de la tarjeta: el SVG se dibuja a ese ancho (1 unidad = 1px)
     // para que llene todo el espacio y los textos se vean a tamaño real.
     const wrapRef = React.useRef<HTMLDivElement>(null)
     const wrapW = Turnits_useElementWidth(wrapRef, 760)
+    const hoy = stats?.fecha_ingresos || new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
     const data = React.useMemo(() => {
-        const now = new Date()
+        const now = new Date(hoy + "T12:00:00Z")
         if (range === "year") {
             const byMonth = new Map<string, number>(
                 (Array.isArray(stats?.ventasPorMesAnio) ? stats.ventasPorMesAnio : Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : []).map((item: any) => [
@@ -147,41 +149,41 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
                 ])
             )
             return Array.from({ length: 12 }, (_, month) => {
-                const date = new Date(now.getFullYear(), month, 1, 12)
-                const key = `${now.getFullYear()}-${String(month + 1).padStart(2, "0")}`
+                const date = new Date(Date.UTC(now.getUTCFullYear(), month, 1, 12))
+                const key = `${now.getUTCFullYear()}-${String(month + 1).padStart(2, "0")}`
                 return {
-                    label: date.toLocaleDateString("es-AR", { month: "short" }).replace(".", ""),
-                    detailLabel: date.toLocaleDateString("es-AR", { month: "long", year: "numeric" }),
+                    label: date.toLocaleDateString("es-AR", { timeZone: "UTC", month: "short" }).replace(".", ""),
+                    detailLabel: date.toLocaleDateString("es-AR", { timeZone: "UTC", month: "long", year: "numeric" }),
                     value: byMonth.get(key) || 0,
                 }
             })
         }
         const map = stats?.ventasPorDia || {}
-        const days = range === "week" ? 7 : new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-        const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12)
+        const days = range === "week" ? 7 : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
+        const weekStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7), 12))
         return Array.from({ length: days }, (_, i) => {
             const d = range === "week"
-                ? new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i, 12)
-                : new Date(now.getFullYear(), now.getMonth(), i + 1, 12)
+                ? new Date(Date.UTC(weekStart.getUTCFullYear(), weekStart.getUTCMonth(), weekStart.getUTCDate() + i, 12))
+                : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), i + 1, 12))
             const iso = d.toISOString().slice(0, 10)
             return {
                 label: range === "week"
-                    ? d.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "")
+                    ? d.toLocaleDateString("es-AR", { timeZone: "UTC", weekday: "short" }).replace(".", "")
                     : i === 0
-                      ? `${d.getDate()} ${d.toLocaleDateString("es-AR", { month: "short" }).replace(".", "")}`
-                      : String(d.getDate()),
-                detailLabel: d.toLocaleDateString("es-AR", { day: "numeric", month: "short" }).replace(".", ""),
+                      ? `${d.getUTCDate()} ${d.toLocaleDateString("es-AR", { timeZone: "UTC", month: "short" }).replace(".", "")}`
+                      : String(d.getUTCDate()),
+                detailLabel: d.toLocaleDateString("es-AR", { timeZone: "UTC", day: "numeric", month: "short" }).replace(".", ""),
                 value: Number(map?.[iso]?.volumen || 0),
             }
         })
-    }, [stats, range])
+    }, [stats, range, hoy])
 
     const fmtValue = (n: number) => TurnitsDashboard_shortMoney(n)
 
     const values = data.map((d: any) => d.value)
     const hasActivity = values.some((value: number) => value > 0)
     const totalSeries = values.reduce((sum: number, value: number) => sum + value, 0)
-    const year = new Date().getFullYear()
+    const year = Number(hoy.slice(0, 4))
     const previousYearTotal = (Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : [])
         .filter((item: any) => String(item.label).startsWith(`${year - 1}-`))
         .reduce((sum: number, item: any) => sum + Number(item.volumen || 0), 0)
@@ -204,7 +206,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
             ease: [0.22, 1, 0.36, 1],
             onUpdate: (value) => {
                 animatedRevenueRef.current = value
-                setAnimatedRevenue(Math.round(value))
+                setAnimatedRevenue(Math.round(value * 100) / 100)
             },
         })
         return () => controls.stop()
@@ -286,7 +288,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
                     <TurnitsDashboard_CopyAgendaLink accentColor={accentColor} />
                 </div>
                 <div className="turnits-dashboard-chart-range" role="tablist" aria-label="Período de ingresos">
-                    {[["week", "Semana"], ["month", "Mes"], ["year", "Año"]].map(([id, label]) => (
+                    {[["week", "Semana"], ["month", "Mes"], ["year", "Año"]].filter(([id]) => onRangeChange || id === range).map(([id, label]) => (
                         <button
                             key={id}
                             type="button"
@@ -302,10 +304,10 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
             </div>
 
             <section className="turnits-dashboard-revenue-hero" aria-label="Resumen de ingresos">
-                <span className="turnits-dashboard-revenue-label">Ingresos</span>
+                <span className="turnits-dashboard-revenue-label">{revenueLabel}</span>
                 <div className="turnits-dashboard-revenue-hero-value">
                     <strong className="turnits-dashboard-revenue-value">
-                        {TurnitsDashboard_money(animatedRevenue)}
+                        {animatedRevenue.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                     </strong>
                 </div>
                 {showRevenueTrend && (
@@ -662,133 +664,6 @@ function TurnitsDashboard_Upcoming({
     )
 }
 
-function TurnitsDashboard_ServicesMostRequested({
-    stats,
-    accentColor,
-    isMobile,
-}: any) {
-    const servicios = stats?.serviciosMasPedidos || []
-    const max = Math.max(
-        ...servicios.map((s: any) => Number(s.cantidad || 0)),
-        1
-    )
-    return (
-        <div className="turnits-dashboard-services"
-            style={{
-                background: "var(--turnits-surface)",
-                border: "1px solid #e8edf2",
-                borderRadius: 16,
-                padding: 18,
-                boxShadow: "0 1px 2px rgba(15,23,42,.02)",
-            }}
-        >
-            <div
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 10,
-                }}
-            >
-                <div>
-                    <div
-                        style={{
-                            fontSize: 15,
-                            fontWeight: 750,
-                            color: "var(--turnits-ink)",
-                        }}
-                    >
-                        Servicios más pedidos
-                    </div>
-                    <div
-                        style={{
-                            fontSize: 11.5,
-                            color: "#94a3b8",
-                            marginTop: 3,
-                        }}
-                    >
-                        Los servicios con más reservas este mes
-                    </div>
-                </div>
-                <div
-                    style={{
-                        fontSize: 10.5,
-                        color: accentColor,
-                        fontWeight: 750,
-                    }}
-                >
-                    Este mes
-                </div>
-            </div>
-            <div
-                style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 11,
-                    marginTop: 15,
-                }}
-            >
-                {servicios.map((s: any) => (
-                    <div key={s.nombre}>
-                        <div
-                            style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: 8,
-                                marginBottom: 5,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    fontSize: 11,
-                                    color: "#475569",
-                                    fontWeight: 700,
-                                    minWidth: 0,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                }}
-                            >
-                                {s.nombre}
-                            </div>
-                            <div
-                                style={{
-                                    fontSize: 10.5,
-                                    color: "#94a3b8",
-                                    fontWeight: 750,
-                                    flexShrink: 0,
-                                }}
-                            >
-                                {s.cantidad} · {s.porcentaje}%
-                            </div>
-                        </div>
-                        <div
-                            style={{
-                                height: 8,
-                                borderRadius: 99,
-                                background: "#eef2f4",
-                                overflow: "hidden",
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: `${Math.max(4, (Number(s.cantidad || 0) / max) * 100)}%`,
-                                    height: "100%",
-                                    borderRadius: 99,
-                                    background: accentColor,
-                                }}
-                            />
-                        </div>
-                    </div>
-                ))}
-                {!servicios.length && (
-                    <PanelEmptyState>Todavía no hay reservas suficientes para mostrar los servicios más pedidos.</PanelEmptyState>
-                )}
-            </div>
-        </div>
-    )
-}
-
 function TurnitsDashboard_BusinessMetrics({ stats, accentColor }: any) {
     const dias = stats?.diasConMasTurnos || []
     const total = dias.reduce(
@@ -1027,8 +902,8 @@ function TurnitsDashboard_ReferralPromo({
                         maxWidth: 420,
                     }}
                 >
-                    Invitá a otros negocios a Turnits. Cuando tu grupo llega a
-                    25 turnos cada uno, todos ganan 30 días de Básico.
+                    Compartí tu código con otros negocios. Cuando cada uno completa
+                    75 turnos, manuales o reservados, que generen comisión para Turnits, todos ganan 30 días de Básico.
                 </div>
             </div>
             <div style={{ position: "relative" }}>
@@ -1048,7 +923,7 @@ function TurnitsDashboard_ReferralPromo({
                         cursor: "pointer",
                     }}
                 >
-                    Ver mi link de referidos
+                    Ver mi código de referido
                 </button>
             </div>
         </div>
@@ -1490,8 +1365,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
         if (false) {
             setData({
                 codigo: "K7M2QX9P",
-                link: "https://turnits.com/register?ref=K7M2QX9P",
-                reglas: { grupo: 3, turnos_min: 10, dias_premio: 30 },
+                reglas: { grupo: 3, turnos_min: 75, dias_premio: 30 },
                 como_invitado: {
                     completo: false,
                     faltan_invitados: 1,
@@ -1554,7 +1428,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
         setTimeout(() => setCopiado(""), 1600)
     }
 
-    const reglas = data?.reglas || { grupo: 3, turnos_min: 10, dias_premio: 30 }
+    const reglas = data?.reglas || { grupo: 3, turnos_min: 75, dias_premio: 30 }
 
     const renderGrupo = (titulo: string, g: any) => (
         <div
@@ -1772,7 +1646,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                 }}
             >
                 Cuando los {reglas.grupo} negocios de un grupo llegan a{" "}
-                {reglas.turnos_min} turnos, cada uno gana {reglas.dias_premio}{" "}
+                {reglas.turnos_min} turnos completados, manuales o reservados, que generen comisión para Turnits, cada uno gana {reglas.dias_premio}{" "}
                 días de Básico.
             </div>
 
@@ -1816,8 +1690,10 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                         </span>
                     </div>
                     <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                        {botonCopiar(data.link, "link", "Copiar link")}
+                        {botonCopiar(data.codigo, "codigo", "Copiar código")}
                     </div>
+
+                    <p style={{ fontSize: 11, color: "#64748b" }}>Tus invitados pueden ingresarlo al final del registro de su negocio.</p>
 
                     {data.resumen?.registrados > 0 && (
                         <div
@@ -1882,7 +1758,7 @@ function TurnitsDashboard_ReferralCard({ accentColor, baseUrl, icono }: any) {
                                 }}
                             >
                                 Todavía no se registró nadie con tu código.
-                                Compartí tu link para armar tu primer grupo.
+                                Compartí tu código para armar tu primer grupo.
                             </div>
                         )}
                 </>
@@ -2164,6 +2040,8 @@ function TurnitsDashboardSidePanel({
     // más abajo — antes este panel repetía su propio fetch de
     // settings + equipo + resumen, calculado por separado del widget
     // de Inicio.
+    const sidePanel = React.useRef<HTMLElement>(null)
+    useOverlayScrollLock(Boolean(panel), sidePanel)
     const isPremiumPanel = panel === "basico"
     const width = isMobile ? "100%" : 430
 
@@ -2186,6 +2064,7 @@ function TurnitsDashboardSidePanel({
             />}
             {panel && <motion.aside
                 key="turnits-side-panel"
+                ref={sidePanel}
                 initial={{ x: "100%" }}
                 animate={{ x: 0 }}
                 exit={{ x: "100%" }}
@@ -2382,6 +2261,7 @@ function TurnitsDashboard_Fetch({
     isMobile,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2400,6 +2280,7 @@ function TurnitsDashboard_Fetch({
     const [stats, setStats] = React.useState<any>(null)
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
+    const [intento, setIntento] = React.useState(0)
 
     React.useEffect(() => {
         if (false) {
@@ -2440,12 +2321,14 @@ function TurnitsDashboard_Fetch({
             setLoading(false)
             return
         }
-        let timer: any = null
-        let interval: any = null
+        let timer: ReturnType<typeof setTimeout> | undefined
+        let request: AbortController | null = null
+        let pendingRefresh = false
         let cancelled = false
         let tries = 0
         const api = String(baseUrl).replace(/\/+$/, "")
         const load = async () => {
+            if (cancelled || request) return
             const slug = TurnitsDashboard_getSlug()
             const token = TurnitsDashboard_getToken()
             if (!slug || !token) {
@@ -2459,32 +2342,46 @@ function TurnitsDashboard_Fetch({
                 }
                 return
             }
+            clearTimeout(timer)
+            const controller = new AbortController()
+            request = controller
+            const deadline = setTimeout(() => controller.abort(), 12_000)
             try {
                 const res = await fetch(`${api}/admin-stats/${slug}`, {
                     headers: { Authorization: `Bearer ${token}` },
                     cache: "no-cache",
+                    signal: controller.signal,
                 })
                 if (res.status === 401)
                     throw new Error("Sesión expirada. Volvé a iniciar sesión.")
-                if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                if (!res.ok) throw new Error("El servidor no pudo responder. Probá de nuevo.")
                 const data = await res.json()
                 if (!data || data.turnosMes === undefined)
                     throw new Error("Respuesta inesperada del servidor.")
-                if (cancelled) return
+                if (cancelled || pendingRefresh) return
                 setStats(data)
                 setError("")
                 setLoading(false)
                 onData?.(data)
             } catch (e: any) {
                 if (cancelled) return
-                setError(e?.message || "Error de conexión.")
+                setError(controller.signal.aborted ? "La consulta tardó demasiado." : e?.message || "Error de conexión.")
                 setLoading(false)
+            } finally {
+                clearTimeout(deadline)
+                request = null
+                if (pendingRefresh && !cancelled) {
+                    pendingRefresh = false
+                    void load()
+                }
             }
         }
         load()
-        interval = setInterval(load, 30000)
+        const interval = setInterval(load, 30000)
         const refresh = () => {
-            if (document.visibilityState !== "hidden") load()
+            if (document.visibilityState === "hidden") return
+            if (request) pendingRefresh = true
+            else void load()
         }
         window.addEventListener("turno_cancelado", refresh)
         window.addEventListener("turno_actualizado", refresh)
@@ -2493,18 +2390,23 @@ function TurnitsDashboard_Fetch({
         document.addEventListener("visibilitychange", refresh)
         return () => {
             cancelled = true
-            if (timer) clearTimeout(timer)
-            if (interval) clearInterval(interval)
+            request?.abort()
+            clearTimeout(timer)
+            clearInterval(interval)
             window.removeEventListener("turno_cancelado", refresh)
             window.removeEventListener("turno_actualizado", refresh)
             window.removeEventListener("pageshow", refresh)
 
             document.removeEventListener("visibilitychange", refresh)
         }
-    }, [baseUrl])
+    }, [baseUrl, intento])
+    if (!stats && error) return <TurnitsDashboard_Error error={error} onRetry={() => {
+        setError("")
+        setLoading(true)
+        setIntento(value => value + 1)
+    }} />
     if (loading || !stats)
         return <TurnitsDashboard_Loading accentColor={accentColor} />
-    if (error) return <TurnitsDashboard_Error error={error} />
     return (
         <TurnitsDashboard_Content
             stats={stats}
@@ -2513,6 +2415,7 @@ function TurnitsDashboard_Fetch({
             isMobile={isMobile}
             onOpenPanel={onOpenPanel}
             onNavigate={onNavigate}
+            pendientes={pendientes}
             referidosPromoBg={referidosPromoBg}
             referidosPromoBgDesde={referidosPromoBgDesde}
             referidosPromoBgHasta={referidosPromoBgHasta}
@@ -2534,7 +2437,7 @@ function TurnitsDashboard_Fetch({
 
 function TurnitsDashboard_Loading({ accentColor }: any) { return <LoadingRunner card label="Cargando inicio…" /> }
 
-function TurnitsDashboard_Error({ error }: any) {
+function TurnitsDashboard_Error({ error, onRetry }: { error: string; onRetry: () => void }) {
     return (
         <div
             style={{
@@ -2547,7 +2450,7 @@ function TurnitsDashboard_Error({ error }: any) {
             }}
         >
             <div>
-                <div
+                <div role="alert"
                     style={{ fontSize: 16, fontWeight: 750, color: "var(--turnits-ink)" }}
                 >
                     No pudimos cargar el resumen
@@ -2555,6 +2458,9 @@ function TurnitsDashboard_Error({ error }: any) {
                 <div style={{ marginTop: 6, fontSize: 12.5, color: "#64748b" }}>
                     {error}
                 </div>
+                <button type="button" className="app-button" onClick={onRetry} style={{ marginTop: 16 }}>
+                    Reintentar
+                </button>
             </div>
         </div>
     )
@@ -2647,6 +2553,7 @@ function TurnitsDashboard_Content({
     isMobile,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2662,6 +2569,7 @@ function TurnitsDashboard_Content({
     logroFacturacion,
     ilustracionProximosTurnosVacio,
     ilustracionRendimientoVacio,
+    employee = false,
 }: any) {
     const branch = useBranchAdmin()
     const [range, setRange] = React.useState<"week" | "month" | "year">("month")
@@ -2681,10 +2589,9 @@ function TurnitsDashboard_Content({
     const clientesAnteriores = Number(
         tramoAnterior?.clientes_nuevos ?? (range === "month" ? stats?.clientesNuevosMesAnterior : 0) ?? 0
     )
-    const ticketActual =
-        turnosActuales > 0 ? ingresosActuales / turnosActuales : 0
+    const ticketActual = employee ? (turnosActuales > 0 ? ingresosActuales / turnosActuales : 0) : tramoActual?.ticket ?? null
     const ticketAnterior =
-        ingresosAnteriores != null && turnosAnteriores > 0
+        !employee ? tramoAnterior?.ticket ?? null : ingresosAnteriores != null && turnosAnteriores > 0
             ? ingresosAnteriores / turnosAnteriores
             : null
     const servicioTop = tramoActual?.serviciosMasPedidos?.[0] || (range === "month" ? stats?.serviciosMasPedidos?.[0] : null) || null
@@ -2715,7 +2622,8 @@ function TurnitsDashboard_Content({
                     accentColor={accentColor}
                     monthRevenue={ingresosActuales}
                     range={range}
-                    onRangeChange={setRange}
+                    onRangeChange={employee ? undefined : setRange}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros registrados"}
                 />
             </div>
             <div
@@ -2749,26 +2657,26 @@ function TurnitsDashboard_Content({
                     cardStyle={metricCardMobile}
                     label={range === "week" ? "Turnos de la semana" : range === "year" ? "Turnos del año" : "Turnos del mes"}
                     value={comparativa || range === "month" ? turnosActuales : "—"}
-                    trend={comparativa || range === "month" ? TurnitsDashboard_percent(
+                    trend={!employee && (comparativa || range === "month") ? TurnitsDashboard_percent(
                         turnosActuales,
                         turnosAnteriores
                     ) : null}
                 />
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
-                    label="Clientes nuevos"
+                    label={employee ? "Clientes del mes" : "Clientes nuevos"}
                     value={comparativa || range === "month" ? clientesActuales : "—"}
-                    trend={comparativa || range === "month" ? TurnitsDashboard_percent(
+                    trend={!employee && (comparativa || range === "month") ? TurnitsDashboard_percent(
                         clientesActuales,
                         clientesAnteriores
                     ) : null}
                 />
                 <TurnitsDashboard_MetricCard
                     cardStyle={metricCardMobile}
-                    label="Ticket promedio"
-                    value={comparativa || range === "month" ? TurnitsDashboard_shortMoney(ticketActual) : "—"}
+                    label={employee ? "Comisión promedio" : "Ticket promedio"}
+                    value={ticketActual != null ? TurnitsDashboard_shortMoney(ticketActual) : "—"}
                     trend={
-                        ticketAnterior == null || (!comparativa && range !== "month")
+                        ticketActual == null || ticketAnterior == null || (!comparativa && range !== "month")
                             ? null
                             : TurnitsDashboard_percent(
                                   ticketActual,
@@ -2797,15 +2705,19 @@ function TurnitsDashboard_Content({
                     gap: 12,
                 }}
             >
-                <TurnitsDashboard_Upcoming
-                    stats={stats}
-                    accentColor={accentColor}
-                    onNavigate={onNavigate}
-                    ilustracionVacia={ilustracionProximosTurnosVacio}
-                />
-                <TurnitsDashboard_RecentClients stats={stats} />
+                <div className="inicio-proximos-columna">
+                    {pendientes}
+                    <TurnitsDashboard_Upcoming
+                        stats={stats}
+                        accentColor={accentColor}
+                        onNavigate={onNavigate}
+                        ilustracionVacia={ilustracionProximosTurnosVacio}
+                    />
+                </div>
+                <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
             </div>
 
+            {!employee && <>
             <div className="turnits-dashboard-data-grid"
                 style={{
                     display: "grid",
@@ -2866,11 +2778,7 @@ function TurnitsDashboard_Content({
                 accentColor={accentColor}
             />
 
-            <TurnitsDashboard_ServicesMostRequested
-                stats={stats}
-                accentColor={accentColor}
-                isMobile={isMobile}
-            />
+            </>}
         </div>
     )
 }
@@ -2882,6 +2790,7 @@ function SeccionInicio({
     iconos,
     onOpenPanel,
     onNavigate,
+    pendientes,
     referidosPromoBg,
     referidosPromoBgDesde,
     referidosPromoBgHasta,
@@ -2904,6 +2813,7 @@ function SeccionInicio({
             isMobile={isMobile}
             onOpenPanel={onOpenPanel}
             onNavigate={onNavigate}
+            pendientes={pendientes}
             referidosPromoBg={referidosPromoBg}
             referidosPromoBgDesde={referidosPromoBgDesde}
             referidosPromoBgHasta={referidosPromoBgHasta}
@@ -2922,4 +2832,4 @@ function SeccionInicio({
     )
 }
 
-export { TurnitsDashboard_MetricCard, TurnitsDashboard_Sparkline, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming, TurnitsDashboard_ServicesMostRequested, TurnitsDashboard_BusinessMetrics, TurnitsDashboard_ReferralPromo, TurnitsDashboard_RecentClients, TurnitsDashboard_WeeklySummary, TurnitsDashboard_ReferralCard, TurnitsDashboard_Achievements, TurnitsDashboardSidePanel, TurnitsDashboard_Fetch, TurnitsDashboard_Loading, TurnitsDashboard_Error, TurnitsDashboard_CopyAgendaLink, TurnitsDashboard_Content, SeccionInicio }
+export { TurnitsDashboard_MetricCard, TurnitsDashboard_Sparkline, TurnitsDashboard_Chart, TurnitsDashboard_Upcoming, TurnitsDashboard_BusinessMetrics, TurnitsDashboard_ReferralPromo, TurnitsDashboard_RecentClients, TurnitsDashboard_WeeklySummary, TurnitsDashboard_ReferralCard, TurnitsDashboard_Achievements, TurnitsDashboardSidePanel, TurnitsDashboard_Fetch, TurnitsDashboard_Loading, TurnitsDashboard_Error, TurnitsDashboard_CopyAgendaLink, TurnitsDashboard_Content, SeccionInicio }

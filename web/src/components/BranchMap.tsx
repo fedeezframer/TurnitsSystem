@@ -22,9 +22,74 @@ export type MapBranch = {
   longitud?: number | null;
   equipo_ids?: string[];
   sin_equipo?: boolean;
+  foto_url?: string | null;
 };
-type Pin = { id: string; nombre: string; latitud: number; longitud: number };
+type Pin = { id: string; nombre: string; latitud: number; longitud: number; foto_url?: string | null; disponible?: boolean };
 const DEFAULT_CENTER: L.LatLngTuple = [-31.4167, -64.1833];
+
+function nearbyPinGroups(pins: Pin[], map: L.Map): Pin[][] {
+  const points = pins.map(pin => map.project([pin.latitud, pin.longitud], map.getZoom()));
+  const visited = new Set<number>();
+  const groups: Pin[][] = [];
+  for (let i = 0; i < pins.length; i++) {
+    if (visited.has(i)) continue;
+    const queue = [i], group: Pin[] = [];
+    visited.add(i);
+    while (queue.length) {
+      const current = queue.pop()!;
+      group.push(pins[current]);
+      for (let j = 0; j < pins.length; j++) {
+        if (!visited.has(j) && points[current].distanceTo(points[j]) < 66) {
+          visited.add(j);
+          queue.push(j);
+        }
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+function clusterMarker(pins: Pin[], select: (id: string) => void) {
+  const badge = document.createElement("span");
+  badge.className = "tn-map-cluster";
+  badge.textContent = "+" + pins.length;
+  const marker = L.marker([
+    pins.reduce((sum, pin) => sum + pin.latitud, 0) / pins.length,
+    pins.reduce((sum, pin) => sum + pin.longitud, 0) / pins.length,
+  ], {
+    icon: L.divIcon({ className: "tn-map-pin-container", html: badge, iconSize: [60, 60], iconAnchor: [30, 30] }),
+    title: `${pins.length} sucursales cercanas`,
+    keyboard: true,
+  });
+  const list = document.createElement("div");
+  list.className = "tn-map-cluster-list";
+  const heading = document.createElement("strong");
+  heading.textContent = "Elegí una sucursal";
+  list.appendChild(heading);
+  for (const pin of pins) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.disabled = pin.disponible === false;
+    const thumbnail = document.createElement("span");
+    thumbnail.className = "tn-map-cluster-thumb";
+    thumbnail.textContent = pin.nombre.slice(0, 1).toLocaleUpperCase("es");
+    if (pin.foto_url) {
+      const image = document.createElement("img");
+      image.src = pin.foto_url;
+      image.alt = "";
+      image.onerror = () => image.remove();
+      thumbnail.appendChild(image);
+    }
+    const name = document.createElement("span");
+    name.textContent = pin.nombre + (button.disabled ? " · Sin profesionales disponibles" : "");
+    button.append(thumbnail, name);
+    button.addEventListener("click", () => { marker.closePopup(); select(pin.id); });
+    list.appendChild(button);
+  }
+  marker.bindPopup(list, { className: "tn-map-cluster-popup", maxWidth: 290 });
+  return marker;
+}
 function canRenderStreets() {
   try {
     const context = document.createElement("canvas").getContext("webgl2");
@@ -35,7 +100,21 @@ function canRenderStreets() {
     return false;
   }
 }
-function pinIcon(selected: boolean, compact: boolean) {
+function pinIcon(selected: boolean, compact: boolean, photo?: string | null, round = false) {
+  if ((photo || round) && !compact) {
+    const marker = document.createElement("span");
+    marker.className = "tn-map-photo" + (selected ? " selected" : "");
+    const placeholder = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 6-8 13-8 13S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+    marker.innerHTML = placeholder;
+    if (photo) {
+      const image = document.createElement("img");
+      image.src = photo;
+      image.alt = "";
+      image.onerror = () => image.remove();
+      marker.appendChild(image);
+    }
+    return L.divIcon({ className: "tn-map-pin-container tn-map-photo-marker", html: marker, iconSize: [60, 60], iconAnchor: [30, 30] });
+  }
   if (compact)
     return L.divIcon({
       className: "tn-profile-map-pin",
@@ -60,6 +139,7 @@ export function BranchMap({
   editing = false,
   compact = false,
   expanded = false,
+  clusterNearby = false,
 }: {
   pins: Pin[];
   selected?: string;
@@ -69,6 +149,7 @@ export function BranchMap({
   editing?: boolean;
   compact?: boolean;
   expanded?: boolean;
+  clusterNearby?: boolean;
 }) {
   const container = React.useRef<HTMLDivElement>(null),
     map = React.useRef<L.Map | null>(null),
@@ -145,10 +226,17 @@ export function BranchMap({
     const instance = map.current,
       group = layer.current;
     if (!instance || !group) return;
-    group.clearLayers();
-    for (const pin of pins) {
+    const renderPins = () => {
+      group.clearLayers();
+      const groups = clusterNearby && !editing ? nearbyPinGroups(pins, instance) : pins.map(pin => [pin]);
+      for (const nearby of groups) {
+        if (nearby.length > 1) {
+          clusterMarker(nearby, id => callbacks.current.onSelect?.(id)).addTo(group);
+          continue;
+        }
+        const pin = nearby[0];
       const marker = L.marker([pin.latitud, pin.longitud], {
-        icon: pinIcon(editing || pin.id === selected, compact || expanded),
+        icon: pinIcon(editing || pin.id === selected, compact || expanded, pin.foto_url, clusterNearby),
         draggable: editing,
         keyboard: !compact,
         title: pin.nombre,
@@ -169,6 +257,7 @@ export function BranchMap({
       else marker.on("click", () => callbacks.current.onSelect?.(pin.id));
       marker.addTo(group);
     }
+    };
     const fitKey = pins
       .map((p) => `${p.id}:${p.latitud}:${p.longitud}`)
       .join("|");
@@ -178,7 +267,7 @@ export function BranchMap({
         pins.map((p) => [p.latitud, p.longitud] as L.LatLngTuple),
       );
       instance.fitBounds(bounds, {
-        padding: [40, 40],
+        padding: pins.some(pin => pin.foto_url) ? [64, 64] : [40, 40],
         maxZoom: editing || compact || expanded ? 16 : 14,
         animate: false,
       });
@@ -190,7 +279,10 @@ export function BranchMap({
       !instance.getBounds().contains([active.latitud, active.longitud])
     )
       instance.panTo([active.latitud, active.longitud]);
-  }, [pins, selected, editing, compact, expanded]);
+    renderPins();
+    if (clusterNearby) instance.on("zoomend", renderPins);
+    return () => { if (clusterNearby) instance.off("zoomend", renderPins); };
+  }, [pins, selected, editing, compact, expanded, clusterNearby]);
   return (
     <div
       className={`tn-branch-map${compact ? " tn-branch-map-compact" : ""}${expanded ? " tn-branch-map-expanded" : ""}`}
@@ -348,12 +440,14 @@ export function BranchSelection({
   onSelect,
   onChoose,
   accent = "#197128",
+  members = [],
 }: {
   branches: MapBranch[];
   selected: string;
   onSelect: (id: string) => void;
   onChoose: (id: string) => void;
   accent?: string;
+  members?: { id: string; nombre: string; foto_url?: string | null; color?: string }[];
 }) {
   const geo = useDeviceLocation(),
     sorted = React.useMemo(
@@ -367,6 +461,8 @@ export function BranchSelection({
         nombre: s.nombre,
         latitud: s.latitud!,
         longitud: s.longitud!,
+        foto_url: s.foto_url,
+        disponible: !!s.equipo_ids?.length || !!s.sin_equipo,
       })),
     [branches],
   );
@@ -385,7 +481,7 @@ export function BranchSelection({
       style={{ "--tn-map-accent": accent } as React.CSSProperties}
     >
       <div className="tn-map-actions">
-        <p>Elegí dónde querés atenderte.</p>
+        <p>Ubicaciones disponibles</p>
         <button
           type="button"
           className="tn-location-button"
@@ -398,6 +494,7 @@ export function BranchSelection({
       <BranchMap
         pins={pins}
         selected={selected}
+        clusterNearby
         onSelect={(id) => {
           if (
             branches.find((s) => s.id === id)?.equipo_ids?.length ||
@@ -411,10 +508,7 @@ export function BranchSelection({
           {geo.error}
         </p>
       )}
-      <p className="tn-map-note">
-        Tu ubicación se usa en este dispositivo para ordenar las sedes. Las
-        distancias son aproximadas, en línea recta.
-      </p>
+      {geo.position && <p className="tn-map-note">Distancias aproximadas en línea recta desde tu ubicación.</p>}
       {!pins.length && (
         <p className="tn-map-note">
           El negocio todavía no marcó sus sedes en el mapa. Elegí una de la
@@ -442,11 +536,14 @@ export function BranchSelection({
               disabled={!available}
               onClick={() => onChoose(s.id)}
             >
+              <span className="tn-branch-option-media">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 20h34L37 9H11L7 20Zm4 0v19h26V20M19 39V26h10v13M7 20c0 6 8 6 8 0 0 6 9 6 9 0 0 6 9 6 9 0 0 6 8 6 8 0" /></svg>
+                {s.foto_url && <img src={s.foto_url} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = "none"; }} />}
+              </span>
               <span className="tn-branch-option-title">
                 {s.nombre}
               </span>
-              {s.direccion && <span>{s.direccion}</span>}
-              <small>
+              <span className="tn-branch-option-meta"><small>
                 {!available
                   ? "Sin profesionales disponibles"
                   : s.distancia !== null
@@ -454,7 +551,13 @@ export function BranchSelection({
                     : validPoint(s)
                       ? "Ubicación disponible en el mapa"
                       : "Ubicación pendiente"}
-              </small>
+              </small><span className="tn-branch-member-stack" aria-hidden="true">
+                {members.filter(member => s.equipo_ids?.includes(member.id)).slice(0, 3).map(member =>
+                  <span key={member.id} style={{ background: member.color || "#52635b" }}>
+                    {member.foto_url ? <img src={member.foto_url} alt="" /> : member.nombre.slice(0, 1).toUpperCase()}
+                  </span>)}
+              </span></span>
+              {s.direccion && <span className="tn-branch-option-address">{s.direccion}</span>}
             </button>
           );
         })}

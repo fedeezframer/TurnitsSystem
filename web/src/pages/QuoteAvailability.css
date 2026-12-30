@@ -10,9 +10,11 @@
   align-items: center;
   background: var(--quote-background, #f8f9fa);
   color: var(--quote-text, #171916);
-  font-family: Inter, Arial, sans-serif;
+  font-family: var(--store-body-font, Inter, Arial, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
+
+.quote-availability-brand, .quote-availability-content h1 { font-family: var(--store-heading-font, inherit); }
 
 .quote-availability-brand {
   display: flex;
@@ -27,7 +29,7 @@
   text-align: center;
 }
 
-.quote-availability-brand img {
+.quote-availability-brand img:not(.turnits-public-header-logo) {
   width: 64px;
   height: 64px;
   border-radius: 12px;

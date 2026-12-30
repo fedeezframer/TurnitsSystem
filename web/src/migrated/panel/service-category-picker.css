@@ -1,0 +1,39 @@
+.svc-category-field { display: grid; gap: 7px; min-width: 0; }
+.svc-category-field > label { color: #111; font-weight: 550; }
+.svc-category-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 44px; padding: 8px 15px; border: 1px solid #aaa;
+  border-radius: 999px; background: #fff; color: #17211a; font: inherit;
+  text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.svc-category-trigger img { flex: none; width: 16px; height: 16px; }
+.svc-category-dialog {
+  box-sizing: border-box; width: min(420px, calc(100% - 28px)); max-height: 85dvh;
+  padding: 0; border: 1px solid #dce5de; border-radius: 20px;
+  background: #fff; color: #17211a; font: 14px/1.4 "Inter Display", Inter, sans-serif;
+  box-shadow: 0 20px 80px #142a1833;
+}
+.svc-category-dialog::backdrop { background: #13241770; backdrop-filter: blur(4px); }
+.svc-category-dialog-content { display: grid; gap: 13px; padding: 18px; }
+.svc-category-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.svc-category-dialog :is(h2, p) { margin: 0; }
+.svc-category-dialog h2 { font-size: 20px; }
+.svc-category-dialog button { font: inherit; cursor: pointer; }
+.svc-category-close { width: 36px; height: 36px; border: 0; border-radius: 50%; background: #eef3ef; color: inherit; }
+.svc-category-new { min-height: 42px; border: 0; border-radius: 10px; background: #225932; color: #fff; }
+.svc-category-new:disabled { opacity: .55; cursor: default; }
+.svc-category-options, .svc-category-form { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.svc-category-options button {
+  display: grid; gap: 3px; width: 100%; padding: 10px 12px; text-align: left;
+  color: inherit; border: 1px solid #dce5de; border-radius: 11px; background: #fff; overflow-wrap: anywhere;
+}
+.svc-category-options button:is(:hover, [aria-pressed=true]) { border-color: #63946e; background: #eff6f0; }
+.svc-category-options span { color: #536557; font-size: 13px; }
+.svc-category-clear { padding: 8px; border: 0; background: transparent; color: #3b5541; }
+.svc-category-form label { display: grid; gap: 5px; font-weight: 600; }
+.svc-category-form :is(input, textarea) {
+  box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid #b9cabd;
+  border-radius: 9px; color: inherit; background: #fff; font: inherit; font-weight: 400;
+}
+.svc-category-form textarea { resize: vertical; }
+.svc-category-dialog [role=alert] { color: #962c2c; }

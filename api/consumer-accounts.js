@@ -1,3 +1,4 @@
+import { sendAccountEmail, sendRegistrationCode, sendTurnitsEmail } from "./account-email.js";
 import { validNewPassword, PASSWORD_ERROR } from "../web/src/shared/password-policy.js";
 import { validInternationalPhone } from "../web/src/shared/phone-policy.js";
 import crypto from "node:crypto";
@@ -30,8 +31,9 @@ export function createConsumerAccounts({
   jwt,
   limiterAuth,
   limiterCodigo,
+  limiterRegistroAgenda = limiterCodigo,
   fetch,
-  mailUrl,
+  resendApiKey = process.env.RESEND_API_KEY,
   rounds = 10,
   expiry = "1d",
   secret = process.env.JWT_SECRET,
@@ -89,19 +91,177 @@ export function createConsumerAccounts({
       }),
     };
   }
-  async function mail(body) {
-    if (!mailUrl || !secret) throw new Error("Missing mail configuration");
-    const response = await fetch(mailUrl, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+  async function sendBookingCode(email, name, codigo, challenge) {
+    const expiration = "El código vence en 10 minutos.";
+    const warning = "No compartas este código. Si no lo solicitaste, ignorá este correo.";
+    const font = "'Inter Display', Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif";
+    await sendTurnitsEmail({
+        apiKey: resendApiKey, fetchImpl: fetch,
+        idempotencyKey: `booking-code/${challenge}`,
+        to: email,
+        subject: "Tu código de acceso a Turnits",
+        text: `Tu código de acceso a Turnits es ${codigo}.\n\n${expiration} ${warning}`,
+        html: `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tu código de acceso a Turnits</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F0F0F0;font-family:${font};color:#0D0D0D">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#F0F0F0">
+    <tr>
+      <td align="center" style="padding:36px 16px">
+        <table role="presentation" width="520" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF"
+               style="width:100%;max-width:520px;border:1px solid #E4E4E4;border-radius:12px;overflow:hidden">
+          <tr>
+            <td align="center" style="padding:28px 24px 22px;border-bottom:1px solid #E4E4E4">
+              <img src="https://turnits.com/assets/browse/LogoTurnitsCompletoB.png" width="120" alt="Turnits"
+                   style="display:block;width:120px;max-width:100%;height:auto;border:0">
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px 24px;font-family:${font}">
+              <p style="margin:0 0 8px;color:#1B6B1A;font-size:10px;font-weight:700;letter-spacing:2px">
+                VERIFICACIÓN
+              </p>
+              <h1 style="margin:0 0 22px;color:#0D0D0D;font-size:22px;line-height:1.25">
+                Tu código de acceso
+              </h1>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" bgcolor="#1B6B1A" style="padding:28px 12px;border-radius:12px">
+                    <p style="margin:0 0 12px;color:#D9E9D9;font-size:10px;font-weight:600;letter-spacing:2px">
+                      CÓDIGO DE VERIFICACIÓN
+                    </p>
+                    <p style="margin:0;color:#FFFFFF;font-size:42px;font-weight:800;letter-spacing:8px;line-height:1.15">
+                      ${codigo}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:20px 0 16px;color:#6B7280;font-size:12px;text-align:center">
+                Vence en <strong style="color:#0D0D0D">10 minutos</strong>.
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td bgcolor="#FFFBEB" style="border:1px solid #FDE68A;border-radius:8px;padding:14px 18px;color:#92400E;font-size:12px;line-height:1.6">
+                    ${warning}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#F7F7F7" style="padding:22px 24px;border-top:1px solid #E4E4E4;font-family:${font}">
+              <p style="margin:0 0 6px;color:#6B7280;font-size:12px;line-height:1.7">
+                ¿Tenés dudas? Llamanos al <a href="tel:+5493513087324" style="color:#1B6B1A;font-weight:600;text-decoration:none">+54 9 3513 08-7324</a>
+              </p>
+              <p style="margin:0;color:#6B7280;font-size:11px">© ${new Date().getFullYear()} Turnits</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
     });
-    if (!response.ok) throw new Error("Mail unavailable");
   }
+
+  const bookingCodeHash = (id, challenge, code) =>
+    crypto.createHmac("sha256", secret).update(`booking:${id}:${challenge}:${code}`).digest("hex");
+
+  const limitBookingCode = (req, res, next) =>
+    (req.body?.registro === true ? limiterRegistroAgenda : limiterCodigo)(req, res, next);
+
+  app.post("/consumidores/agenda/enviar-codigo", limitBookingCode, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const email = emailOf(req.body?.email);
+    if (!emailValid(email)) return res.status(400).json({ success: false, error: "Ingresá un correo válido." });
+
+    try {
+      if (!secret || !resendApiKey) throw new Error("Missing booking login configuration");
+      const signup = req.body?.registro === true;
+      const consumer = signup ? null : await findByEmail(email);
+      if (!signup && !consumer) {
+        return res.status(404).json({
+          success: false,
+          code: "consumer_registration_required",
+          error: "No encontramos una cuenta de cliente con ese correo. Tocá Registrarse para crearla.",
+        });
+      }
+      if (!signup && (consumer.activo !== true || consumer.email_verificado !== true)) {
+        return res.status(403).json({ success: false, error: "Esta cuenta de cliente no está habilitada para iniciar sesión." });
+      }
+
+      const challenge = crypto.randomUUID();
+      const codigo = crypto.randomInt(100000, 1000000).toString();
+      const issued = signup
+        ? check(await supabase.rpc("issue_booking_consumer_signup", {
+          p_email: email, p_challenge: challenge, p_hash: bookingCodeHash(`signup:${email}`, challenge, codigo),
+        }))
+        : check(await supabase.rpc("issue_consumer_booking_code", {
+          p_consumer: consumer.id, p_challenge: challenge, p_hash: bookingCodeHash(consumer.id, challenge, codigo),
+        }));
+      if (!issued) {
+        return res.status(429).json({ success: false, error: "Esperá un minuto antes de pedir otro código." });
+      }
+      try {
+        await sendBookingCode(email, consumer?.nombre_persona || "cliente", codigo, challenge);
+      } catch (error) {
+        console.error("Booking verification mail failed:", error.code || error.name || "unknown");
+        return res.status(503).json({
+          success: false,
+          error: "No pudimos enviar el código. Esperá un minuto y volvé a intentar.",
+        });
+      }
+      return res.json({ success: true, challenge });
+    } catch (error) {
+      return fail(res, error);
+    }
+  });
+
+  app.post("/consumidores/agenda/verificar-codigo", limitBookingCode, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const email = emailOf(req.body?.email);
+    const { challenge, codigo } = req.body || {};
+    const invalid = () => res.status(400).json({ success: false, error: "Código inválido o vencido. Podés pedir otro." });
+    if (!emailValid(email) || typeof challenge !== "string" || !ID.test(challenge)
+        || typeof codigo !== "string" || !/^\d{6}$/.test(codigo)) return invalid();
+
+    try {
+      let consumerId;
+      if (req.body?.registro === true) {
+        consumerId = check(await supabase.rpc("complete_booking_consumer_signup", {
+          p_email: email,
+          p_challenge: challenge,
+          p_hash: bookingCodeHash(`signup:${email}`, challenge, codigo),
+          // Conserva el contrato de cuentas existentes sin una contraseña conocida.
+          p_password_hash: await bcrypt.hash(crypto.randomBytes(32).toString("hex"), rounds),
+        }));
+      } else {
+        const consumer = await findByEmail(email);
+        if (consumer?.activo !== true || consumer.email_verificado !== true) return invalid();
+        const verified = check(await supabase.rpc("consume_consumer_booking_code", {
+          p_consumer: consumer.id,
+          p_challenge: challenge,
+          p_hash: bookingCodeHash(consumer.id, challenge, codigo),
+        }));
+        if (verified) consumerId = consumer.id;
+      }
+      if (!consumerId) return invalid();
+      const current = await findById(consumerId);
+      if (current?.activo !== true || current.email_verificado !== true || current.email !== email) return invalid();
+      return res.json(session(current));
+    } catch (error) {
+      return fail(res, error);
+    }
+  });
+
   app.post("/consumidores/registro/iniciar", limiterAuth, async (req, res) => {
     try {
-      if (!secret || !mailUrl)
+      if (!secret || !resendApiKey)
         return res.status(503).json({
           success: false,
           error: "El registro no está disponible en este momento.",
@@ -169,7 +329,11 @@ export function createConsumerAccounts({
           { onConflict: "email" },
         ),
       );
-      await mail({ action: "verificarCodigo", email, nombre, codigo });
+      await sendRegistrationCode({
+        to: email, name: nombre, code: codigo,
+        idempotencyKey: `consumer-registration/${registro_id}`,
+        apiKey: resendApiKey, fetchImpl: fetch,
+      });
       return res.json({
         success: true,
         registro_id,
@@ -268,11 +432,10 @@ export function createConsumerAccounts({
             success: false,
             error: "Ya se solicitó otro código. Esperá un minuto.",
           });
-        await mail({
-          action: "verificarCodigo",
-          email,
-          nombre: pending.nombre_persona,
-          codigo,
+        await sendRegistrationCode({
+          to: email, name: pending.nombre_persona, code: codigo,
+          idempotencyKey: `consumer-registration/${crypto.randomUUID()}`,
+          apiKey: resendApiKey, fetchImpl: fetch,
         });
         return res.json({ success: true, message: "Código reenviado." });
       } catch (error) {
@@ -311,11 +474,15 @@ export function createConsumerAccounts({
             })
             .eq("id", user.id),
         );
-        await mail({
-          action: "resetPassword",
-          email,
-          nombre: user.nombre_persona,
-          resetUrl: `https://turnits.com/cambiar-contraseña?token=${token}`,
+        await sendAccountEmail({
+          to: email,
+          name: user.nombre_persona,
+          subject: "Restablecé tu contraseña",
+          intro: "Usá este enlace para crear una nueva contraseña.",
+          action: "Restablecer contraseña",
+          expiry: "El enlace vence en 30 minutos.",
+          apiKey: resendApiKey, fetchImpl: fetch,
+          url: `https://turnits.com/cambiar-contraseña?token=${token}`,
         });
       }
       return res.json({

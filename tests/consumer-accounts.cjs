@@ -155,12 +155,15 @@ const supabase = {
 const routes = new Map(),
   app = {};
 for (const method of ["post", "get"])
-  app[method] = (url, ...handlers) =>
-    routes.set(method.toUpperCase() + " " + url, handlers);
+  app[method] = (paths, ...handlers) => {
+    for (const url of [paths].flat()) routes.set(method.toUpperCase() + " " + url, handlers);
+  };
 const pass = (_req, _res, next) => next(),
   sent = [],
   failed = [],
   secret = "local-consumer-tests-secret-only";
+const lastCode = () => sent.at(-1).text.match(/^Código: (\d{6})$/m)[1];
+const resetTokenFromLastMail = () => new URL(sent.at(-1).text.match(/https:\/\/[^\s]+/)[0]).searchParams.get("token");
 function captureRoute(method, url, ctx) {
   const node = ast.statements.find(
     (n) =>
@@ -210,6 +213,14 @@ async function call(method, url, body = {}, headers = {}) {
   return { status, body: output };
 }
 (async () => {
+  const { sendAccountEmail, sendRegistrationCode } = await import("../api/account-email.js");
+  const testMail = {
+    apiKey: "test-key",
+    fetchImpl: async (_url, options) => {
+      sent.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ id: "test-message" }) };
+    },
+  };
   const { validNewPassword, PASSWORD_ERROR } = await import("../web/src/shared/password-policy.js");
   const { validInternationalPhone } = await import("../web/src/shared/phone-policy.js");
   const { createConsumerAccounts, consumerIdentity } = await import(
@@ -227,9 +238,9 @@ async function call(method, url, body = {}, headers = {}) {
     limiterCodigo: pass,
     fetch: async (_url, opts) => {
       sent.push(JSON.parse(opts.body));
-      return { ok: true };
+      return { ok: true, json: async () => ({ id: "test-message" }) };
     },
-    mailUrl: "https://mail.invalid",
+    resendApiKey: "test-key",
     rounds: 4,
     secret,
   });
@@ -247,7 +258,7 @@ async function call(method, url, body = {}, headers = {}) {
     validCategories,
     limiterAuth: pass,
     limiterCodigo: pass,
-    process: { env: { JWT_SECRET: secret } },
+    process: { env: { JWT_SECRET: secret, RESEND_API_KEY: testMail.apiKey } },
     JWT_EXPIRY: "1d",
     cleanSlug: (s) =>
       String(s || "")
@@ -255,6 +266,9 @@ async function call(method, url, body = {}, headers = {}) {
         .toLowerCase(),
     validateEmail: (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e),
     validatePassword: validNewPassword,
+    validRegistrationPassword: validNewPassword,
+    REGISTRATION_PASSWORD_ERROR: PASSWORD_ERROR,
+    rutasReservadas: new Set(),
     validInternationalPhone,
     PASSWORD_ERROR,
     cleanPhone: (p) => p.replace(/\D/g, ""),
@@ -263,7 +277,10 @@ async function call(method, url, body = {}, headers = {}) {
     PLANES_VALIDOS: ["gratis", "basico", "premium"],
     validarHorarios: () => true,
     normalizarReferralCode: (r) => r || null,
-    APPS_SCRIPT_URL: "https://mail.invalid",
+    emailEnabled: true,
+    sendNotificationEmail: async payload => { sent.push(payload); },
+    sendRegistrationCode: options => sendRegistrationCode({ ...options, ...testMail }),
+    sendAccountEmail: options => sendAccountEmail({ ...options, ...testMail }),
     fetch: async (_url, options) => {
       sent.push(JSON.parse(options.body));
       return { ok: true };
@@ -301,11 +318,10 @@ async function call(method, url, body = {}, headers = {}) {
     (n) => ts.isFunctionDeclaration(n) && n.name?.text === "requireAuth",
   );
   vm.runInContext(authFunction.getText(ast), ctx);
-  const googleFunction = ast.statements.find(
-    (n) =>
-      ts.isFunctionDeclaration(n) && n.name?.text === "registerGoogleRoutes",
-  );
-  vm.runInContext(googleFunction.getText(ast), ctx);
+  for (const name of ["datosSesionSocial", "registerGoogleRoutes"]) {
+    const fn = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name);
+    vm.runInContext(fn.getText(ast), ctx);
+  }
   let googlePayload;
   ctx.registerGoogleRoutes({
     app,
@@ -361,7 +377,7 @@ async function call(method, url, body = {}, headers = {}) {
   let r = await post("/consumidores/registro/iniciar", data);
   assert.equal(r.status, 200);
   const registrationId = r.body.registro_id,
-    code = sent.at(-1).codigo;
+    code = lastCode();
   assert.equal(tables.usuarios.length, 0);
   assert.equal(tables.consumidores.length, 0);
   assert.equal(tables.registros_consumidores[0].codigo, undefined);
@@ -541,7 +557,8 @@ async function call(method, url, body = {}, headers = {}) {
   assert.equal(r.body.rol, "consumidor");
   const reset = await post("/auth/forgot-password", { email: data.email });
   assert.equal(reset.status, 200);
-  const resetToken = new URL(sent.at(-1).resetUrl).searchParams.get("token");
+  assert.equal(sent.at(-1).from, "Turnits <team@notificaciones.turnits.com>");
+  const resetToken = new URL(sent.at(-1).text.match(/https:\/\/[^\s]+/)[0]).searchParams.get("token");
   assert.notEqual(resetToken, tables.consumidores[0].reset_token);
   assert.equal(
     (
@@ -666,7 +683,7 @@ async function call(method, url, body = {}, headers = {}) {
   r = await post("/consumidores/registro/verificar", {
     email: pending.email,
     registro_id: r.body.registro_id,
-    codigo: sent.at(-1).codigo,
+    codigo: lastCode(),
   });
   assert.equal(r.status, 201);
   const dualConsumer = tables.consumidores.find(
@@ -816,14 +833,14 @@ async function call(method, url, body = {}, headers = {}) {
     200,
   );
   assert.equal(dualConsumer.reset_token, consumerResetBefore);
-  const ownerReset = new URL(sent.at(-1).resetUrl).searchParams.get("token");
+  const ownerReset = resetTokenFromLastMail();
   const ownerPasswordBefore = tables.usuarios[0].password;
   r = await post("/auth/forgot-password", {
     email: pending.email,
     tipo_cuenta: "usuario",
   });
   assert.equal(r.status, 200);
-  const dualReset = new URL(sent.at(-1).resetUrl).searchParams.get("token");
+  const dualReset = resetTokenFromLastMail();
   assert.equal(
     (
       await post("/auth/reset-password", {
@@ -916,7 +933,7 @@ async function call(method, url, body = {}, headers = {}) {
     "new-shop",
   );
   await post("/auth/forgot-password", { email: data.email });
-  const expiredToken = new URL(sent.at(-1).resetUrl).searchParams.get("token");
+  const expiredToken = resetTokenFromLastMail();
   tables.consumidores[0].reset_token_expiry = new Date(
     Date.now() - 1000,
   ).toISOString();

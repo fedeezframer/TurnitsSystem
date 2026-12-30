@@ -1,3 +1,13 @@
+@media (prefers-reduced-motion: no-preference) {
+  .turnits-native-auth-enter {
+    animation: turnits-native-auth-enter 240ms ease-out;
+  }
+  @keyframes turnits-native-auth-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
 .turnits-brand-preloader {
   --writing-speed: 0.55;
   position: fixed;

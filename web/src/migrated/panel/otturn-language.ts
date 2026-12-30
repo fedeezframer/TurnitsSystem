@@ -28,7 +28,7 @@ function todayInArgentina(now: Date) {
   return new Date(Date.UTC(part("year"), part("month")-1, part("day")))
 }
 export function dateFromText(value: string, now = new Date()): string | undefined {
-  const text = normalizeOtturn(value), today = todayInArgentina(now)
+  const text = everydayOtturn(value).replace(/\bde la manana\b/g,""), today = todayInArgentina(now)
   const result = new Date(today)
   const relative=text.match(/\b(?:dentro de|en)\s+(un|uno|dos|tres|cuatro|cinco|\d{1,2})\s+dias?\b/)
   if(relative){
@@ -109,6 +109,12 @@ export function containsName(text: string, name: string) {
   return !!escaped && new RegExp("(^|[^a-z0-9])"+escaped+"(?=$|[^a-z0-9])").test(normalizeOtturn(text))
 }
 
+export function requiresClientIdentityConfirmation(text:string,requestedName:string,client:{nombre:string;apellido?:string}):boolean {
+  const fullName=[client.nombre,client.apellido].filter(Boolean).join(" ")
+  return !!client.apellido && !/\s/.test(requestedName.trim()) && normalizeOtturn(client.nombre)===normalizeOtturn(requestedName) &&
+    normalizeOtturn(fullName)!==normalizeOtturn(requestedName) && !containsName(text,fullName)
+}
+
 export function nameFromReply(value: string): string | undefined {
   const cleaned = value.trim().replace(/[¡!¿?.,]+$/g, "").trim()
     .replace(/^(?:se llama|a nombre de|el nombre es|la nombre es|de|para)\s+/i, "")
@@ -116,17 +122,100 @@ export function nameFromReply(value: string): string | undefined {
   const normalized = normalizeOtturn(cleaned)
   if (!cleaned || cleaned.length > 80 || !/^[\p{L}][\p{L}\s'’-]*$/u.test(cleaned) ||
       cleaned.split(/\s+/).length > 4 ||
-      /\b(hola|otturn|turno|turnos|domingo|lunes|martes|miercoles|jueves|viernes|sabado|hoy|manana|cancelar|agendar|quiero|necesito|como|que|por|favor)\b/.test(normalized))
+      /\b(hola|otturn|turno|turnos|domingo|lunes|martes|miercoles|jueves|viernes|sabado|hoy|manana|cancelar|agendar|agendame|exacto|confirmo|dale|ok|oka|quiero|necesito|como|que|por|favor)\b/.test(normalized))
     return undefined
   return cleaned
 }
 
-export function bookingClientFromText(value:string):string|undefined {
-  const match=value.match(/\b(?:a nombre de|para)\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:un|una|el|la|a las?|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\b|[,.;!?]|$)/iu)
+export function isBookingConfirmation(value:string):boolean {
+  const text=everydayOtturn(value).trim().replace(/[¡!¿?.,]/g,"").replace(/\s+/g," ")
+  return /^(?:confirmar|confirmo|exacto agendame|exacto agendalo|exacto agendala|dale agendame|dale agendalo|si agendame|sí agendame)$/.test(text)
+}
+
+export function bookingClientsAfterService(value:string,services:{nombre:string}[]):[string,string]|undefined {
+  const text=everydayOtturn(value)
+  for(const service of services){
+    const serviceName=normalizeOtturn(service.nombre)
+    const at=text.indexOf(serviceName)
+    if(at<0)continue
+    const tail=text.slice(at+serviceName.length)
+    const pair=tail.match(/\b(?:a|para)\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})\s+y\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,39})(?=\s*(?:[,.;!?]|$)|\s+(?:el|la|a las?)\b)/iu)
+    if(pair){
+      const first=nameFromReply(pair[1]),second=nameFromReply(pair[2])
+      if(first&&second)return [first,second]
+    }
+  }
+}
+
+export function bookingClientsFromText(value:string,services:{nombre:string}[]=[]):[string,string]|undefined {
+  const pair=value.match(/(?:^|[,;]\s*)([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})\s+(?:quiere|quieren|necesita|necesitan|pide|piden)\b/iu)||
+    value.match(/^\s*([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=,\s*(?:corte|servicio|turno)\b)/iu)
+  if(pair){
+    const first=nameFromReply(pair[1]),second=nameFromReply(pair[2])
+    if(first&&second)return [first,second]
+  }
+  return bookingClientsAfterService(value,services)
+}
+
+export function bookingClientFromText(value:string,services:{nombre:string}[]=[]):string|undefined {
+  const pair=bookingClientsFromText(value,services)
+  if(pair)return pair[0]
+  const pattern="([\\p{L}][\\p{L} '\\u2019-]{0,60}?)"
+  const stop="(?=\\s+(?:un|una|el|la|a las?|para|y otro|y otra|mañana|manana|hoy|el lunes|el martes|el miércoles|el jueves|el viernes|el sábado|el domingo)\\b|[,.;!?]|$)"
+  const subject=value.match(new RegExp("(?:^|[,;]\\s*)"+pattern+"\\s+(?:quiere|necesita|pide|pidio|solicita|solicito)\\b","iu"))
+  const explicit=value.match(new RegExp("\\bagend(?:a(?:lo|la|me)?|ar|alo|ala)\\s+a\\s+"+pattern+"(?=\\s+para\\b)","iu"))
+  const match=subject||explicit||value.match(new RegExp("\\b(?:a nombre de|para)\\s+"+pattern+stop,"iu"))
   if(!match)return
   const name=match[1].trim()
   if(/^(?:hoy|ma[ñn]ana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|las?\b)/iu.test(name))return
+  if(services.some(service=>normalizeOtturn(service.nombre)===normalizeOtturn(name)))return
   return nameFromReply(name)
+}
+
+export function sequentialBookingClientFromText(value:string):string|undefined {
+  const namedPair=value.match(/(?:^|[,;]\s*)([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})\s+(?:quiere|quieren|necesita|necesitan|pide|piden)\b/iu)
+    ||value.match(/^\s*([\p{L}][\p{L}'’-]{0,39})\s+y\s+([\p{L}][\p{L}'’-]{0,39})(?=,\s*(?:corte|servicio|turno)\b)/iu)
+  if(namedPair){const second=nameFromReply(namedPair[2]);if(second)return second}
+  const match=value.match(/\by\s+a\s+([\p{L}][\p{L} '\u2019-]{0,60}?)(?=\s+(?:el|ese) mismo dia\b)/iu)
+  const name=match?.[1]?.trim()
+  if(name&&/\b(?:turno|horario)\s+que\s+(?:le\s+)?sigue\b/.test(everydayOtturn(value)))return nameFromReply(name)
+  const next=value.match(/\by\s+(?:el\s+)?(?:otro|otra)\s+para\s+(?:(?:el|la)\s+)?([\p{L}][\p{L}'’-]{0,40})(?=\s*[,.;!?]|\s+\d|$)/iu)?.[1]
+  return next?nameFromReply(next):undefined
+}
+
+export function secondBookingTimeFromText(value:string):string|undefined {
+  const text=normalizeOtturn(value)
+  const matches=[...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(?:(hs?|horas?)\b|de la (manana|tarde|noche)\b)/g)]
+  if(matches.length<2)return
+  const match=matches[1]
+  let hour=Number(match[1])
+  const period=match[4]||text.slice(Math.max(0,(match.index||0)-16),match.index||0).match(/de la (?:tarde|noche)\s*$/)?.[0]
+  if(period&&/tarde|noche/.test(period)&&hour<12)hour+=12
+  if(hour>23)return
+  return String(hour).padStart(2,"0")+":"+String(Number(match[2]||0)).padStart(2,"0")
+}
+
+export function startsFromTime(value:string):boolean {
+  return /\b(?:a\s*partir\s*de|desde)\s+(?:las?\s+)?\d{1,2}/.test(everydayOtturn(value))
+}
+
+export function isAtOrAfterTime(time:string,minimum?:string):boolean {
+  return !minimum||time>=minimum
+}
+
+export function sequentialBookingFollowup(value:string,serviceName:string,date:string,time:string,duration:number):string|undefined {
+  const client=sequentialBookingClientFromText(value)
+  return client?sequentialBookingForClient(client,serviceName,date,time,duration,undefined,undefined,paymentFromText(value)?.kind==="sena"):undefined
+}
+
+export function sequentialBookingForClient(client:string,serviceName:string,date:string,time:string,duration:number,explicitTime?:string,method?:"efectivo"|"transferencia",paidDeposit=false):string|undefined {
+  if(!client||!Number.isFinite(duration)||duration<=0)return
+  const [hour,minute]=time.split(":").map(Number)
+  if(!Number.isInteger(hour)||!Number.isInteger(minute))return
+  const followingMinutes=hour*60+minute+Math.round(duration)
+  if(followingMinutes>=24*60)return
+  const followingTime=explicitTime||String(Math.floor(followingMinutes/60)).padStart(2,"0")+":"+String(followingMinutes%60).padStart(2,"0")
+  return `agendalo a ${client} para ${serviceName} el ${date} a las ${followingTime}${paidDeposit?", también pagó la seña"+(method?" en "+method:""):""}`
 }
 
 export function matchOtturnServices<T extends {nombre:string}>(message:string, services:T[]):T[] {
@@ -158,18 +247,29 @@ export function paymentFromText(value:string): OtturnPayment | undefined {
   else if(/^(?:un )?parcial[.!]?$/.test(q.trim()))payment.kind="otro"
   if(/(?:\$\s*-\s*\d|\b(?:pago|pagaron|cobre|cobro|abono)\s+-\s*\d)/.test(q))
     return {...payment,kind:"otro",cents:0}
-  const amount=q.match(/\$\s*(\d[\d.,]*)(?:\s*(mil))?/) ||
-    q.match(/\b(\d[\d.,]*)\s*(mil)?\s*pesos\b/) ||
-    q.match(/\b(?:pago|pagaron|pague|cobre|cobro|abono|abonaron|abon[oó])\s+(?:(?:unos|aproximadamente)\s+)?(\d[\d.,]*)(?:\s*(mil|lucas))?(?![\w:])/) ||
-    (payment.kind==="sena"||payment.kind==="otro"?q.match(/\b(\d[\d.,]*)\s*(mil)\b/) : null)
+  let amount=q.match(/\$\s*(\d[\d.,]*)(?:\s*(mil|lucas|k))?/) ||
+    q.match(/\b(\d[\d.,]*)\s*(mil|lucas|k)?\s*pesos\b/) ||
+    q.match(/\b(?:pago|pagaron|pague|cobre|cobro|abono|abonaron|dejo|dejaron|transfiri|transfirio|deposito|depositaron)\s+(?:(?:unos|aproximadamente|como)\s+)?(\d[\d.,]*)(?:\s*(mil|lucas|k))?(?![\w:])/) ||
+    (payment.kind==="sena"||payment.kind==="otro"?q.match(/\b(\d[\d.,]*)\s*(mil|lucas|k)\b/) : null)
+  if(!amount){
+    const palabras:Record<string,number>={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,quince:15,veinte:20,veinticinco:25,treinta:30,cuarenta:40,cincuenta:50,cien:100}
+    const enPalabras=q.match(/\b(un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|cien)\s+(mil|lucas)\b/)
+    if(enPalabras&&(enPalabras[2]==="lucas"||/\b(pago|pagaron|pague|cobre|cobro|abono|abonaron|dejo|dejaron|transfiri|transfirio|deposito|depositaron|pesos)\b/.test(q)))
+      amount=[enPalabras[0],String(palabras[enPalabras[1]]),enPalabras[2]] as RegExpMatchArray
+  }
   if(amount && (!payment.kind||payment.kind==="total"))payment.kind="otro"
   if(amount && payment.kind && payment.kind!=="total"){
     payment.cents=0
     let raw=amount[1].replace(/[.,]+$/,"")
+    const unidad=(amount[2]||"").toLowerCase()
+    const valorNumerico=Number(raw.replace(/[.,]/g,""))
+    // En el habla cotidiana se escribe a veces "5000mil" queriendo decir
+    // cinco mil. Si la cifra ya incluye los miles, no volver a multiplicarla.
+    const factor=unidad==="mil"&&valorNumerico>=1000?1:unidad?1000:1
     if(/[,\.]\d{2}$/.test(raw)&&!/[.,]\d{3}$/.test(raw)){
       const split=raw.match(/^(.*)[,.](\d{2})$/)
-      if(split){const n=Number(split[1].replace(/[.,]/g,""))*100+Number(split[2]);if(Number.isSafeInteger(n)&&n>0)payment.cents=n*(amount[2]?1000:1)}
-    }else{const n=Number(raw.replace(/[.,]/g,""))*100*(amount[2]?1000:1);if(Number.isSafeInteger(n)&&n>0)payment.cents=n}
+      if(split){const n=Number(split[1].replace(/[.,]/g,""))*100+Number(split[2]);if(Number.isSafeInteger(n)&&n>0)payment.cents=n*factor}
+    }else{const n=valorNumerico*100*factor;if(Number.isSafeInteger(n)&&n>0)payment.cents=n}
   }
   return Object.keys(payment).length?payment:undefined
 }
@@ -199,6 +299,19 @@ export function relativeMinutes(value:string):number|undefined {
   const minutes=amount*(m[2].startsWith("hora")?60:1)
   if(!Number.isInteger(minutes)||minutes<=0||minutes>1440)return undefined
   return /antes|temprano/.test(m[3])?-minutes:minutes
+}
+export function relativeBookingDirection(value:string):"earlier"|"later"|undefined {
+  const q=everydayOtturn(value)
+  const earlier=/\b(?:el|la|un|una)?\s*(?:horario|hora|turno)?\s*(?:de antes|anterior|mas temprano|previo)\b/.test(q)
+  const later=/\b(?:el|la|un|una)?\s*(?:horario|hora|turno)?\s*(?:de despues|siguiente|mas tarde|posterior)\b/.test(q)
+  return earlier?"earlier":later?"later":undefined
+}
+export function relativeBookingTime(value:string,availableTimes:string[],referenceTime?:string):string|undefined {
+  const direction=relativeBookingDirection(value)
+  if(!referenceTime||!direction)return
+  const earlier=direction==="earlier"
+  const candidates=availableTimes.filter(time=>earlier?time<referenceTime:time>referenceTime).sort((a,b)=>earlier?b.localeCompare(a):a.localeCompare(b))
+  return candidates[0]
 }
 export function shiftBookingTime(date:string,time:string,minutes:number):{date:string;time:string}|undefined {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}/.test(time))return undefined
@@ -233,8 +346,11 @@ export function unclearRequestReply(intent?: string, assistantOffline = false) {
 export function wantsNewBooking(value: string) {
   const text = everydayOtturn(value)
   return !asksForExplanation(text) && !/\bno (?:quiero|necesito|me (?:agendes|reserves)|agendes|reserves)\b/.test(text) && (
-    /\b(?:agend[aá](?:me|le|lo)?|agendar|reserv[aá](?:me|le|lo)?|reservar)\b/.test(text) ||
-    /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text)
+    /\b(?:agend(?:a|e)(?:me|le|lo|la)?s?|agendar|reserv(?:a|e)(?:me|le|lo|la)?s?|reservar)\b/.test(text) ||
+    /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text) ||
+    /\b(?:quiere|quieren|necesita|necesitan|busca|buscan|pide|piden)\b.{0,40}\b(?:un\s+)?turnos?\b/.test(text) ||
+    /^\s*[\p{L}][\p{L}'’-]{0,39}\s+y\s+[\p{L}][\p{L}'’-]{0,39},\s*(?:corte|servicio|turno)\b.*\b(?:\d{1,2}|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/u.test(text) ||
+    /^\s*[\p{L}][\p{L}'’-]{0,39}\s+y\s+[\p{L}][\p{L}'’-]{0,39}\s+quieren\b.{0,70}\b(?:corte|servicio|turno)\b.{0,90}\b(?:\d{1,2}|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/u.test(text)
   )
 }
 

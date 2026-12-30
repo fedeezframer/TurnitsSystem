@@ -1,3 +1,5 @@
+import { ProductOrdersPanel } from "./ProductOrdersPanel"
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { OverlayFade } from "../../components/OverlayFade"
 import { PromotionDiscountArrow } from "./PromotionDiscountArrow"
@@ -21,6 +23,7 @@ import {
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
+import { ServiceCategoryPicker } from "./ServiceCategoryPicker"
 import { ServiciosManager_ImageUploaderProps, ServiciosManager_getSlug, ServiciosManager_getToken, ServiciosManager_cardBase, ServiciosManager_shimmerCSS, ServiciosManager_Extra, ServiciosManager_FORM_EMPTY, ServiciosManager_FormProps, ServiciosManager_FormData, ServiciosManager_PRECIO_MINIMO, ServiciosManager_DURACIONES, ServiciosManager_formatDuracion, ServiciosManager_EXTRA_FORM_EMPTY, ServiciosManager_ExtraFormProps, ServiciosManager_ExtraFormData, ServiciosManager_PRECIO_MINIMO_EXTRA, ServiciosManager_Servicio, ServiciosManager_EmployeeCardStyle, CatalogoProfesional, ServiciosManager_useContainerWidth, TurnitsResolveAccountPlan, ServiciosManager_parseDesc, ServiciosManager_buildDesc, TurnitsLockedStyle } from "./common"
 import { ServiciosManager_PlaceholderIcon } from "./inicio"
 import { TurnitsPlanRequirement } from "./shared"
@@ -352,26 +355,16 @@ function Turnits_ImageAdjustDialog({
 
 function ServiciosManager_ImageUploader({
     value,
+    fallbackImage,
     onChange,
-    accentColor,
     apiUrl,
-    iconoFormUrl,
     onUploadingChange,
     size = 86,
     uploadPath = "/admin/servicios/upload-imagen",
-}: ServiciosManager_ImageUploaderProps) {
+}: ServiciosManager_ImageUploaderProps & { fallbackImage?: string }) {
     const [uploading, setUploading] = React.useState(false)
-    const [imgError, setImgError] = React.useState(false)
-    const [dragOver, setDragOver] = React.useState(false)
     const [cropFile, setCropFile] = React.useState<File | null>(null)
-    const inputRef = React.useRef<HTMLInputElement>(null)
 
-    const accentVars = {
-        "--accent": accentColor,
-        "--accent-10": accentColor + "18",
-        "--accent-05": accentColor + "0d",
-        "--accent-30": accentColor + "44",
-    } as React.CSSProperties
 
     const uploadFile = async (file: File) => {
         if (!file) return
@@ -386,7 +379,6 @@ function ServiciosManager_ImageUploader({
 
         onUploadingChange?.(true)
         setUploading(true)
-        setImgError(false)
 
         try {
             const slug = ServiciosManager_getSlug()
@@ -416,278 +408,24 @@ function ServiciosManager_ImageUploader({
         onUploadingChange?.(false)
     }
 
-    const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (file) {
-            if (file.size > 3 * 1024 * 1024)
-                alert("La imagen no puede superar 3 MB.")
-            else if (file.type.startsWith("image/")) setCropFile(file)
-            else alert("Elegí una imagen JPG, PNG o WEBP.")
-        }
-        e.target.value = ""
+    const chooseFile = (file: File) => {
+        if (file.size > 3 * 1024 * 1024) alert("La imagen no puede superar 3 MB.")
+        else if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) setCropFile(file)
+        else alert("Elegí una imagen JPG, PNG o WebP.")
     }
 
-    const handleDrop = (e: React.DragEvent) => {
-        e.preventDefault()
-        setDragOver(false)
-        const file = e.dataTransfer.files?.[0]
-        if (
-            file &&
-            file.type.startsWith("image/") &&
-            file.size <= 3 * 1024 * 1024
-        )
-            setCropFile(file)
-    }
-
-    const preview = value && !imgError
-
-    return (
-        <>
-            <AnimatePresence>{cropFile && (
-                <Turnits_ImageAdjustDialog
-                    file={cropFile}
-                    aspect={1}
-                    onCancel={() => setCropFile(null)}
-                    onApply={(adjusted) => {
-                        setCropFile(null)
-                        uploadFile(adjusted)
-                    }}
-                />
-            )}</AnimatePresence>
-            <div
-                style={{
-                    display: size > 100 ? "block" : "flex",
-                    gap: 14,
-                    alignItems: "flex-start",
-                    ...accentVars,
-                }}
-            >
-                <div
-                    className="svc-upload-zone"
-                    onClick={() => !uploading && inputRef.current?.click()}
-                    onDragOver={(e) => {
-                        e.preventDefault()
-                        setDragOver(true)
-                    }}
-                    onDragLeave={() => setDragOver(false)}
-                    onDrop={handleDrop}
-                    style={{
-                        width: size > 100 ? "min(100%, 450px)" : size,
-                        height: size > 100 ? "auto" : size,
-                        aspectRatio: size > 100 ? "1 / 1" : undefined,
-                        borderRadius: size > 100 ? 20 : 16,
-                        flexShrink: 0,
-                        border: preview
-                            ? "1.5px solid #eef2f7"
-                            : `1.5px dashed ${dragOver ? accentColor : "#dde3ea"}`,
-                        background: dragOver
-                            ? accentColor + "0d"
-                            : preview
-                              ? "transparent"
-                              : "#f8fafc",
-                        overflow: "hidden",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: uploading ? "not-allowed" : "pointer",
-                        transition: "border-color 0.15s, background 0.15s",
-                        position: "relative",
-                    }}
-                >
-                    {uploading ? (
-                        <div
-                            style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                gap: 4,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: 20,
-                                    height: 20,
-                                    border: `2px solid ${accentColor}33`,
-                                    borderTop: `2px solid ${accentColor}`,
-                                    borderRadius: "50%",
-                                    animation: "svc-spin 0.7s linear infinite",
-                                }}
-                            />
-                            <span
-                                style={{
-                                    fontSize: 9,
-                                    color: accentColor,
-                                    fontWeight: 700,
-                                }}
-                            >
-                                Subiendo…
-                            </span>
-                        </div>
-                    ) : preview ? (
-                        <>
-                            <img
-                                src={value}
-                                alt=""
-                                onError={() => setImgError(true)}
-                                style={{
-                                    width: "100%",
-                                    height: "100%",
-                                    objectFit: "cover",
-                                }}
-                            />
-                            <div
-                                style={{
-                                    position: "absolute",
-                                    inset: 0,
-                                    background: "rgba(0,0,0,0.45)",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    opacity: size > 100 ? 1 : 0,
-                                    transition: "opacity 0.15s",
-                                }}
-                                onMouseEnter={(e) =>
-                                    (e.currentTarget.style.opacity = "1")
-                                }
-                                onMouseLeave={(e) =>
-                                    (e.currentTarget.style.opacity = "0")
-                                }
-                            >
-                                <span
-                                    style={{
-                                        fontSize: size > 100 ? 13 : 18,
-                                        color: "#fff",
-                                        lineHeight: 1.1,
-                                        fontWeight: 700,
-                                        background: size > 100 ? "rgba(0,0,0,.48)" : "transparent",
-                                        borderRadius: 999,
-                                        padding: size > 100 ? "9px 13px" : 0,
-                                    }}
-                                >
-                                    {size > 100 ? "Cambiar imagen" : "↑"}
-                                </span>
-                            </div>
-                        </>
-                    ) : (
-                        <div
-                            style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                gap: 4,
-                            }}
-                        >
-                            <ServiciosManager_PlaceholderIcon
-                                src={iconoFormUrl}
-                                size={size > 100 ? 52 : 28}
-                            />
-                            <span
-                                style={{
-                                    fontSize: size > 100 ? 14 : 9,
-                                    color: "#94a3b8",
-                                    textAlign: "center",
-                                    lineHeight: 1.3,
-                                    fontWeight: size > 100 ? 600 : 400,
-                                }}
-                            >
-                                {size > 100 ? "Agregar imagen" : <>Subir<br />foto</>}
-                            </span>
-                        </div>
-                    )}
-                </div>
-
-                {size <= 100 && <div
-                    style={{
-                        flex: 1,
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 6,
-                        paddingTop: 2,
-                    }}
-                >
-                    <span
-                        style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: "#64748b",
-                            textTransform: "uppercase",
-                            letterSpacing: "0.06em",
-                        }}
-                    >
-                        Foto
-                    </span>
-                    <span
-                        style={{
-                            fontSize: 11,
-                            color: "#94a3b8",
-                            lineHeight: 1.4,
-                        }}
-                    >
-                        JPG o PNG, máx. 3 MB.
-                        <br />
-                        Hacé click o arrastrá la imagen.
-                    </span>
-                    <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-                        <button
-                            className="turnits-image-action"
-                            onClick={() =>
-                                !uploading && inputRef.current?.click()
-                            }
-                            disabled={uploading}
-                            style={{
-                                padding: "5px 10px",
-                                borderRadius: 7,
-                                border: `1.5px solid ${accentColor}44`,
-                                background: accentColor + "12",
-                                color: accentColor,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: uploading ? "not-allowed" : "pointer",
-                                fontFamily:
-                                    "'Inter Display', -apple-system, sans-serif",
-                            }}
-                        >
-                            {uploading
-                                ? "Subiendo…"
-                                : preview
-                                  ? "Cambiar"
-                                  : "Elegir archivo"}
-                        </button>
-                        {preview && (
-                            <button
-                                onClick={() => {
-                                    onChange("")
-                                    setImgError(false)
-                                }}
-                                style={{
-                                    padding: "5px 10px",
-                                    borderRadius: 7,
-                                    border: "1.5px solid #fee2e2",
-                                    background: "#fff5f5",
-                                    color: "#ef4444",
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                Quitar
-                            </button>
-                        )}
-                    </div>
-                </div>}
-
-                <input
-                    ref={inputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFile}
-                    style={{ display: "none" }}
-                />
-            </div>
-        </>
-    )
+    return <>
+        <AnimatePresence>{cropFile && <Turnits_ImageAdjustDialog
+            file={cropFile} aspect={1} onCancel={() => setCropFile(null)}
+            onApply={adjusted => { setCropFile(null); void uploadFile(adjusted) }}
+        />}</AnimatePresence>
+        <div className="svc-upload-layout" style={{ width: size <= 100 ? size : "min(100%, 450px)" }}>
+            <ImageDropzone label="Imagen del catálogo" image={value || fallbackImage} busy={uploading} disabled={!!cropFile}
+                compact={size <= 100} style={{ width: size > 100 ? "min(100%, 450px)" : size, aspectRatio: "1" }}
+                onFile={chooseFile} />
+            {value && <ImageRemoveButton disabled={uploading || !!cropFile} onClick={() => onChange("")} />}
+        </div>
+    </>
 }
 
 function ServiciosManager_SkeletonLista() { return <LoadingRunner card label="Cargando servicios…" /> }
@@ -959,6 +697,7 @@ function ServiciosManager_Input({
     onChange,
     placeholder,
     type = "text",
+    inputMode,
 }: any) {
     return (
         <input
@@ -1201,6 +940,42 @@ function ServiciosManager_updatePending(section: "productos" | "promociones", id
     else manager?.clear(section)
 }
 
+function CostoPorTurno({ apiUrl, servicioId, inputStyle, labelStyle, value, onChange }: {
+    apiUrl: string; servicioId: string; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties; value?: string; onChange: (value: string | undefined) => void
+}) {
+    const [guardado, setGuardado] = React.useState<string>()
+    const [error, setError] = React.useState("")
+    const id = React.useId()
+    const slug = ServiciosManager_getSlug()
+    const token = ServiciosManager_getToken()
+    const url = apiUrl.replace(/\/+$/, "") + "/admin/servicios/" + encodeURIComponent(slug) + "/" + encodeURIComponent(servicioId) + "/costo"
+
+    React.useEffect(() => {
+        const controller = new AbortController()
+        fetch(url, { headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store" })
+            .then(async response => {
+                if (!response.ok) throw Error()
+                const data = await response.json()
+                if (controller.signal.aborted) return
+                const valor = String(data.costo ?? "")
+                setGuardado(valor)
+            })
+            .catch(() => { if (!controller.signal.aborted) setError("No pudimos cargar el costo.") })
+        return () => controller.abort()
+    }, [url, token])
+
+    return <div style={{ minWidth: 0 }}>
+        <ServiciosManager_FieldTitle icon="dollar" label="Costo por turno" hint="Opcional. Se usa para calcular el margen en Análisis." htmlFor={id} labelStyle={labelStyle} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <input id={id} className="svc-input" type="number" min="0" max="9999999999.99" step="0.01"
+                value={value ?? guardado ?? ""} disabled={guardado === undefined} placeholder="Sin costo cargado"
+                onChange={event => { onChange(event.target.value === guardado ? undefined : event.target.value); setError("") }}
+                style={{ ...inputStyle, width: "min(100%, 230px)" }} />
+        </div>
+        {error && <span role="alert" style={{ fontSize: 12, color: "#b42318" }}>{error}</span>}
+    </div>
+}
+
 function ServiciosManager_ServicioForm({
     initial = ServiciosManager_FORM_EMPTY,
     accentColor,
@@ -1300,7 +1075,7 @@ function ServiciosManager_ServicioForm({
     }
 
     const readyToSave = !uploadingImage && !!form.nombre.trim() && (quoteMode || Number(form.precio) >= ServiciosManager_PRECIO_MINIMO)
-        && Number(form.duracion) >= 1 && Number(form.capacidad) >= 1
+        && (form.duracion === "" || Number(form.duracion) >= 1) && Number(form.capacidad) >= 1
     return (
         <motion.div
             initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
@@ -1352,6 +1127,9 @@ function ServiciosManager_ServicioForm({
                         />
                     </div>
 
+                    {!employeeMode && !employeeVariant && !branch && <ServiceCategoryPicker api={apiUrl} value={form.categoriaId}
+                        onChange={categoriaId => setForm(previous => ({ ...previous, categoriaId }))} />}
+
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: isMobile ? 10 : 14 }}>
                         <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
                             <ServiciosManager_FieldTitle icon="dollar" label="Precio" hint={quoteMode ? undefined : `Desde $${ServiciosManager_PRECIO_MINIMO.toLocaleString("es-AR")} por turno.`} htmlFor="servicio-precio" labelStyle={labelStyle} />
@@ -1366,7 +1144,7 @@ function ServiciosManager_ServicioForm({
                             {precioError &&<span style={{ display: "block", marginTop: 5, color: "#b42318", fontSize: 12 }}>{precioError}</span>}
                         </div>
                         <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
-                            <ServiciosManager_FieldTitle icon="clock" label="Duración (minutos)" hint="Cuánto dura cada turno." htmlFor="servicio-duracion" labelStyle={labelStyle} />
+                            <ServiciosManager_FieldTitle icon="clock" label="Duración (minutos)" hint="Dejala vacía para indicar la duración al crear cada turno manual." htmlFor="servicio-duracion" labelStyle={labelStyle} />
                             <input id="servicio-duracion" className="svc-input" type="number" min={1} step={1} value={form.duracion} onChange={e => set("duracion")(e.target.value)} style={{ ...inputStyle, marginTop: "auto" }} />
                         </div>
                     </div>
@@ -1381,6 +1159,10 @@ function ServiciosManager_ServicioForm({
                             <input id="servicio-orden" className="svc-input" type="number" min={0} value={form.orden} onChange={(event) => set("orden")(event.target.value)} style={{ ...inputStyle, height: isMobile ? 38 : 40, fontSize: isMobile ? 14 : 15, paddingLeft: 14, marginTop: "auto" }} />
                         </div>
                     </div>
+
+                    {globalEdit && servicioId && <CostoPorTurno apiUrl={apiUrl} servicioId={servicioId}
+                        inputStyle={inputStyle} labelStyle={labelStyle} value={form.costo}
+                        onChange={costo => setForm(prev => { const { costo: anterior, ...resto } = prev; return costo === undefined ? resto : { ...resto, costo } })} />}
 
                     {!employeeVariant && !employeeMode && !branch && profesionales.length > 0 && (
                         <div style={fieldStyle}>
@@ -1558,106 +1340,117 @@ function ServiciosManager_ExtraForm({
                     gap: isMobile ? 18 : 20,
                 }}
             >
-                {/* Foto del producto: igual tratamiento que la foto de
-                    servicio, arriba de la grilla. */}
-                <small className="catalog-hint">Elegí una foto donde se distinga el producto.</small>
-                <ServiciosManager_ImageUploader onUploadingChange={setUploadingImage}
-                    value={form.imagen_url}
-                    onChange={set("imagen_url")}
-                    accentColor={accentColor}
-                    apiUrl={apiUrl}
-                    iconoFormUrl={iconoFormUrl}
-                    uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
-                />
-
-                {/* Nombre + Descripción lado a lado, con íconos en el label,
-                    igual que en el formulario de servicios. */}
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
-                        gap: isMobile ? 18 : 20,
-                        alignItems: "start",
-                    }}
+                <ServiciosManager_Field
+                    label="Nombre del producto" hint="Así lo van a ver tus clientes al reservar."
+                    icon="tag"
                 >
-                    <ServiciosManager_Field
-                        label="Nombre del producto" hint="Así lo van a ver tus clientes al reservar."
-                        icon="tag"
-                    >
-                        <ServiciosManager_Input
-                            value={form.nombre}
-                            onChange={set("nombre")}
-                            placeholder="Ej: Cera para peinar"
-                        />
-                    </ServiciosManager_Field>
+                    <ServiciosManager_Input
+                        value={form.nombre}
+                        onChange={set("nombre")}
+                        placeholder="Ej: Cera para peinar"
+                    />
+                </ServiciosManager_Field>
 
-                    <ServiciosManager_Field
-                        label="Descripción" hint="Indicá la presentación, el tamaño o el uso."
-                        icon="align-left"
-                    >
-                        <ServiciosManager_AutoTextarea
-                            value={form.descripcion}
-                            onChange={set("descripcion")}
-                            placeholder="Ej. Cera mate de 100 g, fijación media."
-                        />
-                    </ServiciosManager_Field>
-                </div>
-
-                {/* Precio y orden en una fila, mismo criterio que precio /
-                    capacidad / orden en servicios. */}
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr",
-                        gap: isMobile ? 14 : 20,
-                    }}
-                >
-                    <ServiciosManager_Field
-                        label="Precio"
-                        icon="dollar"
-                        hint={`Precio de una unidad. Mínimo $${ServiciosManager_PRECIO_MINIMO_EXTRA.toLocaleString("es-AR")}`}
-                    >
-                        <ServiciosManager_PrecioInput
-                            value={form.precio}
-                            onChange={(val: string) => {
-                                set("precio")(val)
-                                if (
-                                    Number(val) >=
-                                    ServiciosManager_PRECIO_MINIMO_EXTRA
-                                )
-                                    setPrecioError("")
-                            }}
-                            placeholder={String(
-                                ServiciosManager_PRECIO_MINIMO_EXTRA
-                            )}
-                            accentColor={accentColor}
-                        />
-                        {precioError && (
-                            <span
-                                style={{
-                                    fontSize: 11,
-                                    color: "#ef4444",
-                                    fontWeight: 500,
-                                    marginTop: 2,
-                                }}
-                            >
-                                {precioError}
+                <div style={{
+                    display: "grid",
+                    gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(200px, 320px) minmax(0, 1fr)",
+                    gap: isMobile ? 16 : 24,
+                    alignItems: "start",
+                }}>
+                    <div>
+                        <div style={{ display: "grid", gap: 4, marginBottom: 7 }}>
+                            <span style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 700 }}>
+                                <ServiciosManager_FieldIcon name="image" color="#64748b" />
+                                Imagen del producto
                             </span>
-                        )}
-                    </ServiciosManager_Field>
-
-                    <ServiciosManager_Field
-                        label="Orden"
-                        icon="list"
-                        hint="Los números más bajos aparecen primero."
-                    >
-                        <ServiciosManager_Input
-                            value={form.orden}
-                            onChange={set("orden")}
-                            type="number"
-                            placeholder="0"
+                            <small className="catalog-hint">Elegí una foto donde se distinga el producto.</small>
+                        </div>
+                        <ServiciosManager_ImageUploader
+                            onUploadingChange={setUploadingImage}
+                            value={form.imagen_url}
+                            onChange={set("imagen_url")}
+                            accentColor={accentColor}
+                            apiUrl={apiUrl}
+                            iconoFormUrl={iconoFormUrl}
+                            size={isMobile ? 300 : 450}
+                            uploadPath={employeeMode ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/extras/upload-imagen` : "/admin/extras/upload-imagen"}
                         />
-                    </ServiciosManager_Field>
+                    </div>
+                    <div style={{ display: "grid", gap: isMobile ? 14 : 16, minWidth: 0 }}>
+                        <ServiciosManager_Field
+                            label="Descripción" hint="Indicá la presentación, el tamaño o el uso."
+                            icon="align-left"
+                        >
+                            <ServiciosManager_AutoTextarea
+                                value={form.descripcion}
+                                onChange={set("descripcion")}
+                                placeholder="Ej. Cera mate de 100 g, fijación media."
+                            />
+                        </ServiciosManager_Field>
+
+                        <div style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                            gap: isMobile ? 14 : 20,
+                            alignItems: "start",
+                        }}>
+                            <ServiciosManager_Field
+                                label="Precio"
+                                icon="dollar"
+                                hint={`Precio de una unidad. Mínimo $${ServiciosManager_PRECIO_MINIMO_EXTRA.toLocaleString("es-AR")}`}
+                            >
+                                <ServiciosManager_PrecioInput
+                                    value={form.precio}
+                                    onChange={(val: string) => {
+                                        set("precio")(val)
+                                        if (
+                                            Number(val) >=
+                                            ServiciosManager_PRECIO_MINIMO_EXTRA
+                                        )
+                                            setPrecioError("")
+                                    }}
+                                    placeholder={String(
+                                        ServiciosManager_PRECIO_MINIMO_EXTRA
+                                    )}
+                                    accentColor={accentColor}
+                                />
+                                {precioError && (
+                                    <span
+                                        style={{
+                                            fontSize: 11,
+                                            color: "#ef4444",
+                                            fontWeight: 500,
+                                            marginTop: 2,
+                                        }}
+                                    >
+                                        {precioError}
+                                    </span>
+                                )}
+                            </ServiciosManager_Field>
+
+                            <ServiciosManager_Field label="Stock" icon="list" hint="Dejalo vacío para vender sin límite. Con 0 figura agotado.">
+                                <ServiciosManager_Input
+                                    value={form.stock ?? ""}
+                                    onChange={(value: string) => { if (/^\d{0,6}$/.test(value)) set("stock")(value) }}
+                                    inputMode="numeric"
+                                    placeholder="Sin límite"
+                                />
+                            </ServiciosManager_Field>
+
+                            <ServiciosManager_Field
+                                label="Orden"
+                                icon="list"
+                                hint="Los números más bajos aparecen primero."
+                            >
+                                <ServiciosManager_Input
+                                    value={form.orden}
+                                    onChange={set("orden")}
+                                    type="number"
+                                    placeholder="0"
+                                />
+                            </ServiciosManager_Field>
+                        </div>
+                    </div>
                 </div>
 
                 {error && (
@@ -1893,6 +1686,7 @@ function ServiciosManager_ExtraCard({
             <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:12,fontWeight:700,color:"#171b18",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{extra.nombre}</div>
                 <div style={{fontSize:10,color:"#69716a",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{extra.descripcion || "Sin descripción"}</div>
+                {extra.stock != null && <div style={{fontSize:10,fontWeight:650,marginTop:2,color:extra.stock === 0 ? "#a12623" : "#536459"}}>{extra.stock === 0 ? "Agotado" : (extra.stock === 1 ? "1 unidad en stock" : extra.stock + " unidades en stock")}</div>}
                 {!employeeMode && <ServiciosManager_Creador item={extra}/>}
                 {extra.compartido && <div style={{fontSize:10,color:"#64716b",marginTop:2}}>Producto del negocio · lo administra el titular</div>}
             </div>
@@ -2174,8 +1968,8 @@ function ServiciosManager(props: any) {
                               ),
                         ...(employeeMode
                             ? { imagen_url: form.imagen.trim() || null }
-                            : {}),
-                        duracion: parseInt(form.duracion) || 30,
+                            : { categoria_id: form.categoriaId }),
+                        duracion: form.duracion === "" ? null : Number(form.duracion),
                         precio: Number(form.precio) || 0,
                         capacidad: parseInt(form.capacidad) || 1,
                         orden: parseInt(form.orden) || 0,
@@ -2255,7 +2049,7 @@ function ServiciosManager(props: any) {
                             ? {
                                   nombre: form.nombre.trim(),
                                   descripcion: ServiciosManager_buildDesc(form.imagen.trim(), form.descripcion.trim()),
-                                  duracion: parseInt(form.duracion) || 30,
+                                  duracion: form.duracion === "" ? null : Number(form.duracion),
                                   capacidad: parseInt(form.capacidad) || 1,
                                   precio: Number(form.precio) || 0,
                                   imagen_url: form.imagen.trim() || null,
@@ -2263,12 +2057,13 @@ function ServiciosManager(props: any) {
                               }
                             : {
                                   slug,
+                                  categoria_id: form.categoriaId,
                                   nombre: form.nombre.trim(),
                                   descripcion: ServiciosManager_buildDesc(
                                       form.imagen.trim(),
                                       form.descripcion.trim()
                                   ),
-                                  duracion: parseInt(form.duracion) || 30,
+                                  duracion: form.duracion === "" ? null : Number(form.duracion),
                                   precio: Number(form.precio) || 0,
                                   capacidad: parseInt(form.capacidad) || 1,
                                   orden: parseInt(form.orden) || 0,
@@ -2377,6 +2172,7 @@ function ServiciosManager(props: any) {
                     precio: Number(form.precio) || 0,
                     imagen_url: form.imagen_url.trim() || null,
                     orden: parseInt(form.orden) || 0,
+                    stock: form.stock === "" ? null : Number(form.stock),
                 }),
             })
             const data = await res.json()
@@ -2435,6 +2231,7 @@ function ServiciosManager(props: any) {
                     precio: Number(form.precio) || 0,
                     imagen_url: form.imagen_url.trim() || null,
                     orden: parseInt(form.orden) || 0,
+                    ...(form.stock !== String(form.stockAnterior ?? "") ? { stock: form.stock === "" ? null : Number(form.stock), stock_anterior: form.stockAnterior } : {}),
                 }),
             })
             const data = await res.json()
@@ -2499,10 +2296,11 @@ function ServiciosManager(props: any) {
 
     const initialEditar: ServiciosManager_FormData | undefined = editando
         ? {
+              categoriaId: editando.categoria_id,
               nombre: editando.nombre,
               descripcion: editando.descripcion,
               imagen: editando.imagen,
-              duracion: String(editando.duracion),
+              duracion: editando.duracion_variable ? "" : String(editando.duracion),
                 precio: String(Number(editando.precio) || 0),
               capacidad: String(editando.capacidad),
               orden: String(editando.orden),
@@ -2517,6 +2315,8 @@ function ServiciosManager(props: any) {
                   nombre: editandoExtra.nombre ?? "",
                   descripcion: editandoExtra.descripcion ?? "",
                   precio: String(editandoExtra.precio ?? 0),
+                  stock: String(editandoExtra.stock ?? ""),
+                  stockAnterior: editandoExtra.stock ?? null,
                   imagen_url: editandoExtra.imagen_url ?? "",
                   orden: String(editandoExtra.orden ?? 0),
               }
@@ -2592,6 +2392,12 @@ function ServiciosManager_ServiciosSection(props: any) {
         setFormError("")
         setMostrarForm(true)
     }
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.section==="servicios"&&detail?.view==="servicios")abrirCreacion()}
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[])
     const uploadPath = employeeMode
         ? `/empleado/${encodeURIComponent(ServiciosManager_getSlug())}/servicios/upload-imagen`
         : undefined
@@ -2680,6 +2486,11 @@ function ServiciosManager_ProductosSection(props: any) {
         {id:"precio-asc",label:"Menor precio"},
     ] as const
     const {branch,api,isMobile,accentColor,iconoPlaceholderUrl,iconoFormUrl,iconoVacioUrl,iconoCheck,iconoEditar,iconoEliminar,employeeMode,employeeCanCreate,handleCrearExtra,handleEditarExtra,handleToggleExtra,handleDeleteExtra,initialEditarExtra,extrasActivos,extrasInactivos,mostrarFormExtra,setMostrarFormExtra,editandoExtra,setEditandoExtra,extrasVisibles,extras,errorExtras,formErrorExtra,setFormErrorExtra,guardandoExtra,filtroProductos,setFiltroProductos,ordenProductos,setOrdenProductos,busquedaProducto,setBusquedaProducto}=props
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.section==="servicios"&&detail?.view==="extras"&&!branch&&(!employeeMode||employeeCanCreate)){setEditandoExtra(null);setFormErrorExtra("");setMostrarFormExtra(true)}}
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+    },[branch,employeeMode,employeeCanCreate,setEditandoExtra,setFormErrorExtra,setMostrarFormExtra])
     return (<>
 <CatalogToolbar filters={catalogFilters} label="productos" filterValue={filtroProductos} onFilter={setFiltroProductos} sort={ordenProductos} onSort={setOrdenProductos} opcionesOrden={opcionesOrden} search={busquedaProducto} onSearch={setBusquedaProducto} onCreate={!branch && (!employeeMode || employeeCanCreate) && !mostrarFormExtra && !editandoExtra ? () => setMostrarFormExtra(true) : undefined} />
                     {errorExtras && (
@@ -2792,7 +2603,7 @@ function ServiciosManager_ProductosSection(props: any) {
 }
 function ServiciosManager_PromocionesSection(props: any) {
     const {isMobile,accentColor,employeeMode,puedePromociones,api,servicios,extras,iconoEditar}=props
-    return (<>{puedePromociones ? <ServiciosManager_Promociones employeeMode={employeeMode} api={api} servicios={servicios} productos={extras} accentColor={accentColor} isMobile={isMobile} iconoEditar={iconoEditar} /> : <div style={{padding:24,border:"1px solid #e5e7eb",borderRadius:14,...TurnitsLockedStyle}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><h3 style={{margin:"0 0 8px"}}>Promociones</h3><TurnitsPlanRequirement /></div><p style={{fontSize:13,color:"#64748b"}}>Ofrecé descuentos y combinaciones para tu catálogo.</p><a href="/planes" style={{color:accentColor,fontSize:13}}>Ver planes</a></div>}</>)
+    return (<>{puedePromociones ? <ServiciosManager_Promociones employeeMode={employeeMode} api={api} servicios={servicios} productos={extras} accentColor={accentColor} isMobile={isMobile} iconoEditar={iconoEditar} /> : <div style={{padding:24,border:"1px solid #e5e7eb",borderRadius:14,...TurnitsLockedStyle}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><h3 style={{margin:"0 0 8px"}}>Promociones</h3><TurnitsPlanRequirement /></div><p style={{fontSize:13,color:"#64748b"}}>Ofrecé descuentos y combinaciones para tu catálogo.</p>{!appConfig.nativeBusinessApp && <a href="/planes" style={{color:accentColor,fontSize:13}}>Ver planes</a>}</div>}</>)
 }
 function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMobile,employeeMode=false,iconoEditar}:{api:string;servicios:any[];productos:any[];accentColor:string;isMobile:boolean;employeeMode?:boolean;iconoEditar?:string}) {
     const transition = useCatalogTransition()
@@ -2807,6 +2618,16 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
     const [busy,setBusy]=React.useState(false)
     const [mostrar,setMostrar]=React.useState(false)
     const [editando,setEditando]=React.useState<string|null>(null)
+    React.useEffect(()=>{
+        const openFromOtturn=(event:Event)=>{
+            const detail=(event as CustomEvent).detail
+            if(detail?.section!=="servicios"||detail?.view!=="promociones")return
+            originalDraft.current="";setUploadingCover(false);setForm(initial());setAssigned([]);setEditando(null);setMostrar(true);setError("")
+        }
+        window.addEventListener("turnits:otturn:create",openFromOtturn)
+        return()=>window.removeEventListener("turnits:otturn:create",openFromOtturn)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[])
     const slug=ServiciosManager_getSlug(),token=ServiciosManager_getToken()
     const [revision,setRevision]=React.useState(0)
     React.useEffect(()=>{
@@ -2956,7 +2777,7 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
             <fieldset disabled={busy}>
                 <label>{title("tag","Nombre de la promoción")}<small className="catalog-hint">Este nombre aparece en tu agenda pública.</small><input required placeholder="Ej. Corte + barba" maxLength={100} value={form.nombre} onChange={e=>setForm({...form,nombre:e.target.value})}/></label>
                 <div className="promo-intro">
-                    <div>{title("image","Imagen de la promoción")}<small className="catalog-hint">Subí una portada o usá la foto de un elemento incluido.</small><ServiciosManager_ImageUploader size={450} onUploadingChange={setUploadingCover} value={form.imagen_url || fallbackCover(form.items)} onChange={imagen_url=>setForm(prev=>({...prev,imagen_url}))} apiUrl={api} accentColor={accentColor} uploadPath={employeeMode ? `/empleado/${encodeURIComponent(slug)}/extras/upload-imagen` : undefined}/></div>
+                    <div>{title("image","Imagen de la promoción")}<small className="catalog-hint">Subí una portada o usá la foto de un elemento incluido.</small><ServiciosManager_ImageUploader size={450} onUploadingChange={setUploadingCover} value={form.imagen_url || ""} fallbackImage={fallbackCover(form.items)} onChange={imagen_url=>setForm(prev=>({...prev,imagen_url}))} apiUrl={api} accentColor={accentColor} uploadPath={employeeMode ? `/empleado/${encodeURIComponent(slug)}/extras/upload-imagen` : undefined}/></div>
                     <div className="promo-details"><label>{title("align-left","Descripción")}<small className="catalog-hint">Explicá qué incluye la oferta y sus condiciones.</small><textarea aria-label="Descripción" placeholder="Contá qué incluye y cuándo se puede usar." maxLength={2000} value={form.descripcion} onChange={e=>setForm({...form,descripcion:e.target.value})}/></label>
                         <div className="promo-prices"><div>{title("dollar","Precio original")}<small className="catalog-hint">Suma de las unidades elegidas.</small><output>{money(original)}</output></div>
                             <PromotionDiscountArrow original={original} final={final} />
@@ -3271,7 +3092,7 @@ function MisServiciosPanel(props: any) {
     return <ServiciosManager {...props} initialView="servicios" />
 }
 function ProductosPanel(props: any) {
-    return <ServiciosManager {...props} initialView="extras" />
+    return <><ProductOrdersPanel baseUrl={props.baseUrl}/><ServiciosManager {...props} initialView="extras" /></>
 }
 function PromocionesPanel(props: any) {
     return <ServiciosManager {...props} initialView="promociones" />

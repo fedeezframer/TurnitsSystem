@@ -62,3 +62,13 @@
 .offer-prices {display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:clamp(5px,1vw,12px);align-items:end;max-width:100%;min-width:0}
 .offer-prices strong {display:flex;align-items:center;min-height:44px}
 .offer-time {width:8rem}
+
+.clients-stats { display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px; margin:12px 0 16px; color:#465847; font-size:14px; }
+.clients-stats strong { color:#205527; font-size:17px; }
+.clients-stats button { margin-left:auto; cursor:pointer; border:0; background:transparent; color:#1b6b1a; font:inherit; font-weight:650; }
+.clients-board article footer { display:flex; flex-wrap:wrap; gap:8px; }
+.clients-board footer .client-book { width:100%; border-radius:12px; font-weight:650; min-height:42px; }
+.clients-board footer .client-offer-action,.clients-board footer a { background:white; color:#205527; border:1px solid #d4e1d4; font-size:13px; padding:8px 10px; }
+.clients-board dl div { justify-content:space-between; flex-wrap:wrap; font-size:14px; }
+.clients-board dd { overflow-wrap:anywhere; }
+.clients-info { font-size:13px; color:#536456; line-height:1.5; }

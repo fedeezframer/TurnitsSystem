@@ -1,7 +1,8 @@
+const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
+import type { ClienteAgenda } from "./cliente-agenda"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
-import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import LoadingRunner, { SectionLoadingBoundary } from "../../components/LoadingRunner"
 import { BranchAccountFooter, BranchSchedule, OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
@@ -22,17 +23,18 @@ import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
 import { SeccionId, Turnits_useElementWidth, TurnitsGlobalSaveManager_get, MenuFooter_getSlug, MenuFooter_getToken, NAV_ITEMS, SeccionHeader } from "./common"
 import { TurnitsBetaInstallPrompt, QrFlotante, TurnitsGlobalSaveBar } from "./interfaz"
-import { AmbientOrbs, BrandMark, NavButton, BottomNavIcon, BottomNavMore } from "./navigation"
-import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, NotificacionesFlotantes } from "./cuenta"
+import { AmbientOrbs, BrandMark, NavButton, NavSubmenu, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
+import { MenuFooter as OwnerMenuFooter, MenuCuentaPagoRetorno, MenuCuentaCreditosRetorno, NotificacionesFlotantes } from "./cuenta"
 import { SeccionInicio, TurnitsDashboardSidePanel } from "./dashboard"
+
 import { CopyTurnosButton } from "./inicio"
 import { PerfilNegocio } from "./profile-section"
-import { MisServiciosPanel, ProductosPanel, PromocionesPanel, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, CobrosNegocio, FinanzasPanel, ThemeEditor, EquipoSecciones } from "./section-components"
+import { MisServiciosPanel, ProductosPanel, PromocionesPanel, ClientesGrid, AgendaPanel, HorariosConfig, ExcepcionesConfig, CobrosNegocio, FinanzasPanel, AnalisisPanel, ThemeEditor, EquipoSecciones } from "./section-components"
 import { ChatIcon } from "../../components/ChatChrome"
-import { PanelAssistant } from "./PanelAssistant"
 import "./design-refresh.css"
 import "./panel-controls.css"
 
+const PendientesInicio = React.lazy(() => import("./pendientes-inicio").then(module => ({ default: module.PendientesInicio })))
 const Consultations = React.lazy(() => import("../../pages/Consultations"))
 const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
 const OnboardingNube = React.lazy(() => import("./onboarding").then(module => ({ default: module.OnboardingNube })))
@@ -90,6 +92,7 @@ function TurnitsPanel_Inner(props: any) {
     // ─── Estado de navegación (reemplaza las variantes de Framer) ─────────
     const [seccionActiva, setSeccionActiva] = React.useState<SeccionId>(() => {
         if (searchParams.get("onboarding") !== "mp" && (searchParams.get("seccion") === "pagos" || ["mp_success", "mp_error"].includes(searchParams.get("status") || ""))) return "pagos"
+        if (!branchAdmin && searchParams.get("seccion") === "analisis") return "analisis"
         if (searchParams.get("seccion") === "agenda") return "agenda"
         if (searchParams.get("seccion") === "horarios") return "horarios"
         if (!branchAdmin && searchParams.get("seccion") === "perfil") return "perfil"
@@ -107,6 +110,7 @@ function TurnitsPanel_Inner(props: any) {
     const vistaPagos = ["mp_success","mp_error"].includes(searchParams.get("status") || "") ? "metodos" : seccionesPagos.find(s => s.id === searchParams.get("vista"))?.id || "metodos"
     const vistaAgenda: VistaAgenda = searchParams.get("vista") === "turnos" ? "turnos" : "calendario"
     const [menuExpandido, setMenuExpandido] = React.useState<SeccionId | null>(["pagos", "equipo", "perfil", "horarios", "agenda"].includes(seccionActiva) ? seccionActiva : null)
+    const [ofertaHorarioId, setOfertaHorarioId] = React.useState<string | null>(null)
     const [serviciosVistaInicial, setServiciosVistaInicial] = React.useState<"servicios" | "extras" | "promociones" | "suscripciones" | "offers">("servicios")
     // ─── Pestaña "Equipo": función Básico (prueba gratis o activo).
     // Arranca oculta y solo se muestra si confirmamos que el plan es
@@ -154,14 +158,18 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
-    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales") => {
+    const [registroRapido, setRegistroRapido] = React.useState<boolean | ClienteAgenda>(false)
+    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
+        setRegistroRapido(false)
         setSeccionActiva(id)
         if (id === "agenda") setMenuExpandido("agenda")
         setSearchParams(previous => {
             const next = new URLSearchParams(previous)
             next.delete("nuevo")
+            next.delete("sucursal_nueva")
+            next.delete("turno_id")
             if (id === "pagos") {
                 next.set("seccion", "pagos")
                 next.set("vista", vista || vistaPagos)
@@ -172,6 +180,7 @@ function TurnitsPanel_Inner(props: any) {
             if (id === "agenda") {
                 next.set("seccion", "agenda")
                 next.set("vista", vista === "turnos" ? "turnos" : "calendario")
+                if (turnoId) next.set("turno_id", turnoId)
                 next.delete("id")
                 next.delete("servicio_id")
                 next.delete("status")
@@ -179,6 +188,10 @@ function TurnitsPanel_Inner(props: any) {
                 return next
             }
             if (id === "perfil" || id === "equipo") {
+                if (id === "equipo" && nuevoMiembro) {
+                    next.set("nuevo", "1")
+                    if (typeof nuevoMiembro === "string") next.set("sucursal_nueva", nuevoMiembro)
+                }
                 next.set("seccion", id)
                 next.set("vista", vista || (id === "perfil" ? "negocio" : "miembros"))
                 next.delete("id")
@@ -187,7 +200,7 @@ function TurnitsPanel_Inner(props: any) {
                 return next
             }
             next.delete("vista")
-            if (id === "consultas") next.set("seccion", "consultas")
+            if (id === "consultas" || id === "analisis") next.set("seccion", id)
             else {
                 next.delete("seccion")
                 next.delete("id")
@@ -232,79 +245,41 @@ function TurnitsPanel_Inner(props: any) {
 
     const navItemsVisibles = NAV_ITEMS.filter(
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
-    ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "temas", "equipo", "perfil"].indexOf(b.id))
+    )
 
-    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers") => {
+    const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", ofertaId: string | null = null) => {
+        setOfertaHorarioId(ofertaId)
         setServiciosVistaInicial(vista)
         setMenuExpandido("servicios")
         irA("servicios")
     }
 
-    const renderSubsection = (view: string, label: string, icon: string, selected: boolean, open: () => void) => {
-        return <button
-            key={view}
-            type="button"
-            onClick={open}
-            aria-current={selected ? "page" : undefined}
-            style={{
-                display: "flex", alignItems: "center", gap: 10, width: "100%",
-                padding: "11px 8px", border: 0, borderRadius: 8,
-                background: "transparent", color: selected ? "#176b24" : "#2b342d",
-                fontFamily: "inherit", fontSize: 14, fontWeight: selected ? 600 : 450,
-                lineHeight: 1.2, textAlign: "left", cursor: "pointer",
-            }}
-        >
-            <span aria-hidden="true" style={{
-                width: 18, height: 18, flexShrink: 0, backgroundColor: "currentColor",
-                WebkitMask: `url(${icon}) center / contain no-repeat`,
-                mask: `url(${icon}) center / contain no-repeat`,
-            }} />
-            {label}
-        </button>
-    }
+    const renderSubsection = (view: string, label: string, icon: string, selected: boolean, open: () => void) =>
+        <NavSubsection key={view} label={label} icon={icon} selected={selected} onClick={open} />
 
     const renderNavItems = () => navItemsVisibles.map((item) => (item.id === "servicios" || item.id === "agenda" || item.id === "horarios" || item.id === "pagos" || item.id === "perfil" || (item.id === "equipo" && !branchAdmin)) ? (
-        <div key={item.id} style={{width:"100%",padding:0,margin:0,background:"transparent"}}>
+        <div key={item.id} className="turnits-panel-menu-group">
             <NavButton item={item} active={seccionActiva === item.id} accentColor={accentColor} onClick={() => setMenuExpandido(current => current === item.id ? null : item.id)} navIconos={navIconos} showChevron chevronDown={menuExpandido === item.id} />
-            <AnimatePresence initial={false}>
-                {menuExpandido === item.id && <motion.div
-                    key={item.id+"-submenu"}
-                    initial={{height:0,opacity:0,y:-7}}
-                    animate={{height:"auto",opacity:1,y:0}}
-                    exit={{height:0,opacity:0,y:-5}}
-                    transition={{height:{duration:.28,ease:[.22,1,.36,1]},opacity:{duration:.18},y:{duration:.22,ease:[.22,1,.36,1]}}}
-                    style={{overflow:"hidden"}}
-                >
-                    <div style={{display:"flex",flexDirection:"column",gap:0,padding:"2px 0 0 16px"}}>
-                        {item.id === "perfil" ? <>
-                            {renderSubsection("negocio", "Perfil del negocio", "/assets/panel-nav/famicons_share-social-sharp.svg", seccionActiva === "perfil" && !publicaciones, () => irA("perfil", "negocio"))}
-                            {renderSubsection("publicaciones", "Publicaciones", "/assets/panel-nav/boxicons_photo-album.svg", seccionActiva === "perfil" && publicaciones, () => irA("perfil", "publicaciones"))}
-                            {!equipoDisponible && renderSubsection("local", "Local", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
-                        </> : item.id === "equipo" ? <>
-                            {renderSubsection("miembros", "Miembros", "/assets/panel-nav/streamline-ultimate_team-meeting-bold.svg", seccionActiva === "equipo" && !sucursales, () => irA("equipo", "miembros"))}
-                            {renderSubsection("sucursales", "Sucursales", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
-                        </> : item.id === "agenda" ? <>
-                            {renderSubsection("calendario", "Calendario", "/assets/panel-nav/agenda-calendar.svg", seccionActiva === "agenda" && vistaAgenda === "calendario", () => irA("agenda", "calendario"))}
-                            {renderSubsection("turnos", "Turnos", "/assets/panel-nav/agenda-appointments.svg", seccionActiva === "agenda" && vistaAgenda === "turnos", () => irA("agenda", "turnos"))}
-                        </> : item.id === "pagos" ? seccionesPagos.map(({id,titulo,icono}) => renderSubsection(id,titulo,icono,seccionActiva === "pagos" && vistaPagos === id, () => irA("pagos",id))) : item.id==="horarios" ? <>
-                            {renderSubsection("weekly","Horario semanal","/assets/panel-nav/hugeicons_time-quarter-02.svg", seccionActiva === "horarios" && scheduleView === "weekly", () => {setScheduleView("weekly");irA("horarios")})}
-                            {renderSubsection("exceptions","Excepciones laborales","/assets/panel-nav/fa7-regular_calendar-alt.svg", seccionActiva === "horarios" && scheduleView === "exceptions", () => {setScheduleView("exceptions");irA("horarios")})}
-                        </> : <>{renderSubsection("servicios","Mis Servicios","/assets/panel-nav/ant-design_product-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "servicios", () => abrirCatalogo("servicios"))}
-                        {renderSubsection("extras","Productos","/assets/panel-nav/ix_product-management.svg", seccionActiva === "servicios" && serviciosVistaInicial === "extras", () => abrirCatalogo("extras"))}
-                        {renderSubsection("promociones","Promociones","/assets/panel-nav/hugeicons_sale-tag-01.svg", seccionActiva === "servicios" && serviciosVistaInicial === "promociones", () => abrirCatalogo("promociones"))}
-                        {!branchAdmin && renderSubsection("suscripciones","Suscripciones","/assets/panel-nav/iconmind_subscription-upgrade-outline-regular.svg", seccionActiva === "servicios" && serviciosVistaInicial === "suscripciones", () => abrirCatalogo("suscripciones"))}
-                        {!branchAdmin && renderSubsection("offers","Ofertas de último momento","/assets/browse/ant-design_fire-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "offers", () => abrirCatalogo("offers"))}</>}
-                    </div>
-                    <motion.div
-                        aria-hidden="true"
-                        initial={{scaleX:0,opacity:0}}
-                        animate={{scaleX:1,opacity:1}}
-                        exit={{scaleX:0,opacity:0}}
-                        transition={{duration:.24,ease:[.22,1,.36,1],delay:.05}}
-                        style={{height:1,margin:"0 12px 6px 8px",background:"#8e9690",transformOrigin:"left center"}}
-                    />
-                </motion.div>}
-            </AnimatePresence>
+            <NavSubmenu open={menuExpandido === item.id}>
+                {item.id === "perfil" ? <>
+                    {renderSubsection("negocio", "Perfil del negocio", "/assets/panel-nav/famicons_share-social-sharp.svg", seccionActiva === "perfil" && !publicaciones, () => irA("perfil", "negocio"))}
+                    {renderSubsection("publicaciones", "Publicaciones", "/assets/panel-nav/boxicons_photo-album.svg", seccionActiva === "perfil" && publicaciones, () => irA("perfil", "publicaciones"))}
+                    {!equipoDisponible && renderSubsection("local", "Local", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
+                </> : item.id === "equipo" ? <>
+                    {renderSubsection("miembros", "Miembros", "/assets/panel-nav/streamline-ultimate_team-meeting-bold.svg", seccionActiva === "equipo" && !sucursales, () => irA("equipo", "miembros"))}
+                    {renderSubsection("sucursales", "Sucursales", "/assets/panel-nav/famicons_storefront-outline.svg", seccionActiva === "equipo" && sucursales, () => irA("equipo", "sucursales"))}
+                </> : item.id === "agenda" ? <>
+                    {renderSubsection("calendario", "Calendario", "/assets/panel-nav/agenda-calendar.svg", seccionActiva === "agenda" && vistaAgenda === "calendario", () => irA("agenda", "calendario"))}
+                    {renderSubsection("turnos", "Turnos", "/assets/panel-nav/agenda-appointments.svg", seccionActiva === "agenda" && vistaAgenda === "turnos", () => irA("agenda", "turnos"))}
+                </> : item.id === "pagos" ? seccionesPagos.map(({id,titulo,icono}) => renderSubsection(id,titulo,icono,seccionActiva === "pagos" && vistaPagos === id, () => irA("pagos",id))) : item.id==="horarios" ? <>
+                    {renderSubsection("weekly","Horario semanal","/assets/panel-nav/hugeicons_time-quarter-02.svg", seccionActiva === "horarios" && scheduleView === "weekly", () => {setScheduleView("weekly");irA("horarios")})}
+                    {renderSubsection("exceptions","Excepciones laborales","/assets/panel-nav/fa7-regular_calendar-alt.svg", seccionActiva === "horarios" && scheduleView === "exceptions", () => {setScheduleView("exceptions");irA("horarios")})}
+                </> : <>{renderSubsection("servicios","Mis Servicios","/assets/panel-nav/ant-design_product-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "servicios", () => abrirCatalogo("servicios"))}
+                {renderSubsection("extras","Productos","/assets/panel-nav/ix_product-management.svg", seccionActiva === "servicios" && serviciosVistaInicial === "extras", () => abrirCatalogo("extras"))}
+                {renderSubsection("promociones","Promociones","/assets/panel-nav/hugeicons_sale-tag-01.svg", seccionActiva === "servicios" && serviciosVistaInicial === "promociones", () => abrirCatalogo("promociones"))}
+                {!branchAdmin && renderSubsection("suscripciones","Suscripciones","/assets/panel-nav/iconmind_subscription-upgrade-outline-regular.svg", seccionActiva === "servicios" && serviciosVistaInicial === "suscripciones", () => abrirCatalogo("suscripciones"))}
+                {!branchAdmin && renderSubsection("offers","Ofertas de último momento","/assets/browse/ant-design_fire-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "offers", () => abrirCatalogo("offers"))}</>}
+            </NavSubmenu>
         </div>
     ) : <NavButton key={item.id} item={item} active={seccionActiva === item.id} accentColor={accentColor} onClick={() => {setMenuExpandido(null);irA(item.id)}} navIconos={navIconos} showChevron={["horarios","pagos","equipo","perfil"].includes(item.id)} />)
 
@@ -492,23 +467,19 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     
 
                     <nav
-                        className="turnits-nav-scroll"
+                        className="turnits-panel-menu-nav turnits-nav-scroll"
                         // Si la pantalla es baja, el menú scrollea por dentro y el
                         // footer (plan, soporte, cerrar sesión) siempre queda visible.
                         data-lenis-prevent="true"
                         onWheel={(e) => e.stopPropagation()}
                         style={{
                             position: "relative",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 2,
                             flex: 1,
                             minHeight: 0,
                             overflowY: "auto",
                             overflowX: "hidden",
                         }}
                     >
-                        <style>{`.turnits-nav-scroll{scrollbar-width:none;-ms-overflow-style:none}.turnits-nav-scroll::-webkit-scrollbar{display:none}.turnits-nav-scroll>*{min-height:40px}`}</style>
                         {renderNavItems()}
                     </nav>
 
@@ -561,79 +532,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
             )}
 
             {/* Menú completo mobile: hoja inferior, como el "más" de Instagram */}
-            <AnimatePresence>
-                {isMobile && menuMobileAbierto && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        style={{
-                            position: "fixed",
-                            inset: 0,
-                            background: "rgba(15,23,42,0.45)",
-                            zIndex: 100,
-                            display: "flex",
-                            alignItems: "flex-end",
-                        }}
-                        onClick={() => setMenuMobileAbierto(false)}
-                    >
-                        <motion.div
-                            className="turnits-mobile-menu-sheet"
-                            initial={{ y: "100%" }}
-                            animate={{ y: 0 }}
-                            exit={{ y: "100%" }}
-                            transition={{
-                                type: "spring",
-                                stiffness: 340,
-                                damping: 34,
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            style={
-                                {
-                                    position: "relative",
-                                    overflow: "hidden",
-                                    width: "100%",
-                                    height: "100dvh", display: "flex", flexDirection: "column",
-                                    maxHeight: "100dvh",
-                                    overflowY: "auto",
-                                    overscrollBehavior: "contain",
-                                    background: "linear-gradient(180deg, #fbfffb 0%, #ffffff 58%)",
-                                    borderRadius: 0,
-                                    padding:
-                                        "calc(14px + env(safe-area-inset-top, 0px)) 18px calc(28px + env(safe-area-inset-bottom, 0px))",
-                                    boxSizing: "border-box",
-                                    "--accent": accentColor,
-                                } as React.CSSProperties
-                            }
-                        >
-                            <div
-                                style={{
-                                    position: "relative",
-                                    width: 40,
-                                    height: 4,
-                                    borderRadius: 2,
-                                    background: "#e2e8f0",
-                                    margin: "6px auto 18px",
-                                }}
-                            />
-                            <div
-                                style={{
-                                    position: "relative",
-                                    marginBottom: 16,
-                                    paddingLeft: 4,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "space-between",
-                                }}
-                            >
-                                    <BrandMark logoImage={logoImage} logoText={logoText} width={260} height={68} />
-                                    <BackButton aria-label="Cerrar menú" onClick={() => setMenuMobileAbierto(false)} />
-                            </div>
-                            
-                            <div style={{position:"relative",display:"grid",gridTemplateColumns:"1fr",gap:2}}>{renderNavItems()}</div>
-
-                            <div style={{ marginTop: "auto", paddingTop: 16 }}>
-                                <MenuFooter
+            <MobilePanelMenu open={isMobile && menuMobileAbierto} onClose={() => setMenuMobileAbierto(false)}
+                logoImage={logoImage} logoText={logoText} accentColor={accentColor} footer={<MenuFooter
                                     mobile={isMobile}
                         checkoutLogo={logoImage}
                         baseUrl={baseUrl}
@@ -646,15 +546,11 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                                     referidosCardBgDesde={referidosCardBgDesde}
                                     referidosCardBgHasta={referidosCardBgHasta}
                                     referidosCardIcono={referidosCardIcono}
-                                />
-                            </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                                />}>
+                {renderNavItems()}
+            </MobilePanelMenu>
 
-            {!appConfig.nativeBusinessApp && <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /></OwnerOnly>}
-            {(appConfig.nativeBusinessApp || import.meta.env.VITE_OTTURN_ENABLED === "true") && !branchAdmin && <PanelAssistant baseUrl={baseUrl} />}
+            {!appConfig.nativeBusinessApp && <OwnerOnly><MenuCuentaPagoRetorno api={baseUrl} logo={logoImage} /><MenuCuentaCreditosRetorno api={baseUrl} /></OwnerOnly>}
             {/* Botón flotante de notificaciones + overlay (fuera del menú) */}
             <NotificacionesFlotantes
                 baseUrl={baseUrl}
@@ -753,7 +649,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     {onboardingListo && !quoteMode && <OwnerOnly><React.Suspense fallback={null}>
                         <SetupGuide baseUrl={baseUrl} onNavigate={irA} />
                     </React.Suspense></OwnerOnly>}
-                    <SectionLoadingBoundary>
                     <SeccionInicio
                         baseUrl={baseUrl}
                         accentColor={accentColor}
@@ -761,6 +656,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         iconos={iconos}
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
+                        pendientes={<React.Suspense fallback={null}><PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
+                            onVerTodos={() => irA("agenda", "turnos")} mostrarHorarioLiberado={!quoteMode}
+                            onDescuento={branchAdmin ? undefined : ofertaId => abrirCatalogo("offers", ofertaId)} />
+                        </React.Suspense>}
                         referidosPromoBg={referidosPromoBg}
                         referidosPromoBgDesde={referidosPromoBgDesde}
                         referidosPromoBgHasta={referidosPromoBgHasta}
@@ -780,7 +679,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             ilustracionRendimientoVacio
                         }
                     />
-                    </SectionLoadingBoundary>
                     </>
                 )}
 
@@ -799,7 +697,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
-                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
+                        {serviciosVistaInicial === "suscripciones" && !branchAdmin ? <React.Suspense fallback={<LoadingRunner card />}><SuscripcionesPanel api={baseUrl} accentColor={accentColor} /></React.Suspense> : serviciosVistaInicial === "offers" ? <React.Suspense fallback={<LoadingRunner card />}><BrowseBusiness api={baseUrl} view="offers" editIcon={iconos.editar} ofertaInicialId={ofertaHorarioId} /></React.Suspense> : React.createElement(serviciosVistaInicial === "extras" ? ProductosPanel : serviciosVistaInicial === "promociones" ? PromocionesPanel : MisServiciosPanel, {
                             baseUrl,
                             accentColor,
                             iconoPlaceholderUrl: iconos.servicioPlaceholder,
@@ -824,11 +722,15 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     >
                         <SeccionHeader
                             title="Clientes"
-                            subtitle="Ofrece promociones a tus clientes, descuentos y combos para mejorar su experiencia"
+                            subtitle="Consultá las visitas de tus clientes y agendá su próximo turno."
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
                         <ClientesGrid
+                            onReservar={quoteMode ? undefined : (cliente: ClienteAgenda) => {
+                                irA("agenda", "turnos")
+                                setRegistroRapido(cliente)
+                            }}
                             baseUrl={baseUrl}
                             accentColor={accentColor}
                         />
@@ -851,7 +753,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         />
                         <SectionLoadingBoundary>
                             <AgendaPanel key={vistaAgenda}
+                                registroRapido={registroRapido}
+                                onRegistroAbierto={() => setRegistroRapido(false)}
                                 vista={vistaAgenda}
+                                turnoInicial={searchParams.get("turno_id") || undefined}
                                 baseUrl={baseUrl}
                                 accentColor={accentColor}
                                 iconoReprogramacion={iconosNotificaciones.reprogramacion}
@@ -895,6 +800,13 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
 
                 {seccionActiva === "pagos" && (
                     <SectionLoadingBoundary><CobrosNegocio vista={vistaPagos} baseUrl={baseUrl} iconos={iconos} isMobile={isMobile} /></SectionLoadingBoundary>
+                )}
+
+                {!branchAdmin && seccionActiva === "analisis" && (
+                    <section style={{ display: "grid", gap: 20 }}>
+                        <SeccionHeader title="Análisis" subtitle="Ocupación de la agenda y retorno de clientes." isMobile={isMobile} />
+                        <SectionLoadingBoundary><AnalisisPanel baseUrl={baseUrl} /></SectionLoadingBoundary>
+                    </section>
                 )}
 
                 {seccionActiva === "finanzas" && (
@@ -957,7 +869,7 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             isMobile={isMobile}
                         />}
                         <SectionLoadingBoundary>
-                        <EquipoSecciones sucursales={sucursales}
+                        <EquipoSecciones sucursales={sucursales} onCrearAcceso={(sede: string | null) => irA("equipo", "miembros", undefined, sede || true)}
                             baseUrl={baseUrl}
                             accentColor={accentColor}
                             iconoVacioUrl={iconos.equipoVacio}
@@ -970,6 +882,16 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 )}
                 {seccionActiva === "perfil" && <PerfilNegocio publicaciones={publicaciones} baseUrl={baseUrl} isMobile={isMobile}/>}
             </div>
+
+            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={(section,view,create)=>{
+                if(section==="servicios"&&view&&["servicios","extras","promociones","suscripciones","offers"].includes(view)) abrirCatalogo(view as "servicios"|"extras"|"promociones"|"suscripciones"|"offers")
+                else {
+                    if(section==="horarios"&&view==="exceptions")setScheduleView("exceptions")
+                    else if(section==="horarios"&&view==="weekly")setScheduleView("weekly")
+                    irA(section,view as VistaPagos|VistaAgenda|"negocio"|"publicaciones"|"miembros"|"sucursales"|undefined,undefined,!!create&&section==="equipo"&&view==="miembros")
+                }
+                if(create) window.setTimeout(()=>window.dispatchEvent(new CustomEvent("turnits:otturn:create",{detail:{section,view}})),250)
+            }} /></React.Suspense>
 
             <OwnerOnly><TurnitsDashboardSidePanel
                 baseUrl={baseUrl}
@@ -1021,10 +943,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             navIconos={navIconos}
                         />
                         <BottomNavIcon
-                            id="servicios"
-                            active={seccionActiva === "servicios"}
+                            id="agenda"
+                            active={seccionActiva === "agenda"}
                             accentColor={accentColor}
-                            onClick={() => irA("servicios")}
+                            onClick={() => irA("agenda")}
                             navIconos={navIconos}
                         />
                         <div
@@ -1045,10 +967,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             />
                         </div>
                         <BottomNavIcon
-                            id="agenda"
-                            active={seccionActiva === "agenda"}
+                            id="servicios"
+                            active={seccionActiva === "servicios"}
                             accentColor={accentColor}
-                            onClick={() => irA("agenda")}
+                            onClick={() => irA("servicios")}
                             navIconos={navIconos}
                         />
                         <BottomNavMore

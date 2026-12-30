@@ -1,5 +1,7 @@
+import { OverlayFade } from "../../components/OverlayFade"
+import { BackButton } from "../../components/BackButton"
 import * as React from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import type { SeccionId } from "./common";
 
 const NAV_ASSETS: Partial<Record<SeccionId, string>> = {
@@ -16,6 +18,7 @@ const NAV_ASSETS: Partial<Record<SeccionId, string>> = {
 };
 
 const NAV_ICONS: Record<SeccionId, React.ReactElement> = {
+  analisis: (<path d="M4 20h16M6 16l4-5 4 2 4-7" />),
   perfil: (
     <>
       <rect x="4" y="3" width="16" height="18" rx="3" />
@@ -200,16 +203,18 @@ function BottomNavIcon({
 function BottomNavMore({
   onClick,
   active = false,
+  label = "Más opciones",
 }: {
   onClick: () => void;
   active?: boolean;
+  label?: string;
 }) {
   return (
     <motion.button
       className="turnits-bottom-nav-button"
       onClick={onClick}
       whileTap={{ scale: 0.9 }}
-      aria-label="Más opciones"
+      aria-label={label}
       aria-current={active ? "page" : undefined}
       style={{
         border: "none",
@@ -406,3 +411,134 @@ export {
   NavGlyph,
   NavButton,
 };
+
+export function NavSubmenu({ open, children }: { open: boolean; children: React.ReactNode }) {
+    return (
+        <AnimatePresence initial={false}>
+            {open && <motion.div
+                initial={{height:0,opacity:0}}
+                animate={{height:"auto",opacity:1}}
+                exit={{height:0,opacity:0}}
+                transition={{height:{duration:.28,ease:[.22,1,.36,1]},opacity:{duration:.18}}}
+                style={{overflow:"hidden"}}
+            >
+                <div style={{display:"flex",flexDirection:"column",gap:0,padding:"2px 0 0 16px"}}>
+                    {children}
+                </div>
+                <motion.div
+                    aria-hidden="true"
+                    initial={{scaleX:0,opacity:0}}
+                    animate={{scaleX:1,opacity:1}}
+                    exit={{scaleX:0,opacity:0}}
+                    transition={{duration:.24,ease:[.22,1,.36,1],delay:.05}}
+                    style={{height:1,margin:"0 12px 6px 8px",background:"#8e9690",transformOrigin:"left center"}}
+                />
+            </motion.div>}
+        </AnimatePresence>
+    )
+}
+
+export function NavSubsection({ label, icon, selected, onClick }: { label: string; icon: string; selected: boolean; onClick: () => void }) {
+    return <button
+            type="button"
+        onClick={onClick}
+        aria-current={selected ? "page" : undefined}
+        style={{
+            display: "flex", alignItems: "center", gap: 10, width: "100%",
+            padding: "11px 8px", border: 0, borderRadius: 8,
+            background: "transparent", color: selected ? "#176b24" : "#2b342d",
+            fontFamily: "inherit", fontSize: 14, fontWeight: selected ? 600 : 450,
+            lineHeight: 1.2, textAlign: "left", cursor: "pointer",
+        }}
+    >
+        <span aria-hidden="true" style={{
+            width: 18, height: 18, flexShrink: 0, backgroundColor: "currentColor",
+            WebkitMask: `url(${icon}) center / contain no-repeat`,
+            mask: `url(${icon}) center / contain no-repeat`,
+        }} />
+        {label}
+    </button>
+}
+
+export function MobilePanelMenu({open, onClose, logoImage, logoText, accentColor, footer, children}: {open: boolean; onClose: () => void; logoImage?: any; logoText: string; accentColor: string; footer: React.ReactNode; children: React.ReactNode}) {
+    return (
+            <AnimatePresence>
+                {open && (
+                    <OverlayFade transition={undefined}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        style={{
+                            position: "fixed",
+                            inset: 0,
+                            background: "rgba(15,23,42,0.45)",
+                            zIndex: 100,
+                            display: "flex",
+                            alignItems: "flex-end",
+                        }}
+                        onClick={onClose}
+                    >
+                        <motion.div
+                            className="turnits-mobile-menu-sheet"
+                            initial={{ y: "100%" }}
+                            animate={{ y: 0 }}
+                            exit={{ y: "100%" }}
+                            transition={{
+                                type: "spring",
+                                stiffness: 340,
+                                damping: 34,
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            style={
+                                {
+                                    position: "relative",
+                                    overflow: "hidden",
+                                    width: "100%",
+                                    height: "100dvh", display: "flex", flexDirection: "column",
+                                    maxHeight: "100dvh",
+                                    overflowY: "auto",
+                                    overscrollBehavior: "contain",
+                                    background: "linear-gradient(180deg, #fbfffb 0%, #ffffff 58%)",
+                                    borderRadius: 0,
+                                    padding:
+                                        "calc(14px + env(safe-area-inset-top, 0px)) 18px calc(28px + env(safe-area-inset-bottom, 0px))",
+                                    boxSizing: "border-box",
+                                    "--accent": accentColor,
+                                } as React.CSSProperties
+                            }
+                        >
+                            <div
+                                style={{
+                                    position: "relative",
+                                    width: 40,
+                                    height: 4,
+                                    borderRadius: 2,
+                                    background: "#e2e8f0",
+                                    margin: "6px auto 18px",
+                                }}
+                            />
+                            <div
+                                style={{
+                                    position: "relative",
+                                    marginBottom: 16,
+                                    paddingLeft: 4,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                }}
+                            >
+                                    <BrandMark logoImage={logoImage} logoText={logoText} width={260} height={68} />
+                                    <BackButton aria-label="Cerrar menú" onClick={onClose} />
+                            </div>
+
+                            <nav className="turnits-panel-menu-nav turnits-mobile-menu-nav" aria-label="Menú del panel">{children}</nav>
+
+                            <div style={{ marginTop: "auto", paddingTop: 16 }}>
+                                {footer}
+                            </div>
+                        </motion.div>
+                    </OverlayFade>
+                )}
+            </AnimatePresence>
+    )
+}

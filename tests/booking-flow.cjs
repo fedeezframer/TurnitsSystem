@@ -2,9 +2,17 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const ts=require('../web/node_modules/typescript');
 const compiled=ts.transpileModule(fs.readFileSync('web/src/shared/booking-flow.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const context={exports:{}};vm.runInNewContext(compiled,context);
-const {bookingSteps,resolveBookingStep}=context.exports;
+const {bookingSteps,firstSlotAfterBasket,onlyBookableBranch,resolveBookingStep}=context.exports;
 const base={offer:false,branchCount:2,branchPinned:false,professionalCount:3,professionalPinned:false,serviceResolved:false};
 function check(options,expected){assert.deepEqual(Array.from(bookingSteps({...base,...options})),expected)}
+const available={id:'available',equipo_ids:['professional']};
+const disabled={id:'disabled',equipo_ids:[]};
+assert.equal(onlyBookableBranch([disabled, available]), available);
+assert.equal(onlyBookableBranch([disabled]), undefined);
+assert.equal(onlyBookableBranch([available, {id:'second',equipo_ids:['another']}]), undefined);
+const principal={id:'principal',sin_equipo:true};
+assert.equal(onlyBookableBranch([principal, disabled]), principal);
+check({branchCount:2,branchPinned:onlyBookableBranch([disabled,available])?.id===available.id},['profesional','servicio','fecha','hora','checkout']);
 check({},['sucursal','profesional','servicio','fecha','hora','checkout']);
 check({branchCount:1},['profesional','servicio','fecha','hora','checkout']);
 check({branchCount:0,professionalCount:0,serviceResolved:true},['fecha','hora','checkout']);
@@ -17,3 +25,14 @@ assert.equal(resolveBookingStep('profesional',['sucursal','servicio','fecha','ho
 assert.equal(resolveBookingStep('',['profesional','fecha','hora','checkout']),'profesional');
 assert.equal(resolveBookingStep('checkout',['fecha','hora','checkout']),'checkout');
 console.log('PASS adaptive booking steps: normal, single branch/member/service, pinned context, Offer, forward resolution and back navigation.');
+
+const day='2026-12-08';
+const booked={id:'first',fecha:day,hora:'20:30',duracion:30};
+const slots=['21:30','20:30','20:45','21:00'].map(hora=>({hora,lleno:false,disponibles:1}));
+assert.equal(firstSlotAfterBasket(day,slots,[booked],null).hora,'21:00');
+assert.equal(firstSlotAfterBasket(day,slots,[booked,{id:'second',fecha:day,hora:'21:00',duracion:30}],null).hora,'21:30');
+assert.equal(firstSlotAfterBasket(day,slots,[booked],'first').hora,'20:30');
+assert.equal(firstSlotAfterBasket('2026-12-07',slots,[booked],null),undefined);
+assert.equal(firstSlotAfterBasket('2026-12-09',slots,[booked],null).hora,'20:30');
+assert.equal(firstSlotAfterBasket(day,slots.map(slot=>({...slot,lleno:slot.hora==='21:00'})),[booked],null).hora,'21:30');
+console.log('PASS earliest slot follows the previous appointment and skips unavailable times.');

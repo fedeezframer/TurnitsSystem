@@ -1,17 +1,24 @@
+import { ImageDropzone, ImageRemoveButton } from "../components/ImageDropzone"
+import "./booking-transfer.css"
+import "./booking-redesign.css"
+import "../shared/store-fonts.css"
+import { CartDatePicker, CartTimePicker } from "../components/BookingCartPickers"
 import { InlineLoading } from "../components/LoadingRunner"
 import { OverlayFade } from "../components/OverlayFade"
 import promosArrow from "../components/boxicons_arrow-down-right-stroke-filled.svg"
 import PublicOverlay from "../components/PublicOverlay"
+import { PublicHeaderLogo } from "../components/PublicHeaderLogo"
 import BackButton from "../components/BackButton"
-import { fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
+import TicketIcon from "../components/TicketIcon"
+import { allocateServiceTickets, fetchMembershipTickets, type MembershipTickets } from "../shared/membership-tickets"
 import BookingLogin, { readBookingToken, saveBookingToken } from "../components/BookingLogin"
 import { appConfig } from "../config"
 import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint, validInternationalPhone } from "../shared/phone-policy.js"
 import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloader"
 import { consumerHeaders } from "../shared/consumer-session"
-import { bookingSteps, resolveBookingStep } from "../shared/booking-flow"
+import { bookingSteps, firstSlotAfterBasket, onlyBookableBranch, resolveBookingStep } from "../shared/booking-flow"
 import * as React from "react"
-import { cardRadius, iconRadius, type BusinessAppearance } from "../shared/appearance.js"
+import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, storeTheme, type BusinessAppearance } from "../shared/appearance.js"
 import { promoAppliesOn, promoAppliesAt, promoDaysLabel } from "../shared/promotions.js"
 import type {MapBranch} from "../components/BranchMap"
 const BranchSelection=React.lazy(()=>import("../components/BranchMap").then(m=>({default:m.BranchSelection})))
@@ -29,13 +36,7 @@ const MAX_BYTES = 3 * 1024 * 1024 // 3MB
 const GRID_GAP = 10
 const CUALQUIER_PROFESIONAL = "cualquiera"
 
-export const DEFAULT_TEMA = {
-    primario: "#1F2937",
-    secundario: "#6B7280",
-    fondo: "#FFFFFF",
-    texto: "#111827",
-    acento: "#9CA3AF",
-}
+export const DEFAULT_TEMA = DEFAULT_BOOKING_THEME
 
 // Máximo de días que se muestran en el paso de elegir día (2 filas de 4)
 const MAX_DIAS_VISIBLES = 8
@@ -101,6 +102,7 @@ interface BookingPromo {
  id:string;nombre:string;tipo:"combo"|"descuento";servicio_id:string;precio_original:number;precio_final:number;duracion:number;fecha_inicio:string;fecha_fin:string;items:{id:string;tipo:string;nombre:string;cantidad:number}[]
 }
 interface Servicio {
+    categoria?: { id: string; titulo: string; descripcion: string } | null
     precio_original?: number
     promo_id?: string
     id: string
@@ -112,9 +114,11 @@ interface Servicio {
     capacidad: number
 }
 interface BasketItem {
+    sucursal_id?: string
     id: string
     servicio_id: string
     servicio_nombre: string
+    imagen?: string
     equipo_id: string | null
     equipo_nombre: string | null
     fecha: string
@@ -141,6 +145,7 @@ interface Extra {
     nombre: string
     descripcion?: string | null
     precio: number
+    stock?: number | null
     imagen_url?: string | null
 }
 interface ExtraSeleccionado {
@@ -151,6 +156,7 @@ interface ExtraSeleccionado {
     imagen_url?: string | null
 }
 type MetodoKey = "mercadopago" | "tarjeta" | "transferencia" | "efectivo"
+type CheckoutMethod = MetodoKey | "tickets" | "sin_pago"
 type FranjaId = "todos" | "manana" | "tarde" | "noche"
 
 interface ExcepcionInfo {
@@ -691,7 +697,7 @@ export function FillButton({
                 borderRadius: 5,
                 border: isOutline ? "1.5px solid var(--bf-text)" : "none",
                 background: isOutline ? "var(--bf-input-bg, #fff)" : "#000",
-                fontFamily: "'Inter', sans-serif",
+                fontFamily: "inherit",
                 fontWeight: 400,
                 fontSize: 15,
                 cursor: disabled ? "not-allowed" : "pointer",
@@ -803,7 +809,6 @@ export default function BookingFlow(props: any) {
         logoEfectivo,
         iconoSinPago,
         imagenNoDisponible,
-        iconoAdjuntar,
         notaMaxCaracteres = 300,
         notaPlaceholder = "Ej: preferencia de color, alergias, algo que debamos saber antes del turno...",
         habilitarExtras = true,
@@ -815,11 +820,17 @@ export default function BookingFlow(props: any) {
     function slugFromQueryKey(){ return window.location.pathname + window.location.search }
     const browseOfferId = bookingQuery.has("oferta_cliente") ? "" : bookingQuery.get("browse_offer_id") || ""
     const personalKey=bookingQuery.get("oferta_cliente") || ""
+    const buscarProximoTurno = !browseOfferId && !personalKey
     const [personal,setPersonal]=React.useState<(Pick<BookingPromo,"items"> & {precio:number;original:number;fecha:string|null;hora:string|null;vence:string})|null>(null)
     const [personalError,setPersonalError]=React.useState("")
     const primaryPersonal=personal?.items.find(i=>i.tipo==="servicio")
+    const repetirReserva = bookingQuery.get("repetir") === "1"
     const bookingServiceId = personalKey ? primaryPersonal?.id || "" : bookingQuery.get("servicio_id") || ""
+    const requestedCategoryId = !bookingServiceId && !browseOfferId && !personalKey ? bookingQuery.get("categoria_id") || "" : ""
+    const categoryFirst = !!requestedCategoryId
     const requestedPromoId = bookingQuery.get("promo_id") || ""
+    const linkHorario = bookingQuery.get("horario_liberado") === "1" && !browseOfferId && !personalKey
+    const horarioLinkAplicado = React.useRef(false)
     const [offerQuote, setOfferQuote] = React.useState<any>(null)
     const [offerLoading, setOfferLoading] = React.useState(!!browseOfferId)
     const [offerError, setOfferError] = React.useState("")
@@ -863,6 +874,37 @@ export default function BookingFlow(props: any) {
     const [loadingServicios, setLoadingServicios] = React.useState(false)
     const [errorServicios, setErrorServicios] = React.useState("")
     const [servicioId, setServicioId] = React.useState<string | null>(null)
+    const [categoryCatalog, setCategoryCatalog] = React.useState<{ services: Servicio[]; loading: boolean; error: string }>({ services: [], loading: true, error: "" })
+    const serviceScopeId = categoryFirst ? servicioId : bookingServiceId
+
+    React.useEffect(() => {
+        if (!requestedCategoryId || !slug) return
+        const controller = new AbortController()
+        const { signal } = controller
+        const load = async (path: string) => {
+            const res = await fetch(api + path, { signal })
+            const data = await res.json()
+            if (!res.ok || !data.success) throw new Error("No pudimos cargar los servicios de esta categoría.")
+            return data
+        }
+        const encoded = encodeURIComponent(slug)
+        setCategoryCatalog({ services: [], loading: true, error: "" })
+        Promise.all([load("/servicios/" + encoded), load("/equipo/" + encoded)]).then(async ([general, team]) => {
+            const lists = await Promise.all((team.equipo as Profesional[]).map(person =>
+                load("/servicios/" + encoded + "?equipo_id=" + encodeURIComponent(person.id))))
+            if (signal.aborted) return
+            const catalog = new Map<string, Servicio>()
+            for (const entry of [...general.servicios, ...lists.flatMap(list => list.servicios)]) {
+                if (entry.categoria?.id !== requestedCategoryId || catalog.has(entry.id)) continue
+                const { imagen, descripcion } = parseDesc(entry.descripcion || "")
+                catalog.set(entry.id, { ...entry, imagen: entry.imagen_url || imagen, descripcion })
+            }
+            setCategoryCatalog({ services: [...catalog.values()], loading: false, error: "" })
+        }).catch(error => {
+            if (!signal.aborted) setCategoryCatalog({ services: [], loading: false, error: error.message || "No pudimos cargar la categoría." })
+        })
+        return () => controller.abort()
+    }, [api, requestedCategoryId, slug])
 
     const hoyBA = React.useMemo(() => getHoyBA(), [])
     const [verMasDias, setVerMasDias] = React.useState(false)
@@ -898,6 +940,8 @@ export default function BookingFlow(props: any) {
     const [diasCargando, setDiasCargando] = React.useState<string[]>([])
 
     const [slots, setSlots] = React.useState<Slot[]>([])
+    const primerTurnoSolicitado = React.useRef("")
+    const [eligiendoPrimerTurno, setEligiendoPrimerTurno] = React.useState(false)
     const [slotsRevision, setSlotsRevision] = React.useState(0)
     const [loadingSlots, setLoadingSlots] = React.useState(false)
     const [errorSlots, setErrorSlots] = React.useState("")
@@ -991,9 +1035,19 @@ export default function BookingFlow(props: any) {
         setOfferLoading(true);setOfferError("")
         const params=new URLSearchParams({slug,servicio_id:bookingServiceId,equipo_id:bookingQuery.get("equipo_id")||"",fecha:bookingQuery.get("fecha")||"",hora:bookingQuery.get("hora")||""})
         fetch(api+"/browse/ofertas/"+encodeURIComponent(browseOfferId)+"/cotizacion?"+params,{signal:controller.signal,cache:"no-store",headers:bookingHeaders()})
-          .then(async r=>{const data=await r.json();if(!r.ok||!data.success)throw new Error(data.error||"Esta oferta ya no está disponible.");return data.oferta})
+          .then(async r=>{const data=await r.json();if(!r.ok||!data.success)throw Object.assign(new Error(data.error||"Esta oferta ya no está disponible."), {status:r.status});return data.oferta})
           .then(quote=>{if(controller.signal.aborted)return;setOfferQuote(quote);setEquipoId(quote.equipo_id);setFecha(quote.fecha);setHora(quote.hora)})
-          .catch(error=>{if(!controller.signal.aborted)setOfferError(error.message)})
+          .catch(error=>{
+              if(controller.signal.aborted)return;
+              if(bookingQuery.get("oferta_compartida") === "1" && error.status === 409) {
+                  const fallback = new URL(window.location.href)
+                  fallback.searchParams.delete("browse_offer_id")
+                  fallback.searchParams.delete("oferta_compartida")
+                  window.location.replace(fallback.href)
+                  return
+              }
+              setOfferError(error.message)
+          })
           .finally(()=>{if(!controller.signal.aborted)setOfferLoading(false)})
         return()=>controller.abort()
     },[api,slug,browseOfferId,bookingServiceId,bookingQuery,bookingAuthorization])
@@ -1025,6 +1079,7 @@ export default function BookingFlow(props: any) {
 
     const usarTema = usarTemaProp !== false
     const tema: Tema = { ...DEFAULT_TEMA, ...(negocio?.tema || {}) }
+    const storefrontAppearance = storeTheme(tema)
     const accent = usarTema ? tema.primario : accentColor
     const waitlistColor = "#F59E0B"
     const temaVars = React.useMemo(() => buildTemaVars(tema), [tema])
@@ -1131,19 +1186,31 @@ export default function BookingFlow(props: any) {
             setLoadingProf(false)
             return
         }
+        if (categoryFirst && !serviceScopeId) {
+            setProfesionales([])
+            setSucursales([])
+            setSucursalId("")
+            setEquipoId(null)
+            setErrorSedes("")
+            setLoadingProf(false)
+            return
+        }
         let alive = true
         Promise.all([
-            fetch(`${api}/equipo/${slug}${bookingServiceId ? "?servicio_id="+encodeURIComponent(bookingServiceId) : ""}`).then(async r=>{const d=await r.json();if(!r.ok || !d.success || !Array.isArray(d.equipo))throw new Error('equipo');return d}),
+            fetch(`${api}/equipo/${slug}${serviceScopeId ? "?servicio_id="+encodeURIComponent(serviceScopeId) : ""}`).then(async r=>{const d=await r.json();if(!r.ok || !d.success || !Array.isArray(d.equipo))throw new Error('equipo');return d}),
             fetch(`${api}/sucursales/${slug}`).then(async r=>{const d=await r.json();if(!r.ok || !d.success || !Array.isArray(d.sucursales))throw new Error('sucursales');return d}),
         ]).then(([data,sedes]) => {
                 if (!alive) return
                 const lista = data?.success ? data.equipo || [] : []
-                const availableBranches=(sedes.sucursales || []).filter((s:MapBranch)=>!bookingServiceId || !lista.length || s.equipo_ids?.some(id=>lista.some((p:Profesional)=>p.id===id)))
+                const availableBranches=(sedes.sucursales || []).filter((s:MapBranch)=>!serviceScopeId || !lista.length || s.equipo_ids?.some(id=>lista.some((p:Profesional)=>p.id===id)))
                 const branches=availableBranches.map((s:MapBranch)=>({...s,sin_equipo:s.id==='principal' && lista.length===0}))
                 const requestedBranch=branches.find((s:MapBranch)=>s.id===bookingQuery.get("sucursal_id") && (s.equipo_ids?.length||s.sin_equipo))
                 const requestedMember=!browseOfferId && lista.find((p:Profesional)=>p.id===bookingQuery.get("equipo_id") && (!requestedBranch || requestedBranch.equipo_ids?.includes(p.id)))
-                const branch=requestedBranch || (requestedMember && branches.find((s:MapBranch)=>s.equipo_ids?.includes(requestedMember.id))) || (branches.length===1?branches[0]:null)
-                setSucursales(branches)
+                const opciones = requestedMember
+                    ? branches.filter((s: MapBranch) => s.equipo_ids?.includes(requestedMember.id))
+                    : branches
+                const branch = categoryFirst && !serviceScopeId ? undefined : requestedBranch || onlyBookableBranch(opciones)
+                setSucursales(opciones)
                 setSucursalId(branch?.id || '')
                 setProfesionales(lista)
                 if(requestedMember)setEquipoId(requestedMember.id)
@@ -1153,22 +1220,24 @@ export default function BookingFlow(props: any) {
         return () => {
             alive = false
         }
-    }, [api, slug, isCanvas, bookingServiceId, bookingQuery, browseOfferId])
+    }, [api, slug, isCanvas, serviceScopeId, bookingQuery, browseOfferId, categoryFirst])
 
     const branchPreselected=React.useRef(false)
     React.useEffect(()=>{
         if(loadingProf||branchPreselected.current)return
         const requested=bookingQuery.get("sucursal_id")
         const memberId=offerQuote?.equipo_id
-        const branch=memberId ? sucursales.find(b=>b.equipo_ids?.includes(memberId)) : sucursales.find(b=>b.id===requested && (b.equipo_ids?.length||b.sin_equipo))
+        const branch = memberId ? sucursales.find(b => b.id === offerQuote.sucursal_id && b.equipo_ids?.includes(memberId)) : sucursales.find(b => b.id === requested && (b.equipo_ids?.length || b.sin_equipo))
         if(branch){setSucursalId(branch.id);branchPreselected.current=true}
     },[loadingProf,sucursales,bookingQuery,offerQuote])
     const profesionalesVisibles=sucursales.length?profesionales.filter(p=>sucursales.find(s=>s.id===sucursalId)?.equipo_ids?.includes(p.id)):profesionales
     const pinnedProfessional = !browseOfferId && equipoId===bookingQuery.get("equipo_id") && profesionalesVisibles.some(p=>p.id===equipoId)
-    const pinnedBranch = pinnedProfessional || sucursales.some(b=>b.id===bookingQuery.get("sucursal_id") && b.id===sucursalId && (b.equipo_ids?.length||b.sin_equipo))
+    const onlyBranch = onlyBookableBranch(sucursales)
+    const pinnedBranch = pinnedProfessional || (!!onlyBranch && onlyBranch.id === sucursalId) || sucursales.some(b=>b.id===bookingQuery.get("sucursal_id") && b.id===sucursalId && (b.equipo_ids?.length||b.sin_equipo))
     const requiereProfesional = profesionalesVisibles.length > 1
     const listoParaServicios =
-        !loadingProf && !errorSedes && (!profesionalesVisibles.length || !!equipoId) && (!sucursales.length || !!sucursalId)
+        (!categoryFirst || !!servicioId) && !loadingProf && !errorSedes &&
+        (!profesionalesVisibles.length || !!equipoId) && (!sucursales.length || !!sucursalId)
     React.useEffect(()=>{
         if(!loadingProf && !browseOfferId && profesionalesVisibles.length===1 && equipoId!==profesionalesVisibles[0].id)setEquipoId(profesionalesVisibles[0].id)
     },[loadingProf,browseOfferId,profesionalesVisibles,equipoId])
@@ -1240,9 +1309,9 @@ export default function BookingFlow(props: any) {
 
     const tieneCombos = promociones.some(p=>p.tipo==="combo" && servicios.some(s=>s.id===p.servicio_id))
     React.useEffect(()=>{
-        if(!listoParaServicios || loadingServicios || loadingPromos || servicioId || browseOfferId || tieneCombos)return
+        if(categoryFirst || !listoParaServicios || loadingServicios || loadingPromos || servicioId || browseOfferId || tieneCombos)return
         if(servicios.length===1)setServicioId(servicios[0].id)
-    },[listoParaServicios,loadingServicios,loadingPromos,servicioId,browseOfferId,tieneCombos,servicios])
+    },[categoryFirst,listoParaServicios,loadingServicios,loadingPromos,servicioId,browseOfferId,tieneCombos,servicios])
 
     React.useEffect(() => {
         if (isCanvas || browseOfferId || !habilitarExtras || !servicioId) {
@@ -1317,19 +1386,21 @@ export default function BookingFlow(props: any) {
     // Cada fecha se consulta en paralelo y se marca "llena" apenas responde
     // su propio fetch. Al tocar "Ver más días" solo se consultan las fechas
     // nuevas (las que ya se consultaron no se vuelven a pedir ni parpadean).
+    const [horariosLibresPorDia, setHorariosLibresPorDia] = React.useState<Record<string, Slot[]>>({})
     const consultadosRef = React.useRef<{ clave: string; fechas: Set<string> }>(
         { clave: "", fechas: new Set() }
     )
 
     React.useEffect(() => {
-        if (browseOfferId || isCanvas || !negocio || !slug || !servicioId) return
+        if (browseOfferId || isCanvas || !negocio || !slug || !servicioId || (categoryFirst && !listoParaServicios)) return
 
-        const clave = `${slug}|${servicioId}|${equipoId || "negocio"}|${promocionId || ""}`
+        const clave = `${slug}|${servicioId}|${equipoId || "negocio"}|${promocionId || ""}|${sucursalId}`
         if (consultadosRef.current.clave !== clave) {
             consultadosRef.current = { clave, fechas: new Set() }
             setDiasLlenos([])
             setDiasSinDisponibilidad([])
             setDiasCargando([])
+            setHorariosLibresPorDia({})
         }
         const vigente = () => consultadosRef.current.clave === clave
 
@@ -1350,14 +1421,18 @@ export default function BookingFlow(props: any) {
                         ? `&equipo_id=${encodeURIComponent(equipoId)}`
                         : ""
                     const promoDia=promoElegida?.tipo === "combo" ? promoParaFecha(f) : null
-                    const url = `${api}/slots-disponibles/${slug}?fecha=${f}&servicio_id=${servicioId}${equipoFiltro}${promoDia ? "&promocion_id="+encodeURIComponent(promoDia.id) : ""}`
+                    const url = `${api}/slots-disponibles/${slug}?fecha=${f}&servicio_id=${servicioId}${equipoFiltro}${sucursalId ? "&sucursal_id="+encodeURIComponent(sucursalId) : ""}${promoDia ? "&promocion_id="+encodeURIComponent(promoDia.id) : ""}`
                     const res = await fetch(url)
                     const data = await res.json()
                     if (!vigente()) return
                     if (data.success) {
-                        const hay = (data.slots || []).some(
-                            (s: any) => !s.lleno && s.disponibles > 0
+                        const disponibles: Slot[] = (data.slots || []).filter(
+                            (slot: Slot) => !slot.lleno && slot.disponibles > 0
                         )
+                        const hay = disponibles.length > 0
+                        if (buscarProximoTurno) {
+                            setHorariosLibresPorDia(previous => ({ ...previous, [f]: disponibles }))
+                        }
                         // Si la fecha es hoy, sólo vale la pena marcarla como
                         // "llena, anotate en lista de espera" cuando todavía
                         // queda algún horario programado más tarde (aunque
@@ -1415,6 +1490,10 @@ export default function BookingFlow(props: any) {
         isCanvas,
         habilitarListaEspera,
         promocionId,
+        sucursalId,
+        buscarProximoTurno,
+        categoryFirst,
+        listoParaServicios,
     ])
 
     React.useEffect(() => {
@@ -1435,6 +1514,7 @@ export default function BookingFlow(props: any) {
         if (servicioId) url += `&servicio_id=${servicioId}`
         if (promoAplicada?.tipo === "combo") url += `&promocion_id=${encodeURIComponent(promoAplicada.id)}`
         if (equipoId) url += `&equipo_id=${encodeURIComponent(equipoId)}`
+        if (sucursalId) url += `&sucursal_id=${encodeURIComponent(sucursalId)}`
 
         fetch(url, { cache: "no-store" })
             .then((r) => r.json())
@@ -1443,6 +1523,26 @@ export default function BookingFlow(props: any) {
                 if (data?.success) {
                     const available=personal?.hora ? (data.slots || []).filter((s:Slot)=>s.hora===personal.hora) : data.slots || []
                     setSlots(available)
+                    if (linkHorario && !horarioLinkAplicado.current && servicioId === bookingServiceId &&
+                        equipoId === bookingQuery.get("equipo_id") && fecha === bookingQuery.get("fecha")) {
+                        horarioLinkAplicado.current = true
+                        const slot = available.find((s: Slot) => s.hora === bookingQuery.get("hora") && !s.lleno && s.disponibles > 0)
+                        if (slot) {
+                            setHora(slot.hora)
+                            setEquipoIdReservado(slot.equipo_id || equipoId)
+                            setStepId("checkout")
+                        } else {
+                            setErrorSlots("Este horario ya no está disponible. Podés elegir otro.")
+                            setStepId("hora")
+                        }
+                    }
+                    if (primerTurnoSolicitado.current === fecha) {
+                        primerTurnoSolicitado.current = ""
+                        const minimo = fecha === getHoyBAISO() ? getMinutosAhoraBA() : -1
+                        const first = firstSlotAfterBasket(fecha, available as Slot[], basket, activeBasketId.current, minimo)
+                        if (first) return elegirHora(first.hora, first.equipo_id, true)
+                        setErrorSlots("Ese día ya no tiene horarios disponibles después de los turnos del carrito. Volvé a elegir un día.")
+                    }
                     if(personal?.hora && available.some((s:Slot)=>!s.lleno && s.disponibles>0)){
                         const slot=available.find((s:Slot)=>!s.lleno && s.disponibles>0)
                         setHora(slot.hora);setEquipoIdReservado(slot.equipo_id || equipoId)
@@ -1462,12 +1562,17 @@ export default function BookingFlow(props: any) {
                 () =>
                     alive && setErrorSlots("Error al conectar con el servidor.")
             )
-            .finally(() => alive && setLoadingSlots(false))
+            .finally(() => {
+                if (!alive) return
+                if (primerTurnoSolicitado.current === fecha) primerTurnoSolicitado.current = ""
+                setEligiendoPrimerTurno(false)
+                setLoadingSlots(false)
+            })
 
         return () => {
             alive = false
         }
-    }, [fecha, servicioId, slug, api, equipoId, habilitarListaEspera, promocionId, promoAplicada?.tipo === "combo" ? promoAplicada.id : null, slotsRevision])
+    }, [fecha, servicioId, slug, api, equipoId, habilitarListaEspera, promocionId, promoAplicada?.tipo === "combo" ? promoAplicada.id : null, slotsRevision, sucursalId])
 
     const slotsDisponibles = React.useMemo(() => {
         const hoy = getHoyBAISO()
@@ -1529,6 +1634,7 @@ export default function BookingFlow(props: any) {
         setExtrasSeleccionados((prev) => {
             const yaEsta = prev.some((s) => s.id === extra.id)
             if (yaEsta) return prev.filter((s) => s.id !== extra.id)
+            if (extra.stock === 0) return prev
             return [
                 ...prev,
                 {
@@ -1544,7 +1650,9 @@ export default function BookingFlow(props: any) {
     function cambiarCantidadExtra(extra: Extra, cambio: number) {
         setExtrasSeleccionados(prev => prev.flatMap(item => {
             if(item.id !== extra.id)return [item]
-            const cantidad=Math.max(0,Math.min(99,item.cantidad+cambio))
+            const limite = Math.min(99, extra.stock ?? 99)
+            if (cambio > 0 && item.cantidad >= limite) return [item]
+            const cantidad = Math.max(0, item.cantidad + cambio)
             return cantidad ? [{...item,cantidad}] : []
         }))
     }
@@ -1571,14 +1679,20 @@ export default function BookingFlow(props: any) {
     const ticketLabel = `${ticketTotal} ${ticketTotal === 1 ? "ticket" : "tickets"}`
     const ticketCharge = Math.round(((serviceTicket ? 0 : (servicioElegido?.precio ?? 0)) +
         extrasSeleccionados.reduce((sum, extra) => sum + (extra.cantidad - (productTickets[extra.id] ?? 0)) * extra.precio, 0)) * 100) / 100
+    const periodosCarrito = React.useMemo(() => groupMode ? allocateServiceTickets(ticketPlans, basket) : null, [groupMode, ticketPlans, basket])
+    const canjeCarrito = Boolean(periodosCarrito && usarTickets)
+    const reservaGrupoSinPago = !!negocio?.agenda_sin_pagos || negocio?.metodo_pago === "none"
+    const pagoGrupoOnline = !!negocio?.metodos_pago_disponibles?.includes("mercadopago")
+    const ticketsParaCarrito = ticketPlans.some(plan => Object.values(plan.servicios).some(cantidad => cantidad > 0))
+    const limiteCarrito = 100
     const metodoPagoRequerido = React.useMemo(() => {
-        if (ticketTotal) return false
+        if (ticketTotal || canjeCarrito || (groupMode && reservaGrupoSinPago)) return false
         if (browseOfferId) return true
         if (!negocio) return false
         if (negocio.agenda_sin_pagos) return false
         if (negocio.plan === "gratis" && !negocio.tiene_mp) return false
         return (negocio.metodos_pago_disponibles || []).length > 0
-    }, [negocio,browseOfferId,ticketTotal])
+    }, [negocio,browseOfferId,ticketTotal,canjeCarrito,groupMode,reservaGrupoSinPago])
 
     const metodosDisponibles = React.useMemo(() => {
         if (negocio?.agenda_sin_pagos) return []
@@ -1618,7 +1732,13 @@ export default function BookingFlow(props: any) {
         }
         return out
     }, [negocio, tarjetaDisponible, browseOfferId, groupMode])
-    const pagoGrupoDisponible = !!negocio?.agenda_sin_pagos || negocio?.metodo_pago === "none" || !!negocio?.metodos_pago_disponibles?.includes("mercadopago")
+    const checkoutMethods = candidate || periodosCarrito ? [
+        { key: "tickets", icon: <TicketIcon />, label: "Tickets", detalle: "Usa los tickets de tu suscripción" },
+        ...metodosDisponibles,
+        ...(!metodosDisponibles.length && (!groupMode || reservaGrupoSinPago) ? [{ key: "sin_pago", emoji: "💵", label: "Pagar en el local", detalle: "Confirmá la reserva y pagá en el local" }] : []),
+    ] : metodosDisponibles
+    const checkoutMethod = activeTicketPlan || canjeCarrito ? "tickets" : (candidate || (groupMode && reservaGrupoSinPago)) && !metodosDisponibles.length ? "sin_pago" : metodo
+    const pagoGrupoDisponible = reservaGrupoSinPago || pagoGrupoOnline || ticketsParaCarrito
 
     React.useEffect(() => {
         if (!negocio) return
@@ -1676,7 +1796,7 @@ export default function BookingFlow(props: any) {
     }, [metodoPagoRequerido, metodo, comprobante])
 
     const puedeConfirmar =
-        offerReady && (groupMode ? basket.length>0 && basket.every(item=>!!item.fecha && !!item.hora) : !!fecha && !!hora) && !loadingCuenta && datosPersonalesOkParaBoton && metodoPagoValido
+        offerReady && (groupMode ? basket.length>0 && basket.every(item=>!!item.fecha && !!item.hora) && (canjeCarrito || reservaGrupoSinPago || metodo === "mercadopago") : !!fecha && !!hora) && !loadingCuenta && datosPersonalesOkParaBoton && metodoPagoValido
 
     const STEP_LABELS: Record<string, string> = {
         sucursal: "Sucursal",
@@ -1688,14 +1808,19 @@ export default function BookingFlow(props: any) {
     }
 
     const servicioResuelto = !!servicioId && servicios.some(s=>s.id===servicioId) && (servicioId===bookingServiceId || (servicios.length===1 && !tieneCombos))
-    const steps = bookingSteps({offer:!!offerQuote,branchCount:sucursales.length,branchPinned:!!pinnedBranch,professionalCount:profesionalesVisibles.length,professionalPinned:!!pinnedProfessional,serviceResolved:servicioResuelto}).filter(step=>!(personal?.fecha && step==="fecha") && !(personal?.hora && hora===personal.hora && step==="hora"))
+    const steps = bookingSteps({offer:!!offerQuote,branchCount:sucursales.length,branchPinned:!!pinnedBranch,professionalCount:profesionalesVisibles.length,professionalPinned:!!pinnedProfessional,serviceResolved:!categoryFirst && servicioResuelto,serviceFirst:categoryFirst}).filter(step=>!(personal?.fecha && step==="fecha") && !(personal?.hora && hora===personal.hora && step==="hora"))
     const [stepId, setStepId] = React.useState("")
     React.useEffect(()=>{
         if(loadingProf || (browseOfferId && offerLoading))return
-        if(!steps.includes(stepId))setStepId(resolveBookingStep(stepId,steps))
-    },[steps,stepId,loadingProf,browseOfferId,offerLoading])
+        if(!steps.includes(stepId))setStepId(resolveBookingStep(stepId,steps,categoryFirst))
+    },[steps,stepId,loadingProf,browseOfferId,offerLoading,categoryFirst])
     const stepIndex = Math.max(0, steps.indexOf(stepId))
     const enCheckoutStep = stepId === "checkout"
+    const proximoDia = buscarProximoTurno
+        ? [...diasCandidatos].sort().find(dia => !diasCargando.some(pendiente => pendiente <= dia) &&
+            firstSlotAfterBasket(dia, horariosLibresPorDia[dia] || [], basket, activeBasketId.current,
+                dia === getHoyBAISO() ? getMinutosAhoraBA() : -1))
+        : undefined
 
     React.useEffect(() => {
         if (stepId !== "checkout" || !servicioElegido || !fecha || !hora || browseOfferId || personalKey) return
@@ -1703,7 +1828,9 @@ export default function BookingFlow(props: any) {
         activeBasketId.current = id
         const item: BasketItem = {
             id, servicio_id: servicioElegido.id, servicio_nombre: servicioElegido.nombre,
+            imagen: servicioElegido.imagen || undefined,
             equipo_id: equipoIdParaEnviar || null,
+            sucursal_id: sucursalId || undefined,
             equipo_nombre: profesionalElegido ? `${profesionalElegido.nombre}${profesionalElegido.apellido ? ` ${profesionalElegido.apellido}` : ""}` : null,
             fecha, hora, precio: servicioElegido.precio, duracion: servicioElegido.duracion,
             promocion_id: promoAplicada?.id || null,
@@ -1714,10 +1841,10 @@ export default function BookingFlow(props: any) {
             if (JSON.stringify(previous[index]) === JSON.stringify(item)) return previous
             return previous.map(entry => entry.id === id ? item : entry)
         })
-    }, [stepId, servicioElegido?.id, servicioElegido?.nombre, servicioElegido?.precio, fecha, hora, equipoIdParaEnviar, profesionalElegido?.id, promoAplicada?.id])
+    }, [stepId, servicioElegido?.id, servicioElegido?.nombre, servicioElegido?.precio, fecha, hora, equipoIdParaEnviar, profesionalElegido?.id, promoAplicada?.id, sucursalId])
 
     function addOtherService() {
-        if (basket.length >= 8 || !pagoGrupoDisponible) return
+        if (basket.length >= limiteCarrito || !pagoGrupoDisponible) return
         returnToServices(true)
     }
 
@@ -1787,16 +1914,24 @@ export default function BookingFlow(props: any) {
     function elegirSucursal(id:string, avanzar=false) {
         const sede = sucursales.find(s=>s.id===id)
         if (!sede || (!sede.equipo_ids?.length && !sede.sin_equipo)) return
+        const profesionalDelLink = !browseOfferId ? bookingQuery.get("equipo_id") : null
+        const elegido = profesionalDelLink && sede.equipo_ids?.includes(profesionalDelLink) ? profesionalDelLink : null
         if (id!==sucursalId) {
-            setSucursalId(id);setEquipoId(null);setEquipoIdReservado(null);setServicioId(null);setPromocionId(null);setExtrasSeleccionados([]);setFecha('');setHora('');setServicios([]);browsePreselect.current=false
+            setSucursalId(id);setEquipoId(elegido);setEquipoIdReservado(null);setPromocionId(null);setExtrasSeleccionados([]);setFecha('');setHora('');setServicios([]);browsePreselect.current=false
+            if (!categoryFirst) setServicioId(null)
         }
-        if (avanzar && stepId==='sucursal') setStepId(profesionales.filter(p=>sede.equipo_ids?.includes(p.id)).length>1 ? "profesional" : "servicio")
+        if (avanzar && stepId==='sucursal') {
+            const chooseStaff = !elegido && profesionales.filter(p=>sede.equipo_ids?.includes(p.id)).length > 1
+            setStepId(chooseStaff ? "profesional" : categoryFirst ? "fecha" : "servicio")
+        }
     }
     function elegirProfesional(p: Profesional) {
+        if (categoryFirst && equipoId === p.id) { irSiguientePaso(); return }
         setEquipoId(p.id)
         setEquipoIdReservado(null)
         setPromocionId(null)
-        setServicios([]);setServicioId(null);browsePreselect.current=false
+        setServicios([]);browsePreselect.current=false
+        if (!categoryFirst) setServicioId(null)
         setFecha("")
         setHora("")
         setExtrasSeleccionados([])
@@ -1815,7 +1950,7 @@ export default function BookingFlow(props: any) {
         setEquipoId(null)
         setEquipoIdReservado(null)
         setPromocionId(null)
-        setServicioId(null)
+        if (!categoryFirst) setServicioId(null)
         setFecha("")
         setHora("")
         setServicios([])
@@ -1826,6 +1961,22 @@ export default function BookingFlow(props: any) {
         setPromocionId(p.id);setServicioId(p.servicio_id);setExtrasSeleccionados([]);setFecha("");setHora("");setEquipoIdReservado(null);irAPaso("fecha")
     }
     function elegirServicio(svc: Servicio) {
+        if (categoryFirst) {
+            if (servicioId === svc.id) { irSiguientePaso(); return }
+            setLoadingProf(true)
+            setErrorSedes("")
+            setServicioId(svc.id)
+            setSucursalId("")
+            setEquipoId(null)
+            setEquipoIdReservado(null)
+            setServicios([])
+            setPromocionId(null)
+            setExtrasSeleccionados([])
+            setFecha("")
+            setHora("")
+            setStepId("sucursal")
+            return
+        }
         if(loadingPromos)return
         const nuevo = servicioId === svc.id && promoElegida?.tipo !== "combo" ? null : svc.id
         if (nuevo !== servicioId) setExtrasSeleccionados([])
@@ -1843,11 +1994,11 @@ export default function BookingFlow(props: any) {
         setEquipoIdReservado(null)
         irSiguientePaso()
     }
-    async function elegirHora(h: string, staffId?: string | null) {
+    async function elegirHora(h: string, staffId?: string | null, directoAConfirmar = false) {
         setHora(h)
         const slotSeleccionado = slots.find((slot) => slot.hora === h)
         const equipoAsignado = esCualquierProfesional
-            ? staffId || slotSeleccionado?.equipo_id || null
+            ? staffId || (!directoAConfirmar && slotSeleccionado?.equipo_id) || null
             : equipoId
         setEquipoIdReservado(equipoAsignado)
         if (equipoAsignado) {
@@ -1890,7 +2041,19 @@ export default function BookingFlow(props: any) {
                     )
             }
         }
-        irSiguientePaso()
+        if (directoAConfirmar) irAPaso("checkout")
+        else irSiguientePaso()
+    }
+
+    function elegirPrimerTurno() {
+        if (!proximoDia || primerTurnoSolicitado.current || eligiendoPrimerTurno) return
+        primerTurnoSolicitado.current = proximoDia
+        setEligiendoPrimerTurno(true)
+        setFecha(proximoDia)
+        setHora("")
+        setEquipoIdReservado(null)
+        setSlotsRevision(revision => revision + 1)
+        irAPaso("hora")
     }
 
     async function enviarListaEspera() {
@@ -1927,28 +2090,6 @@ export default function BookingFlow(props: any) {
         }
     }
 
-    async function checkDuplicado(tipo: "email" | "tel", valor: string) {
-        if (!slug || !valor) return
-        const body: any = { slug }
-        if (tipo === "email") body.checkout_email = valor.trim().toLowerCase()
-        if (tipo === "tel") body.checkout_telefono = valor
-        try {
-            const res = await fetch(`${api}/turnos/check-cliente`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-            })
-            const data = await res.json()
-            if (data.existe) {
-                if (tipo === "email")
-                    setEmailError("Este email ya tiene un turno activo.")
-                else setTelError("Este número ya tiene un turno activo.")
-            }
-        } catch {
-            // silencioso, no bloquea si falla la red
-        }
-    }
-
     function onBlurEmail() {
         if (!email) return
         if (!email.includes("@")) {
@@ -1956,7 +2097,6 @@ export default function BookingFlow(props: any) {
             return
         }
         setEmailError("")
-        checkDuplicado("email", email)
     }
     function onBlurTelefono() {
         if (!telefono) return
@@ -1967,7 +2107,6 @@ export default function BookingFlow(props: any) {
             return
         }
         setTelError("")
-        checkDuplicado("tel", `${pais.dial}${telefonoDigits}`)
     }
 
     function manejarArchivo(file: File | null) {
@@ -2028,9 +2167,9 @@ export default function BookingFlow(props: any) {
         }
 
         if (groupMode && basket.length) {
-            if (!sinPago && !negocio?.agenda_sin_pagos && negocio?.metodo_pago !== "none" && metodo !== "mercadopago") {
+            if (!canjeCarrito && !reservaGrupoSinPago && metodo !== "mercadopago") {
                 setSubmitEstado("error")
-                setSubmitError("El pago único de varios turnos se realiza con Mercado Pago.")
+                setSubmitError("Para varios turnos, elegí un método que confirme sin aprobación manual.")
                 return
             }
             if (basket.some(item => !item.fecha || !item.hora)) {
@@ -2045,15 +2184,17 @@ export default function BookingFlow(props: any) {
                 return
             }
             try {
-                const paid = !sinPago && !negocio?.agenda_sin_pagos && negocio?.metodo_pago !== "none"
-                const endpoint = paid ? "/api/create-group-preference" : "/turnos/reservar-grupo"
+                const paid = !canjeCarrito && !reservaGrupoSinPago
+                const endpoint = canjeCarrito ? `/membresias/${encodeURIComponent(slug)}/canjear-grupo`
+                    : paid ? "/api/create-group-preference" : "/turnos/reservar-grupo"
                 const response = await fetch(api + endpoint, {
                     method: "POST",
                     headers: {"Content-Type":"application/json", ...bookingHeaders()},
                     body: JSON.stringify({slug,nombre:nombre.trim(),apellido:apellido.trim(),
                         telefono:`${pais.dial}${telefonoDigits}`,email:email.trim(),
-                        reservas:basket.map(item => ({servicio_id:item.servicio_id,equipo_id:item.equipo_id,
-                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id}))}),
+                        reservas:basket.map((item, index) => ({servicio_id:item.servicio_id,equipo_id:item.equipo_id,
+                            fecha:item.fecha,hora:item.hora,promocion_id:item.promocion_id,sucursal_id:item.sucursal_id,
+                            ...(canjeCarrito ? { periodo_id: periodosCarrito?.[index] } : {})}))}),
                 })
                 const result = await response.json()
                 if (!response.ok) throw new Error(result.error || "No se pudieron confirmar los turnos.")
@@ -2063,6 +2204,7 @@ export default function BookingFlow(props: any) {
             } catch (error: any) {
                 setSubmitEstado("error")
                 setSubmitError(error?.message || "No se pudo procesar el carrito.")
+                if (canjeCarrito) setTicketRevision(value => value + 1)
             }
             return
         }
@@ -2084,7 +2226,7 @@ export default function BookingFlow(props: any) {
                 const res = await fetch(`${api}/membresias/${encodeURIComponent(slug)}/canjear`, {
                     method: "POST", headers: { "Content-Type": "application/json", ...bookingHeaders() },
                     body: JSON.stringify({
-                        periodo_id: activeTicketPlan.id, servicio_id: servicioId, equipo_id: equipoIdParaEnviar, fecha, hora,
+                        periodo_id: activeTicketPlan.id, servicio_id: servicioId, equipo_id: equipoIdParaEnviar, fecha, hora, sucursal_id: sucursalId || undefined,
                         nombre: nombreTrim, apellido: apellidoTrim, telefono: telefonoCompleto,
                         extra_ids: extraIds, extra_cantidades: extraCantidades,
                         tickets_servicio: serviceTicket, tickets_productos: productTickets,
@@ -2105,7 +2247,7 @@ export default function BookingFlow(props: any) {
         try {
             if (browseOfferId) {
                 if (!offerQuote) throw new Error("La oferta ya no está disponible.")
-                const res=await fetch(api+"/browse/ofertas/"+encodeURIComponent(browseOfferId)+"/checkout",{method:"POST",headers:{"Content-Type":"application/json",...bookingHeaders()},body:JSON.stringify({slug,servicio_id:servicioId,equipo_id:equipoIdParaEnviar,fecha,hora,precio:offerQuote.precio,nombre:nombreTrim,apellido:apellidoTrim,telefono:telefonoCompleto,email:emailTrim})})
+                const res=await fetch(api+"/browse/ofertas/"+encodeURIComponent(browseOfferId)+"/checkout",{method:"POST",headers:{"Content-Type":"application/json",...bookingHeaders()},body:JSON.stringify({slug,servicio_id:servicioId,equipo_id:equipoIdParaEnviar,fecha,hora,sucursal_id:sucursalId || undefined,precio:offerQuote.precio,nombre:nombreTrim,apellido:apellidoTrim,telefono:telefonoCompleto,email:emailTrim})})
                 const data=await res.json()
                 if(!res.ok){if(data.redirect_url==="/error"){window.location.assign(ERROR_URL);return}if(data.oferta)setOfferQuote(data.oferta);if(typeof data.agenda_url==="string" && data.agenda_url.startsWith("/agenda/"))setRecoveryUrl(data.agenda_url);throw new Error(data.error||"No pudimos iniciar el pago.")}
                 if(data.payment_url){window.location.assign(data.payment_url);return}
@@ -2139,6 +2281,7 @@ export default function BookingFlow(props: any) {
                         extra_ids: extraIds,
                         extra_cantidades: extraCantidades,
                         equipo_id: equipoIdParaEnviar,
+                        sucursal_id: sucursalId || undefined,
                         browse_offer_id: browseOfferId || undefined,
                     }),
                 })
@@ -2179,6 +2322,7 @@ export default function BookingFlow(props: any) {
                         extra_ids: extraIds,
                         extra_cantidades: extraCantidades,
                         equipo_id: equipoIdParaEnviar,
+                        sucursal_id: sucursalId || undefined,
                         browse_offer_id: browseOfferId || undefined,
                     }),
                 })
@@ -2220,6 +2364,7 @@ export default function BookingFlow(props: any) {
             form.append("metodo_pago", metodo)
             if (servicioId) form.append("servicio_id", servicioId)
             if (equipoIdParaEnviar) form.append("equipo_id", equipoIdParaEnviar)
+            if (sucursalId) form.append("sucursal_id", sucursalId)
             if (nota.trim()) form.append("nota", nota.trim())
             if (extraIds.length)
                 form.append("extra_ids", JSON.stringify(extraIds))
@@ -2260,11 +2405,11 @@ export default function BookingFlow(props: any) {
         }
     }
 
-    const esSena =
+    const esSena = !canjeCarrito &&
         !ticketTotal && !browseOfferId && !negocio?.agenda_sin_pagos && negocio?.metodo_pago === "sena" &&
         (!!servicioElegido || (groupMode && basket.length>0)) &&
         metodo !== "efectivo"
-    const totalServicioYExtras = ticketTotal ? ticketCharge : groupMode && basket.length
+    const totalServicioYExtras = canjeCarrito ? 0 : ticketTotal ? ticketCharge : groupMode && basket.length
         ? basket.reduce((sum,item)=>sum+item.precio,0)
         : (servicioElegido?.precio ?? 0) + totalExtras || null
     const montoASenar =
@@ -2407,12 +2552,19 @@ export default function BookingFlow(props: any) {
         !mostrarListaEspera &&
         franjaGrupos.length > 1
 
-    const headerBlock = <BookingCheckoutHeader business={negocio} accent={accent} />
+    const headerBlock = <header className="bf-public-header">
+        <PublicHeaderLogo src={storefrontAppearance.contenido_tienda.logo_encabezado} name={negocio?.business_name || slug}
+            fallback={<span className="bf-public-wordmark">{negocio?.business_name || slug}</span>} />
+        <BookingLogin api={api} slug={slug} accent={accent} iconOnly
+            onSession={token => { setBookingToken(token); setAccountRevision(value => value + 1) }}
+            onProfileChange={() => setAccountRevision(value => value + 1)} />
+    </header>
 
     return (
-        <div style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",fontFamily:"'DM Sans', -apple-system, sans-serif",...temaVars}}>
+        <div className={`bf-booking-redesign store-font-${storefrontAppearance.fuente_tienda}`} style={{width:"100%",minHeight:"100dvh",margin:0,paddingBottom:basket.length || servicioElegido ? 72 : 0,boxSizing:"border-box",display:"flex",flexDirection:"column",...temaVars}}>
+            {headerBlock}
             {personal && stepId==="servicio" && !primaryPersonal && <p style={{margin:"12px auto",padding:"0 16px"}}>Elegí un servicio para reservar tu turno. La oferta de {personal.items.map(item=>item.nombre).join(" + ")} se suma por {formatearMoneda(personal.precio)}.</p>}
-            {!personalKey && (stepId === "servicio" || stepId === "fecha") && listoParaServicios && !loadingPromos &&
+            {!personalKey && !categoryFirst && (stepId === "servicio" || stepId === "fecha") && listoParaServicios && !loadingPromos &&
                 <BookingPromos promociones={promociones.filter(promo => servicios.some(service => service.id === promo.servicio_id))}
                     servicios={servicios} accent={accent} icono={iconoVerCombo} onSelect={elegirPromo} />}
         <div style={{display:"flex",flex:1,width:"100%",alignItems:enCheckoutStep ? "flex-start" : "center",justifyContent:"center",padding:enCheckoutStep ? 0 : "20px 0",boxSizing:"border-box"}}>
@@ -2426,7 +2578,6 @@ export default function BookingFlow(props: any) {
                           maxWidth: 1100,
                           minHeight: "100dvh",
                           margin: "0 auto",
-                          fontFamily: "'DM Sans', -apple-system, sans-serif",
                           boxSizing: "border-box",
                           overflowX: "hidden",
                           background: "transparent",
@@ -2434,17 +2585,14 @@ export default function BookingFlow(props: any) {
                       }
                     : {
                           ...wrapperStyle,
-                          fontFamily: "'DM Sans', -apple-system, sans-serif",
                           background: "transparent",
                           ...temaVars,
                       }
             }
         >
             <style>{bookingStyles}</style>
-            <style>{`@media(max-width:560px){.bf-basket-item-editor{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}.bf-basket-item-editor>label{min-width:0}}`}</style>
 
 
-            {!enCheckoutStep && headerBlock}
 
             <div
                 className={enCheckoutStep ? "bf-checkout-shell" : undefined}
@@ -2490,17 +2638,25 @@ export default function BookingFlow(props: any) {
                                   }
                         }
                     >
-                        {enCheckoutStep && headerBlock}
-
-                        {sucursalId && stepId!=='sucursal' && <p className="bf-branch-name" style={{fontSize:12,fontWeight:500,margin:'0 0 12px',color:'var(--bf-text)'}}>{sucursales.find(s=>s.id===sucursalId)?.nombre}</p>}
-                        {stepId && (
+                        {sucursalId && stepId!=='sucursal' && (!categoryFirst || stepId!=="servicio") && <p className="bf-branch-name" style={{fontSize:12,fontWeight:500,margin:'0 0 12px',color:'var(--bf-text)'}}>{sucursales.find(s=>s.id===sucursalId)?.nombre}</p>}
+                        {stepId && stepId !== "sucursal" && (
                             <ProgressBar
                                 steps={steps}
                                 stepIndex={stepIndex}
                                 labels={STEP_LABELS}
                                 accent={accent}
-                                onJump={irAPaso}
+                                onJump={eligiendoPrimerTurno ? () => {} : irAPaso}
                             />
+                        )}
+
+                        {stepId === "fecha" && (proximoDia || eligiendoPrimerTurno) && (
+                            <button type="button" onClick={elegirPrimerTurno} disabled={eligiendoPrimerTurno}
+                                style={{ position: "fixed", right: "max(16px, env(safe-area-inset-right))",
+                                    bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", zIndex: 3100, padding: "9px 12px", fontSize: 12,
+                                    border: 0, borderRadius: 999, background: accent, color: "#fff", fontFamily: "inherit",
+                                    fontWeight: 700, boxShadow: "0 5px 18px #14281f38", cursor: "pointer" }}>
+                                {eligiendoPrimerTurno ? "Buscando primer turno…" : "Primer turno disponible"}
+                            </button>
                         )}
 
                         <AnimatePresence mode="wait" initial={false}>
@@ -2521,7 +2677,11 @@ export default function BookingFlow(props: any) {
                                     gap: 14,
                                 }}
                             >
-                                {stepId === "sucursal" && <div><StepTitle title="Elegí la sucursal" bottomGap={4}/><React.Suspense fallback={<BookingLoading/>}><BranchSelection branches={sucursales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense></div>}
+                                {stepId === "sucursal" && <div className="bf-branch-step">
+                                    {categoryFirst && <BookingBackButton onClick={volverPaso} />}
+                                    <StepTitle title="Elegí una sucursal" bottomGap={12}/>
+                                    {loadingProf ? <BookingLoading/> : <React.Suspense fallback={<BookingLoading/>}><BranchSelection branches={sucursales} members={profesionales} selected={sucursalId} accent={accent} onSelect={elegirSucursal} onChoose={id=>elegirSucursal(id,true)}/></React.Suspense>}
+                                </div>}
                                 {stepId === "profesional" && (
                                     <div>
                                         {stepIndex>0 && <div style={{marginBottom:14}}><BookingBackButton onClick={volverPaso}/></div>}
@@ -2580,14 +2740,15 @@ export default function BookingFlow(props: any) {
                                 )}
 
                                 {stepId === "servicio" &&
-                                    listoParaServicios && (
+                                    (categoryFirst || listoParaServicios) && (
                                         <div>
                                             {stepIndex > 0 && (
                                                 <BookingBackButton
                                                     onClick={volverPaso}
                                                 />
                                             )}
-                                            <StepTitle title="Elegí un servicio" />
+                                            <StepTitle title={categoryCatalog.services[0]?.categoria?.titulo || "Elegí un servicio"}
+                                                hint={categoryFirst ? categoryCatalog.services[0]?.categoria?.descripcion : undefined} />
                                             {errorPromos && <p role="status" style={{fontSize:12,color:"var(--bf-text-muted)"}}>{errorPromos}</p>}
                                             <div className="bf-services-grid"
                                                 style={{
@@ -2598,11 +2759,11 @@ export default function BookingFlow(props: any) {
                                                     rowGap: 26,
                                                 }}
                                             >
-                                                {loadingServicios || loadingPromos ? (
+                                                {(categoryFirst ? categoryCatalog.loading : loadingServicios || loadingPromos) ? (
                                                     <div style={{ gridColumn: "1 / -1" }}>
                                                         <BookingLoading h={220} />
                                                     </div>
-                                                ) : errorServicios ? (
+                                                ) : (categoryFirst ? categoryCatalog.error : errorServicios) ? (
                                                     <div
                                                         style={{
                                                             ...statusStyle,
@@ -2610,9 +2771,9 @@ export default function BookingFlow(props: any) {
                                                                 "1 / -1",
                                                         }}
                                                     >
-                                                        {errorServicios}
+                                                        {categoryFirst ? categoryCatalog.error : errorServicios}
                                                     </div>
-                                                ) : servicios.length === 0 ? (
+                                                ) : (categoryFirst ? categoryCatalog.services : servicios).length === 0 ? (
                                                     <div
                                                         style={{
                                                             ...statusStyle,
@@ -2620,15 +2781,14 @@ export default function BookingFlow(props: any) {
                                                                 "1 / -1",
                                                         }}
                                                     >
-                                                        Este negocio no tiene
-                                                        servicios configurados.
+                                                        {categoryFirst ? "Esta categoría no tiene servicios disponibles." : "Este negocio no tiene servicios configurados."}
                                                     </div>
                                                 ) : (
-                                                    servicios.map((svc) => (
+                                                    (categoryFirst ? categoryCatalog.services : servicios).map((svc) => (
                                                         <ServicioCard
                                                             key={svc.id}
                                                             ticket={eligibleForRedemption && ticketsCompatibles.some(plan => plan.servicios[svc.id] > 0)}
-                                                            svc={descuentoServicio(svc.id) ? {...svc,precio:descuentoServicio(svc.id)!.precio_final,precio_original:svc.precio,promo_id:descuentoServicio(svc.id)!.id} : svc}
+                                                            svc={!categoryFirst && descuentoServicio(svc.id) ? {...svc,precio:descuentoServicio(svc.id)!.precio_final,precio_original:svc.precio,promo_id:descuentoServicio(svc.id)!.id} : svc}
                                                             isSelected={
                                                                 servicioId ===
                                                                 svc.id && promoElegida?.tipo !== "combo"
@@ -2653,6 +2813,7 @@ export default function BookingFlow(props: any) {
                                     <div>
                                         {stepIndex>0 && <BookingBackButton onClick={volverPaso} />}
                                         <StepTitle title="Elegí el día" />
+                                        {repetirReserva && servicioElegido && <p style={{ margin: "0 0 12px" }}>{servicioElegido.nombre}</p>}
                                         {promoElegida?.dias_semana != null && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"0 0 12px"}}>Esta promo se aplica los {promoDaysLabel(promoElegida.dias_semana)} dentro de su vigencia.</p>}
                                         {promoElegida?.tipo === "descuento" && <p style={{fontSize:12,lineHeight:1.5,color:"var(--bf-text-muted)",margin:"-4px 0 14px"}}>Los días OFF tienen descuento. Las demás fechas se reservan al precio normal.</p>}
                                         <DiasBlock
@@ -2677,7 +2838,7 @@ export default function BookingFlow(props: any) {
 
                                 {stepId === "hora" && (
                                     <div>
-                                        <BookingBackButton onClick={volverPaso} />
+                                        {!eligiendoPrimerTurno && <BookingBackButton onClick={volverPaso} />}
                                         <StepTitle title="Elegí el horario" />
                                         <HorarioBlock
                                             accent={accent}
@@ -2957,11 +3118,8 @@ export default function BookingFlow(props: any) {
                                 }}
                             />
 
-                            {groupMode && ticketPlans.length > 0 && <p style={{ fontSize: 12, margin: 0 }}>Los tickets se canjean confirmando un turno por vez.</p>}
-                            {candidate && <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 650, color: "var(--bf-text)" }}>
-                                <input type="checkbox" checked={usarTickets} onChange={event => setUsarTickets(event.target.checked)} />
-                                Usar tickets de {candidate.nombre}
-                            </label>}
+                            {canjeCarrito && <FilaResumen label="Tickets aplicados" valor={`${basket.length} tickets`} />}
+                            {groupMode && !periodosCarrito && ticketsParaCarrito && <p style={{ fontSize: 12, margin: 0 }}>Para canjear el carrito necesitás un ticket compatible por cada turno.</p>}
                             {ticketTotal > 0 && <FilaResumen label={serviceTicket ? (ticketTotal === 1 ? "Ticket aplicado al servicio" : "Tickets aplicados al servicio y productos") : "Tickets aplicados a productos"}
                                 valor={ticketLabel} />}
                             {ticketTotal > 0 && ticketCharge > 0 && <p style={{ fontSize: 12, margin: 0 }}>El saldo se paga con Mercado Pago.</p>}
@@ -3012,7 +3170,7 @@ export default function BookingFlow(props: any) {
                             )}
                         </BookingCheckoutSummary>
 
-                        {!ticketTotal && metodosDisponibles.length > 0 && (
+                        {checkoutMethods.length > 0 && (
                             <>
                                 <div
                                     style={{
@@ -3026,12 +3184,15 @@ export default function BookingFlow(props: any) {
                                 </div>
 
                                 <PagoBlock
-                                    metodos={metodosDisponibles}
-                                    seleccionado={metodo}
-                                    onSelect={(k: MetodoKey) => {
-                                        setMetodo((prev) =>
-                                            prev === k ? "" : k
-                                        )
+                                    metodos={checkoutMethods}
+                                    seleccionado={checkoutMethod}
+                                    onSelect={(k: CheckoutMethod) => {
+                                        if (k === "tickets") {
+                                            setUsarTickets(true)
+                                        } else {
+                                            setUsarTickets(false)
+                                            setMetodo(k === "sin_pago" || checkoutMethod === k ? "" : k)
+                                        }
                                         if (k !== "transferencia") {
                                             setComprobante(null)
                                             setErrorArchivo("")
@@ -3043,7 +3204,6 @@ export default function BookingFlow(props: any) {
                                         transferencia: logoTransferencia,
                                         efectivo: logoEfectivo,
                                     }}
-                                    iconoAdjuntar={iconoAdjuntar}
                                     datosBancarios={negocio.datos_bancarios}
                                     comprobante={comprobante}
                                     errorArchivo={errorArchivo}
@@ -3087,6 +3247,7 @@ export default function BookingFlow(props: any) {
                         >
                             {submitEstado === "loading"
                                 ? "Procesando..."
+                                : canjeCarrito ? "Confirmar con tickets"
                                 : ticketTotal ? (ticketCharge > 0 ? bookingPaymentLabel("mercadopago", "Confirmar reserva") : "Confirmar con tickets")
                                 : bookingPaymentLabel(
                                     browseOfferId ? "mercadopago" : metodoPagoRequerido && Number(totalServicioYExtras) > 0 ? metodo : "",
@@ -3110,10 +3271,11 @@ export default function BookingFlow(props: any) {
                         </span></span>
                     <strong style={{color:accent,fontSize:13,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:7}}><span aria-hidden="true" style={{width:19,height:19,display:"inline-block",backgroundColor:accent,mask:"url('/icons/shopping-cart.svg') center / contain no-repeat"}}/>Ver carrito ↑</strong>
                 </button>
-                <AnimatePresence>{basketOpen && <OverlayFade role="dialog" aria-modal="true" aria-label="Mis reservas" style={{position:"fixed",inset:0,zIndex:4000,background:"#fff",color:"#111827",overflowY:"auto",fontFamily:"'DM Sans', sans-serif"}}>
-                    <div style={{maxWidth:760,margin:"0 auto",padding:"24px 18px 120px"}}>
-                        <div style={{marginBottom:18}}><BookingBackButton onClick={() => setBasketOpen(false)}/></div>
-                        <div style={{marginBottom:20}}><h2 style={{margin:0,fontSize:24}}>Mis reservas</h2><p style={{margin:"5px 0 0",color:"#6b7280",fontSize:13}}>Elegí un horario para cada turno.</p></div>
+                <AnimatePresence>{basketOpen && <OverlayFade role="dialog" aria-modal="true" aria-label="Mis reservas" className="bf-cart-overlay">
+                    {headerBlock}
+                    <div className="bf-cart-content">
+                        <div className="bf-cart-back"><BookingBackButton onClick={() => setBasketOpen(false)}/></div>
+                        <h2 className="bf-cart-title">Mis reservas</h2>
                         {basket.length === 0 && <div style={{padding:20,border:"1px solid #e5e7eb",borderRadius:14}}>Terminá de elegir día y hora para agregar {servicioElegido?.nombre} al carrito.</div>}
                         {basket.map((item, index) => <BasketItemEditor key={item.id} item={item} index={index + 1}
                             api={api} slug={slug} minDate={getHoyBAISO()}
@@ -3127,11 +3289,15 @@ export default function BookingFlow(props: any) {
                             }}
                             onRemove={() => removeBasketItem(item.id)}
                         />)}
-                        {!pagoGrupoDisponible && <p style={{fontSize:13,color:"#6b7280"}}>Para pagar varios turnos juntos, este negocio necesita tener Mercado Pago habilitado.</p>}
-                        <button type="button" disabled={basket.length>=8 || !pagoGrupoDisponible} onClick={addOtherService} style={{width:"100%",padding:15,border:`1px solid ${accent}`,borderRadius:12,background:"#fff",color:accent,fontWeight:700,fontSize:14,cursor:"pointer",opacity:basket.length>=8 || !pagoGrupoDisponible ? .5 : 1}}>+ Agregar otro servicio</button>
-                        <div style={{display:"flex",justifyContent:"space-between",padding:"20px 2px",fontWeight:700}}><span>{ticketTotal ? "Total de la reserva" : "Total de los servicios"}</span><span>{ticketTotal ? `${ticketLabel}${ticketCharge ? ` + ${formatearMoneda(ticketCharge)}` : ""}` : formatearMoneda(basket.reduce((sum,item)=>sum+item.precio,0))}</span></div>
-                        <button type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}} style={{width:"100%",padding:15,border:0,borderRadius:12,background:accent,color:"#fff",fontWeight:700,cursor:"pointer"}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? ticketTotal && !ticketCharge ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
+                        {!pagoGrupoDisponible && <p style={{fontSize:13,color:"#6b7280"}}>Las reservas múltiples requieren tickets, reserva sin pago o pago online. Transferencia y efectivo se coordinan de a un turno.</p>}
+                        <button className="bf-cart-add" type="button" disabled={basket.length>=limiteCarrito || !pagoGrupoDisponible} onClick={addOtherService}>Agregar otro servicio <span aria-hidden="true">+</span></button>
                     </div>
+                    <footer className="bf-cart-footer">
+                      <div className="bf-cart-footer-inner">
+                        <div className="bf-cart-total"><div><strong>Total</strong><small>Servicios: {basket.length}</small></div><strong>{ticketTotal ? `${ticketLabel}${ticketCharge ? ` + ${formatearMoneda(ticketCharge)}` : ""}` : formatearMoneda(basket.reduce((sum,item)=>sum+item.precio,0))}</strong></div>
+                        <button className="bf-cart-continue" type="button" onClick={() => {setBasketOpen(false); if(stepId !== "checkout" && basket.length) setStepId("checkout")}}>{basket.length && basket.every(item=>item.fecha && item.hora) ? canjeCarrito || (ticketTotal && !ticketCharge) ? "Continuar a confirmar" : "Continuar al pago" : "Seguir eligiendo"}</button>
+                      </div>
+                    </footer>
                 </OverlayFade>}</AnimatePresence>
             </>}
             <AnimatePresence>{cardSession && <BookingCardPayment session={cardSession} api={api} accent={accent} onClose={()=>setCardSession(null)} />}</AnimatePresence>
@@ -3332,7 +3498,7 @@ export function BookingCheckoutHeader({ business, accent }: { business: BookingH
             <LogoBlock negocio={business} accent={accent} />
             <h1
                 style={{
-                    fontFamily: "'Inter Display', serif",
+                    fontFamily: "var(--store-heading-font, 'Inter Display', serif)",
                     fontSize: 28,
                     fontWeight: 400,
                     color: "var(--bf-text)",
@@ -3350,8 +3516,8 @@ export function BookingCheckoutHeader({ business, accent }: { business: BookingH
 export function BookingCheckoutFrame({ theme, left, right }: {
     theme?: Partial<Tema>; left: React.ReactNode; right?: React.ReactNode
 }) {
-    return <main className="bf-full-viewport" style={{ width: "100%", maxWidth: 1100, minHeight: "100dvh", margin: "0 auto",
-        fontFamily: "'DM Sans', -apple-system, sans-serif", boxSizing: "border-box", overflowX: "hidden", ...buildTemaVars({ ...DEFAULT_TEMA, ...theme }) }}>
+    return <main className={`bf-full-viewport bf-themed-checkout store-font-${storeTheme(theme).fuente_tienda}`} style={{ width: "100%", maxWidth: 1100, minHeight: "100dvh", margin: "0 auto",
+        boxSizing: "border-box", overflowX: "hidden", ...buildTemaVars({ ...DEFAULT_TEMA, ...theme }) }}>
         <style>{bookingStyles}</style>
         <div className="bf-checkout-shell">
             <div className="bf-checkout-left"><div className="bf-checkout-left-inner">{left}</div></div>
@@ -3480,6 +3646,7 @@ export function StepTitle({ title, hint, bottomGap = 16 }: { title: string; hint
         <div style={{ marginTop: 10, marginBottom: bottomGap }}>
             <div
                 style={{
+                    fontFamily: "var(--store-heading-font, inherit)",
                     fontSize: 20,
                     fontWeight: 600,
                     letterSpacing: "-0.01em",
@@ -3681,47 +3848,41 @@ function BasketItemEditor({item,index,api,slug,minDate,others,onChange,onRemove}
         setLoading(true);setError("")
         const params=new URLSearchParams({fecha:item.fecha,servicio_id:item.servicio_id})
         if(item.equipo_id)params.set("equipo_id",item.equipo_id)
+        if(item.sucursal_id)params.set("sucursal_id",item.sucursal_id)
         if(item.promocion_id)params.set("promocion_id",item.promocion_id)
         fetch(`${api}/slots-disponibles/${encodeURIComponent(slug)}?${params}`,{signal:controller.signal,cache:"no-store"})
             .then(async response=>{const data=await response.json();if(!response.ok || !data.success)throw new Error(data.error || "No se pudieron cargar los horarios.");return data.slots as Slot[]})
             .then(setSlots).catch(error=>{if(!controller.signal.aborted)setError(error.message || "No se pudieron cargar los horarios.")})
             .finally(()=>{if(!controller.signal.aborted)setLoading(false)})
         return ()=>controller.abort()
-    },[api,slug,item.fecha,item.servicio_id,item.equipo_id])
+    },[api,slug,item.fecha,item.servicio_id,item.equipo_id,item.sucursal_id,item.promocion_id])
     const toMinutes=(value:string)=>Number(value.slice(0,2))*60+Number(value.slice(3,5))
     const available=slots.filter(slot=>!slot.lleno && slot.disponibles>0 && !others.some(other=>
         other.fecha===item.fecha && other.equipo_id===(slot.equipo_id || item.equipo_id) && !!other.hora &&
         toMinutes(slot.hora)<toMinutes(other.hora)+other.duracion && toMinutes(other.hora)<toMinutes(slot.hora)+item.duracion))
-    const fieldStyle: React.CSSProperties = {
-        display: "block", width: "100%", minWidth: 0, boxSizing: "border-box", minHeight: 44,
-        marginTop: 6, padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 10,
-        color: "inherit", background: "#fff", font: "inherit", fontSize: 16,
-    }
-    return <section className="bf-basket-item-editor" aria-label={`Turno ${index}: ${item.servicio_nombre}`}
-        style={{ boxSizing: "border-box", display: "grid", gap: 13, border: "1px solid #e5e7eb", borderRadius: 18,
-            padding: 18, marginBottom: 14, boxShadow: "0 3px 16px #1118270a" }}>
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, paddingBottom: 12, borderBottom: "1px solid #f0f1f3" }}>
-            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                <strong style={{ fontSize: 16 }}>{item.servicio_nombre}</strong>
-                {item.equipo_nombre && <div style={{ marginTop: 3, fontSize: 13, color: "#6b7280" }}>Con {item.equipo_nombre}</div>}
-            </div>
-            <button type="button" onClick={onRemove} aria-label={`Quitar turno ${index} de ${item.servicio_nombre}`}
-                style={{ flex: "0 0 44px", height: 44, display: "grid", placeItems: "center", border: 0, background: "transparent",
-                    color: "#cd3434", borderRadius: 9, padding: 0, cursor: "pointer" }}>
-                <span aria-hidden="true" style={{ display: "block", width: 22, height: 22, backgroundColor: "currentColor", mask: "url('/icons/trash.svg') center / contain no-repeat" }} />
-            </button>
-        </header>
-        <label style={{ fontSize: 13, fontWeight: 650 }}>Turno {index} · día
-            <input type="date" min={minDate} value={item.fecha} onChange={event => onChange({ fecha: event.target.value, hora: "" })} style={fieldStyle} />
-        </label>
-        <label style={{ fontSize: 13, fontWeight: 650 }}>Horario
-            <select value={item.hora} disabled={!item.fecha || loading} onChange={event => onChange({ hora: event.target.value })} style={fieldStyle}>
-                <option value="">Elegí hora</option>
-                {available.map(slot => <option key={`${slot.hora}-${slot.equipo_id || ""}`} value={slot.hora}>{slot.hora}</option>)}
-            </select>
-            {loading && <InlineLoading label="Cargando horarios…" size="small" />}
-        </label>
-        {error && <span role="alert" style={{ fontSize: 12, color: "#b91c1c" }}>{error}</span>}
+    return <section className="bf-basket-item-editor" aria-label={`Turno ${index}: ${item.servicio_nombre}`}>
+      <div className="bf-cart-item">
+        <div className="bf-cart-item-image">{item.imagen
+          ? <img src={item.imagen} alt="" onError={event => { event.currentTarget.style.display = "none" }} />
+          : <span aria-hidden="true">✦</span>}</div>
+        <div className="bf-cart-item-copy">
+          <strong className="bf-cart-item-name">{item.servicio_nombre}</strong>
+          {item.equipo_nombre && <span className="bf-cart-item-person">Con {item.equipo_nombre}</span>}
+          <div className="bf-cart-datetime">
+            <CartDatePicker value={item.fecha} minDate={minDate} index={index}
+              onChange={date => { if (date !== item.fecha) onChange({ fecha: date, hora: "" }) }} />
+            <CartTimePicker value={item.hora} times={available.map(slot => slot.hora)} index={index}
+              disabled={!item.fecha} loading={loading} error={error} onChange={hora => onChange({ hora })} />
+          </div>
+          <strong className="bf-cart-item-price">{formatearMoneda(item.precio)}</strong>
+        </div>
+        <button className="bf-cart-remove" type="button" onClick={onRemove} aria-label={`Quitar turno ${index} de ${item.servicio_nombre}`}>
+          <span aria-hidden="true" />
+        </button>
+      </div>
+      {loading && <InlineLoading label="Cargando horarios…" size="small" />}
+      {error && <span role="alert" style={{ fontSize: 12, color: "#b91c1c" }}>{error}</span>}
+      {!loading && !error && item.fecha && !item.hora && !available.length && <p role="status" className="bf-cart-status">No hay horarios disponibles para ese día.</p>}
     </section>
 }
 
@@ -5129,6 +5290,8 @@ function ExtrasBlock({
     function renderCard(extra: Extra, key: string) {
         const activo = estaSeleccionado(extra.id)
         const cantidad = seleccionados.find(s=>s.id===extra.id)?.cantidad || 0
+        const agotado = extra.stock === 0
+        const alLimite = cantidad >= Math.min(99, extra.stock ?? 99)
         const quantityForPrice = Math.max(1, cantidad)
         const covered = Math.min(tickets?.[extra.id] ?? 0, quantityForPrice)
         return (
@@ -5226,8 +5389,10 @@ function ExtrasBlock({
                     {activo ? <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:4,border:"1px solid var(--bf-border-strong)",borderRadius:8,padding:2}}>
                         <button type="button" aria-label={`Quitar una unidad de ${extra.nombre}`} onClick={()=>onCantidad(extra,-1)} style={{width:30,height:28,border:0,borderRadius:6,background:"transparent",color:"var(--bf-text)",fontSize:18,cursor:"pointer"}}>−</button>
                         <span aria-live="polite" style={{fontSize:12,fontWeight:700,color:"var(--bf-text)"}}>{cantidad}</span>
-                        <button type="button" aria-label={`Agregar una unidad de ${extra.nombre}`} disabled={cantidad>=99} onClick={()=>onCantidad(extra,1)} style={{width:30,height:28,border:0,borderRadius:6,background:accent,color:"white",fontSize:18,cursor:cantidad>=99 ? "default" : "pointer",opacity:cantidad>=99 ? .5 : 1}}>+</button>
+                        <button type="button" aria-label={`Agregar una unidad de ${extra.nombre}`} disabled={alLimite} onClick={()=>onCantidad(extra,1)} style={{width:30,height:28,border:0,borderRadius:6,background:accent,color:"white",fontSize:18,cursor:alLimite ? "default" : "pointer",opacity:alLimite ? .5 : 1}}>+</button>
                     </div> : <button
+                        type="button"
+                        disabled={agotado}
                         onClick={() => onToggle(extra)}
                         style={{
                             width: "100%",
@@ -5243,7 +5408,7 @@ function ExtrasBlock({
                             cursor: "pointer",
                         }}
                     >
-                        {tickets?.[extra.id] ? "+ Agregar con ticket" : "+ Agregar"}
+                        {agotado ? "Agotado" : tickets?.[extra.id] ? "+ Agregar con ticket" : "+ Agregar"}
                     </button>}
 
                 </div>
@@ -5305,7 +5470,6 @@ export function PagoBlock({
     seleccionado,
     onSelect,
     logos,
-    iconoAdjuntar,
     datosBancarios,
     comprobante,
     errorArchivo,
@@ -5316,12 +5480,25 @@ export function PagoBlock({
     montoPendienteEnLocal,
     accent,
     subscription = false,
+    pickup = false,
     disabled = false,
 }: any) {
-    const [avisoCbu, setAvisoCbu] = React.useState("")
+    const [copiaCbu, setCopiaCbu] = React.useState<{ cbu: string; estado: "copiado" | "error" } | null>(null)
+    const cbu = datosBancarios?.cbu
+    const estadoCopiaCbu = copiaCbu?.cbu === cbu ? copiaCbu?.estado : undefined
+
+    async function copiarCbu() {
+        if (!cbu) return
+        try {
+            await navigator.clipboard.writeText(cbu)
+            setCopiaCbu({ cbu, estado: "copiado" })
+        } catch {
+            setCopiaCbu({ cbu, estado: "error" })
+        }
+    }
     if (metodos.length === 0) return null
     const transferenciaActiva = seleccionado === "transferencia"
-    const visibles = transferenciaActiva
+    const visibles = transferenciaActiva && !metodos.some((m: any) => m.key === "tickets")
         ? metodos.filter((m: any) => m.key === "transferencia")
         : metodos
     const hayDatosBancarios =
@@ -5388,7 +5565,7 @@ export function PagoBlock({
                                     flexShrink: 0,
                                 }}
                             >
-                                {logos[m.key] ? (
+                                {m.icon ?? (logos[m.key] ? (
                                     <img
                                         src={logos[m.key]}
                                         alt={m.label}
@@ -5402,7 +5579,7 @@ export function PagoBlock({
                                     <span style={{ fontSize: 17 }}>
                                         {m.emoji}
                                     </span>
-                                )}
+                                ))}
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <div
@@ -5544,99 +5721,34 @@ export function PagoBlock({
                                         {datosBancarios.alias}
                                     </span>
                                 )}
-                                {datosBancarios.cbu && (
-                                    <span>
-                                        <strong>CBU:</strong>{" "}
-                                        •••• {String(datosBancarios.cbu).slice(-4)}{" "}
-                                        <button type="button" onClick={async () => {
-                                            try { await navigator.clipboard.writeText(datosBancarios.cbu); setAvisoCbu("CBU copiado") }
-                                            catch { setAvisoCbu("El navegador bloqueó la copia del CBU.") }
-                                        }}>Copiar CBU</button> <small role="status">{avisoCbu}</small>
-                                    </span>
+                                {cbu && (
+                                    <div className="bf-transfer-cbu">
+                                        <strong>CBU <span>•••• {cbu.slice(-4)}</span></strong>
+                                        <button type="button" className="bf-copy-cbu" onClick={copiarCbu}
+                                            data-copied={estadoCopiaCbu === "copiado"}>
+                                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                                {estadoCopiaCbu === "copiado" ? <path d="m5 12 4 4L19 6" /> : <>
+                                                    <rect x="8" y="8" width="12" height="12" rx="2" />
+                                                    <path d="M16 4H6a2 2 0 0 0-2 2v10" />
+                                                </>}
+                                            </svg>
+                                            {estadoCopiaCbu === "copiado" ? "Copiado" : "Copiar CBU"}
+                                        </button>
+                                        <span className="bf-copy-cbu-status" role="status">
+                                            {estadoCopiaCbu === "copiado" && <span className="bf-copy-cbu-announcement">CBU copiado</span>}
+                                            {estadoCopiaCbu === "error" && "El navegador bloqueó la copia del CBU."}
+                                        </span>
+                                    </div>
                                 )}
                             </div>
                         )}
-                        <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            id="bf-comprobante-input"
-                            style={{ display: "none" }}
-                            onChange={(e) =>
-                                onArchivo(e.target.files?.[0] || null)
-                            }
-                        />
-                        {!comprobante ? (
-                            <label
-                                htmlFor="bf-comprobante-input"
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: 8,
-                                    padding: 10,
-                                    borderRadius: 10,
-                                    border: "1.5px dashed #D1D5DB",
-                                    background: "#FFFFFF",
-                                    fontSize: 12.5,
-                                    fontWeight: 600,
-                                    color: "#111827",
-                                    cursor: "pointer",
-                                }}
-                            >
-                                {iconoAdjuntar ? (
-                                    <img
-                                        src={iconoAdjuntar}
-                                        alt=""
-                                        style={{ width: 20, height: 20 }}
-                                    />
-                                ) : (
-                                    <span>📎</span>
-                                )}
-                                Adjuntar comprobante
-                            </label>
-                        ) : (
-                            <div
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "space-between",
-                                    gap: 8,
-                                    padding: "10px 12px",
-                                    borderRadius: 10,
-                                    border: "1.5px solid #111827",
-                                    background: "#FFFFFF",
-                                    fontSize: 12.5,
-                                    minWidth: 0,
-                                    color: "#111827",
-                                }}
-                            >
-                                <span
-                                    style={{
-                                        fontWeight: 600,
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                        whiteSpace: "nowrap",
-                                        minWidth: 0,
-                                    }}
-                                >
-                                    {comprobante.name}
-                                </span>
-                                <button
-                                    onClick={onQuitarArchivo}
-                                    style={{
-                                        border: "none",
-                                        background: "transparent",
-                                        color: "#6B7280",
-                                        fontSize: 12,
-                                        cursor: "pointer",
-                                        textDecoration: "underline",
-                                        flexShrink: 0,
-                                    }}
-                                >
-                                    Quitar
-                                </button>
-                            </div>
-                        )}
+                        <ImageDropzone label={comprobante ? "Cambiar comprobante" : "Adjuntar comprobante"}
+                            prompt={comprobante ? "Cambiar comprobante" : "Adjuntar comprobante"}
+                            onFile={onArchivo}>
+                            {comprobante && <span className="image-dropzone-filename">{comprobante.name}</span>}
+                        </ImageDropzone>
+                        {comprobante && <ImageRemoveButton label="Quitar comprobante" onClick={onQuitarArchivo} />}
                         {errorArchivo && (
                             <span style={{ fontSize: 11.5, color: "#DC2626" }}>
                                 {errorArchivo}
@@ -5648,7 +5760,7 @@ export function PagoBlock({
                                 color: "#6B7280",
                             }}
                         >
-                            {subscription ? "La suscripción se activa cuando el negocio confirme el pago." : 'Tu turno queda como "pendiente" hasta que el negocio confirme el pago.'}
+                            {pickup ? "Tu pedido queda pendiente hasta que el negocio confirme el pago." : subscription ? "La suscripción se activa cuando el negocio confirme el pago." : 'Tu turno queda como "pendiente" hasta que el negocio confirme el pago.'}
                         </span>
                     </motion.div>
                 )}
@@ -5661,7 +5773,7 @@ export function PagoBlock({
                         exit={{ opacity: 0 }}
                         style={{ fontSize: 12, color: "#6B7280" }}
                     >
-                        {subscription ? "Pagá en el local. Los tickets se acreditan cuando el negocio confirme el cobro." : 'Tu turno queda como "pendiente" hasta que el negocio lo confirme.'}
+                        {pickup ? "Pagá tu producto en el punto de retiro. El negocio confirmará el cobro." : subscription ? "Pagá en el local. Los tickets se acreditan cuando el negocio confirme el cobro." : 'Tu turno queda como "pendiente" hasta que el negocio lo confirme.'}
                     </motion.span>
                 )}
             </AnimatePresence>

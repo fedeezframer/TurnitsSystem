@@ -1,6 +1,7 @@
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
+import { Capacitor } from "@capacitor/core"
 import * as React from "react"
 import {
     useState,
@@ -14,24 +15,7 @@ import { createPortal } from "react-dom"
 import { safeLocalStorage, UserGreeting_textStyle, PlanEstado_getSlug, PlanEstado_esperar, PlanEstado_getStatusPago, PlanEstado_limpiarStatusPago, PlanEstado_DIAS_PARA_RENOVAR, PlanEstado_MOCK, BotonNotificaciones_Props, BotonNotificaciones_useNoLeidas, BotonNotificaciones_scrollToTop, BotonNotificaciones_API_BASE_URL_DEFAULT, NotificacionesPanel_Props, NotificacionesPanel_Notificacion, NotificacionesPanel_EstadoPush, NotificacionesPanel_getSlugFromUrl, NotificacionesPanel_decodeJWT, NotificacionesPanel_observarVisibles, NotificacionesPanel_normalizarTipo, NotificacionesPanel_SECCION_POR_TIPO, NotificacionesPanel_esIOS, NotificacionesPanel_esStandalone, NotificacionesPanel_urlBase64ToUint8Array, NotificacionesPanel_TIPO_CONFIG, NotificacionesPanel_tiempoRelativo, TurnosHoy_getSlug, TurnosHoy_getToken, TurnosHoy_MOCK, TurnosHoy_useBreakpoint, TurnosHoy_makeCardBase, TurnosHoy_shimmerCSS, TurnosHoy_makeTitleStyle, TurnosHoy_getMinutosArg, TurnosHoy_makeSectionTitle, TurnosHoy_makeBtnAgenda, RendimientoEquipo_useBreakpoint, RendimientoEquipo_getSlug, RendimientoEquipo_getToken, RendimientoEquipo_MOCK, RendimientoEquipo_makeCardBase, RendimientoEquipo_shimmerCSS, RendimientoEquipo_makeTitleStyle, RendimientoEquipo_PERIODOS, TurnitsDashboard_money, IngresosEstimados_getSlug, IngresosEstimados_getToken, IngresosEstimados_MOCK_STATS, IngresosEstimados_useBreakpoint, IngresosEstimados_makeCardBase, IngresosEstimados_shimmerCSS, IngresosEstimados_makeTitleStyle, IngresosEstimados_calcularIngresos, IngresosEstimados_calcularIngresosHoy, IngresosEstimados_buildUltimos7, IngresosEstimados_formatCurrency, IngresosEstimados_formatFull, IngresosEstimados_makeSectionTitle, TurnosMes_getSlug, TurnosMes_getToken, TurnosMes_MOCK_STATS, TurnosMes_useBreakpoint, TurnosMes_makeCardBase, TurnosMes_shimmerCSS, TurnosMes_makeTitleStyle, ClientesCard_getSlug, ClientesCard_getToken, ClientesCard_MOCK_STATS, ClientesCard_useBreakpoint, ClientesCard_makeCardBase, ClientesCard_shimmerCSS, ClientesCard_makeTitleStyle, MejoresDias_getSlug, MejoresDias_getToken, MejoresDias_MOCK_STATS, MejoresDias_useBreakpoint, MejoresDias_makeCardBase, MejoresDias_shimmerCSS, MejoresDias_makeTitleStyle, MejoresDias_calcularRanking, MejoresDias_DIAS_LABEL, TopServicios_ServicioData, TopServicios_procesarTurnos, TopServicios_MOCK_TURNOS, TopServicios_getSlug, TopServicios_getToken, TopServicios_useBreakpoint, TopServicios_makeCardBase, TopServicios_shimmerCSS, TopServicios_makeTitleStyle, HorasTrabajadas_getSlug, HorasTrabajadas_getToken, HorasTrabajadas_MOCK_STATS, HorasTrabajadas_useBreakpoint, HorasTrabajadas_makeCardBase, HorasTrabajadas_shimmerCSS, HorasTrabajadas_makeTitleStyle, HorasTrabajadas_diasUnicos, HorasTrabajadas_minutosATexto, HorasTrabajadas_makeSectionTitle } from "./common"
 import { TurnitsPlanIcon, TurnitsPlanRequirement } from "./shared"
 
-function UploadPlaceholderIcon({ size = 24 }: { size?: number }) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#94a3b8"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M7 18h9.5a4 4 0 0 0 .58-7.96 5.5 5.5 0 0 0-10.6-1.98A4.5 4.5 0 0 0 7 18Z" />
-            <path d="M12 9.5v7.5" />
-            <path d="M9.25 12.25 12 9.5l2.75 2.75" />
-        </svg>
-    )
-}
+import { ImageUploadIcon as UploadPlaceholderIcon } from "../../components/ImageDropzone"
 
 function CopyTurnosLink(props) {
     const { customIcon, accentColor, successText, urlColor, linkLabel } = props
@@ -364,6 +348,7 @@ function UserGreeting(props) {
         baseUrl = appConfig.apiUrl,
         fontSize = 16,
         color = "#000000",
+        onReady,
     } = props
 
     const [nombre, setNombre] = React.useState("")
@@ -371,27 +356,30 @@ function UserGreeting(props) {
     React.useEffect(() => {
         if (false) return
 
+        let active = true
         const fetchNombre = async () => {
-            const token = safeLocalStorage("access_token")
-            const slug = safeLocalStorage("user_slug")
-            if (!token || !slug) return
-
             try {
+                const token = safeLocalStorage("access_token")
+                const slug = safeLocalStorage("user_slug")
+                if (!token || !slug) return
                 const res = await fetchPanelRead(
                     `${baseUrl.replace(/\/+$/, "")}/settings/${slug}`,
                     { headers: { Authorization: `Bearer ${token}` } }
                 )
                 const data = await res.json()
-                if (data.success && data.settings?.nombre_persona) {
+                if (active && data.success && data.settings?.nombre_persona) {
                     setNombre(data.settings.nombre_persona)
                 }
             } catch (e) {
                 console.warn("[UserGreeting] Error:", e)
+            } finally {
+                if (active) onReady?.(true)
             }
         }
 
         fetchNombre()
-    }, [baseUrl])
+        return () => { active = false }
+    }, [baseUrl, onReady])
 
     if (false) {
         return (
@@ -416,10 +404,14 @@ function PlanEstado(props: any) {
         mutedColor = "#64748b",
         warningColor = "#dc2626",
         menuStyle = false,
+        onReady,
         style,
     } = props
 
     const [loading, setLoading] = React.useState(true)
+    React.useEffect(() => {
+        if (!loading) onReady?.(true)
+    }, [loading, onReady])
     const [info, setInfo] = React.useState<any>(null)
     const [redirigiendo, setRedirigiendo] = React.useState(false)
     const [checkoutError, setCheckoutError] = React.useState("")
@@ -582,11 +574,6 @@ function PlanEstado(props: any) {
     const precio = Number(data.precio_renovacion) || 0
     const precioTxt = precio > 0 ? ` · $${precio.toLocaleString("es-AR")}` : ""
 
-    if (appConfig.nativeBusinessApp) return <div style={{ display: "flex", justifyContent: "space-between", gap: 8, color: textColor, fontSize: menuStyle ? 16 : 13, fontWeight: 600, ...style }}>
-        <span>{esVip ? "Plan Premium" : esPremium ? "Plan Básico" : "Plan Gratis"}</span>
-        {etiquetaDias && <span>{etiquetaDias}</span>}
-    </div>
-
     return (
         <div
             style={{
@@ -649,7 +636,7 @@ function PlanEstado(props: any) {
                             {etiquetaDias}
                         </span>
                     ) : null
-                ) : (
+                ) : menuStyle && appConfig.nativeBusinessApp && Capacitor.getPlatform() === "ios" ? null : (
                     <button
                         onClick={handleCheckout}
                         disabled={redirigiendo}
@@ -1221,7 +1208,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
 
     // ── Web Push: chequeo inicial (¿ya está suscripto este navegador?) ──
     useEffect(() => {
-        if (!mostrarBotonPush) return
+        if (!mostrarBotonPush || appConfig.nativeBusinessApp) return
         let cancelado = false
 
         async function chequear() {
@@ -1391,7 +1378,7 @@ function NotificacionesPanel(props: NotificacionesPanel_Props) {
         estadoPush === "activando" || estadoPush === "desactivando"
     const requierePwaIOS = estadoPush === "requiere_pwa_ios"
     const mostrarPush =
-        mostrarBotonPush &&
+        !appConfig.nativeBusinessApp && mostrarBotonPush &&
         estadoPush !== "cargando" &&
         estadoPush !== "no_soportado"
 
@@ -3028,15 +3015,13 @@ function RendimientoEquipo(props: any) {
             >
                 {[
                     {
-                        label: "Ingresos Brutos",
+                        label: "Ingresos netos",
                         value:
                             cargandoDatos || cargandoResumen
                                 ? "…"
-                                : TurnitsDashboard_money(
-                                      integranteResumen?.facturacion ??
-                                          dataParaMostrar?.facturacion ??
-                                          0
-                                  ),
+                                : (integranteResumen?.ingresoNeto ?? dataParaMostrar?.ingresoNeto) == null
+                                  ? "—"
+                                  : TurnitsDashboard_money(integranteResumen?.ingresoNeto ?? dataParaMostrar?.ingresoNeto),
                     },
                     {
                         label: "Horas Trabajadas",
@@ -3069,7 +3054,7 @@ function RendimientoEquipo(props: any) {
                                 letterSpacing: "-0.5px",
                             }}
                         >
-                            {(metric.label === "Ingresos Brutos" &&
+                            {(metric.label === "Ingresos netos" &&
                                 (cargandoDatos || cargandoResumen)) ||
                             (metric.label === "Horas Trabajadas" &&
                                 cargandoDatos) ? (
@@ -3082,6 +3067,9 @@ function RendimientoEquipo(props: any) {
                 ))}
             </div>
 
+            <p style={{ fontSize: 11, color: "var(--turnits-muted, #64748b)", margin: "0 0 8px" }}>
+                Cobros menos comisiones registradas. Si falta el dato de un pago, su comisión queda pendiente de registrar.
+            </p>
             {/* Detalle: para poder "llevar la cuenta" turno por turno */}
             {!!dataParaMostrar?.detalle?.length && (
                 <div

@@ -7,6 +7,7 @@ import * as React from "react"
 import LoadingRunner from "../../components/LoadingRunner"
 import { useOverlayPresence } from "./useOverlayPresence"
 import "./finanzas.css"
+import { CajaDeHoy } from "./CajaDeHoy"
 import {
     useState,
     useEffect,
@@ -17,6 +18,43 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { FINANZAS_GASTO_GUIAS, FINANZAS_PICKER_CSS, finanzasFechaParse, finanzasFechaISO, FINANZAS_FECHA_CSS, finanzasHoyLocal, MenuFooter_getSlug, MenuFooter_getToken, FinanzasGasto, finanzasMetricasNegocio, FINANZAS_CATEGORIAS, FINANZAS_CATEGORIAS_MANUALES, FINANZAS_GASTO_TIPOS } from "./common"
+
+type Colaborador = {
+    id: string
+    nombre: string
+    neto: number
+    servicios: { nombre: string; turnos: number; cobrado: number; neto: number }[]
+}
+
+function ColaboradoresFinanzas({ miembros, money }: { miembros: Colaborador[]; money: (n: number) => string }) {
+    const [porcentajes, setPorcentajes] = useState<Record<string, string>>({})
+    if (!miembros.length) return null
+    const colores = ["#7951a8", "#176980", "#a74927", "#366c42", "#a13467"]
+    return <section className="fin-colaboradores" aria-labelledby="fin-colaboradores-title">
+        <h3 id="fin-colaboradores-title">Colaboradores</h3>
+        <p>Los importes muestran lo contabilizado después de comisiones. Ingresá el porcentaje acordado por servicio para estimar la liquidación del período.</p>
+        {miembros.map((miembro, index) => {
+            const pagar = miembro.servicios.reduce((total, servicio) => {
+                const porcentaje = Number(porcentajes[JSON.stringify([miembro.id, servicio.nombre])] || 0)
+                return total + Math.round(Math.max(0, servicio.neto) * porcentaje) / 100
+            }, 0)
+            return <details key={miembro.id}>
+                <summary><span className="fin-colaborador-color" style={{ background: colores[index % colores.length] }} /> {miembro.nombre} <strong>{money(miembro.neto)} netos</strong></summary>
+                {miembro.servicios.map(servicio => {
+                    const key = JSON.stringify([miembro.id, servicio.nombre])
+                    return <div key={key} className="fin-colaborador-servicio">
+                        <div><strong>{servicio.nombre}</strong><small>{servicio.turnos} turnos · {money(servicio.cobrado)} cobrados · {money(servicio.neto)} netos</small></div>
+                        <label>Participación (%) <input type="number" min="0" max="100" step="0.5" inputMode="decimal" value={porcentajes[key] ?? ""} onChange={event => {
+                            const valor = event.target.value
+                            if (valor === "" || (Number(valor) >= 0 && Number(valor) <= 100)) setPorcentajes(prev => ({ ...prev, [key]: valor }))
+                        }} /></label>
+                    </div>
+                })}
+                <p><strong>A liquidar estimado: {miembro.servicios.some(servicio => porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== undefined && porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== "") ? money(pagar) : "Ingresá los porcentajes"}</strong></p>
+            </details>
+        })}
+    </section>
+}
 
 function FinanzasGastoIcon({ kind, size = 20 }: { kind: string; size?: number }) {
     const paths: Record<string, React.ReactNode> = {
@@ -173,14 +211,14 @@ function FinanzasPanel({
     const solicitudFinanzas = React.useRef(0)
     const periodoActual = React.useRef(mes)
     periodoActual.current = mes
-    const cargar = React.useCallback(async () => {
+    const cargar = React.useCallback(async (silencioso = false) => {
         const solicitud = ++solicitudFinanzas.current
         if (!slug || !token) {
             setError("No encontramos tu sesión. Volvé a iniciar sesión.")
             setCargando(false)
             return
         }
-        setCargando(true)
+        if (!silencioso) setCargando(true)
         setError("")
         try {
             const res = await fetch(
@@ -205,7 +243,10 @@ function FinanzasPanel({
         }
     }, [api, slug, token, mes])
     React.useEffect(() => {
-        cargar()
+        void cargar()
+        const actualizar = () => { void cargar(true) }
+        window.addEventListener("turno_actualizado", actualizar)
+        return () => window.removeEventListener("turno_actualizado", actualizar)
     }, [cargar])
 
     const abrirNuevo = () => {
@@ -259,7 +300,9 @@ function FinanzasPanel({
             if (!res.ok || !json.success)
                 throw new Error(json.error || "No se pudo guardar el gasto.")
             setModal(false)
-            await cargar()
+            const mesGasto = form.fecha.slice(0, 7)
+            if (mesGasto !== mes) setMes(mesGasto)
+            else await cargar()
         } catch (e: any) {
             setError(e?.message || "Error guardando el gasto.")
         } finally {
@@ -299,9 +342,14 @@ function FinanzasPanel({
         new Intl.NumberFormat("es-AR", {
             style: "currency",
             currency: "ARS",
-            maximumFractionDigits: 0,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
         }).format(Number(n || 0))
     const summary = data?.periodo === mes ? data.summary || {} : {}
+    const margenOperativo = summary.margenOperativo == null ? null : Number(summary.margenOperativo)
+    const tonoMargen = margenOperativo === 0 ? "igual" : (margenOperativo ?? 0) < 0 ? "baja" : "sube"
+    const periodo = data?.periodo === mes ? data : null;
+    const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
     const gastos: FinanzasGasto[] = data?.periodo === mes ? data.gastos || [] : []
     const indicadores = finanzasMetricasNegocio(summary, gastos)
     const categorias = summary.categorias || []
@@ -355,11 +403,12 @@ function FinanzasPanel({
                     flexWrap: "wrap",
                 }}
             >
-                <span>Período del resumen</span>
+                <span>{periodo?.desde && periodo?.hasta ? "Del " + fechaCorta(periodo.desde) + " al " + fechaCorta(periodo.hasta) : "Período del resumen"}</span>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    {mes !== finanzasHoyLocal().slice(0, 7) && <button type="button" className="fin-volver" onClick={() => setMes(finanzasHoyLocal().slice(0, 7))}>Mes actual</button>}
                     <FinanzasMonthPicker value={mes} onChange={setMes} />
                     <button onClick={abrirNuevo} style={button}>
-                        Crear +
+                        + Registrar gasto
                     </button>
                 </div>
             </div>
@@ -372,26 +421,35 @@ function FinanzasPanel({
                         background: "#fffafa",
                     }}
                 >
-                    {error}
+                    {error} {!modal && <button type="button" className="fin-volver" onClick={() => void cargar()}>Actualizar resumen</button>}
                 </div>
             )}
+            <div className="fin-guia">
+                <span>La caja muestra los movimientos de hoy. El resumen usa el mes elegido.</span>
+                {periodo && !cargando && <button type="button" onClick={() => {
+                    const destino = document.getElementById("fin-gastos-periodo")
+                    destino?.focus({ preventScroll:true })
+                    destino?.scrollIntoView({ block:"start" })
+                }}>Ver gastos ({gastos.length}) ↓</button>}
+            </div>
+            <div className="fin-overview">
+                <CajaDeHoy key={slug} api={api} slug={slug} token={token} onChange={cargar} />
             {cargando || (data && data.periodo !== mes && !error) ? (
                 <div style={{...card, padding: 0}}><LoadingRunner label="Cargando finanzas…" /></div>
             ) : (
-                <>
-                    <div
-                        style={{
-                            display: "grid",
-                            gridTemplateColumns:
-                                "repeat(auto-fit,minmax(190px,1fr))",
-                            gap: 12,
-                        }}
-                    >
+                    <div className="fin-kpis">
                         {[
+                            ["Valor de reservas", summary.importeEstimado ?? null, "#172033"],
+                            ["Saldo pendiente", summary.saldoPendiente ?? null, "#876019"],
                             [
-                                "Ingresos brutos",
+                                "Cobros de los turnos",
                                 summary.ingresosBrutos,
                                 "#172033",
+                            ],
+                            [
+                                "Cobros netos de los turnos",
+                                summary.ingresosNetos ?? null,
+                                "#18732a",
                             ],
                             [
                                 "Gastos totales",
@@ -402,15 +460,6 @@ function FinanzasPanel({
                                 "Balance operativo estimado",
                                 summary.balance,
                                 Number(summary.balance) >= 0
-                                    ? "#18732a"
-                                    : "#b91c1c",
-                            ],
-                            [
-                                "Margen operativo",
-                                summary.margenOperativo == null
-                                    ? null
-                                    : `${Number(summary.margenOperativo).toFixed(1)}%`,
-                                Number(summary.margenOperativo) >= 0
                                     ? "#18732a"
                                     : "#b91c1c",
                             ],
@@ -433,9 +482,28 @@ function FinanzasPanel({
                                           ? money(value)
                                           : value}
                                 </div>
+                                {label === "Valor de reservas" && <small className="fin-kpi-note">Incluye importes aún no cobrados.</small>}
+                                {label === "Cobros netos de los turnos" && <small className="fin-kpi-note">Después de Mercado Pago y las comisiones online de Turnits.</small>}
+                                {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
+                                {label === "Cobros de los turnos" && <small className="fin-kpi-note">Antes de comisiones</small>}
+                                {label === "Balance operativo estimado" && <small className="fin-kpi-note">Cobros brutos menos gastos totales, incluidas las comisiones.</small>}
+                                {label === "Balance operativo estimado" && margenOperativo !== null && Number.isFinite(margenOperativo) && (
+                                    <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${tonoMargen}`}>
+                                        Margen operativo · {margenOperativo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%
+                                    </span>
+                                )}
+                                {label === "Cobros netos de los turnos" && (summary.comisionesMercadoPago > 0 || summary.comisionesTurnitsOnline > 0) && <div className="fin-kpi-retenciones">
+                                    {summary.comisionesMercadoPago > 0 && <span>Comisión de Mercado Pago <strong>{money(summary.comisionesMercadoPago)}</strong></span>}
+                                    {summary.comisionesTurnitsOnline > 0 && <span>Comisión de Turnits <strong>{money(summary.comisionesTurnitsOnline)}</strong></span>}
+                                </div>}
+                                {label === "Gastos totales" && summary.comisionesTurnitsOffline > 0 &&
+                                    <small className="fin-kpi-note">Cargos de Turnits fuera de Mercado Pago {money(summary.comisionesTurnitsOffline)}</small>}
                             </div>
                         ))}
                     </div>
+            )}
+            </div>
+            {!(cargando || (data && data.periodo !== mes && !error)) && <>
                     <div
                         style={{
                             display: "grid",
@@ -456,7 +524,7 @@ function FinanzasPanel({
                         >
                             <div
                                 role="img"
-                                aria-label={ingresos <= 0 ? "Sin ingresos para calcular proporciones" : balance < 0 ? "Los gastos superan el valor de los turnos" : `Distribución sobre el valor de los turnos. Balance estimado: ${porcentajeIngresos(balance)}`}
+                                aria-label={ingresos <= 0 ? "Sin ingresos para calcular proporciones" : balance < 0 ? "Los gastos superan el valor de los turnos" : `Distribución sobre los ingresos contabilizados. Balance estimado: ${porcentajeIngresos(balance)}`}
                                 style={{
                                     width: 220,
                                     height: 220,
@@ -512,7 +580,7 @@ function FinanzasPanel({
                                 >
                                     Distribución del valor de los turnos
                                 </div>
-                                <p style={{fontSize:11,lineHeight:1.5,color:"#738096",margin:"0 0 6px"}}>Porcentajes sobre el precio completo de los turnos del mes, incluida la parte que se paga en el local.</p>
+                                <p style={{fontSize:11,lineHeight:1.5,color:"#738096",margin:"0 0 6px"}}>Porcentajes sobre los ingresos contabilizados de los turnos del mes.</p>
                                 <div
                                     style={{
                                         borderBottom: "1px solid #e5e7eb",
@@ -579,12 +647,12 @@ function FinanzasPanel({
                             <div style={{ color: "#738096", fontSize: 12, marginTop: 5 }}>Para evaluar los costos y la rentabilidad del período.</div>
                             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,210px),1fr))", gap: 12, marginTop: 16 }}>
                                 {[
-                                    ["Ticket promedio", indicadores.ticket, "Ingresos por turno incluido en el período."],
+                                    ["Ticket promedio", indicadores.ticket, "Importe recibido por turno atendido en el período."],
                                     ["Costo promedio por turno", indicadores.costoTurno, "Gastos y comisiones repartidos entre los turnos del período."],
                                     ["Resultado promedio por turno", indicadores.resultadoTurno, "Balance del período dividido por los turnos. Refleja la mezcla real de servicios, sin proyectar reservas futuras."],
                                     ["Costos fijos", indicadores.fijos, "Gastos marcados como fijos y gastos que se repiten mensualmente."],
                                     ["Costos variables", indicadores.variables, "Otros gastos y comisiones asociados a la actividad del período."],
-                                    ["Comisiones sobre ingresos", indicadores.comisionIngresos == null ? null : indicadores.comisionIngresos.toLocaleString("es-AR",{maximumFractionDigits:1}) + "%", "Comisiones de Turnits y Mercado Pago sobre el valor completo de los turnos, no sólo sobre las señas."],
+                                    ["Comisiones sobre ingresos", indicadores.comisionIngresos == null ? null : indicadores.comisionIngresos.toLocaleString("es-AR",{maximumFractionDigits:1}) + "%", "Comisiones de Turnits y Mercado Pago respecto de los ingresos contabilizados."],
                                 ].map(([label, value, help]: any) => (
                                     <div className="fin-indicator" key={label} style={{ padding: 15, background: "#f8fafc", borderRadius: 12, minWidth: 0 }}>
                                         <div style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>{label}</div>
@@ -595,7 +663,7 @@ function FinanzasPanel({
                             </div>
                         </div>
                     </div>
-                    <div className="fin-expenses" style={card}>
+                    <div className="fin-expenses" id="fin-gastos-periodo" tabIndex={-1} aria-label="Gastos del período" style={card}>
                         <div
                             style={{
                                 display: "flex",
@@ -616,12 +684,12 @@ function FinanzasPanel({
                                         marginTop: 3,
                                     }}
                                 >
-                                    Las comisiones de Mercado Pago y Turnits se
-                                    calculan automáticamente y aparecen en el
-                                    gráfico.
+                                    El neto descuenta las comisiones registradas de Mercado Pago y Turnits.
+                                    {summary.turnosSinComisionMp > 0 && <span> Falta la comisión de Mercado Pago en {summary.turnosSinComisionMp} {summary.turnosSinComisionMp === 1 ? "turno; ese cargo aún no está descontado." : "turnos; esos cargos aún no están descontados."}</span>}
                                 </div>
                             </div>
                         </div>
+                        <ColaboradoresFinanzas miembros={summary.colaboradores || []} money={money} />
                         {gastos.length === 0 ? (
                             !error && <PanelEmptyState>Todavía no cargaste gastos para este mes.</PanelEmptyState>
                         ) : (
@@ -696,8 +764,7 @@ function FinanzasPanel({
                         cancelados y el balance solo descuenta gastos
                         registrados y comisiones de Turnits conocidas.
                     </div>
-                </>
-            )}
+            </>}
             {modalPresence.visible && createPortal(
                 <div
                     className="panel-modal-overlay"

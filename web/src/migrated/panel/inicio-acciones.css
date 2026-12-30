@@ -1,0 +1,5 @@
+.inicio-acciones { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-bottom:16px; }
+.inicio-acciones button { font:inherit; font-weight:650; font-size:14px; border-radius:12px; min-height:44px; padding:10px 15px; color:#205d27; background:white; border:1px solid #d7e5d4; cursor:pointer; }
+.inicio-acciones button:last-child { background:#1b6b1a; color:white; border-color:#1b6b1a; }
+.inicio-acciones button:hover { filter:brightness(.94); }
+@media(max-width:540px) { .inicio-acciones button { flex:1 0 auto; padding-inline:9px; } }

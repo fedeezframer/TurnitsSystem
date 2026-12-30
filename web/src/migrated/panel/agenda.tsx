@@ -1,9 +1,17 @@
+import { ClienteManual, datosCliente, HorasManuales, SugerenciasClienteManual, useSugerenciasClienteManual, type CampoClienteManual } from "./TurnoManualRapido"
+import type { ClienteAgenda } from "./cliente-agenda"
+import { manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
+import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
+import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
+import { CobroTurno, type EstadoCobro } from "./CobroTurno"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
-import { AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos } from "./agenda-dias"
+import { CopiarLinkReprogramacion, AgendaFechaFiltro, AgendaPanel_Layout, AgendaReservaDetalle, AgendaTurnos, type Turno, accionesTurno, finAgendaTurno, useAgendaClock } from "./agenda-dias"
+import { confirmDeletion } from "../../components/confirmDeletion"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
-import BookingReceipt from "../../components/BookingReceipt"
+import { ComprobantePanel } from "./ComprobantePanel"
 import whatsappLogo from "../../components/whatsapp-icon.svg"
+import { validInternationalPhone, validNationalPhone } from "../../shared/phone-policy.js"
 import { appConfig } from "../../config"
 import { useBranchAdmin } from "../../components/BranchAdmin"
 import * as React from "react"
@@ -14,13 +22,41 @@ import {
     useCallback,
     useLayoutEffect,
 } from "react"
-import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
+import { motion, AnimatePresence } from "framer-motion"
+import { fetchPanelRead } from "../../shared/panel-requests"
+import "./agenda-manual.css"
 import './perfil.css'
 import { AgendaPanel_useContainerWidth, AgendaPanel_getSlug, AgendaPanel_getToken, AgendaPanel_filtrarPasados, AgendaPanel_esPendienteAprobacion, AgendaPanel_hoyISO, AgendaPanel_cleanTel, AgendaPanel_formatFecha, AgendaPanel_wrapperBase, AgendaPanel_mockDias, AgendaPanel_globalCSS, AgendaPanel_FONT_BODY, AgendaPanel_SURFACE, AgendaPanel_HAIRLINE, AgendaPanel_INK, AgendaPanel_FONT_DISPLAY, AgendaPanel_SLATE, AgendaPanel_tieneExtras, AgendaPanel_GHOST, AgendaPanel_extrasLabel, AgendaPanel_metodoPagoLabel, AgendaPanel_formatMonto, AgendaPanel_estadoPagoLabel, AgendaPanel_labelStyle, AgendaPanel_inputStyle, AgendaPanel_tieneReprogramacionPendiente, AgendaPanel_faltaProfesional, AgendaPanel_formatFechaParts } from "./common"
 
+function reprogramacionVencida(modal: any, ahora = Date.now()) {
+    const propuesta = modal?.turno?.reprogramacion_pendiente
+    if (!propuesta) return false
+    const instante = (fecha: string, hora: string) => Date.parse(`${fecha}T${String(hora || "").slice(0, 5)}:00-03:00`)
+    return instante(modal.fecha, modal.turno.hora) <= ahora
+        || instante(propuesta.fecha_propuesta, propuesta.hora_propuesta) <= ahora
+}
+
+type ResumenCobro = { cobrado_centavos: number; computado_centavos: number; estado_cobro: EstadoCobro | null }
+
+async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean, completado = false) {
+    const slug = AgendaPanel_getSlug()
+    const token = AgendaPanel_getToken()
+    const url = baseUrl.replace(/\/+$/, "") + "/admin/turnos/" + encodeURIComponent(slug) + "/" + encodeURIComponent(id) + "/asistencia"
+    const response = await fetch(url, {
+        method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ ausente, completado }),
+    })
+    const data = await response.json().catch(() => null)
+    if (!response.ok || !data?.success) throw Error(data?.error || "No pudimos actualizar la asistencia.")
+    return data.cobro as ResumenCobro | undefined
+}
+
+const avisoImporte = new Intl.NumberFormat("es-AR", { style:"currency", currency:"ARS", minimumFractionDigits:0, maximumFractionDigits:2 })
+
 function AgendaPanel(props: any) {
     const branchAdmin = useBranchAdmin()
+    const ahora = useAgendaClock()
     const {
         baseUrl = appConfig.apiUrl,
         accentColor = "#22c55e",
@@ -30,11 +66,16 @@ function AgendaPanel(props: any) {
         iconoReprogramacion,
         columnasDias = 2,
         vista = "calendario",
+        turnoInicial,
+        empleado,
         style,
     } = props
 
+    const esEmpleado = Boolean(empleado)
+    const slugAgenda = () => empleado?.slug || AgendaPanel_getSlug()
+    const tokenAgenda = () => empleado?.token || AgendaPanel_getToken()
     const calendario = vista === "calendario"
-    const membershipPayments = useAgendaMembershipPayments(baseUrl, !calendario && !branchAdmin)
+    const membershipPayments = useAgendaMembershipPayments(baseUrl, !calendario && !branchAdmin && !esEmpleado)
     const containerRef = React.useRef<HTMLDivElement>(null)
     const containerWidth = AgendaPanel_useContainerWidth(containerRef)
 
@@ -51,24 +92,49 @@ function AgendaPanel(props: any) {
           : columnasDias
     const hoyWidth = isMobile ? "100%" : isTablet ? 160 : 180
 
+    const [fechaConsulta, setFechaConsulta] = useState("")
     const [today,setToday] = React.useState(AgendaPanel_hoyISO)
+    const [historial, setHistorial] = React.useState(false)
     const [dias, setDias] = React.useState<any[]>([])
     const [sucursales,setSucursales]=React.useState<any[]>([])
     const [sucursalFiltro,setSucursalFiltro]=React.useState('todas')
     const [principalNombre,setPrincipalNombre]=React.useState('Sede principal')
-    React.useEffect(()=>{if(branchAdmin)return;let alive=true;const slug=AgendaPanel_getSlug(),token=AgendaPanel_getToken();if(slug && token)fetch(`${baseUrl.replace(/\/+$/,'')}/admin/sucursales/${slug}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(alive && d?.premium && d?.habilitado){setSucursales(d.sucursales || []);setPrincipalNombre(d.principal?.nombre || 'Sede principal')}}).catch(()=>{});return()=>{alive=false}},[baseUrl,branchAdmin]);
+    React.useEffect(()=>{if(branchAdmin || esEmpleado)return;let alive=true;const slug=slugAgenda(),token=tokenAgenda();if(slug && token)fetch(`${baseUrl.replace(/\/+$/,'')}/admin/sucursales/${slug}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(alive && d?.premium && d?.habilitado){setSucursales(d.sucursales || []);setPrincipalNombre(d.principal?.nombre || 'Sede principal')}}).catch(()=>{});return()=>{alive=false}},[baseUrl,branchAdmin,esEmpleado]);
     const agendaRequestId = React.useRef(0)
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
     const [modal, setModal] = React.useState<any>(null)
+    const abiertoPorEnlace = React.useRef<string>()
+    React.useEffect(() => {
+        if (!turnoInicial) { abiertoPorEnlace.current = undefined; return }
+        if (abiertoPorEnlace.current === turnoInicial) return
+        for (const dia of dias) {
+            const turno = dia.turnos.find((item: { id: string }) => item.id === turnoInicial)
+            if (!turno) continue
+            abiertoPorEnlace.current = turnoInicial
+            abrirTurno(turno, dia.fecha)
+            break
+        }
+    }, [turnoInicial, dias])
+    const [reprogramacionExpirada, setReprogramacionExpirada] = React.useState(false)
+    React.useEffect(() => {
+        if (!modal?.turno?.reprogramacion_pendiente) return
+        const actualizar = () => setReprogramacionExpirada(reprogramacionVencida(modal))
+        actualizar()
+        const timer = window.setInterval(actualizar, 1000)
+        return () => window.clearInterval(timer)
+    }, [modal])
     const [cancelando, setCancelando] = React.useState(false)
     const [cancelOk, setCancelOk] = React.useState(false)
     const [cancelError, setCancelError] = React.useState("")
+    const [accionTurno, setAccionTurno] = useState<{ id?: string; mensaje?: string; error?: boolean }>({})
 
     // ─── NUEVO: alta manual de turnos (los que se acuerdan por fuera
     // de la app: WhatsApp, en persona, teléfono). Solo nombre, día,
     // hora y servicio. Pega contra POST /admin/turnos/manual.
     const [servicios, setServicios] = React.useState<any[]>([])
+    const [serviciosCargando, setServiciosCargando] = React.useState(false)
+    const serviciosRequest = useRef(0)
 
     // ─── NUEVO: equipo del negocio, para poder asignar/reasignar el
     // profesional de un turno directo desde el modal de la agenda
@@ -86,10 +152,22 @@ function AgendaPanel(props: any) {
     const resaltarSinProfesional = equipo.length > 1
 
     const [nuevo, setNuevo] = React.useState<any>(null)
+    const borradorTurno = useRef<typeof nuevo>(null)
+    const [porcentajeSena, setPorcentajeSena] = useState(30)
+    const dialogoNuevo = useRef<HTMLDialogElement>(null)
+    const [permiteCorreo, setPermiteCorreo] = useState<boolean | null>(null)
     const [nuevoGuardando, setNuevoGuardando] = React.useState(false)
     const [nuevoError, setNuevoError] = React.useState("")
-    const [nuevoConflicto, setNuevoConflicto] = React.useState(false)
     const [nuevoOk, setNuevoOk] = React.useState(false)
+    const [contactoAbierto, setContactoAbierto] = useState(false)
+    const contactoId = React.useId()
+    const nombreClienteId = React.useId()
+    const [campoCliente, setCampoCliente] = useState<CampoClienteManual | null>(null)
+    const clientesUrl = esEmpleado || !nuevo ? "" : baseUrl.replace(/\/+$/, "") + "/admin/clientes/" + encodeURIComponent(slugAgenda())
+
+
+    const [gestionUrl, setGestionUrl] = useState("")
+    const [linkCopiado, setLinkCopiado] = useState(false)
     const nuevoGuardandoRef = React.useRef(false)
 
     // ─── estado de comprobante + aprobación de pago manual ─────
@@ -125,8 +203,8 @@ function AgendaPanel(props: any) {
 
     const fetchAgenda = React.useCallback(async () => {
         const requestId = ++agendaRequestId.current
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         if (!slug || !token) {
             setError("Sin sesión.")
             setLoading(false)
@@ -134,7 +212,18 @@ function AgendaPanel(props: any) {
         }
         const api = baseUrl.replace(/\/+$/, "")
         try {
-            const res = await fetch(`${api}/agenda/${encodeURIComponent(slug)}${calendario ? "" : "?vista=turnos"}`, {
+            const params = new URLSearchParams()
+            let turnoPendiente: string | undefined
+            try { turnoPendiente = sessionStorage.getItem("turnits.otturn.created_turn_id") || undefined } catch {}
+            const turnoFoco = turnoPendiente || turnoInicial
+            if (historial) params.set("historial", "1")
+            if (!calendario || fechaConsulta) {
+                params.set("vista", "turnos")
+                params.set("estados", "1")
+            }
+            if (fechaConsulta && !turnoPendiente) params.set("fecha", fechaConsulta)
+            if (turnoFoco) params.set("turno_id", turnoFoco)
+            const res = await fetch(api + "/agenda/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""), {
                 headers: { Authorization: `Bearer ${token}` },
                 cache: "no-store",
             })
@@ -149,7 +238,18 @@ function AgendaPanel(props: any) {
             const data = await res.json()
             if (data.success && requestId === agendaRequestId.current) {
                 setToday(data.hoy || AgendaPanel_hoyISO())
-                setDias(data.dias || [])
+                const diasActualizados = data.dias || []
+                if (turnoPendiente && diasActualizados.some((dia: any) => dia.turnos?.some((turno: any) => turno.id === turnoPendiente))) {
+                    setFechaConsulta("")
+                    try { if (sessionStorage.getItem("turnits.otturn.created_turn_id") === turnoPendiente) sessionStorage.removeItem("turnits.otturn.created_turn_id") } catch {}
+                }
+                setDias(diasActualizados)
+                setModal((actual: any) => {
+                    if (!actual) return actual
+                    const dia = diasActualizados.find((item: any) => item.fecha === actual.fecha)
+                    const turno = dia?.turnos.find((item: Turno) => item.id === actual.turno.id)
+                    return turno ? { ...actual, turno } : actual
+                })
                 setError("")
             }
         } catch {
@@ -158,7 +258,7 @@ function AgendaPanel(props: any) {
         } finally {
             if (requestId === agendaRequestId.current) setLoading(false)
         }
-    }, [baseUrl, calendario])
+    }, [baseUrl, calendario, historial, fechaConsulta, turnoInicial, empleado?.slug, empleado?.token])
 
     React.useEffect(() => {
         if (false) {
@@ -167,7 +267,7 @@ function AgendaPanel(props: any) {
         }
         let retries = 0
         const tryInit = () => {
-            if (AgendaPanel_getSlug() && AgendaPanel_getToken()) {
+            if (slugAgenda() && tokenAgenda()) {
                 fetchAgenda()
                 return
             }
@@ -185,9 +285,9 @@ function AgendaPanel(props: any) {
     // en el modal). No es crítico para ver la agenda, así que un error
     // acá no bloquea nada: el selector simplemente no aparece.
     React.useEffect(() => {
-        if (calendario) return
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        if (esEmpleado) return
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         if (!slug || !token) return
         const api = baseUrl.replace(/\/+$/, "")
         fetch(`${api}/admin/equipo/${slug}`, {
@@ -202,10 +302,9 @@ function AgendaPanel(props: any) {
                 setEquipo(lista)
             })
             .catch(() => {})
-    }, [baseUrl, calendario])
+    }, [baseUrl, calendario, esEmpleado])
 
     React.useEffect(() => {
-        if (false) return
         const refrescar = () => {
             if (document.visibilityState !== "hidden") fetchAgenda()
         }
@@ -232,15 +331,15 @@ function AgendaPanel(props: any) {
         setReprogramarError("")
         setAsignarProfesionalError("")
 
-        if (modal?.turno.metodo_pago !== "transferencia") return
-        const slug = encodeURIComponent(AgendaPanel_getSlug())
-        const token = AgendaPanel_getToken()
+        if (modal?.turno.metodo_pago !== "transferencia" || modal.turno.tiene_comprobante === false) return
+        const slug = encodeURIComponent(slugAgenda())
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         const controller = new AbortController()
 
         setComprobante({ url: "", loading: true, error: "" })
         fetch(
-            `${api}/admin/turnos/${encodeURIComponent(modal.turno.id)}/comprobante?slug=${slug}`,
+            `${api}/${esEmpleado ? "empleado/" + slug : "admin"}/turnos/${encodeURIComponent(modal.turno.id)}/comprobante?slug=${slug}`,
             { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal }
         ).then(async response => {
             const data = await response.json()
@@ -273,52 +372,47 @@ function AgendaPanel(props: any) {
         }
     }, [modal, nuevo])
 
+    const cancelarTurno = async (id: string) => {
+        const slug = slugAgenda()
+        const token = tokenAgenda()
+        const api = baseUrl.replace(/\/+$/, "")
+        const res = await fetch(api + "/turnos/" + encodeURIComponent(id), {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+            body: JSON.stringify({ estado: "cancelado", slug }),
+        })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data?.success) throw Error(data?.error || "No se pudo cancelar el turno.")
+        const cambios = { ...data.cobro, estado: "cancelado", gestion_url: null, reprogramacion_pendiente: null }
+        if (!calendario) setModal((actual: any) => actual?.turno.id === id ? {
+            ...actual, turno: { ...actual.turno, ...cambios },
+        } : actual)
+        setDias(anteriores => anteriores.map(dia => ({
+            ...dia, turnos: dia.turnos.flatMap((turno: Turno) => {
+                if (turno.id !== id) return [turno]
+                return calendario && !fechaConsulta ? [] : [{ ...turno, ...cambios }]
+            }),
+        })).filter(dia => dia.turnos.length))
+        window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
+    }
+
     const handleCancelar = async () => {
-        if (!modal) return
-        if (false) return
-        if (cancelandoRef.current) return
+        if (!modal || cancelandoRef.current || !puedeRevisarPago) return
+        const permiso = accionesTurno(modal.turno, modal.fecha, !branchAdmin)
+        if (!permiso.cancelar) { setCancelError(permiso.motivo); return }
+        const id = modal.turno.id
         cancelandoRef.current = true
         setCancelando(true)
         setCancelError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
-        const api = baseUrl.replace(/\/+$/, "")
         try {
-            const res = await fetch(`${api}/turnos/${modal.turno.id}`, {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({ estado: "cancelado", slug }),
-            })
-            const data = await res.json()
-            if (res.ok && data.success) {
-                setCancelOk(true)
-                setDias((prev) =>
-                    prev
-                        .map((d) => ({
-                            ...d,
-                            turnos: d.turnos.filter(
-                                (t: any) => t.id !== modal.turno.id
-                            ),
-                        }))
-                        .filter((d) => d.turnos.length > 0)
-                )
-                window.dispatchEvent(
-                    new CustomEvent("turno_actualizado", {
-                        detail: { id: modal.turno.id },
-                    })
-                )
-                setTimeout(() => {
-                    setModal(null)
-                    setCancelOk(false)
-                }, 1400)
-            } else {
-                setCancelError(data.error || "No se pudo cancelar el turno.")
-            }
-        } catch {
-            setCancelError("Error de conexión.")
+            await cancelarTurno(id)
+            setCancelOk(true)
+            setTimeout(() => {
+                setModal((actual: any) => actual?.turno.id === id ? null : actual)
+                setCancelOk(false)
+            }, 1400)
+        } catch (error) {
+            setCancelError(error instanceof Error ? error.message : "No se pudo cancelar el turno.")
         } finally {
             setCancelando(false)
             cancelandoRef.current = false
@@ -330,12 +424,12 @@ function AgendaPanel(props: any) {
     // profesional asignado porque el cliente eligió "Cualquiera" al
     // reservar: el dueño lo puede repartir a mano acá.
     const handleAsignarProfesional = async (equipoIdElegido: string) => {
-        if (!modal) return
+        if (!modal || !puedeRevisarPago) return
         if (false) return
         setAsignandoProfesional(true)
         setAsignarProfesionalError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(`${api}/turnos/${modal.turno.id}`, {
@@ -407,8 +501,8 @@ function AgendaPanel(props: any) {
         aprobandoRef.current = true
         setAprobando(true)
         setAprobarError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(`${api}/turnos/${modal.turno.id}`, {
@@ -486,14 +580,17 @@ function AgendaPanel(props: any) {
     // agenda — es la forma más simple de no desincronizarnos.
     const handleReprogramacion = async (accion: "aprobar" | "rechazar") => {
         if (!modal?.turno?.reprogramacion_pendiente) return
-        if (false) return
+        if (accion === "aprobar" && reprogramacionVencida(modal)) {
+            setReprogramacionExpirada(true)
+            return
+        }
         if (reprogramandoRef.current) return
         reprogramandoRef.current = true
         setReprogramando(true)
         setReprogramandoAccion(accion)
         setReprogramarError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(
@@ -537,54 +634,153 @@ function AgendaPanel(props: any) {
     }
 
     // ─── NUEVO: alta manual ────────────────────────────────────
-    const fetchServicios = React.useCallback(async () => {
-        const slug = AgendaPanel_getSlug()
+    const [falloServicios, setFalloServicios] = useState(false)
+    const fetchServicios = React.useCallback(async (equipoId = "") => {
+        const slug = slugAgenda()
         if (!slug) return
+        setFalloServicios(false)
+        const request = ++serviciosRequest.current
+        setServiciosCargando(true)
+        setServicios([])
         const api = baseUrl.replace(/\/+$/, "")
         try {
-            const res = await fetch(`${api}/${branchAdmin ? "admin/servicios" : "servicios"}/${slug}`, {
-                ...(branchAdmin ? {headers:{Authorization:`Bearer ${AgendaPanel_getToken()}`}} : {}),
+            const path = branchAdmin && !equipoId ? "admin/servicios" : "servicios"
+            const query = equipoId ? "?equipo_id=" + encodeURIComponent(equipoId) : ""
+            const res = await fetch(`${api}/${path}/${slug}${query}`, {
+                ...(branchAdmin ? {headers:{Authorization:`Bearer ${tokenAgenda()}`}} : {}),
                 cache: "no-cache",
             })
             const data = await res.json()
-            if (data.success) setServicios(data.servicios || [])
-        } catch {}
+            if (!res.ok || !data.success || !Array.isArray(data.servicios)) throw Error("Servicios no disponibles")
+            if (request === serviciosRequest.current) {
+                const disponibles = (data.servicios || []).filter((service: any) => service.activo !== false && service.activo !== "false")
+                setServicios(disponibles)
+                setNuevo((prev: any) => {
+                    if (!prev) return prev
+                    if (disponibles.length === 1 && !prev.servicio_id) return { ...prev, servicio_id: disponibles[0].id }
+                    if (!prev.servicio_id || disponibles.some((service: any) => service.id === prev.servicio_id)) return prev
+                    return { ...prev, servicio_id: "" }
+                })
+            }
+        } catch {
+            if (request === serviciosRequest.current) setFalloServicios(true)
+        } finally {
+            if (request === serviciosRequest.current) setServiciosCargando(false)
+        }
     }, [baseUrl,branchAdmin])
 
-    const abrirNuevo = () => {
+    const consultaCliente = (() => {
+        if (!nuevo || nuevo.clienteElegido || !campoCliente) return undefined
+        if (campoCliente === "telefono") {
+            const valor = contactoAbierto ? manualPhoneNumber(nuevo.telefono) : ""
+            return valor ? { campo: campoCliente, valor } : undefined
+        }
+        const valor = (campoCliente === "email" ? nuevo.email : nuevo.nombre).trim().toLowerCase()
+        if (campoCliente === "email") {
+            return contactoAbierto && permiteCorreo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor) ? { campo: campoCliente, valor } : undefined
+        }
+        return valor.length >= 2 ? { campo: campoCliente, valor } : undefined
+    })()
+    const sugerenciasCliente = useSugerenciasClienteManual(clientesUrl, clientesUrl ? tokenAgenda() : "", consultaCliente)
+
+    const seleccionarClienteManual = (cliente?: ClienteAgenda) => {
+        const datos = datosCliente(cliente)
+        setNuevo((actual: any) => actual ? { ...actual, ...datos } : actual)
+        setCampoCliente(null)
         setNuevoError("")
-        setNuevoConflicto(false)
-        setNuevoOk(false)
-        setNuevo({
-            nombre: "",
-            fecha: AgendaPanel_hoyISO(),
-            hora: "",
-            servicio_id: "",
-            equipo_id: branchAdmin?.equipo_id || "",
-        })
-        fetchServicios()
+        if (datos.revisarTelefono) setContactoAbierto(true)
+        document.getElementById(nombreClienteId)?.focus({ preventScroll: true })
     }
 
+    const abrirNuevo = (fechaElegida?: string) => {
+        if (dialogoNuevo.current?.open || (esEmpleado && !empleado.puedeCrear)) return
+        setPermiteCorreo(null)
+        setGestionUrl("")
+        setLinkCopiado(false)
+        const slug = slugAgenda()
+        const token = tokenAgenda()
+        if (slug && token) {
+            fetchPanelRead(baseUrl.replace(/\/+$/, "") + (esEmpleado ? "/empleado/" + encodeURIComponent(slug) + "/config" : "/settings/" + slug), {
+                headers: { Authorization: "Bearer " + token },
+            }).then(response => response.ok ? response.json() : null).then(data => {
+                setPorcentajeSena(Number(data?.settings?.porcentaje_sena) || 30)
+                setPermiteCorreo(["basico", "premium"].includes(data?.settings?.plan))
+            }).catch(() => setPermiteCorreo(false))
+        } else setPermiteCorreo(false)
+        setNuevoError("")
+        setNuevoOk(false)
+        const guardado = borradorTurno.current
+        const cliente = typeof props.registroRapido === "object" ? props.registroRapido : undefined
+        const datos = guardado || datosCliente(cliente)
+        setCampoCliente(null)
+        setContactoAbierto(Boolean(datos.revisarTelefono || (datos.telefono.digits && !manualPhoneNumber(datos.telefono))))
+        setNuevo(guardado ? { ...guardado, fecha: fechaElegida || guardado.fecha } : {
+            solicitud_id: crypto.randomUUID(),
+            recibido: recibidoVacio,
+            duracion_minutos: "",
+            ...datos,
+            fecha: fechaElegida || fechaConsulta || today,
+            hora: "",
+            servicio_id: "",
+            extra_cantidades: {},
+            monto_extras: 0,
+            equipo_id: empleado?.id || branchAdmin?.equipo_id || "",
+        })
+        fetchServicios(borradorTurno.current?.equipo_id ?? empleado?.id ?? branchAdmin?.equipo_id ?? "")
+    }
+
+    React.useEffect(() => {
+        if (!props.registroRapido || loading || error || nuevo || calendario || esEmpleado) return
+        props.onRegistroAbierto?.()
+        abrirNuevo(today)
+    }, [props.registroRapido, loading, error, nuevo, calendario, esEmpleado, today])
+
+    useLayoutEffect(() => {
+        const dialog = dialogoNuevo.current
+        if (nuevo && dialog && !dialog.open) dialog.showModal()
+    }, [nuevo])
+
     const cerrarNuevo = () => {
+        if (nuevoGuardandoRef.current) return
+        borradorTurno.current = nuevoOk ? null : nuevo
+        dialogoNuevo.current?.close()
         setNuevo(null)
         setNuevoError("")
-        setNuevoConflicto(false)
         setNuevoOk(false)
     }
 
     // Al tocar cualquier campo se limpia el aviso de conflicto/error
-    const setCampoNuevo = (campo: string, valor: string) => {
-        setNuevo((prev: any) => ({ ...prev, [campo]: valor }))
+    const setCampoNuevo = (campo: string, valor: unknown) => {
+        setNuevo((prev: any) => {
+            if (!prev) return prev
+            const cambios = campo === "servicio_id" || campo === "equipo_id" ? { duracion_minutos: "" } : {}
+            return { ...prev, ...cambios, [campo]: valor }
+        })
+        if (campo === "equipo_id" && typeof valor === "string") fetchServicios(valor)
         setNuevoError("")
-        setNuevoConflicto(false)
     }
 
-    const handleCrearManual = async (forzar = false) => {
-        if (!nuevo) return
-        if (false) return
-        if (nuevoGuardandoRef.current) return
+    const servicioElegido = servicios.find(servicio => servicio.id === nuevo?.servicio_id)
+    const duracionVariable = !!servicioElegido?.duracion_variable
+    const precioManual = Number(servicioElegido?.precio || 0) + (nuevo?.monto_extras || 0)
 
-        if (nuevo.nombre.trim().length < 2) {
+    const totalCentavos = Math.round(precioManual * 100)
+    const pagoManual = nuevo && totalCentavos > 0 ? nuevo.recibido : recibidoVacio
+    const anticipo = importeParcial(pagoManual, precioManual, porcentajeSena)
+    const recibido = pagoManual.modo === "total" ? totalCentavos : anticipo ?? 0
+    const parcialInvalido = anticipo !== null && (anticipo <= 0 || anticipo >= totalCentavos)
+    const resumenFecha = nuevo?.fecha ? new Date(nuevo.fecha + "T12:00:00Z").toLocaleDateString("es-AR", {
+        weekday:"short", day:"numeric", month:"short", timeZone:"UTC"
+    }) : ""
+    const handleCrearManual = async () => {
+        if (!nuevo) return
+        if (serviciosCargando || falloServicios || permiteCorreo === null || nuevoGuardandoRef.current || nuevoOk) return
+        if (parcialInvalido) {
+            setNuevoError("Revisá el importe. Debe ser mayor a cero y menor al total. Para cobrar todo elegí Pago completo.")
+            return
+        }
+
+        if ((!permiteCorreo || nuevo.nombre.trim()) && nuevo.nombre.trim().length < 2) {
             setNuevoError("Ingresá el nombre del cliente.")
             return
         }
@@ -596,16 +792,23 @@ function AgendaPanel(props: any) {
             setNuevoError("Elegí la hora.")
             return
         }
-        if (servicios.length > 0 && !nuevo.servicio_id) {
+        if (nuevo.servicio_id ? !servicios.some(service => service.id === nuevo.servicio_id) : servicios.length > 0) {
             setNuevoError("Elegí un servicio.")
+            return
+        }
+
+        const telefono = manualPhoneNumber(nuevo.telefono)
+        if (nuevo.telefono.digits && !telefono) {
+            setContactoAbierto(true)
+            setNuevoError("Revisá el teléfono y el país seleccionado.")
             return
         }
 
         nuevoGuardandoRef.current = true
         setNuevoGuardando(true)
         setNuevoError("")
-        const slug = AgendaPanel_getSlug()
-        const token = AgendaPanel_getToken()
+        const slug = slugAgenda()
+        const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         try {
             const res = await fetch(`${api}/admin/turnos/manual`, {
@@ -616,55 +819,52 @@ function AgendaPanel(props: any) {
                 },
                 body: JSON.stringify({
                     slug,
+                    solicitud_id: nuevo.solicitud_id,
                     nombre: nuevo.nombre.trim(),
+                    telefono,
+                    ...(permiteCorreo && { email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
+                    medio_cobro: pagoManual.modo === "none" ? "none" : pagoManual.medio,
+                    sena_centavos: anticipo,
+                    tipo_pago_manual: ["sena", "otro"].includes(pagoManual.modo) ? pagoManual.modo : undefined,
                     servicio_id: nuevo.servicio_id || null,
+                    duracion_minutos: duracionVariable ? Number(nuevo.duracion_minutos) : undefined,
+                    extra_ids: Object.keys(nuevo.extra_cantidades),
+                    extra_cantidades: nuevo.extra_cantidades,
                     equipo_id: nuevo.equipo_id || null,
-                    forzar,
                 }),
             })
             const data = await res.json()
             if (res.ok && data.success) {
+                borradorTurno.current = null
                 setNuevoOk(true)
-                fetchAgenda()
+                setGestionUrl(data.gestion_url || "")
+                if (fechaConsulta || (!calendario && Date.parse(nuevo.fecha + "T" + nuevo.hora + ":00-03:00") <= Date.now())) {
+                    setFechaConsulta(nuevo.fecha)
+                }
                 window.dispatchEvent(
                     new CustomEvent("turno_actualizado", {
                         detail: { id: data.turno_id },
                     })
                 )
-                setTimeout(() => {
-                    setNuevo(null)
-                    setNuevoOk(false)
-                }, 1200)
-            } else if (res.status === 409 && data.conflicto) {
-                setNuevoConflicto(true)
-                setNuevoError(data.error || "Ya hay un turno en ese horario.")
             } else {
-                setNuevoError(data.error || "No se pudo agendar el turno.")
+                setNuevoError(data.codigo === "sin_creditos"
+                    ? "Revisá tu saldo en el menú de la cuenta para registrar otro turno manual."
+                    : data.error || "No se pudo agendar el turno.")
             }
         } catch {
-            setNuevoError("Error de conexión.")
+            setNuevoError("No pudimos confirmar el registro. Revisá la conexión y reintentá sin cerrar el formulario.")
         } finally {
             setNuevoGuardando(false)
             nuevoGuardandoRef.current = false
         }
     }
 
-    const handleWhatsApp = () => {
-        if (!modal || !modal.turno.telefono) return
-        const tel = AgendaPanel_cleanTel(modal.turno.telefono)
-        const fecha = AgendaPanel_formatFecha(modal.fecha)
-        const msg = encodeURIComponent(
-            `Hola ${modal.turno.nombre}! Te recuerdo tu turno el ${fecha} a las ${modal.turno.hora}hs. ¡Te esperamos!`
-        )
-        window.open(`https://wa.me/54${tel}?text=${msg}`, "_blank")
-    }
-
-    if (loading)
+    if (loading && !nuevo)
         return <AgendaPanel_SkeletonAgenda accentColor={accentColor} colsDias={colsDias} isMobile={isMobile} />
 
-    if (error)
+    if (error && !nuevo)
         return (
             <div
                 ref={containerRef}
@@ -693,12 +893,14 @@ function AgendaPanel(props: any) {
             </div>
         )
 
-    const modalPendiente = modal
+    const puedeRevisarPago = !esEmpleado || (modal?.turno.estado === "pendiente" && ["transferencia", "efectivo"].includes(modal.turno.metodo_pago))
+    const modalPendiente = modal && puedeRevisarPago
         ? AgendaPanel_esPendienteAprobacion(modal.turno)
         : false
-    const modalReprogramacion = modal
+    const modalReprogramacion = modal && !esEmpleado
         ? modal.turno.reprogramacion_pendiente
         : null
+    const cambioVencido = reprogramacionExpirada || reprogramacionVencida(modal)
 
     const modalEquipoNombre = modal?.turno?.equipo_nombre || ""
     // El selector de "asignar profesional" solo se muestra para turnos
@@ -713,47 +915,139 @@ function AgendaPanel(props: any) {
     // por la app siempre traen teléfono).
     const modalManual = !!modal && !modal.turno.telefono && !modal.turno.email
 
-    const diasVisibles = sucursalFiltro === "todas" ? dias : dias.map(dia => ({
+    const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
+        key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
+        slug={slugAgenda()} token={tokenAgenda()} precio={modal.turno.precio_cobrado}
+        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
+        editable={!esEmpleado && !calendario && !modal.turno.ausente && ["confirmado", "completado"].includes(modal.turno.estado)}
+        anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
+        finalizado={modal.turno.estado === "completado" || ahora >= finAgendaTurno(modal.turno, modal.fecha)}
+        onCobro={(cobrado_centavos, computado_centavos, estado_cobro) => {
+            const id = modal.turno.id
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos, estado_cobro } } : actual)
+            setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
+                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos, estado_cobro } : turno) })))
+            window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
+        }} />
+
+    const permisosModal = modal && accionesTurno(modal.turno, modal.fecha, !branchAdmin)
+
+    function actualizarAsistencia(id: string, ausente: boolean, completado: boolean, cobro?: ResumenCobro) {
+        const cambios = { ...cobro, ausente, ...(completado ? { estado: "completado" } : {}) }
+        setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ...cambios } } : actual)
+        setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
+            turno.id === id ? { ...turno, ...cambios } : turno) })))
+        window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
+    }
+
+    async function ejecutarAccion(turno: Turno, fecha: string, accion: "asistencia" | "cancelar" | "completar" | "ausente") {
+        if (cancelandoRef.current) return
+        const permiso = accionesTurno(turno, fecha, !branchAdmin)
+        if (!(accion === "cancelar" ? permiso.cancelar : permiso.asistencia)) { setAccionTurno({ mensaje: permiso.motivo, error: true }); return }
+        cancelandoRef.current = true
+        setAccionTurno({ id: turno.id })
+        try {
+            if (accion === "cancelar") {
+                if (!await confirmDeletion("El turno pasará a Cancelados.", "Cancelar turno", "¿Cancelar este turno?")) {
+                    setAccionTurno({})
+                    return
+                }
+                await cancelarTurno(turno.id)
+                setAccionTurno({ mensaje: "Turno cancelado." })
+            } else {
+                const completado = accion === "completar"
+                const ausente = accion === "ausente" || (accion === "asistencia" && !turno.ausente)
+                const cobroActualizado = await registrarAsistencia(baseUrl, turno.id, ausente, completado)
+                actualizarAsistencia(turno.id, ausente, completado, cobroActualizado)
+                setAccionTurno({ mensaje: ausente ? "Turno marcado como ausente." : completado ? "Turno completado." : "Ausencia quitada." })
+            }
+        } catch (error) {
+            setAccionTurno({ mensaje: error instanceof Error ? error.message : "No pudimos actualizar el turno.", error: true })
+        } finally {
+            cancelandoRef.current = false
+        }
+    }
+
+    const estadoModal = !modal ? null : modal.turno.estado === "cancelado" ? "cancelar"
+        : modal.turno.ausente || modal.turno.estado === "no_asistio" ? "ausente"
+        : modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))
+            ? "completar" : null
+    const asistencia = modal && ahora >= finAgendaTurno(modal.turno, modal.fecha) && <div className="agenda-turn-status" role="group" aria-label="Estado del turno">
+        {([["completar", "Completo"], ["ausente", "Ausente"], ["cancelar", "Cancelado"]] as const).map(([accion, etiqueta]) => (
+            <button key={accion} type="button" data-status={accion} aria-pressed={estadoModal === accion}
+                disabled={Boolean(accionTurno.id) || (accion === "cancelar" ? !permisosModal.cancelar : !permisosModal.asistencia)
+                    || (accion === "ausente" && estadoModal === "ausente") || (accion === "completar" && modal.turno.estado === "completado" && !modal.turno.ausente)}
+                onClick={() => void ejecutarAccion(modal.turno, modal.fecha, accion)}>{etiqueta}</button>
+        ))}
+        {accionTurno.error && <p role="alert">{accionTurno.mensaje}</p>}
+    </div>
+
+    const estadoYCobro = modal && <>
+        {!esEmpleado && asistencia}
+        {cobro || <dl className="agenda-reservation-facts">
+            <div><dt>Importe del turno</dt><dd>{AgendaPanel_formatMonto(modal.turno.precio_cobrado)}</dd></div>
+            <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(modal.turno.monto_pagado)}</dd></div>
+            <div><dt>Estado del pago</dt><dd>{AgendaPanel_estadoPagoLabel(modal.turno.pago_estado)}</dd></div>
+        </dl>}
+    </>
+    const reprogramacionLink = modal?.turno.gestion_url && <CopiarLinkReprogramacion key={modal.turno.id} url={modal.turno.gestion_url} />
+    const comprobanteTurno = modal && <ComprobantePanel etiqueta="Comprobante" turno={{ ...modal.turno, fecha: modal.fecha, slug: slugAgenda(), servicio_nombre: modal.turno.servicio }} />
+    const telefono = String(modal?.turno.telefono || "").trim().replace(/^00/, "+")
+    const digitos = telefono.replace(/\D/g, "")
+    const numeroWhatsapp = !telefono.startsWith("+") && validNationalPhone(digitos, "AR") ? "54" + digitos : digitos
+    const whatsapp = modal && validInternationalPhone(numeroWhatsapp) && <a className="agenda-whatsapp-button"
+        href={`https://wa.me/${numeroWhatsapp}?text=${encodeURIComponent(`Hola ${modal.turno.nombre}! Te escribo por tu turno del ${AgendaPanel_formatFecha(modal.fecha)} a las ${modal.turno.hora} hs.`)}`}
+        target="_blank" rel="noopener noreferrer"><AgendaPanel_WhatsAppIcon /> Contactar por WhatsApp</a>
+
+    const selectorSucursal = sucursales.length > 0 && <div className="agenda-actions">
+        <label className="negocio-field">
+            Sucursal
+            <select value={sucursalFiltro} onChange={event => setSucursalFiltro(event.target.value)}>
+                <option value="todas">Todas las sucursales</option>
+                <option value="principal">{principalNombre}</option>
+                {sucursales.map(s => <option key={s.id} value={s.id}>{s.nombre}{!s.activo ? " · Pausada" : ""}</option>)}
+            </select>
+        </label>
+    </div>
+
+    const diasDeConsulta = fechaConsulta ? dias.filter(dia => dia.fecha === fechaConsulta) : dias
+    const diasVisibles = sucursalFiltro === "todas" ? diasDeConsulta : diasDeConsulta.map(dia => ({
         ...dia,
         turnos: dia.turnos.filter(turno => (turno.sucursal_id || "principal") === sucursalFiltro),
     }))
     function abrirTurno(turno: any, fecha: string) {
         setCancelOk(false)
         setCancelError("")
-        setComprobante({ url: "", loading: turno.metodo_pago === "transferencia", error: "" })
+        setComprobante({ url: "", loading: turno.metodo_pago === "transferencia" && turno.tiene_comprobante !== false, error: "" })
         setModal({ turno, fecha })
     }
 
     return (
         <>
-            {sucursales.length > 0 && <div className="agenda-actions">
-                {sucursales.length > 0 && (
-                    <label className="negocio-field">
-                        Sucursal
-                        <select aria-label="Sucursal" value={sucursalFiltro} onChange={e => setSucursalFiltro(e.target.value)}>
-                            <option value="todas">Todas las sucursales</option>
-                            <option value="principal">{principalNombre}</option>
-                            {sucursales.map(s => <option key={s.id} value={s.id}>{s.nombre}{!s.activo ? " · Pausada" : ""}</option>)}
-                        </select>
-                    </label>
-                )}
+            {!fechaConsulta && turnoInicial && !dias.some(dia => dia.turnos.some((turno: { id: string }) => turno.id === turnoInicial)) &&
+                <p role="status">El turno seleccionado ya no está disponible.</p>}
+            {selectorSucursal}
+            {calendario && !fechaConsulta && <div className="svc-toolbar agenda-calendar-filters">
+                <AgendaFechaFiltro fecha={fechaConsulta} onFecha={setFechaConsulta} />
             </div>}
             <div
                 ref={containerRef}
                 className="agenda-board" style={style}
             >
-                {calendario
-                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} />
-                    : <AgendaTurnos dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={abrirNuevo} membership={membershipPayments} includeMembership={sucursalFiltro === "todas"} />}
+                {calendario && !fechaConsulta
+                    ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCrear={esEmpleado && !empleado.puedeCrear ? undefined : abrirNuevo} />
+                    : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={esEmpleado && !empleado.puedeCrear ? undefined : () => abrirNuevo(fechaConsulta || undefined)} membership={membershipPayments} includeMembership={!esEmpleado && !calendario && sucursalFiltro === "todas"} soloProximos={!calendario}
+                        fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
+                        onAccion={calendario || esEmpleado ? undefined : ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 
-            {calendario && modal && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
-                comprobante={comprobante} onClose={() => setModal(null)} />}
+            {modal && ((calendario && !(esEmpleado && modalPendiente)) || modal.turno.estado === "cancelado") && <AgendaReservaDetalle turno={modal.turno} fecha={modal.fecha}
+                comprobante={comprobante} estadoYCobro={estadoYCobro} whatsapp={whatsapp} onClose={() => setModal(null)} />}
 
             {/* MODAL */}
-            <AnimatePresence>
-                {!calendario && modal && (
+            {createPortal(<AnimatePresence>
+                {modal && (!calendario || (esEmpleado && modalPendiente)) && modal.turno.estado !== "cancelado" && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -772,15 +1066,19 @@ function AgendaPanel(props: any) {
                             inset: 0,
                             background: "rgba(18,19,26,0.4)",
                             display: "flex",
-                            alignItems: "center",
+                            alignItems: "flex-start",
                             justifyContent: "center",
-                            zIndex: 9999,
+                            zIndex: 10020,
                             backdropFilter: "blur(3px)",
-                            padding: isMobile ? "16px" : 0,
+                            padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))",
+                            boxSizing: "border-box",
                         }}
                     >
                         <motion.div
                             className="agenda-turno-modal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label="Detalle del turno"
                             initial={{ opacity: 0, scale: 0.94, y: 10 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.94, y: 10 }}
@@ -799,21 +1097,18 @@ function AgendaPanel(props: any) {
                                 width: isMobile ? "100%" : "min(92vw, 820px)",
                                 maxWidth: isMobile ? 360 : 820,
                                 boxSizing: "border-box",
-                                // PC: 100vh andaba perfecto, se deja fijo.
-                                // Mobile: "svh" (small viewport height) en vez
-                                // de "dvh" — no se recalcula cuando la barra
-                                // de direcciones aparece/desaparece durante el
-                                // scroll, así no hay saltos de layout.
-                                maxHeight: isMobile ? "88svh" : "90vh",
+                                maxHeight: "calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)))",
+                                overscrollBehavior: "contain",
                                 overflowY: "auto",
                                 boxShadow: "0 18px 50px rgba(18,19,26,0.14)",
                                 border: `1px solid ${AgendaPanel_HAIRLINE}`,
                                 fontFamily: AgendaPanel_FONT_BODY,
                             }}
                         >
+                            <div className="agenda-turno-back"><BackButton onClick={() => setModal(null)} aria-label="Volver" /></div>
                             {modalManual ? (
                                 <div style={{ display: "grid", gap: 13 }}>
-                                    <div
+                                    <div className="agenda-turno-heading"
                                         style={{
                                             display: "flex",
                                             justifyContent: "space-between",
@@ -832,7 +1127,6 @@ function AgendaPanel(props: any) {
                                         >
                                             Turno manual
                                         </div>
-                                        <BackButton onClick={() => setModal(null)} aria-label="Cerrar" />
                                     </div>
                                     <div
                                         style={{
@@ -859,11 +1153,16 @@ function AgendaPanel(props: any) {
                                             "Sin servicio"
                                         }
                                     />
+                                    {estadoYCobro}
+                                    <AgendaPanel_InfoRow label="Medio de pago" value={modal.turno.metodo_pago && modal.turno.metodo_pago !== "none"
+                                        ? AgendaPanel_metodoPagoLabel(modal.turno.metodo_pago) : "Sin cobro registrado"} />
+                                    {reprogramacionLink}
+                                    {comprobanteTurno}
                                 </div>
                             ) : (
                                 <div className="agenda-turno-details">
                                     <div style={{ marginBottom: 16 }}>
-                                        <div
+                                        <div className="agenda-turno-heading"
                                             style={{
                                                 display: "flex",
                                                 alignItems: "center",
@@ -1211,172 +1510,14 @@ function AgendaPanel(props: any) {
                                         )}
                                     </div>
 
-                                    {/* NUEVO: bloque de solicitud de reprogramación.
-                                Independiente del flujo de pago — un turno
-                                puede tener reprogramación pendiente esté o
-                                no pendiente de aprobación de pago. */}
-                                    {modalReprogramacion && (
-                                        <div
-                                            style={{
-                                                background: `${colorReprogramacion}12`,
-                                                border: `1px solid ${colorReprogramacion}30`,
-                                                borderRadius: 12,
-                                                padding: "12px 14px",
-                                                marginBottom: 14,
-                                            }}
-                                        >
-                                            <div
-                                                style={{
-                                                    fontSize: 11,
-                                                    fontWeight: 700,
-                                                    color: colorReprogramacion,
-                                                    textTransform: "uppercase",
-                                                    letterSpacing: "0.06em",
-                                                    marginBottom: 6,
-                                                }}
-                                            >
-                                                Pide reprogramar
-                                            </div>
-                                            <div
-                                                style={{
-                                                    fontSize: 13,
-                                                    color: AgendaPanel_INK,
-                                                    marginBottom: reprogramarOk
-                                                        ? 0
-                                                        : 10,
-                                                }}
-                                            >
-                                                Nueva fecha propuesta:{" "}
-                                                <strong>
-                                                    {AgendaPanel_formatFecha(
-                                                        modalReprogramacion.fecha_propuesta
-                                                    )}{" "}
-                                                    ·{" "}
-                                                    {
-                                                        modalReprogramacion.hora_propuesta
-                                                    }
-                                                    hs
-                                                </strong>
-                                            </div>
-
-                                            {reprogramarOk ? (
-                                                <div
-                                                    style={{
-                                                        fontSize: 12.5,
-                                                        fontWeight: 600,
-                                                        color:
-                                                            reprogramarOk ===
-                                                            "aprobada"
-                                                                ? "#22c55e"
-                                                                : "#EF4444",
-                                                    }}
-                                                >
-                                                    {reprogramarOk ===
-                                                    "aprobada"
-                                                        ? "Reprogramación aprobada"
-                                                        : "Reprogramación rechazada"}
-                                                </div>
-                                            ) : (
-                                                <div
-                                                    style={{
-                                                        display: "flex",
-                                                        gap: 8,
-                                                    }}
-                                                >
-                                                    <button
-                                                        onClick={() =>
-                                                            handleReprogramacion(
-                                                                "aprobar"
-                                                            )
-                                                        }
-                                                        disabled={reprogramando}
-                                                        style={{
-                                                            flex: 1,
-                                                            padding: "9px 10px",
-                                                            borderRadius: 10,
-                                                            border: "none",
-                                                            cursor: reprogramando
-                                                                ? "wait"
-                                                                : "pointer",
-                                                            background:
-                                                                colorReprogramacion,
-                                                            color: "#fff",
-                                                            fontSize: 12.5,
-                                                            fontWeight: 700,
-                                                            fontFamily:
-                                                                AgendaPanel_FONT_BODY,
-                                                            opacity:
-                                                                reprogramando &&
-                                                                reprogramandoAccion !==
-                                                                    "aprobar"
-                                                                    ? 0.35
-                                                                    : 1,
-                                                        }}
-                                                    >
-                                                        {reprogramando &&
-                                                        reprogramandoAccion ===
-                                                            "aprobar"
-                                                            ? "Confirmando…"
-                                                            : "Aprobar cambio"}
-                                                    </button>
-                                                    <button
-                                                        onClick={() =>
-                                                            handleReprogramacion(
-                                                                "rechazar"
-                                                            )
-                                                        }
-                                                        disabled={reprogramando}
-                                                        style={{
-                                                            flex: 1,
-                                                            padding: "9px 10px",
-                                                            borderRadius: 10,
-                                                            cursor: reprogramando
-                                                                ? "wait"
-                                                                : "pointer",
-                                                            background:
-                                                                "#FEF2F2",
-                                                            border: "1px solid #FECACA",
-                                                            color: "#EF4444",
-                                                            fontSize: 12.5,
-                                                            fontWeight: 700,
-                                                            fontFamily:
-                                                                AgendaPanel_FONT_BODY,
-                                                            opacity:
-                                                                reprogramando &&
-                                                                reprogramandoAccion !==
-                                                                    "rechazar"
-                                                                    ? 0.35
-                                                                    : 1,
-                                                        }}
-                                                    >
-                                                        {reprogramando &&
-                                                        reprogramandoAccion ===
-                                                            "rechazar"
-                                                            ? "Rechazando…"
-                                                            : "Rechazar cambio"}
-                                                    </button>
-                                                </div>
-                                            )}
-                                            {reprogramarError && (
-                                                <div
-                                                    style={{
-                                                        fontSize: 11.5,
-                                                        color: "#EF4444",
-                                                        marginTop: 8,
-                                                    }}
-                                                >
-                                                    {reprogramarError}
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    <BookingReceipt turno={{ ...modal.turno, fecha: modal.fecha, slug: AgendaPanel_getSlug(), servicio_nombre: modal.turno.servicio }} />
+                                    {estadoYCobro}
+                                    {reprogramacionLink}
+                                    {comprobanteTurno}
 
                                     {/* Comprobante de transferencia — signed URL
                                 de corta duración, nunca URL pública. */}
                                     {modal.turno.metodo_pago ===
-                                            "transferencia" && (
+                                            "transferencia" && modal.turno.tiene_comprobante !== false && (
                                             <div style={{ marginBottom: 14 }}>
                                                 <div
                                                     style={{
@@ -1443,6 +1584,167 @@ function AgendaPanel(props: any) {
                                                     )}
                                             </div>
                                         )}
+
+                                    {/* NUEVO: bloque de solicitud de reprogramación.
+                                Independiente del flujo de pago — un turno
+                                puede tener reprogramación pendiente esté o
+                                no pendiente de aprobación de pago. */}
+                                    {modalReprogramacion && (
+                                        <div
+                                            style={{
+                                                background: `${colorReprogramacion}12`,
+                                                border: `1px solid ${colorReprogramacion}30`,
+                                                borderRadius: 12,
+                                                padding: "12px 14px",
+                                                marginBottom: 14,
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    fontSize: 11,
+                                                    fontWeight: 700,
+                                                    color: colorReprogramacion,
+                                                    textTransform: "uppercase",
+                                                    letterSpacing: "0.06em",
+                                                    marginBottom: 6,
+                                                }}
+                                            >
+                                                {cambioVencido ? "Solicitud vencida" : "Pide reprogramar"}
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontSize: 13,
+                                                    color: AgendaPanel_INK,
+                                                    marginBottom: reprogramarOk
+                                                        ? 0
+                                                        : 10,
+                                                }}
+                                            >
+                                                Nueva fecha propuesta:{" "}
+                                                <strong>
+                                                    {AgendaPanel_formatFecha(
+                                                        modalReprogramacion.fecha_propuesta
+                                                    )}{" "}
+                                                    ·{" "}
+                                                    {
+                                                        modalReprogramacion.hora_propuesta
+                                                    }
+                                                    hs
+                                                </strong>
+                                            </div>
+
+                                            {cambioVencido && !reprogramarOk && <p style={{ fontSize: 12, margin: "0 0 10px", color: AgendaPanel_SLATE }}>El turno original o el horario propuesto ya pasó.</p>}
+                                            {reprogramarOk ? (
+                                                <div
+                                                    style={{
+                                                        fontSize: 12.5,
+                                                        fontWeight: 600,
+                                                        color:
+                                                            reprogramarOk ===
+                                                            "aprobada"
+                                                                ? "#22c55e"
+                                                                : "#EF4444",
+                                                    }}
+                                                >
+                                                    {reprogramarOk ===
+                                                    "aprobada"
+                                                        ? "Reprogramación aprobada"
+                                                        : "Reprogramación rechazada"}
+                                                </div>
+                                            ) : (
+                                                <div
+                                                    style={{
+                                                        display: "flex",
+                                                        gap: 8,
+                                                    }}
+                                                >
+                                                    <button
+                                                        onClick={() =>
+                                                            handleReprogramacion(
+                                                                "aprobar"
+                                                            )
+                                                        }
+                                                        disabled={reprogramando || cambioVencido}
+                                                        style={{
+                                                            flex: 1,
+                                                            padding: "9px 10px",
+                                                            borderRadius: 10,
+                                                            border: "none",
+                                                            cursor: cambioVencido ? "not-allowed" : reprogramando
+                                                                ? "wait"
+                                                                : "pointer",
+                                                            background:
+                                                                colorReprogramacion,
+                                                            color: "#fff",
+                                                            fontSize: 12.5,
+                                                            fontWeight: 700,
+                                                            fontFamily:
+                                                                AgendaPanel_FONT_BODY,
+                                                            opacity:
+                                                                cambioVencido || (reprogramando &&
+                                                                reprogramandoAccion !==
+                                                                    "aprobar")
+                                                                    ? 0.35
+                                                                    : 1,
+                                                        }}
+                                                    >
+                                                        {reprogramando &&
+                                                        reprogramandoAccion ===
+                                                            "aprobar"
+                                                            ? "Confirmando…"
+                                                            : "Aprobar cambio"}
+                                                    </button>
+                                                    <button
+                                                        onClick={() =>
+                                                            handleReprogramacion(
+                                                                "rechazar"
+                                                            )
+                                                        }
+                                                        disabled={reprogramando}
+                                                        style={{
+                                                            flex: 1,
+                                                            padding: "9px 10px",
+                                                            borderRadius: 10,
+                                                            cursor: reprogramando
+                                                                ? "wait"
+                                                                : "pointer",
+                                                            background:
+                                                                "#FEF2F2",
+                                                            border: "1px solid #FECACA",
+                                                            color: "#EF4444",
+                                                            fontSize: 12.5,
+                                                            fontWeight: 700,
+                                                            fontFamily:
+                                                                AgendaPanel_FONT_BODY,
+                                                            opacity:
+                                                                reprogramando &&
+                                                                reprogramandoAccion !==
+                                                                    "rechazar"
+                                                                    ? 0.35
+                                                                    : 1,
+                                                        }}
+                                                    >
+                                                        {reprogramando &&
+                                                        reprogramandoAccion ===
+                                                            "rechazar"
+                                                            ? "Rechazando…"
+                                                            : "Rechazar cambio"}
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {reprogramarError && (
+                                                <div
+                                                    style={{
+                                                        fontSize: 11.5,
+                                                        color: "#EF4444",
+                                                        marginTop: 8,
+                                                    }}
+                                                >
+                                                    {reprogramarError}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
 
                                     <div
                                         style={{
@@ -1516,8 +1818,6 @@ function AgendaPanel(props: any) {
                                         >
                                             {modalPendiente ? (
                                                 <>
-                                                    {/* Orden pedido: Aprobar -
-                                                Rechazar - WhatsApp */}
                                                     <button
                                                         onClick={handleAprobar}
                                                         disabled={aprobando}
@@ -1556,7 +1856,8 @@ function AgendaPanel(props: any) {
                                                     </button>
                                                     <button
                                                         onClick={handleCancelar}
-                                                        disabled={cancelando}
+                                                        disabled={cancelando || !permisosModal.cancelar}
+                                                        title={permisosModal.motivo || undefined}
                                                         style={{
                                                             display: "flex",
                                                             alignItems:
@@ -1590,112 +1891,8 @@ function AgendaPanel(props: any) {
                                                             ? "Cancelando…"
                                                             : "Rechazar turno"}
                                                     </button>
-                                                    <button
-                                                        onClick={handleWhatsApp}
-                                                        style={{
-                                                            display: "flex",
-                                                            alignItems:
-                                                                "center",
-                                                            justifyContent:
-                                                                "center",
-                                                            gap: 8,
-                                                            padding: isMobile
-                                                                ? "14px 16px"
-                                                                : "12px 16px",
-                                                            borderRadius: 13,
-                                                            border: "none",
-                                                            cursor: "pointer",
-                                                            background:
-                                                                "#25D366",
-                                                            color: "#fff",
-                                                            fontSize: isMobile
-                                                                ? 15
-                                                                : 14,
-                                                            fontWeight: 700,
-                                                            fontFamily:
-                                                                AgendaPanel_FONT_BODY,
-                                                        }}
-                                                    >
-                                                        <AgendaPanel_WhatsAppIcon />
-                                                        Contactar por WhatsApp
-                                                    </button>
                                                 </>
-                                            ) : (
-                                                <>
-                                                    {!!modal.turno.telefono && (
-                                                        <button
-                                                            onClick={
-                                                                handleWhatsApp
-                                                            }
-                                                            style={{
-                                                                display: "flex",
-                                                                alignItems:
-                                                                    "center",
-                                                                justifyContent:
-                                                                    "center",
-                                                                gap: 8,
-                                                                padding:
-                                                                    isMobile
-                                                                        ? "14px 16px"
-                                                                        : "12px 16px",
-                                                                borderRadius: 13,
-                                                                border: "none",
-                                                                cursor: "pointer",
-                                                                background:
-                                                                    "#25D366",
-                                                                color: "#fff",
-                                                                fontSize:
-                                                                    isMobile
-                                                                        ? 15
-                                                                        : 14,
-                                                                fontWeight: 700,
-                                                                fontFamily:
-                                                                    AgendaPanel_FONT_BODY,
-                                                            }}
-                                                        >
-                                                            <AgendaPanel_WhatsAppIcon />
-                                                            Contactar por
-                                                            WhatsApp
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        onClick={handleCancelar}
-                                                        disabled={cancelando}
-                                                        style={{
-                                                            display: "flex",
-                                                            alignItems:
-                                                                "center",
-                                                            justifyContent:
-                                                                "center",
-                                                            gap: 8,
-                                                            padding: isMobile
-                                                                ? "14px 16px"
-                                                                : "12px 16px",
-                                                            borderRadius: 13,
-                                                            cursor: cancelando
-                                                                ? "wait"
-                                                                : "pointer",
-                                                            background:
-                                                                "#FEF2F2",
-                                                            border: "1px solid #FECACA",
-                                                            color: "#EF4444",
-                                                            fontSize: isMobile
-                                                                ? 15
-                                                                : 14,
-                                                            fontWeight: 700,
-                                                            fontFamily:
-                                                                AgendaPanel_FONT_BODY,
-                                                            opacity: cancelando
-                                                                ? 0.7
-                                                                : 1,
-                                                        }}
-                                                    >
-                                                        {cancelando
-                                                            ? "Cancelando…"
-                                                            : "Cancelar turno"}
-                                                    </button>
-                                                </>
-                                            )}
+                                            ) : null}
                                             {(cancelError !== "" ||
                                                 aprobarError !== "") && (
                                                 <div
@@ -1710,342 +1907,168 @@ function AgendaPanel(props: any) {
                                                         cancelError}
                                                 </div>
                                             )}
-                                            <button
-                                                onClick={() => {
-                                                    setModal(null)
-                                                    setCancelError("")
-                                                    setAprobarError("")
-                                                    setReprogramarError("")
-                                                }}
-                                                style={{
-                                                    padding: "10px",
-                                                    borderRadius: 10,
-                                                    border: "none",
-                                                    cursor: "pointer",
-                                                    background: "transparent",
-                                                    color: "#A6A6A0",
-                                                    fontSize: 13,
-                                                    fontWeight: 500,
-                                                    fontFamily:
-                                                        AgendaPanel_FONT_BODY,
-                                                }}
-                                            >
-                                                Cerrar
-                                            </button>
                                         </div>
                                     )}
                                 </div>
                             )}
+                            {whatsapp}
                         </motion.div>
                     </motion.div>
                 )}
-            </AnimatePresence>
+            </AnimatePresence>, document.body)}
 
-            {/* MODAL — ALTA MANUAL DE TURNO */}
-            <AnimatePresence>
-                {nuevo && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={cerrarNuevo}
-                        style={{
-                            position: "fixed",
-                            inset: 0,
-                            background: "rgba(18,19,26,0.4)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            zIndex: 9999,
-                            backdropFilter: "blur(3px)",
-                            padding: isMobile ? "16px" : 0,
-                        }}
-                    >
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.94, y: 10 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.94, y: 10 }}
-                            transition={{
-                                type: "spring",
-                                stiffness: 320,
-                                damping: 26,
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                                background: AgendaPanel_SURFACE,
-                                borderRadius: 22,
-                                padding: isMobile
-                                    ? "24px 20px 20px"
-                                    : "28px 26px 24px",
-                                width: isMobile ? "100%" : 340,
-                                maxWidth: 360,
-                                maxHeight: isMobile ? "88svh" : "86vh",
-                                overflowY: "auto",
-                                boxShadow: "0 18px 50px rgba(18,19,26,0.14)",
-                                border: `1px solid ${AgendaPanel_HAIRLINE}`,
-                                fontFamily: AgendaPanel_FONT_BODY,
-                                boxSizing: "border-box",
-                            }}
-                        >
-                            {nuevoOk ? (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    style={{
-                                        textAlign: "center",
-                                        padding: "22px 0",
-                                        fontSize: 15,
-                                        fontWeight: 700,
-                                        color: "#22c55e",
-                                    }}
-                                >
-                                    Turno agendado
-                                </motion.div>
-                            ) : (
-                                <>
-                                    <div
-                                        style={{
-                                            fontSize: isMobile ? 19 : 21,
-                                            fontWeight: 700,
-                                            color: AgendaPanel_INK,
-                                            letterSpacing: "-0.4px",
-                                            fontFamily:
-                                                AgendaPanel_FONT_DISPLAY,
-                                        }}
-                                    >
-                                        Agregar turno
-                                    </div>
-                                    <div
-                                        style={{
-                                            fontSize: 12.5,
-                                            color: "#9A9A94",
-                                            marginTop: 4,
-                                            marginBottom: 18,
-                                        }}
-                                    >
-                                        Para turnos que acordaste por fuera de
-                                        la app.
-                                    </div>
+            <dialog ref={dialogoNuevo} className="agenda-manual-dialog" aria-labelledby="agenda-manual-title"
+                onCancel={event => { event.preventDefault(); cerrarNuevo() }}
+                onClick={event => { if (event.target === event.currentTarget) cerrarNuevo() }}>
+                {nuevo && <form className="agenda-manual-content" onSubmit={event => {
+                    event.preventDefault()
+                    handleCrearManual()
+                }}>
+                    <header>
+                        <h2 id="agenda-manual-title">{nuevoOk ? "Turno agendado" : "Registrar turno"}</h2>
+                        <BackButton onClick={cerrarNuevo} aria-label="Cerrar" />
+                    </header>
+                    {nuevoOk ? <>
+                        <p role="status"><strong>{resumenFecha} · {nuevo.hora}</strong><br />{[nuevo.nombre, servicios.find(s => s.id === nuevo.servicio_id)?.nombre].filter(Boolean).join(" · ")}</p>
+                        <button type="button" className="manual-done" onClick={cerrarNuevo}>{calendario ? "Volver al calendario" : "Volver a turnos"}</button>
+                        <button type="button" className="manual-done" onClick={() => {
+                            const fecha = nuevo.fecha
+                            cerrarNuevo()
+                            abrirNuevo(fecha)
+                        }}>+ Otro turno</button>
+                        {gestionUrl && <label style={AgendaPanel_labelStyle}>
+                            Enlace para que el cliente gestione su turno
+                            <input readOnly value={gestionUrl} style={AgendaPanel_inputStyle} onFocus={event => event.currentTarget.select()} />
+                        </label>}
+                        {gestionUrl && navigator.clipboard && <button type="button" className="agenda-manual-submit"
+                            style={{ background: "#1b6b1a" }} onClick={() => {
+                                navigator.clipboard.writeText(gestionUrl).then(() => setLinkCopiado(true)).catch(() => {
+                                    dialogoNuevo.current?.querySelector("input")?.select()
+                                })
+                            }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
+                    </> : <>
+                        <fieldset disabled={nuevoGuardando} className="agenda-manual-fields">
+                            <ClienteManual id={nombreClienteId} nombre={nuevo.nombre} elegido={nuevo.clienteElegido}
+                                opcional={permiteCorreo === true} buscar={!!clientesUrl}
+                                onNombre={nombre => {
+                                    setCampoCliente("nombre")
+                                    if (nuevo.clienteElegido) setNuevo({ ...nuevo, ...datosCliente(), nombre })
+                                    else setCampoNuevo("nombre", nombre)
+                                }}
+                                onCambiar={() => seleccionarClienteManual()} />
+                            {consultaCliente?.campo === "nombre" &&
+                                <SugerenciasClienteManual {...sugerenciasCliente} onSeleccion={seleccionarClienteManual} />}
+                            {nuevo.revisarTelefono && <small role="alert">Revisá el teléfono de la ficha. No se pudo completar automáticamente.</small>}
+                            {!esEmpleado && equipo.length > 0 && <label style={AgendaPanel_labelStyle}>
+                                Profesional
+                                <select value={nuevo.equipo_id} style={AgendaPanel_inputStyle}
+                                    onChange={event => setCampoNuevo("equipo_id", event.target.value)}>
+                                    <option value="">Sin asignar</option>
+                                    {equipo.map(miembro => <option key={miembro.id} value={miembro.id}>
+                                        {[miembro.nombre, miembro.apellido].filter(Boolean).join(" ")}
+                                    </option>)}
+                                </select>
+                            </label>}
+                            {serviciosCargando && <small role="status">Buscando servicios…</small>}
+                            {falloServicios && <div role="alert">No pudimos cargar los servicios. <button type="button" className="manual-done" onClick={() => fetchServicios(nuevo.equipo_id)}>Reintentar</button></div>}
 
-                                    <div
-                                        style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: 12,
-                                        }}
-                                    >
-                                        <label style={AgendaPanel_labelStyle}>
-                                            Nombre
-                                            <input
-                                                type="text"
-                                                value={nuevo.nombre}
-                                                maxLength={80}
-                                                autoFocus
-                                                placeholder="Nombre del cliente"
-                                                onChange={(e) =>
-                                                    setCampoNuevo(
-                                                        "nombre",
-                                                        e.target.value
-                                                    )
-                                                }
-                                                style={AgendaPanel_inputStyle}
-                                            />
-                                        </label>
+                            {servicios.length > 0 && <ManualServicePicker services={servicios} value={nuevo.servicio_id}
+                                onChange={id => setCampoNuevo("servicio_id", id)} />}
+                            <div className="agenda-manual-date panel-date-time-row">
+                                <label style={AgendaPanel_labelStyle}>
+                                    Fecha
+                                    <input required type="date" value={nuevo.fecha} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("fecha", event.target.value)} />
+                                </label>
+                                <label style={AgendaPanel_labelStyle}>
+                                    Hora
+                                    <input required type="time" value={nuevo.hora} style={AgendaPanel_inputStyle}
+                                        onChange={event => setCampoNuevo("hora", event.target.value)} />
+                                </label>
+                            </div>
+                            <HorasManuales fecha={nuevo.fecha} hora={nuevo.hora}
+                                url={baseUrl.replace(/\/+$/, "") + "/slots-disponibles/" + encodeURIComponent(slugAgenda())}
+                                sugerir={!serviciosCargando && !falloServicios && nuevo.fecha >= today && !duracionVariable && (!!servicioElegido || !servicios.length)}
+                                equipo={nuevo.equipo_id} servicio={nuevo.servicio_id}
+                                minutos={Number(duracionVariable ? nuevo.duracion_minutos : servicioElegido?.duracion)}
+                                onHora={hora => setCampoNuevo("hora", hora)} />
+                            <ManualProductPicker
+                                url={baseUrl.replace(/\/+$/, "") + (esEmpleado ? "/empleado/" + encodeURIComponent(slugAgenda()) + "/extras" : "/admin/extras/" + slugAgenda())}
+                                token={tokenAgenda()}
+                                professionalId={nuevo.equipo_id}
+                                value={nuevo.extra_cantidades}
+                                onChange={(ids, total) => {
+                                    setCampoNuevo("extra_cantidades", ids)
+                                    setCampoNuevo("monto_extras", total)
+                                }}
+                            />
+                            {duracionVariable && <label style={AgendaPanel_labelStyle}>Duración del turno (minutos)
+                                    <input required type="number" min={1} max={1440} step={1} inputMode="numeric"
+                                        value={nuevo.duracion_minutos} onChange={event => setCampoNuevo("duracion_minutos", event.target.value)} style={AgendaPanel_inputStyle} />
+                                </label>}
+                            <TurnoManualPago pago={pagoManual} disabled={precioManual <= 0}
+                                total={precioManual} porcentaje={porcentajeSena} onChange={pago => setCampoNuevo("recibido", pago)} />
 
-                                        {equipo.length > 0 && (
-                                            <label
-                                                style={AgendaPanel_labelStyle}
-                                            >
-                                                Profesional
-                                                <select
-                                                    value={
-                                                        nuevo.equipo_id || ""
-                                                    }
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "equipo_id",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                >
-                                                    <option value="">
-                                                        Sin asignar
-                                                    </option>
-                                                    {equipo.map(
-                                                        (miembro: any) => (
-                                                            <option
-                                                                key={miembro.id}
-                                                                value={
-                                                                    miembro.id
-                                                                }
-                                                            >
-                                                                {`${miembro.nombre || ""} ${miembro.apellido || ""}`.trim()}
-                                                            </option>
-                                                        )
-                                                    )}
-                                                </select>
-                                            </label>
-                                        )}
-
-                                        {servicios.length > 0 && (
-                                            <label
-                                                style={AgendaPanel_labelStyle}
-                                            >
-                                                Servicio
-                                                <select
-                                                    value={nuevo.servicio_id}
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "servicio_id",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                >
-                                                    <option value="">
-                                                        Elegí un servicio
-                                                    </option>
-                                                    {servicios.map(
-                                                        (sv: any) => (
-                                                            <option
-                                                                key={sv.id}
-                                                                value={sv.id}
-                                                            >
-                                                                {sv.nombre}
-                                                            </option>
-                                                        )
-                                                    )}
-                                                </select>
-                                            </label>
-                                        )}
-
-                                        <div
-                                            style={{ display: "flex", gap: 10 }}
-                                        >
-                                            <label
-                                                style={{
-                                                    ...AgendaPanel_labelStyle,
-                                                    flex: 1,
-                                                    minWidth: 0,
-                                                }}
-                                            >
-                                                Día
-                                                <input
-                                                    type="date"
-                                                    value={nuevo.fecha}
-                                                    min={AgendaPanel_hoyISO()}
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "fecha",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                />
-                                            </label>
-                                            <label
-                                                style={{
-                                                    ...AgendaPanel_labelStyle,
-                                                    flex: 1,
-                                                    minWidth: 0,
-                                                }}
-                                            >
-                                                Hora
-                                                <input
-                                                    type="time"
-                                                    value={nuevo.hora}
-                                                    onChange={(e) =>
-                                                        setCampoNuevo(
-                                                            "hora",
-                                                            e.target.value
-                                                        )
-                                                    }
-                                                    style={
-                                                        AgendaPanel_inputStyle
-                                                    }
-                                                />
-                                            </label>
+                            <div className="manual-contact">
+                                <button type="button" className="manual-contact-toggle" aria-expanded={contactoAbierto}
+                                    aria-controls={contactoId} onClick={() => setContactoAbierto(abierto => !abierto)}>
+                                    <span className="manual-contact-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 16 16" fill="none" width="16" height="16">
+                                            <path d="M4 8h8" />
+                                            <path className="manual-contact-icon-stem" d="M8 4v8" />
+                                        </svg>
+                                    </span>
+                                    <span>{contactoAbierto ? "Ocultar otros datos" : "Agregar otros datos"}</span>
+                                </button>
+                                {!contactoAbierto && [manualPhoneNumber(nuevo.telefono), permiteCorreo && nuevo.email].some(Boolean) &&
+                                    <small className="manual-contact-preview">
+                                        {[manualPhoneNumber(nuevo.telefono), permiteCorreo && nuevo.email].filter(Boolean).join(" · ")}
+                                    </small>}
+                                <div id={contactoId} className="manual-contact-panel" data-open={contactoAbierto}
+                                    aria-hidden={!contactoAbierto} {...(!contactoAbierto ? { inert: "" } : {})}>
+                                    <div className="manual-contact-clip">
+                                        <div className="manual-contact-fields">
+                                            <ManualPhoneField value={nuevo.telefono} onChange={value => {
+                                                setCampoCliente("telefono")
+                                                setCampoNuevo("telefono", value)
+                                                setNuevo((actual: any) => actual ? { ...actual, revisarTelefono:false, clienteElegido:false } : actual)
+                                            }} />
+                                            {consultaCliente?.campo === "telefono" &&
+                                                <SugerenciasClienteManual {...sugerenciasCliente} onSeleccion={seleccionarClienteManual} />}
+                                            {permiteCorreo && <label style={AgendaPanel_labelStyle}>
+                                                Correo (opcional)
+                                                <input type="email" value={nuevo.email} maxLength={254} style={AgendaPanel_inputStyle}
+                                                    onInvalid={() => setContactoAbierto(true)}
+                                                    onChange={event => {
+                                                        setCampoCliente("email")
+                                                        setCampoNuevo("email", event.target.value)
+                                                        setNuevo((actual: any) => actual ? { ...actual, clienteElegido:false } : actual)
+                                                    }} />
+                                            </label>}
+                                            {consultaCliente?.campo === "email" &&
+                                                <SugerenciasClienteManual {...sugerenciasCliente} onSeleccion={seleccionarClienteManual} />}
                                         </div>
                                     </div>
-
-                                    {nuevoError && (
-                                        <div
-                                            style={{
-                                                fontSize: 12.5,
-                                                color: nuevoConflicto
-                                                    ? "#B45309"
-                                                    : "#EF4444",
-                                                background: nuevoConflicto
-                                                    ? "#FFFBEB"
-                                                    : "#FEF2F2",
-                                                border: `1px solid ${nuevoConflicto ? "#FDE68A" : "#FECACA"}`,
-                                                borderRadius: 10,
-                                                padding: "10px 12px",
-                                                marginTop: 14,
-                                            }}
-                                        >
-                                            {nuevoError}
-                                        </div>
-                                    )}
-
-                                    <div
-                                        style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: 8,
-                                            marginTop: 18,
-                                        }}
-                                    >
-                                        <button
-                                            onClick={() =>
-                                                handleCrearManual(
-                                                    nuevoConflicto
-                                                )
-                                            }
-                                            disabled={nuevoGuardando}
-                                            style={{
-                                                padding: isMobile
-                                                    ? "14px 16px"
-                                                    : "12px 16px",
-                                                borderRadius: 13,
-                                                border: "none",
-                                                cursor: nuevoGuardando
-                                                    ? "wait"
-                                                    : "pointer",
-                                                background: nuevoConflicto
-                                                    ? colorPendiente
-                                                    : accentColor,
-                                                color: "#fff",
-                                                fontSize: isMobile ? 15 : 14,
-                                                fontWeight: 700,
-                                                fontFamily:
-                                                    AgendaPanel_FONT_BODY,
-                                                opacity: nuevoGuardando
-                                                    ? 0.7
-                                                    : 1,
-                                            }}
-                                        >
-                                            {nuevoGuardando
-                                                ? "Agendando…"
-                                                : nuevoConflicto
-                                                  ? "Agendar igual"
-                                                  : "Agendar turno"}
-                                        </button>
-                                        <BackButton onClick={cerrarNuevo} aria-label="Volver" />
-                                    </div>
-                                </>
-                            )}
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                                </div>
+                            </div>
+                            {!manualPhoneNumber(nuevo.telefono) && !(permiteCorreo && nuevo.email) &&
+                                <small className="manual-link-note">Para encontrar este turno en Clientes, agregá {permiteCorreo ? "teléfono o correo" : "un teléfono"}.</small>}
+                        </fieldset>
+                        {precioManual > 0 && !falloServicios && !serviciosCargando && <div className="manual-total" aria-live="polite">
+                            <span>Total <strong>{avisoImporte.format(precioManual)}</strong></span>
+                            <span>Recibido <strong>{parcialInvalido ? "—" : avisoImporte.format(recibido / 100)}</strong></span>
+                            <span>Saldo <strong>{parcialInvalido ? "—" : avisoImporte.format((totalCentavos - recibido) / 100)}</strong></span>
+                        </div>}
+                        <div className="agenda-manual-actions">
+                            {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
+                            <button className="agenda-manual-submit" type="submit" disabled={nuevoGuardando || permiteCorreo === null || serviciosCargando || falloServicios}
+                                style={{ background: "#1b6b1a" }}>
+                                {nuevoGuardando ? "Agendando…" : nuevo.fecha && nuevo.hora ? "Agendar · " + resumenFecha + " · " + nuevo.hora : "Agendar turno"}
+                            </button>
+                        </div>
+                    </>}
+                </form>}
+            </dialog>
         </>
     )
 }

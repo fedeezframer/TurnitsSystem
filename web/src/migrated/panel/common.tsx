@@ -1,8 +1,10 @@
+import "./panel-date-time.css"
 import type { SubscriptionDraft } from "./suscripciones"
 import { fetchPanelRead } from "../../shared/panel-requests"
+import { removeNativePush } from "../../shared/native-push"
 import { appConfig } from "../../config"
 import { loadQuoteMode } from "../../shared/agenda-mode"
-import { DEFAULT_APPEARANCE, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
+import { DEFAULT_APPEARANCE, DEFAULT_BOOKING_THEME, CARD_SHAPES, ICON_SHAPES } from "../../shared/appearance.js"
 import type { BusinessAppearance } from "../../shared/appearance.js"
 import { perfilDraft, perfilPayload } from "../../shared/profile-draft"
 import * as React from "react"
@@ -577,10 +579,20 @@ function TurnitsGlobalSaveManager_get() {
                             const res = await fetch(`${api()}/admin/servicios/${encodeURIComponent(serviceId)}`, {
                                 method: "PUT",
                                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: Number(draft.duracion) || 30, precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0 }),
+                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: ServiciosManager_buildDesc(draft.imagen?.trim() || "", draft.descripcion?.trim() || ""), duracion: draft.duracion === "" ? null : Number(draft.duracion), precio: Number(draft.precio), capacidad: Number(draft.capacidad) || 1, orden: Number(draft.orden) || 0, categoria_id: draft.categoriaId }),
                             })
                             const data = await res.json().catch(() => ({}))
                             if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar el servicio.")
+                            if (draft.costo !== undefined) {
+                                const costo = draft.costo === "" ? null : Number(draft.costo)
+                                if (costo !== null && (!Number.isFinite(costo) || costo < 0 || costo >= 1e10))
+                                    throw new Error("Ingresá un costo válido.")
+                                const costoRes = await fetch(api() + "/admin/servicios/" + encodeURIComponent(slug) + "/" + encodeURIComponent(serviceId) + "/costo", {
+                                    method: "PUT", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+                                    body: JSON.stringify({ costo }),
+                                })
+                                if (!costoRes.ok) throw new Error("No pudimos guardar el costo.")
+                            }
                             const before = Array.isArray(draft.profesionalesInicialesIds) ? draft.profesionalesInicialesIds : []
                             const after = Array.isArray(draft.profesionalesIds) ? draft.profesionalesIds : before
                             const assignments = await Promise.all([
@@ -605,7 +617,7 @@ function TurnitsGlobalSaveManager_get() {
                             const res = await fetch(`${api()}/admin/extras/${encodeURIComponent(extraId)}`, {
                                 method: "PUT",
                                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: draft.descripcion?.trim() || null, precio: Number(draft.precio) || 0, imagen_url: draft.imagen_url?.trim() || null, orden: parseInt(draft.orden) || 0 }),
+                                body: JSON.stringify({ slug, nombre: draft.nombre.trim(), descripcion: draft.descripcion?.trim() || null, precio: Number(draft.precio) || 0, imagen_url: draft.imagen_url?.trim() || null, orden: parseInt(draft.orden) || 0, ...(draft.stock !== undefined && draft.stock !== String(draft.stockAnterior ?? "") ? { stock: draft.stock === "" ? null : Number(draft.stock), stock_anterior: draft.stockAnterior } : {}) }),
                             })
                             const data = await res.json().catch(() => ({}))
                             if (!res.ok || !data.success) throw new Error(data.error || "No se pudo guardar el producto.")
@@ -2502,6 +2514,8 @@ function ServiciosManager_formatDuracion(min: number): string {
 }
 
 interface ServiciosManager_Servicio {
+    categoria_id?: string | null
+    duracion_variable?: boolean
     owner_equipo_id?: string | null
     creador?: CatalogoProfesional | null
     profesionales?: CatalogoProfesional[]
@@ -2517,6 +2531,8 @@ interface ServiciosManager_Servicio {
 }
 
 interface ServiciosManager_FormData {
+    categoriaId?: string | null
+    costo?: string
     nombre: string
     descripcion: string
     imagen: string
@@ -2538,6 +2554,7 @@ interface ServiciosManager_Extra {
     nombre: string
     descripcion: string
     precio: number
+    stock?: number | null
     imagen_url: string
     activo: boolean
     orden: number
@@ -2547,6 +2564,8 @@ interface ServiciosManager_ExtraFormData {
     nombre: string
     descripcion: string
     precio: string
+    stock: string
+    stockAnterior?: number | null
     imagen_url: string
     orden: string
 }
@@ -2569,6 +2588,7 @@ const ServiciosManager_EXTRA_FORM_EMPTY: ServiciosManager_ExtraFormData = {
     nombre: "",
     descripcion: "",
     precio: "0",
+    stock: "",
     imagen_url: "",
     orden: "0",
 }
@@ -2634,7 +2654,6 @@ const ServiciosManager_shimmerCSS = `
 .svc-btn-icon:hover { opacity: 0.7; }
 .svc-dur:hover { border-color: var(--accent-30) !important; }
 .svc-dur.active { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; box-shadow: 0 2px 8px var(--accent-30); }
-.svc-upload-zone:hover { border-color: var(--accent) !important; background: var(--accent-05) !important; }
 .svc-save-btn:hover { filter: brightness(1.06); }
 .svc-tab { padding: 7px 14px; border-radius: 9px; border: none; background: transparent; font-size: 12.5px; font-weight: 700; color: #94a3b8; cursor: pointer; font-family: 'Inter Display', -apple-system, sans-serif; transition: all 0.15s; white-space: nowrap; }
 @media (max-width: 600px) {
@@ -3212,6 +3231,7 @@ type ExcepcionesConfig_ExcType = "block" | "custom"
 type ExcepcionesConfig_Slot = [string, string]
 
 type ExcepcionesConfig_Excepcion = {
+    sucursal_id?: string
     type: ExcepcionesConfig_ExcType
     slots?: ExcepcionesConfig_Slot[]
 }
@@ -3647,14 +3667,10 @@ interface ThemeEditor_Tema extends BusinessAppearance {
 
 const ThemeEditor_TEMA_DEFAULT: ThemeEditor_Tema = {
     ...DEFAULT_APPEARANCE,
-    primario: "#1F2937",
-    secundario: "#6B7280",
-    fondo: "#FFFFFF",
-    texto: "#111827",
-    acento: "#9CA3AF",
+    ...DEFAULT_BOOKING_THEME,
 }
 
-const ThemeEditor_COLOR_KEYS: Array<keyof ThemeEditor_Tema> = [
+const ThemeEditor_COLOR_KEYS: Array<"primario" | "secundario" | "fondo" | "texto" | "acento"> = [
     "primario",
     "secundario",
     "fondo",
@@ -3809,9 +3825,11 @@ interface TeamManager_Miembro {
     es_dueño: boolean
     login_email?: string | null
     login_activado?: boolean
+    puede_registrar_turnos_manuales?: boolean
     puede_configurar_horarios?: boolean
     puede_recibir_pagos_personales?: boolean
     puede_crear_servicios?: boolean
+    comision_por_servicio?: number | null
     created_at: string
 }
 
@@ -3827,9 +3845,11 @@ interface TeamManager_FormData {
     rol: string
     foto_url: string
     login_email: string
+    puede_registrar_turnos_manuales: boolean
     puede_configurar_horarios: boolean
     puede_recibir_pagos_personales: boolean
     puede_crear_servicios: boolean
+    comision_por_servicio: string
 }
 
 interface TeamManager_ServicioAsignable {
@@ -3868,9 +3888,11 @@ const TeamManager_FORM_EMPTY: TeamManager_FormData = {
     rol: "colaborador",
     foto_url: "",
     login_email: "",
+    puede_registrar_turnos_manuales: false,
     puede_configurar_horarios: false,
     puede_recibir_pagos_personales: false,
     puede_crear_servicios: false,
+    comision_por_servicio: "",
 }
 
 const TeamManager_cardBase: React.CSSProperties = {
@@ -3942,18 +3964,20 @@ type SeccionId =
     | "horarios"
     | "pagos"
     | "finanzas"
+    | "analisis"
     | "temas"
     | "equipo"
 
 const NAV_ITEMS: { id: SeccionId; label: string }[] = [
     { id: "inicio", label: "Inicio" },
+    { id: "agenda", label: "Agenda" },
     { id: "servicios", label: "Servicios" },
     { id: "clientes", label: "Clientes" },
     { id: "consultas", label: "Consultas" },
-    { id: "agenda", label: "Agenda" },
     { id: "horarios", label: "Horarios" },
     { id: "pagos", label: "Pagos" },
     { id: "finanzas", label: "Finanzas" },
+    { id: "analisis", label: "Análisis" },
     { id: "temas", label: "Temas" },
     { id: "equipo", label: "Equipo" },
     { id: "perfil", label: "Perfil" },
@@ -3962,12 +3986,17 @@ const NAV_ITEMS: { id: SeccionId; label: string }[] = [
 function MenuUserAvatar({
     logoImage,
     size = 34,
+    onReady,
 }: {
     logoImage?: string | null
     size?: number
+    onReady?: (ready: boolean) => void
 }) {
     const [imgError, setImgError] = React.useState(false)
     const mostrarImagen = !!logoImage && !imgError
+    React.useEffect(() => {
+        if (!mostrarImagen) onReady?.(true)
+    }, [mostrarImagen, onReady])
 
     return (
         <div
@@ -3987,6 +4016,7 @@ function MenuUserAvatar({
                 <img
                     src={logoImage!}
                     alt="Perfil"
+                    onLoad={onReady ? () => onReady(true) : undefined}
                     onError={() => setImgError(true)}
                     style={{
                         width: "100%",
@@ -4035,12 +4065,13 @@ function MenuFooter_getToken(): string {
     )
 }
 
-function MenuFooter_useLogoNegocio(baseUrl: string): string | null {
+function MenuFooter_useLogoNegocio(baseUrl: string) {
     const [logoUrl, setLogoUrl] = React.useState<string | null>(null)
+    const [logoLoaded, setLogoLoaded] = React.useState(false)
     React.useEffect(() => {
         const slug = MenuFooter_getSlug()
         const token = MenuFooter_getToken()
-        if (!slug || !token) return
+        if (!slug || !token) { setLogoLoaded(true); return }
         let alive = true
         const load = () => fetch(`${baseUrl.replace(/\/+$/, "")}/admin/perfil/${slug}`, {
             headers: { Authorization: `Bearer ${token}` },
@@ -4051,12 +4082,13 @@ function MenuFooter_useLogoNegocio(baseUrl: string): string | null {
                 if (alive && d.success) setLogoUrl(d.imagenes_habilitadas ? d.perfil?.foto_perfil_url || null : d.logo_url || null)
             })
             .catch(() => {})
+            .finally(() => { if (alive) setLogoLoaded(true) })
         load()
         const onChanged = (e: any) => { if (e.detail?.slug === slug) load() }
         window.addEventListener("turnits_business_photo_changed", onChanged)
         return () => { alive = false; window.removeEventListener("turnits_business_photo_changed", onChanged) }
     }, [baseUrl])
-    return logoUrl
+    return { logoUrl, logoLoaded }
 }
 
 function MenuFooter_limpiarDatosDeCuenta(slug: string) {
@@ -4080,6 +4112,7 @@ function MenuFooter_cerrarSesion(
     logoutUrl: string,
     cuentaEliminada: boolean = false
 ) {
+    const pushRemoval = removeNativePush()
     // Si la cuenta se eliminó, también se borra lo que el navegador guardó
     // POR SLUG (ej. onboarding_omitido_<slug>, cambios pendientes de
     // sessionStorage). Los slugs se reutilizan: si se vuelve a crear una
@@ -4107,7 +4140,9 @@ function MenuFooter_cerrarSesion(
         } catch (e) {}
     })
     if (typeof window !== "undefined") {
-        window.location.href = logoutUrl
+        if (pushRemoval) {
+            void pushRemoval.catch(() => {}).finally(() => { window.location.href = logoutUrl })
+        } else window.location.href = logoutUrl
     }
 }
 
@@ -4140,7 +4175,7 @@ function MenuCuentaLoadMpSdk(): Promise<void> {
 
 const MenuCuentaGraciasImagen = "/assets/gracias-calendario.png"
 
-const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.jpg"
+const MenuCuentaReduccionImagen = "/assets/aviso-reduccion.png"
 
 const MenuCuentaGraciasPreviewCSS = `
           .tn-planes-overlay{position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,.38);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;overflow:auto}
@@ -4878,10 +4913,7 @@ const FINANZAS_CATEGORIAS_MANUALES = FINANZAS_CATEGORIAS.filter(
     (c) => !c.id.startsWith("comision_")
 )
 
-const finanzasHoyLocal = () => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-}
+const finanzasHoyLocal = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
 
 const FINANZAS_GASTO_GUIAS: Record<string, string> = {
     productos: "Materiales, mercadería y productos para trabajar.",
@@ -4945,7 +4977,7 @@ function finanzasMetricasNegocio(summary: any, gastos: FinanzasGasto[]) {
     const fijos = gastos.filter(g => g.tipo === "fijo" || g.origen_recurrente).reduce((sum, g) => sum + number(g.monto), 0)
     const variables = Math.max(0, total - fijos)
     return { fijos, variables,
-        ticket: turnos > 0 ? ingresos / turnos : null,
+        ticket: summary.ticket === undefined ? (turnos > 0 ? ingresos / turnos : null) : summary.ticket,
         costoTurno: turnos > 0 ? total / turnos : null,
         resultadoTurno: turnos > 0 ? (ingresos - total) / turnos : null,
         comisionIngresos: ingresos > 0 ? number(summary.comisionesTotales) / ingresos * 100 : null }

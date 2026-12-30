@@ -9,7 +9,7 @@ android {
 
 dependencies {
     implementation project(':capacitor-browser')
-    implementation project(':capgo-capacitor-social-login')
+    implementation project(':capacitor-inappbrowser')
 
 }
 

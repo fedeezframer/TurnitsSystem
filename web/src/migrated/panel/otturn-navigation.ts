@@ -32,8 +32,8 @@ const targets:Target[] = [
   pattern:/\b(?:temas?|colores?|apariencia)\b/,help:"Ahí podés revisar la apariencia del negocio."},
  {section:"perfil",view:"publicaciones",name:"Perfil",path:"Panel › Perfil",
   pattern:/\b(?:logo|perfil|pagina publica|publicaciones?|redes sociales)\b/,help:"Ahí podés revisar la información pública del negocio."},
- {section:"inicio",name:"Resumen del negocio",path:"Panel › Inicio",
-  pattern:/\b(?:analisis|estadisticas?|rendimiento|metricas?)\b/,help:"Ahí podés consultar el resumen y los indicadores principales del negocio."},
+ {section:"analisis",name:"Análisis",path:"Panel › Análisis",
+  pattern:/\b(?:analisis|estadisticas?|rendimiento|metricas?)\b/,help:"Ahí podés consultar los indicadores disponibles."},
  {section:"servicios",view:"servicios",name:"Servicios",path:"Panel › Servicios",
   pattern:/\b(?:servicios?|catalogo|prestacion(?:es)?)\b/,help:"Ahí podés abrir un servicio y revisar su precio y duración."}
 ]

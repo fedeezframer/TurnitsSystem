@@ -1,0 +1,43 @@
+.agenda-closed {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px 20px 48px;
+  background: #fff;
+  color: #080808;
+  text-align: center;
+  font-family: Inter, Arial, sans-serif;
+}
+
+.agenda-closed-art {
+  position: relative;
+  overflow: hidden;
+  width: min(356px, 78vw);
+  aspect-ratio: 356 / 298;
+  margin: 0 auto 10px;
+}
+
+.agenda-closed-art img {
+  position: absolute;
+  top: -16%;
+  left: -32%;
+  width: 164%;
+  max-width: none;
+  height: auto;
+}
+
+.agenda-closed h1 {
+  margin: 0;
+  font-size: clamp(26px, 6vw, 48px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.agenda-closed p {
+  margin: 2px 0 0;
+  color: #545454;
+  font-size: 16px;
+  line-height: 1.4;
+}
