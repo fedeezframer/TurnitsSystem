@@ -1,4 +1,4 @@
-import { pagoPresentacion } from "./finance-display"
+import { medioCobroEtiqueta, medioCobroVisible, pagoPresentacion } from "./finance-display"
 import { appConfig } from "../../config"
 import { AgendaCalendar, shiftDay } from "./AgendaCalendar"
 import { InlineLoading } from "../../components/LoadingRunner"
@@ -9,7 +9,7 @@ import { ServiciosManager_RowMenu } from "./servicios"
 import { BackButton } from "../../components/BackButton"
 import { ComprobantePanel } from "./ComprobantePanel"
 import { useNativeDialogExit } from "../../components/useNativeDialogExit"
-import { AgendaPanel_esPendienteAprobacion, AgendaPanel_formatMonto, AgendaPanel_getSlug, AgendaPanel_metodoPagoLabel } from "./common"
+import { AgendaPanel_esPendienteAprobacion, AgendaPanel_formatMonto, AgendaPanel_getSlug } from "./common"
 import { MembershipPaymentReview, type MembershipPayment, type useAgendaMembershipPayments } from "./membership-payment-review"
 import "./agenda-dias.css"
 
@@ -18,7 +18,7 @@ export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
     duracion_reservada?: number; gestion_url?: string | null
-    tiene_comprobante?: boolean; metodo_pago?: string; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number; estado_cobro?: "total" | "sena" | "otro" | "sin_cobro" | null; cobro_estimado?: boolean
+    tiene_comprobante?: boolean; metodo_pago?: string; medio_cobro?: string | null; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number; estado_cobro?: "total" | "sena" | "otro" | "sin_cobro" | null; cobro_estimado?: boolean
     reprogramacion_pendiente?: { id: string } | null
 }
 type Dia = { fecha: string; turnos: Turno[] }
@@ -468,7 +468,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, estadoYCobro, 
             {turno.notas && <div><dt>Notas</dt><dd>{turno.notas}</dd></div>}
             <div><dt>Servicio</dt><dd>{turno.servicio || "Reserva"}</dd></div>
             {statusOf(turno) && <div><dt>Estado del turno</dt><dd>{statusOf(turno)}</dd></div>}
-            {turno.metodo_pago && turno.metodo_pago !== "none" && <div><dt>Medio de pago</dt><dd>{AgendaPanel_metodoPagoLabel(turno.metodo_pago)}</dd></div>}
+            {medioCobroVisible(turno) && <div><dt>{turno.cobro_estimado ? "Medio de pago estimado" : "Medio de pago"}</dt><dd>{medioCobroEtiqueta(turno)}</dd></div>}
         </dl>
         {estadoYCobro}
         {turno.gestion_url && <CopiarLinkReprogramacion key={turno.id} url={turno.gestion_url} />}
