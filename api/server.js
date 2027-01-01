@@ -1,5 +1,6 @@
 import { registerOtturn } from "./otturn.js";
 import { verificarDestinatariosMP } from "./platform-payment-recipient.js";
+import { checkoutReturnUrls, registerPlatformCheckout } from "./platform-checkout.js";
 import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
 import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
@@ -70,7 +71,7 @@ if (process.env.APP_ENV === "staging") {
   const webRoot = path.resolve("web/dist");
   app.get("/robots.txt", (_req,res)=>res.type("text/plain").send("User-agent: *\nDisallow: /\n"));
   app.use((req,res,next)=>{
-    if(req.method === "GET" && req.headers.accept?.includes("text/html") && /^\/(?:$|login(?:\/|$)|registro(?:\/|$)|register(?:\/|$)|browse(?:\/|$)|consultas(?:\/|$)|panel(?:-test)?(?:\/|$)|renovar(?:\/|$)|agenda(?:-test)?(?:\/|$)|perfil(?:\/|$)|planes(?:\/|$)|success(?:\/|$)|sucess(?:\/|$)|pendiente(?:\/|$)|error(?:\/|$)|alert(?:\/|$)|reprogramar(?:\/|$)|terminos(?:\/|$)|privacidad(?:\/|$)|cambiar-)/.test(req.path))return res.sendFile(path.join(webRoot,"index.html"));
+    if(req.method === "GET" && req.headers.accept?.includes("text/html") && /^\/(?:$|login(?:\/|$)|registro(?:\/|$)|register(?:\/|$)|browse(?:\/|$)|consultas(?:\/|$)|checkout(?:\/|$)|panel(?:-test)?(?:\/|$)|renovar(?:\/|$)|agenda(?:-test)?(?:\/|$)|perfil(?:\/|$)|planes(?:\/|$)|success(?:\/|$)|sucess(?:\/|$)|pendiente(?:\/|$)|error(?:\/|$)|alert(?:\/|$)|reprogramar(?:\/|$)|terminos(?:\/|$)|privacidad(?:\/|$)|cambiar-)/.test(req.path))return res.sendFile(path.join(webRoot,"index.html"));
     next();
   });
   app.use(express.static(webRoot,{index:false}));
@@ -404,7 +405,7 @@ const cleanSlug = (raw) => {
 
 const isActivo = (val) => val === "true" || val === true;
 
-const rutasReservadas = new Set(['admin', 'agenda', 'agenda-test', 'alert', 'api', 'app', 'assets', 'browse', 'cambiar-contrasena', 'cambiar-contraseña', 'consultas', 'eliminar-cuenta', 'error', 'internal', 'login', 'login-test', 'panel', 'panel-test', 'pendiente', 'perfil', 'plan-vencido', 'planes', 'politica-de-privacidad', 'privacidad', 'public', 'register', 'register-test', 'registro', 'renovar', 'reprogramar', 'store-login', 'success', 'sucess', 'terminos', 'terminos-y-condiciones', 'test']);
+const rutasReservadas = new Set(['admin', 'agenda', 'agenda-test', 'alert', 'api', 'app', 'assets', 'browse', 'cambiar-contrasena', 'cambiar-contraseña', 'checkout', 'consultas', 'eliminar-cuenta', 'error', 'internal', 'login', 'login-test', 'panel', 'panel-test', 'pendiente', 'perfil', 'plan-vencido', 'planes', 'politica-de-privacidad', 'privacidad', 'public', 'register', 'register-test', 'registro', 'renovar', 'reprogramar', 'store-login', 'success', 'sucess', 'terminos', 'terminos-y-condiciones', 'test']);
 async function generarSlugUnico(businessName) {
   const base = cleanSlug(businessName);
   let n = 2;
@@ -9598,6 +9599,8 @@ function compraParaPanel(c, email) {
     programada:c.estado==="approved" && !!c.fecha_inicio_programada && !c.fecha_activada,
     fecha_inicio:c.fecha_inicio_programada || null};
 }
+registerPlatformCheckout({app,db:supabase,requireAuth,userBySlug:usuarioCompraPlan,planView:compraParaPanel,
+  publicKey:process.env.MP_PLATFORM_PUBLIC_KEY || process.env.MP_TURNERO_PUBLIC_KEY,paymentToken:MP_PLATFORM_TOKEN,planVencido});
 async function compraDelTitular(req) {
   const slug=cleanSlug(req.params.slug);
   const user=await usuarioCompraPlan(slug);
@@ -9745,7 +9748,7 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
           expires:true,expiration_date_from:new Date(c.created_at).toISOString(),expiration_date_to:new Date(planCheckoutExpiration(c.created_at)).toISOString(),
           metadata:{tipo:"renovacion_associe",compra_id:c.id,user_id:u.id,slug,plan:c.plan,periodo:c.periodo,precio_ars:importe},
           notification_url:`${API_URL}/webhook/renovacion`,
-          back_urls:{success:`${PANEL_URL}/${slug}?status=renovacion_ok`,failure:`${PANEL_URL}/${slug}?status=renovacion_cancel`,pending:`${PANEL_URL}/${slug}?status=renovacion_pending`},auto_return:"approved"
+          back_urls:req.body?.origen==="checkout" ? checkoutReturnUrls(WEB_URL,c.id,"plan",req.body?.origen_checkout) : {success:`${PANEL_URL}/${slug}?status=renovacion_ok`,failure:`${PANEL_URL}/${slug}?status=renovacion_cancel`,pending:`${PANEL_URL}/${slug}?status=renovacion_pending`},auto_return:"approved"
         });
         const {error:saveError}=await supabase.from("compras_planes").update({preference_id:response.id,payment_url:response.init_point,estado:"nuevo"}).eq("id",c.id);
         if(saveError)throw saveError;
