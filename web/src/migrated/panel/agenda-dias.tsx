@@ -1,3 +1,4 @@
+import { pagoPresentacion } from "./finance-display"
 import { appConfig } from "../../config"
 import { AgendaCalendar, shiftDay } from "./AgendaCalendar"
 import { InlineLoading } from "../../components/LoadingRunner"
@@ -83,12 +84,11 @@ function abonado(turno: Turno) {
     return turno.cobrado_centavos === undefined ? Number(turno.monto_pagado) || 0 : turno.cobrado_centavos / 100
 }
 
-function saldoPendiente(turno: Turno, fecha: string, ahora: number) {
-    if (turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado") return null
-    if (!turno.estado_cobro && ["confirmado", "completado"].includes(turno.estado || "")
-        && (turno.estado === "completado" || ahora >= finAgendaTurno(turno, fecha))) return 0
-    const computado = turno.computado_centavos === undefined ? abonado(turno) : turno.computado_centavos / 100
-    return Math.max(0, turno.precio_cobrado - computado)
+function cobroDeTurno(turno: Turno, fecha: string, ahora: number) {
+    const anulado = turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado"
+    const finalizado = turno.estado === "completado" || turno.estado === "confirmado" && ahora >= finAgendaTurno(turno, fecha)
+    return pagoPresentacion({ total: Math.round(turno.precio_cobrado * 100), recibido: Math.round(abonado(turno) * 100),
+        computado: turno.computado_centavos, estado: turno.estado_cobro, estimado: turno.cobro_estimado, finalizado, anulado })
 }
 
 function turnoEnCurso(turno: Turno, fecha: string, ahora: number) {
@@ -109,10 +109,12 @@ function esProximoConfirmado(turno: Turno, inicio: number, ahora: number) {
 function ReservaRow({ turno, fecha, showDate, onClick, acciones, ahora, siguiente }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void; acciones?: React.ReactNode; ahora: number; siguiente?: boolean }) {
     const pending = Boolean(turno.reprogramacion_pendiente || AgendaPanel_esPendienteAprobacion(turno))
     const pagado = abonado(turno)
-    const saldo = saldoPendiente(turno, fecha, ahora)
+    const pago = cobroDeTurno(turno, fecha, ahora)
+    const saldo = turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado" ? null : pago.saldo / 100
     const deposit = turno.tipo_cobro === "sena"
     const expected = deposit ? Math.round(turno.precio_cobrado * (turno.porcentaje_sena || 30) / 100) : turno.precio_cobrado
-    const amount = saldo === 0 && turno.precio_cobrado > 0 ? "Pago completo"
+    const amount = saldo === 0 && turno.precio_cobrado > 0 ? pago.etiqueta
+        : saldo !== null && pago.etiqueta === "Sin pago (fiado)" ? pago.etiqueta
         : saldo !== null && AgendaPanel_esPendienteAprobacion(turno) && pagado === 0
             ? (deposit ? "Seña por cobrar " : "Por cobrar ") + AgendaPanel_formatMonto(expected)
             : saldo !== null && saldo > 0 ? "Saldo " + AgendaPanel_formatMonto(saldo)
