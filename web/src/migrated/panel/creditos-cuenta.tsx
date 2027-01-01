@@ -133,6 +133,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
     }, [baseUrl, url, slug, token])
 
     async function comprar(creditos: number, medio: "mercadopago" | "tarjeta") {
+        if (!appConfig.nativeBusinessApp && checkout?.id) {window.location.assign(platformCheckoutPath(checkout.id,"creditos",checkoutOrigin));return}
         if (bloqueado.current || !purchaseAllowed || !datos?.compra_disponible) return
         bloqueado.current = true
         setCompra(creditos)
@@ -259,7 +260,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
         {aviso && <p role="status">{aviso}</p>}
         {catalogPage && datos && !datos.compra_disponible && <p>La compra de créditos no está disponible para tu cuenta.</p>}
         {resumen}
-        {!resumen && paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos" aria-busy={!datos && !error}>
+        {(!resumen || (!appConfig.nativeBusinessApp && checkout)) && paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos" aria-busy={!datos && !error}>
             {paquetes.map(paquete => {
                 const ultimaCompra = paquete.creditos === datos?.ultima_compra?.creditos
                 const recomendado = paquete.creditos === 125 && !ultimaCompra
