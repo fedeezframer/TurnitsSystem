@@ -19,10 +19,15 @@ function fixture(turnos=[], cierres=[]) {
     constructor(tabla) { this.tabla=tabla; this.filtros=[]; this.columnas="*"; }
     select(columnas="*") { this.columnas=columnas; return this; }
     update(data) { this.cambios=data; return this; }
+    insert(data) { this.nuevo=data; return this; }
     value(row,key) { const [k,prop]=key.split("->>"); return prop ? row[k]?.[prop] : row[k]; }
     eq(key,val) { this.filtros.push(r=>typeof this.value(r,key)==="object" && this.value(r,key)!=null ? JSON.stringify(this.value(r,key))===val : this.value(r,key)===val); return this; }
     is(key,val) { this.filtros.push(r=>this.value(r,key)==null && val==null); return this; }
     in(key,vals) { this.filtros.push(r=>vals.includes(this.value(r,key))); return this; }
+    or(value) {
+      assert.equal(value,"estado.eq.confirmado,ajuste_cobro.is.null,ajuste_cobro->>tipo.neq.total");
+      this.filtros.push(r=>r.estado==="confirmado"||r.ajuste_cobro==null||(r.ajuste_cobro?.tipo!=null&&r.ajuste_cobro.tipo!=="total"));return this;
+    }
     gte(k,v) { this.filtros.push(r=>this.value(r,k)!=null && this.value(r,k)>=v); return this; }
     lte(k,v) { this.filtros.push(r=>this.value(r,k)!=null && this.value(r,k)<=v); return this; }
     lt(k,v) { this.filtros.push(r=>this.value(r,k)!=null && this.value(r,k)<v); return this; }
@@ -30,13 +35,15 @@ function fixture(turnos=[], cierres=[]) {
     order() { return this; }
     range(a,b) { this.ventana=[a,b]; return this; }
     run() {
-      let rows=tables[this.tabla].filter(r=>this.filtros.every(f=>f(r)));
+      if(this.nuevo) tables[this.tabla].push(structuredClone(this.nuevo));
+      let rows=this.nuevo ? [this.nuevo] : tables[this.tabla].filter(r=>this.filtros.every(f=>f(r)));
       if(this.ventana) rows=rows.slice(this.ventana[0],this.ventana[1]+1);
       if(this.cambios) rows.forEach(r=>Object.assign(r,structuredClone(this.cambios)));
       return structuredClone(rows.map(r=>this.columnas==="*"?r:Object.fromEntries(this.columnas.split(",").map(k=>k.trim()).filter(k=>k in r).map(k=>[k,r[k]]))));
     }
     then(resolve,reject) { return Promise.resolve().then(()=>({data:this.run(),error:null})).then(resolve,reject); }
     async maybeSingle() { return {data:this.run()[0]??null,error:null}; }
+    async single() { return this.maybeSingle(); }
   }
   const supabase={from:table=>new Query(table)};
   const branchPanel={from:(req,table)=>{
@@ -50,12 +57,12 @@ function fixture(turnos=[], cierres=[]) {
   const req={auth:{slug:"qa",rol:"dueño"},params:{slug:"qa"},query:{}};
   const ejecutar=(r=req)=>completarCobrosPorDefecto({supabase,branchPanel,req:r,slug:"qa",fecha,ahora:now});
   const routes={};
-  const app={get:(p,...handlers)=>routes["GET "+p]=handlers.at(-1),post:()=>{},put:()=>{}};
+  const app={get:(p,...handlers)=>routes["GET "+p]=handlers.at(-1),post:(p,...handlers)=>routes["POST "+p]=handlers.at(-1),put:()=>{}};
   registerCashClose({app,supabase,branchPanel,requireAuth:()=>{},cleanSlug:s=>s,today:()=>fecha,now:()=>now.getTime()});
-  const request=async (path,r=req)=>{
+  const request=async (path,r=req,method="GET")=>{
     let status=200,body;
     const res={set:()=>res,status:code=>{status=code;return res;},json:data=>{body=data;return res;}};
-    await routes["GET "+path](r,res);
+    await routes[method+" "+path](r,res);
     return {status,body};
   };
   return {tables,supabase,branchPanel,req,ejecutar,request};
@@ -173,4 +180,17 @@ test("carga manual automática futura, finalizada, fiado y compatibilidad con ap
   const sena=await prepararPagoManual(f.supabase,{...base,hora:"22:00:00"},{tipo_pago_manual:"sena",medio_cobro:"efectivo",sena_centavos:200000},context);
   assert.equal(sena.campos.ajuste_cobro.origen,"pago_registrado");
   assert.equal(sena.campos.monto_pagado,2000);
+});
+
+test("el cierre y sincronización concurrentes serializan sin bloqueo ni cobro duplicado",async()=>{
+  const f=fixture([{}]);
+  const [close] = await Promise.all([
+    f.request("/finanzas/:slug/caja",{...f.req,body:{fecha,fondo_centavos:0,entradas_centavos:0,salidas_centavos:0,contado_centavos:0}},"POST"),
+    f.request("/finanzas/:slug/caja"),
+  ]);
+  assert.equal(close.status,201);
+  assert.equal(close.body.cierre.cobros.transferencia,1000000);
+  assert.equal(f.tables.turnos[0].ajuste_cobro.pagos.length,1);
+  assert.equal(f.tables.finanzas_cierres_caja.length,1);
+  assert.equal(await f.ejecutar(),0);
 });
