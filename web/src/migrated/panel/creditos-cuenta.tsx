@@ -66,11 +66,12 @@ function CreditoCardBrick({ compra, onSubmit }: { compra: CompraCreditos; onSubm
     </div>
 }
 
-export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogPage = false, purchaseAllowed = true }: {
-    baseUrl: string; slug: string; token: string; onClose?: () => void; catalogPage?: boolean; purchaseAllowed?: boolean
+export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogPage = false, purchaseAllowed = true, onGuestSelect }: {
+    baseUrl: string; slug: string; token: string; onClose?: () => void; catalogPage?: boolean; purchaseAllowed?: boolean; onGuestSelect?: (creditos: number) => void
 }) {
     const titulo = useId()
     const inline = !onClose
+    const guest = !slug && !token && Boolean(onGuestSelect) && !appConfig.nativeBusinessApp
     const checkoutOrigin = catalogPage ? "planes" : inline ? "cuenta" : "agenda"
     const [datos, setDatos] = useState<Creditos>()
     const [compra, setCompra] = useState<number>()
@@ -253,14 +254,15 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
             </div>
             {onClose && <BackButton onClick={onClose} aria-label="Cerrar créditos" />}
         </header>
-        <p className="turnits-creditos-saldo" aria-live="polite" aria-busy={!datos && !error}>
+        {!guest && <p className="turnits-creditos-saldo" aria-live="polite" aria-busy={!datos && !error}>
             <img src="/assets/account/akar-icons_ticket.svg" width="18" height="18" alt="" />
             <span>{datos ? <strong>{datos.saldo.incluidos + datos.saldo.adicionales}</strong> : error ? <strong>—</strong> : <span className="turnits-creditos-precio-pendiente" aria-hidden="true" />} créditos disponibles</span>
-        </p>
+        </p>}
+        {guest && <p>Elegí un paquete e ingresá como titular de tu negocio para completar la compra.</p>}
         {aviso && <p role="status">{aviso}</p>}
         {catalogPage && datos && !datos.compra_disponible && <p>La compra de créditos no está disponible para tu cuenta.</p>}
         {resumen}
-        {(!resumen || (!appConfig.nativeBusinessApp && checkout)) && paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos" aria-busy={!datos && !error}>
+        {(!resumen || (!appConfig.nativeBusinessApp && checkout)) && paquetes.length > 0 && <ul className="turnits-creditos-paquetes" aria-label="Paquetes de créditos" aria-busy={!guest && !datos && !error}>
             {paquetes.map(paquete => {
                 const ultimaCompra = paquete.creditos === datos?.ultima_compra?.creditos
                 const recomendado = paquete.creditos === 125 && !ultimaCompra
@@ -273,9 +275,9 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
                         <strong>{pesos.format(paquete.precio_ars)}</strong>
                         <small>{precioUnitario.format(paquete.precio_ars / paquete.creditos)} por crédito</small>
                     </div>
-                    <button className="turnits-creditos-buy" type="button" disabled={!datos?.compra_disponible || !purchaseAllowed || compra !== undefined}
+                    <button className="turnits-creditos-buy" type="button" disabled={!guest && (!datos?.compra_disponible || !purchaseAllowed || compra !== undefined)}
                         data-procesando={compra === paquete.creditos} aria-busy={compra === paquete.creditos}
-                        onClick={() => {if(appConfig.nativeBusinessApp)setElegido(paquete);else void comprar(paquete.creditos,datos?.tarjeta_disponible?"tarjeta":"mercadopago")}} aria-label={"Comprar " + paquete.creditos + " créditos"}>
+                        onClick={() => {if(guest)onGuestSelect?.(paquete.creditos);else if(appConfig.nativeBusinessApp)setElegido(paquete);else void comprar(paquete.creditos,datos?.tarjeta_disponible?"tarjeta":"mercadopago")}} aria-label={"Comprar " + paquete.creditos + " créditos"}>
                         Comprar
                     </button>
                 </li>

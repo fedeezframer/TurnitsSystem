@@ -642,7 +642,7 @@ const mobilePlanOrder = { basico: 1, premium: 2, gratis: 3 }
 const compactPlanLayout = "(max-width: 760px)"
 
 function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inlineCatalog, sessionCatalog, initialManage = false, onAutomaticChange, publicPage = false, onGuestSelect }: {
-    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog; sessionCatalog?: Pick<InlinePlanCatalog, "slug" | "token">; initialManage?: boolean; onAutomaticChange?: () => void; publicPage?: boolean; onGuestSelect?: () => void
+    api: string; checkoutLogo?: string; planInicial?: string; onClose?: () => void; inlineCatalog?: InlinePlanCatalog; sessionCatalog?: Pick<InlinePlanCatalog, "slug" | "token">; initialManage?: boolean; onAutomaticChange?: () => void; publicPage?: boolean; onGuestSelect?: (plan: string, periodo: string) => void
 }) {
     const inline = Boolean(inlineCatalog) || publicPage
     const guest = publicPage && !sessionCatalog
@@ -832,7 +832,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         })
     }
     function revisarOferta(plan: any) {
-        if (guest) { onGuestSelect?.(); return }
+        if (guest) { onGuestSelect?.(plan.id, periodo); return }
         if (busyRef.current) return
         setPlanEnCurso(plan.id)
         void action(async () => {

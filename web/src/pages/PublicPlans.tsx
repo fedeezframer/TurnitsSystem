@@ -5,6 +5,7 @@ import { appConfig } from "../config"
 import { MenuCuentaPlanesModal } from "../migrated/panel/cuenta"
 import CreditosCuenta from "../migrated/panel/creditos-cuenta"
 import { selectStoredSession, verifyStoredSession } from "../shared/session-startup"
+import { beginPurchaseLogin, takePurchaseNotice } from "../shared/purchase-intent.js"
 import markup from "../published/planes.html?raw"
 import "../published/planes.css"
 import "./published.css"
@@ -25,6 +26,8 @@ export default function PublicPlans() {
   const page = useRef<HTMLElement>(null)
   const planCards = useRef<HTMLDivElement>(null)
   const [slot, setSlot] = useState<Element | null>(null)
+  const [purchaseNotice, setPurchaseNotice] = useState("")
+  useEffect(() => { const notice = takePurchaseNotice(); if (notice) setPurchaseNotice(notice) }, [])
   const navigate = useNavigate()
   const { hash } = useLocation()
   const session = selectStoredSession()
@@ -77,21 +80,18 @@ export default function PublicPlans() {
   return <main ref={page} className="published-planes">
     <div ref={root} dangerouslySetInnerHTML={{ __html: pageMarkup }} />
     {slot && createPortal(<section className="turnits-public-plan-catalog" aria-labelledby="turnits-planes-title">
+      {purchaseNotice && <p className="turnits-plan-owner-note" role="status">{purchaseNotice}</p>}
       {session && !owner ? <p className="turnits-plan-owner-note">Ingresá como titular del negocio para cambiar el plan. <Link to={loginPath}>Iniciar sesión</Link></p> : null}
       <div ref={planCards}>
         <MenuCuentaPlanesModal key={owner?.token || "public"} api={appConfig.apiUrl} checkoutLogo={appConfig.logoUrl}
           publicPage sessionCatalog={owner ? { slug: owner.slug, token: owner.token } : undefined}
-          onGuestSelect={() => navigate(loginPath)} />
+          onGuestSelect={(plan, periodo) => navigate(beginPurchaseLogin({ tipo: "plan", plan, periodo }))} />
       </div>
       {owner ? <>
         {eligibility === "expired" && <p className="turnits-plan-owner-note">Renová tu plan para comprar paquetes de créditos.</p>}
         {eligibility === "failed" && <p className="turnits-plan-owner-note" role="alert">No pudimos verificar tu plan. <button type="button" onClick={() => window.location.reload()}>Reintentar</button></p>}
         <CreditosCuenta baseUrl={appConfig.apiUrl} slug={owner.slug} token={owner.token} catalogPage purchaseAllowed={eligibility === "active"} />
-      </> : hash === "#creditos" && <section className="turnits-credits-access" id="creditos" tabIndex={-1} aria-labelledby="turnits-credits-access-title">
-        <h2 id="turnits-credits-access-title">Paquetes de créditos</h2>
-        <p>Ingresá como titular del negocio para comprar paquetes.</p>
-        <Link to="/login?tipo=negocio&volver=%2Fplanes%23creditos">Iniciar sesión</Link>
-      </section>}
+      </> : <CreditosCuenta baseUrl={appConfig.apiUrl} slug="" token="" catalogPage onGuestSelect={creditos => navigate(beginPurchaseLogin({ tipo: "creditos", creditos }))} />}
     </section>, slot)}
   </main>
 }

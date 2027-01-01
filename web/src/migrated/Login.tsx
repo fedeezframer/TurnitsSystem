@@ -6,7 +6,8 @@ import { Capacitor } from "@capacitor/core"
 import { Link } from "react-router"
 import { clearSocialRegistration, readSocialRegistration, startSocialRegistration } from "../shared/social-registration"
 import { safeMessagesReturn } from "../shared/consultation-session.js"
-import { safeCheckoutReturn } from "../shared/platform-checkout-path"
+import { safeCheckoutReturn, platformCheckoutPath } from "../shared/platform-checkout-path"
+import { readPurchaseLogin, purchaseCatalogPath, resumePurchaseLogin } from "../shared/purchase-intent.js"
 import { planRecoveryPath } from "../shared/session-startup"
 
 
@@ -216,6 +217,8 @@ export default function LoginApp(props: Props) {
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
         if (messagesReturn) registrationParams.set("volver", messagesReturn)
+        const intent = accountType === "negocio" && !appConfig.nativeBusinessApp ? readPurchaseLogin(window.location.search) : null
+        if (intent) { registrationParams.set("intencion", intent.nonce); registrationParams.set("volver", purchaseCatalogPath(intent.selection)) }
         return `${registerUrl}${registerUrl.includes("?") ? "&" : "?"}${registrationParams}`
     }, [accountType, registerUrl])
     const [password, setPassword] = React.useState("")
@@ -450,7 +453,8 @@ export default function LoginApp(props: Props) {
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
         const checkoutReturn = !consumer && !appConfig.nativeBusinessApp ? safeCheckoutReturn(requestedReturn) : ""
-        const accountReturn = checkoutReturn || (!consumer && ["/renovar", "/planes", "/planes#creditos"].includes(requestedReturn) ? requestedReturn
+        const purchaseReturn = !appConfig.nativeBusinessApp && !result.es_admin ? await resumePurchaseLogin({ search: window.location.search, owner: !consumer && (!result.rol || result.rol === "owner"), api: apiUrl, slug, token: result.token, checkoutPath: platformCheckoutPath }) : ""
+        const accountReturn = purchaseReturn || checkoutReturn || (!consumer && ["/renovar", "/planes", "/planes#creditos"].includes(requestedReturn) ? requestedReturn
             : !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?origen=ios" || requestedReturn === "/app/cuenta?origen=ios-universal" || requestedReturn === "/app/cuenta?seccion=datos" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
             : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp) : "")
         if (appConfig.nativeBusinessApp) {
