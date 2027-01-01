@@ -28,3 +28,11 @@ export function participacionColaborador(miembro, servicio, porcentajes) {
         : Math.round(Math.max(0, servicio.neto) * porcentaje) / 100
     return { key, valor, importe }
 }
+
+export function pagoManualPayload(pago, anticipo) {
+    return {
+        medio_cobro: pago.modo === "automatico" ? undefined : pago.modo === "none" ? "none" : pago.medio,
+        sena_centavos: anticipo,
+        tipo_pago_manual: pago.modo === "none" ? "sin_cobro" : pago.modo,
+    }
+}
