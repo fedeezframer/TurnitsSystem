@@ -418,6 +418,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         turnosMes: inicio?.turnos,
         ventas: { volumenMes: inicio?.ingresos },
         clientesNuevos: inicio?.clientes,
+        comisionPromedio: inicio?.comision_promedio ?? inicio?.ticket_promedio ?? null,
     }), [inicio])
     const titulo = tab === "equipo" ? "Mi sucursal" : tab === "servicios" && vistaCatalogo === "servicios" ? "Servicios"
         : submenu[tab as keyof typeof submenu]?.find(item => item.id === vistas[tab as keyof typeof vistas])?.label
