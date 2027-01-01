@@ -652,7 +652,7 @@ function TeamManager_MetricaNeto({
     return (
         <TeamManager_Field
             label="Ingresos netos"
-            hint="Neto = turnos cobrados menos las comisiones de Mercado Pago. Efectivo y transferencia no tienen comisión."
+            hint="Neto = cobros registrados menos las comisiones de Mercado Pago y Turnits, antes de la participación del colaborador."
         >
             <div style={{ display: "flex", gap: 6 }}>
                 {TeamManager_PERIODOS_NETO.map((p) => {
