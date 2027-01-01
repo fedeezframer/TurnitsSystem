@@ -1,11 +1,11 @@
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { esTurnoAtendido, minutosReservados } from "./finance-model.js";
+import { clavesCliente, identificarTurnos } from "./customer-model.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { camposAjusteTurno, compararCobroOriginal, resumenCobroTurno, camposIngreso, camposCobroConComisiones, centavos, crearCobroTurno } from "./booking-income.js";
 
 const visitasValidas = ["confirmado", "completado"];
 const horaMin = hora => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
-const compararTurnos = (a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora);
 
 export async function leerPaginas(consulta) {
   const filas = [];
@@ -17,34 +17,8 @@ export async function leerPaginas(consulta) {
   }
 }
 
-function clavesCliente(t) {
-  const email = t.email?.trim().toLowerCase();
-  const telefono = t.telefono?.replace(/\D/g, "").replace(/^549(?=\d{10}$)|^54(?=\d{10}$)/, "");
-  return [
-    t.consumidor_id && "id:" + t.consumidor_id,
-    email && "email:" + email,
-    telefono?.length >= 7 && "tel:" + telefono,
-  ].filter(Boolean);
-}
-
 export function visitasIdentificadas(turnos) {
-  const alias = new Map();
-  function raiz(clave) {
-    while (alias.has(clave)) clave = alias.get(clave);
-    return clave;
-  }
-  const identificadas = [];
-  for (const turno of [...turnos].sort(compararTurnos)) {
-    const claves = clavesCliente(turno);
-    if (!claves.length) continue;
-    const identificador = raiz(claves[0]);
-    for (const clave of claves.slice(1)) {
-      const otro = raiz(clave);
-      if (otro !== identificador) alias.set(otro, identificador);
-    }
-    identificadas.push({ fecha: turno.fecha, identificador });
-  }
-  return identificadas.map(visita => ({ ...visita, identificador: raiz(visita.identificador) }));
+  return identificarTurnos(turnos).map(({ turno, identificador }) => ({ fecha: turno.fecha, identificador }));
 }
 
 function fidelizacion(visitas, historicas, desde, dias, finMes, sumarDiasISO) {
