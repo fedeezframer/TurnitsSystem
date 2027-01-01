@@ -3,6 +3,7 @@ import type { ClienteAgenda } from "./cliente-agenda"
 import { manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
+import { pagoManualPayload } from "./finance-display"
 import { CobroTurno, type EstadoCobro } from "./CobroTurno"
 import { confirmarCobroAnulado, type CobroAlAnular } from "./ConfirmarCobroAnulado"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
@@ -826,9 +827,7 @@ function AgendaPanel(props: any) {
                     ...(permiteCorreo && { email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
                     hora: nuevo.hora,
-                    medio_cobro: pagoManual.modo === "none" ? "none" : pagoManual.medio,
-                    sena_centavos: anticipo,
-                    tipo_pago_manual: ["sena", "otro"].includes(pagoManual.modo) ? pagoManual.modo : undefined,
+                    ...pagoManualPayload(pagoManual, anticipo),
                     servicio_id: nuevo.servicio_id || null,
                     duracion_minutos: duracionVariable ? Number(nuevo.duracion_minutos) : undefined,
                     extra_ids: Object.keys(nuevo.extra_cantidades),
@@ -919,7 +918,7 @@ function AgendaPanel(props: any) {
     const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
         slug={slugAgenda()} token={tokenAgenda()} precio={modal.turno.precio_cobrado}
-        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
+        cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} estimado={modal.turno.cobro_estimado} verificado={modal.turno.metodo_pago === "mercadopago" && modal.turno.pago_estado === "aprobado" ? Math.round(Number(modal.turno.monto_pagado || 0) * 100) : 0} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
         editable={!esEmpleado && !calendario && ["confirmado", "completado", "no_asistio", "cancelado"].includes(modal.turno.estado)}
         anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
         finalizado={modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))}
@@ -2062,7 +2061,7 @@ function AgendaPanel(props: any) {
                         {precioManual > 0 && !falloServicios && !serviciosCargando && <div className="manual-total" aria-live="polite">
                             <span>Total <strong>{avisoImporte.format(precioManual)}</strong></span>
                             <span>Recibido <strong>{parcialInvalido ? "—" : avisoImporte.format(recibido / 100)}</strong></span>
-                            <span>Saldo <strong>{parcialInvalido ? "—" : avisoImporte.format((totalCentavos - recibido) / 100)}</strong></span>
+                            <span>{pagoManual.modo === "automatico" ? "Al finalizar" : "Saldo"} <strong>{pagoManual.modo === "automatico" ? "Pago completo" : parcialInvalido ? "—" : avisoImporte.format((totalCentavos - recibido) / 100)}</strong></span>
                         </div>}
                         <div className="agenda-manual-actions">
                             {nuevoError && <p className="agenda-manual-error" role="alert">{nuevoError}</p>}
