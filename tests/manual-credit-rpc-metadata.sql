@@ -9,6 +9,8 @@ declare
     slug_prueba text;
     profesional_a uuid;
     profesional_b uuid;
+    slug_ajeno text;
+    profesional_ajeno uuid;
     solicitud uuid := gen_random_uuid();
     entrada jsonb;
     resultado jsonb;
@@ -24,6 +26,10 @@ begin
         returning id,slug into cuenta,slug_prueba;
     insert into public.equipo (slug,nombre,"es_dueño") values (slug_prueba,'Profesional QA A',false) returning id into profesional_a;
     insert into public.equipo (slug,nombre,"es_dueño") values (slug_prueba,'Profesional QA B',false) returning id into profesional_b;
+    insert into public.usuarios (email,password,business_name,slug,plan)
+        values (token || '-otro@example.invalid','qa-transaction-only',token || '-otro',token || '-otro','premium')
+        returning slug into slug_ajeno;
+    insert into public.equipo (slug,nombre,"es_dueño") values (slug_ajeno,'Profesional QA otro negocio',false) returning id into profesional_ajeno;
     saldo_antes := (public.saldo_creditos_manuales(slug_prueba)->>'incluidos')::integer;
     entrada := jsonb_build_object(
         'slug',slug_prueba,'equipo_id',profesional_a,'equipo_nombre','Profesional QA A',
@@ -51,7 +57,9 @@ begin
     bloqueado := public.crear_turno_con_credito(entrada || jsonb_build_object('equipo_id',null),null,solicitud,true,1,30);
     if bloqueado is distinct from '{"error":"solicitud_usada"}'::jsonb then raise exception 'unassigned retry exposed booking'; end if;
     bloqueado := public.crear_turno_con_credito(entrada || jsonb_build_object('equipo_id',gen_random_uuid()),null,gen_random_uuid(),true,1,30);
-    if bloqueado is distinct from '{"error":"profesional_invalido"}'::jsonb then raise exception 'foreign professional was accepted'; end if;
+    if bloqueado is distinct from '{"error":"profesional_invalido"}'::jsonb then raise exception 'nonexistent professional was accepted'; end if;
+    bloqueado := public.crear_turno_con_credito(entrada || jsonb_build_object('equipo_id',profesional_ajeno),null,gen_random_uuid(),true,1,30);
+    if bloqueado is distinct from '{"error":"profesional_invalido"}'::jsonb then raise exception 'other tenant professional was accepted'; end if;
     update public.turnos set equipo_id=profesional_b,equipo_nombre='Profesional QA B' where id=id_turno;
     bloqueado := public.crear_turno_con_credito(entrada,null,solicitud,true,1,30);
     if bloqueado is distinct from '{"error":"solicitud_usada"}'::jsonb then raise exception 'reassigned retry exposed booking'; end if;
