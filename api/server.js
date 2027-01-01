@@ -26,6 +26,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { registerPanelNotifications } from "./panel-notifications.js";
+import { empleadoLimitado, permisoGestionTurnosPropios, rutaGestionTurnoPropio, limitarTurnoPropio, preservarSucursalTurnoPropio, accionTurnoPropioPermitida } from "./employee-turn-management.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { completarCobrosPorDefecto, ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, prepararPagoManual, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
@@ -1028,8 +1029,8 @@ async function requireAuth(req, res, next) {
       return res.status(403).json({ success: false, error: "No autorizado para este negocio." });
     }
     if (payload.rol === "empleado") {
-      // Las sesiones de empleado sólo entran a su panel privado y a la
-      // aprobación acotada de pagos pendientes de sus propios turnos.
+      // Las sesiones de empleado sólo acceden a su panel, aprobación acotada
+      // de reservas pendientes y, si reciben el permiso, gestión de turnos propios.
       const puedeVincularApple = ["/auth/ios/apple/link","/auth/apple/link"].includes(req.path) && req.method === "POST";
       const puedeGestionarPush = ["/push/subscribe", "/push/ios-device"].includes(req.path) && ["POST", "DELETE"].includes(req.method);
       const puedeAprobarTurnoPropio = req.path === `/turnos/${req.params.id}` && req.method === "PUT" && !!req.params.id;
@@ -1059,7 +1060,7 @@ async function requireAuth(req, res, next) {
         catch (error) {
           return res.status(error.status || 500).json({ success: false, error: error.publicMessage || "No se pudo verificar el acceso a la sucursal." });
         }
-      } else if (!req.path.startsWith("/empleado/") && !puedeGestionarPush && !puedeVincularApple && !puedeAprobarTurnoPropio && !puedeCrearTurnoManualPropio && !(req.method === "GET" && /^\/agenda\/[^/]+$/.test(req.path)) && !/^\/sesion\/panel\//.test(req.path)) {
+      } else if (!req.path.startsWith("/empleado/") && !puedeGestionarPush && !puedeVincularApple && !puedeAprobarTurnoPropio && !puedeCrearTurnoManualPropio && !rutaGestionTurnoPropio(req) && !(req.method === "GET" && /^\/agenda\/[^/]+$/.test(req.path)) && !/^\/sesion\/panel\//.test(req.path)) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       return next();
@@ -4790,16 +4791,17 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
     if (!slug || slug !== cleanSlug(req.auth?.slug || "")) {
       return res.status(403).json({ success: false, error: "No tenés acceso a este negocio." });
     }
-    if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
-      return res.status(403).json({ success: false, error: "El titular administra la asistencia de los turnos." });
+    if (empleadoLimitado(req) && !permisoGestionTurnosPropios(req)) {
+      return res.status(403).json({ success: false, error: "El titular no habilitó la gestión de tus turnos." });
     }
     const { ausente, completado, cobro_final } = req.body || {};
     if (typeof ausente !== "boolean" || typeof completado !== "boolean" || (ausente && completado) || (cobro_final !== undefined && !ausente)) {
       return res.status(400).json({ success: false, error: "Indicá si el turno fue completo o ausente." });
     }
-    const { data: turno, error: turnoError } = await branchPanel.from(req, "turnos")
-      .select("id, estado, fecha, hora, ausente, duracion_reservada, sucursal_id, precio_cobrado, monto_pagado, pago_estado, metodo_pago, ajuste_cobro")
-      .eq("id", id).eq("slug", slug).maybeSingle();
+    const consultaTurno = limitarTurnoPropio(branchPanel.from(req, "turnos")
+      .select("id, equipo_id, estado, fecha, hora, ausente, duracion_reservada, sucursal_id, precio_cobrado, monto_pagado, pago_estado, metodo_pago, ajuste_cobro")
+      .eq("id", id).eq("slug", slug), req);
+    const { data: turno, error: turnoError } = await consultaTurno.maybeSingle();
     if (turnoError) throw turnoError;
     if (!turno) return res.status(404).json({ success: false, error: "Turno no encontrado." });
     if (!["confirmado", "completado", "no_asistio"].includes(turno.estado)) {
@@ -4823,8 +4825,8 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
       const ajuste = await ajusteCompletarTurno(turno, slug, req.sucursalAdmin?.id);
       if (ajuste) cambios.ajuste_cobro = ajuste;
     }
-    const actualizar = branchPanel.from(req, "turnos").update(cambios).eq("id", id).eq("slug", slug)
-      .eq("estado", turno.estado).eq("fecha", turno.fecha).eq("hora", turno.hora);
+    const actualizar = preservarSucursalTurnoPropio(limitarTurnoPropio(branchPanel.from(req, "turnos").update(cambios).eq("id", id).eq("slug", slug)
+      .eq("estado", turno.estado).eq("fecha", turno.fecha).eq("hora", turno.hora), req), req, turno);
     if (turno.ausente == null) actualizar.is("ausente", null); else actualizar.eq("ausente", turno.ausente);
     if (cambios.ajuste_cobro) compararCobroOriginal(actualizar, turno);
     const { data: actualizado, error: updateError } = await actualizar.select("id,estado,ausente,fecha,hora,duracion_reservada,precio_cobrado,monto_pagado,pago_estado,metodo_pago,ajuste_cobro").maybeSingle();
@@ -4847,6 +4849,9 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
     const { id }    = req.params;
     const slugClean = cleanSlug(req.body?.slug || req.auth?.slug || "");
     const { estado, notas, equipo_id, cobro_final } = req.body;
+    if (empleadoLimitado(req) && (notas !== undefined || equipo_id !== undefined)) {
+      return res.status(403).json({ success: false, error: "No podés cambiar el profesional ni las notas." });
+    }
 
     // estado y notas siguen siendo opcionales entre sí, pero ahora también
     // se puede mandar solo equipo_id (asignar/reasignar profesional desde
@@ -4881,21 +4886,18 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       }
     }
 
-  const { data: turnoExistente, error: fetchError } = await branchPanel.from(req, "turnos")
+  const consultaExistente = limitarTurnoPropio(branchPanel.from(req, "turnos")
   .select("id, slug, equipo_id, estado, fecha, hora, nombre, apellido, email, telefono, servicio_nombre, equipo_nombre, metodo_pago, pago_estado, precio_cobrado, tipo_cobro, porcentaje_sena, extras, gestion_token, monto_pagado, ajuste_cobro, sucursal_id, ausente, duracion_reservada, servicio_id")
-  .eq("id", id).eq("slug", slugClean).maybeSingle();
+  .eq("id", id).eq("slug", slugClean), req);
+  const { data: turnoExistente, error: fetchError } = await consultaExistente.maybeSingle();
 
     if (fetchError) throw fetchError;
     if (!turnoExistente) return res.status(404).json({ success: false, error: "Turno no encontrado." });
 
-    // Un empleado sólo puede aprobar o rechazar turnos manuales pendientes
-    // asignados a su perfil. El resto de acciones siguen siendo exclusivas del titular.
-    if (req.auth?.rol === "empleado" && !req.sucursalAdmin && (
-      !["confirmado", "cancelado"].includes(estado) || notas !== undefined || equipo_id !== undefined ||
-      !(await sucursalesApp.puedeGestionarTurno(req,turnoExistente)) || turnoExistente.estado !== "pendiente" ||
-      !["transferencia", "efectivo"].includes(turnoExistente.metodo_pago)
-    )) {
-      return res.status(403).json({ success: false, error: "Sólo podés aprobar o rechazar turnos pendientes asignados a tu perfil." });
+    // Keep the legacy pending approval and allow authorized employees
+    // to cancel only their own existing confirmed/attended appointments.
+    if (!accionTurnoPropioPermitida(req, turnoExistente, { estado, notas, equipo_id, cobro_final })) {
+      return res.status(403).json({ success: false, error: "No tenés permiso para este cambio en el turno." });
     }
 
     const expected = req.body.turnoEsperado;
@@ -4954,7 +4956,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
         Number(turnoExistente.precio_cobrado) > 0 && cobro_final === undefined && estado !== turnoExistente.estado)
       return res.status(400).json({ error: "Indicá cuánto se cobró antes de cambiar la asistencia o cancelar." });
     if (cobro_final !== undefined) {
-      if (!cambiaAsistenciaOCancela || (req.auth?.rol === "empleado" && !req.sucursalAdmin)
+      if (!cambiaAsistenciaOCancela || (empleadoLimitado(req) && !permisoGestionTurnosPropios(req))
           || !["confirmado", "completado", "no_asistio"].includes(turnoExistente.estado)) {
         return res.status(400).json({ error: "No corresponde ajustar el pago de este turno." });
       }
@@ -4965,7 +4967,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       const ajuste = await ajusteCompletarTurno(turnoExistente, slugClean, req.sucursalAdmin?.id);
       if (ajuste) updateData.ajuste_cobro = ajuste;
     }
-    if (req.auth?.rol === "empleado" && !req.sucursalAdmin && estado === "cancelado" && turnoExistente.pago_estado !== "aprobado") updateData.pago_estado = "rechazado";
+    if (empleadoLimitado(req) && turnoExistente.estado === "pendiente" && estado === "cancelado" && turnoExistente.pago_estado !== "aprobado") updateData.pago_estado = "rechazado";
     if (notas !== undefined) updateData.notas = notas;
     if (equipoAsignado !== undefined) {
       updateData.equipo_id     = equipoAsignado.id;
@@ -4991,10 +4993,13 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
     }
 
     const actualizar = branchPanel.from(req, "turnos").update(updateData).eq("id", id).eq("slug", slugClean);
-    if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
-      // Ownership and pending state must remain true at the atomic write.
-      actualizar.eq("equipo_id", req.empleado.id).eq("estado", "pendiente").eq("metodo_pago", turnoExistente.metodo_pago)
-        .eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora);
+    if (empleadoLimitado(req)) {
+      // Ownership, branch and observed appointment/payment state must remain
+      // true at the atomic write even if the owner reassigns it concurrently.
+      preservarSucursalTurnoPropio(limitarTurnoPropio(actualizar, req), req, turnoExistente)
+        .eq("estado", turnoExistente.estado).eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora);
+      if (turnoExistente.ausente == null) actualizar.is("ausente", null);
+      else actualizar.eq("ausente", turnoExistente.ausente);
       compararCobroOriginal(actualizar, turnoExistente);
     }
     if (cambiaAsistenciaOCancela) actualizar.eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora).eq("estado", turnoExistente.estado);
