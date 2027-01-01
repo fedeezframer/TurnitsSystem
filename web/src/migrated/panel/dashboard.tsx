@@ -181,7 +181,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
     const fmtValue = (n: number) => TurnitsDashboard_shortMoney(n)
 
     const values = data.map((d: any) => d.value)
-    const hasActivity = values.some((value: number) => value > 0)
+    const hasActivity = values.some((value: number) => value !== 0)
     const totalSeries = values.reduce((sum: number, value: number) => sum + value, 0)
     const year = Number(hoy.slice(0, 4))
     const previousYearTotal = (Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : [])
@@ -221,7 +221,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
         : TurnitsDashboard_percent(periodRevenue, previousRevenue)
     const showRevenueTrend = revenueTrend && (periodRevenue > 0 || Number(previousRevenue) > 0)
     const max = Math.max(...values, 1)
-    const min = 0 // los ejes arrancan siempre en 0, más fácil de leer
+    const min = Math.min(0, ...values) // muestra reversas registradas por debajo de cero
 
     const w = Math.max(Math.round(wrapW), 240)
     const isNarrow = w < 520
@@ -2620,7 +2620,7 @@ function TurnitsDashboard_Content({
                     monthRevenue={ingresosActuales}
                     range={range}
                     onRangeChange={employee ? undefined : setRange}
-                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros por fecha del turno"}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros recibidos"}
                 />
             </div>
             <div
