@@ -489,7 +489,7 @@ function FinanzasPanel({
                                 {label === "Cobros netos de los turnos" && <small className="fin-kpi-note">Después de Mercado Pago y las comisiones online de Turnits.</small>}
                                 {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
                                 {label === "Cobros de los turnos" && <small className="fin-kpi-note">Antes de comisiones</small>}
-                                {label === "Balance operativo estimado" && <small className="fin-kpi-note">Cobros brutos menos gastos totales, incluidas las comisiones.</small>}
+                                {label === "Balance operativo estimado" && <small className="fin-kpi-note">Cobros brutos menos gastos registrados, incluidas las comisiones. La liquidación estimada de colaboradores no se descuenta hasta registrar el gasto.</small>}
                                 {label === "Balance operativo estimado" && margenOperativo !== null && Number.isFinite(margenOperativo) && (
                                     <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${tonoMargen}`}>
                                         Margen operativo · {margenOperativo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%
