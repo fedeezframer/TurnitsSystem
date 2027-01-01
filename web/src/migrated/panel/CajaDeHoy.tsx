@@ -1,5 +1,5 @@
 import * as React from "react"
-import { pagoPresentacion } from "./finance-display"
+import { medioCobroEtiqueta, medioCobroVisible, pagoPresentacion } from "./finance-display"
 
 type Tipo = "sena" | "otro" | "total" | "sin_cobro"
 type Turno = {
@@ -9,6 +9,9 @@ type Turno = {
     cliente: string
     estado: string
     importe: number
+    cobrado_centavos?: number
+    medio_cobro?: string | null
+    metodo_pago?: string | null
     computado_centavos?: number
     cobro_estimado?: boolean
     estado_cobro?: Tipo | null
@@ -96,7 +99,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 }
                 if (controller.signal.aborted || version !== revision.current) return
                 const actividad = json as Actividad
-                const firma = JSON.stringify([actividad.fecha, actividad.cobros, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe, turno.computado_centavos, turno.estado_cobro, turno.cobro_estimado])])
+                const firma = JSON.stringify([actividad.fecha, actividad.cobros, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe, turno.computado_centavos, turno.estado_cobro, turno.cobro_estimado, turno.medio_cobro])])
                 if (actividadAnterior && firma !== actividadAnterior) void actualizarResumen.current(true)
                 actividadAnterior = firma
                 setData(actividad)
@@ -230,6 +233,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                             <p>Total <strong>{money(turno.precio)}</strong> · Recibido <strong>{money(turno.importe)}</strong>
                                 {turno.estado !== "cancelado" && !turno.ausente && !pago.porDefecto && <> · Saldo pendiente <strong>{money(pago.saldo)}</strong></>}
                                 {turno.pago_verificado > 0 && <> · Mercado Pago confirmó <strong>{money(turno.pago_verificado)}</strong></>}</p>
+                            {medioCobroVisible(turno) && <p>{pago.porDefecto ? "Medio de pago estimado" : "Medio de pago"}: <strong>{medioCobroEtiqueta(turno)}</strong></p>}
                             {pago.porDefecto && <small>Pago completo por defecto. El importe estimado todavía no figura contabilizado en Caja.</small>}
                             {editable(turno) && <form className="fin-caja-editor" onSubmit={event => {
                                 event.preventDefault()
