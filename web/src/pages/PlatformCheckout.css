@@ -1,8 +1,8 @@
 .tc-page{--tc-green:#196b1f;--tc-text:#171717;display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,28.15vw,440px);grid-template-rows:auto 1fr;grid-template-areas:"brand summary" "payment summary";min-height:100dvh;background:#fff;color:var(--tc-text);font-family:"Inter Display",Inter,Arial,sans-serif;font-size:15px;line-height:1.45}
 .tc-page *{box-sizing:border-box}
-.tc-brand{grid-area:brand;padding:28px 26px 18px;display:flex;align-items:center}
+.tc-brand{grid-area:brand;padding:0 10px;display:flex;align-items:center}
 .tc-brand a{display:inline-flex;align-items:center;text-decoration:none}
-.tc-brand img{display:block;width:160px;max-width:100%;height:auto;object-fit:contain}
+.tc-brand img{display:block;width:190px;max-width:100%;height:auto;object-fit:contain}
 .tc-summary{grid-area:summary;background:#171717;color:#f5f5f5;min-height:100dvh;padding:54px 16px 32px;position:sticky;top:0;align-self:start;max-height:100dvh;overflow:auto}
 .tc-summary-desktop{text-align:center;margin-bottom:36px}
 .tc-summary-desktop h1{font-size:25px;font-weight:500;letter-spacing:-.45px;line-height:1.3;margin:0 0 2px}
@@ -14,7 +14,7 @@
 .tc-summary-details li{display:flex;align-items:flex-start;gap:4px;color:#bdbdbd;font-size:14px;line-height:1.35}
 .tc-summary-details li svg{flex:0 0 16px;margin-top:1px;color:#bdbdbd}
 .tc-summary-mobile,.tc-summary-mobile-duration{display:none}
-.tc-payment{grid-area:payment;min-width:0;padding:33px clamp(24px,7vw,105px) 64px}
+.tc-payment{grid-area:payment;min-width:0;padding:24px clamp(24px,7vw,105px) 64px}
 .tc-payment-inner{width:100%;max-width:640px;margin:0}
 .tc-buyer{margin:0 0 5px;font-size:13px}
 .tc-buyer strong{font-weight:700}
@@ -50,7 +50,7 @@
 .tc-loading h1{font-size:24px;margin:0}.tc-loading p{margin:0}
 @media(max-width:760px){
 .tc-page{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"brand" "summary" "payment"}
-.tc-brand{padding:18px 20px}.tc-brand img{width:132px}
+.tc-brand{padding:0 12px}.tc-brand img{width:145px}
 .tc-summary{position:static;min-height:auto;max-height:none;padding:0;overflow:visible}
 .tc-summary-desktop{display:none}
 .tc-summary-mobile{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;border:0;background:transparent;color:#fff;cursor:pointer;padding:18px 20px;text-align:left;font:inherit;font-weight:500;font-size:15px}
