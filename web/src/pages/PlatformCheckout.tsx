@@ -180,6 +180,7 @@ export default function PlatformCheckout(){
     if(!data)return <main className="tc-loading"><h1>No pudimos abrir esta compra</h1><p role="alert">{error}</p><button className="tc-action" onClick={()=>setRetry(n=>n+1)}>Reintentar</button><Link to="/planes">Volver a los planes</Link></main>
     const c=data.compra,p=product(data),approved=c.status==="approved",inProgress=unresolved.includes(c.status)
     const canSelect=!busy&&!approved&&!inProgress&&data.puede_pagar
+    const showMpAction=data.puede_pagar&&c.medio==="mercadopago"&&c.status==="nuevo"
     return <main className="tc-page">
         <header className="tc-brand"><Link to={backPath} aria-label="Turnits - volver"><img src={appConfig.logoUrl} alt="Turnits"/></Link></header>
         <aside className={"tc-summary"+(expanded?" is-open":"")} aria-label="Resumen de la compra">
@@ -198,16 +199,16 @@ export default function PlatformCheckout(){
                     <button type="button" className={"tc-method"+(c.medio==="tarjeta"?" is-selected":"")} aria-pressed={c.medio==="tarjeta"} disabled={!canSelect||!data.tarjeta_disponible} onClick={()=>void selectMethod("tarjeta",terminal.includes(c.status))}><img src={appConfig.booking.logoTarjeta} alt=""/><span>Tarjeta de crédito o débito</span></button>
                     <button type="button" className={"tc-method"+(c.medio==="mercadopago"?" is-selected":"")} aria-pressed={c.medio==="mercadopago"} disabled={!canSelect||!data.mercadopago_disponible} onClick={()=>void selectMethod("mercadopago",terminal.includes(c.status))}><img src={appConfig.booking.logoMercadoPago} alt=""/><span>Mercado Pago</span></button>
                 </div>
-                <div className="tc-form-area">
+                <div className={"tc-form-area"+(showMpAction?" tc-form-area-mp":"")}>
                     {busy&&<PaymentSpinner label="Procesando…"/>}
                     {!data.puede_pagar?<p role="status">Renová tu plan para comprar créditos. <Link to="/planes">Ver planes</Link></p>:null}
                     {data.puede_pagar&&c.medio==="tarjeta"&&c.status==="nuevo"&&(c.public_key&&data.tarjeta_disponible?<CardBrick compra={c} onSubmit={submitCard}/>:<p role="status" className="tc-message">El formulario de tarjeta no está disponible por ahora. {data.mercadopago_disponible?"Podés elegir Mercado Pago.":"Volvé a intentar más tarde."}</p>)}
-                    {data.puede_pagar&&c.medio==="mercadopago"&&c.status==="nuevo"&&<div className="tc-mp"><h2>Pagá con Mercado Pago</h2><p>Continuá al sitio seguro de Mercado Pago para finalizar tu compra.</p>{c.payment_url?<a className="tc-action" href={c.payment_url}>Continuar a Mercado Pago</a>:<button type="button" disabled={busy} className="tc-action" onClick={()=>void selectMethod("mercadopago",true)}>Generar nuevo enlace</button>}</div>}
+                    {showMpAction&&!busy&&(c.payment_url?<a className="tc-action tc-mp-action" href={c.payment_url}>Continuar con Mercado Pago</a>:<button type="button" className="tc-action tc-mp-action" onClick={()=>void selectMethod("mercadopago",true)}>Generar nuevo enlace</button>)}
                     {inProgress&&<div className="tc-result"><h2>Estamos verificando el pago</h2><p>No vuelvas a pagar mientras se confirma el resultado.</p><button type="button" disabled={busy} className="tc-action" onClick={()=>void checkPayment(data,true)}>Consultar estado</button></div>}
                     {terminal.includes(c.status)&&<div className="tc-result"><h2>{c.status==="refunded"||c.status==="charged_back"?"Pago revertido":"El pago no se completó"}</h2><button type="button" className="tc-action" disabled={!canSelect} onClick={()=>void selectMethod(c.medio,true)}>Volver a intentar</button></div>}
                     {error&&<p className="tc-error" role="alert">{error}</p>}
                     {message&&<p className="tc-message" role="status">{message}</p>}
-                    <p className="tc-secure-note">Pago seguro procesado por Mercado Pago. Turnits no almacena los datos de tu tarjeta.</p>
+                    {c.medio==="tarjeta"&&<p className="tc-secure-note">Pago seguro procesado por Mercado Pago. Turnits no almacena los datos de tu tarjeta.</p>}
                 </div></>}
                 <Link className="tc-back" to={backPath}>Volver</Link>
             </div>
