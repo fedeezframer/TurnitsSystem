@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { cobroBaseRegistrado, ajustesRegistrados } from "./cash-movements.js";
 import { ajusteAlCompletar, ajusteCobroExplicito, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, compararCobroOriginal, centavos, excepcionCobroTurno, finTurno, montoDelTurno, pagoAprobado, saldoDelTurno, validarCobroAlAnular } from "./booking-income.js";
 
 const TOTAL_KEYS = ["efectivo", "transferencia", "mercadopago", "otros"];
@@ -178,18 +179,15 @@ export async function cobrosDelPeriodo(branchPanel, req, { slug, desde, hasta })
 
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await branchPanel.from(req, "turnos")
-      .select("id,servicio_nombre,metodo_pago,monto_pagado,fecha_pago,tipo_cobro,precio_cobrado,ajuste_cobro").eq("slug", slug).eq("pago_estado", "aprobado")
+      .select("id,servicio_nombre,metodo_pago,pago_estado,monto_pagado,fecha_pago,tipo_cobro,precio_cobrado,ajuste_cobro").eq("slug", slug).eq("pago_estado", "aprobado")
       .gt("monto_pagado", 0).gte("fecha_pago", desde.toISOString()).lt("fecha_pago", hasta.toISOString())
       .order("fecha_pago").order("id").range(offset, offset + PAGE_SIZE - 1);
     if (error) throw error;
     for (const row of data) {
-      const method = TOTAL_KEYS.includes(row.metodo_pago) ? row.metodo_pago : "otros";
-      const centavos = row.ajuste_cobro?.corrige_sena ? (row.ajuste_cobro.base_centavos ?? row.ajuste_cobro.centavos) : toCents(row.monto_pagado);
-      totals[method] += centavos;
-      movimientos.push({
-        id: `cobro-${row.id}`, servicio: row.servicio_nombre, momento: row.fecha_pago,
-        tipo: row.tipo_cobro === "sena" || centavos < toCents(row.precio_cobrado) ? "sena" : "cobro", medio: method, centavos,
-      });
+      const movimiento = cobroBaseRegistrado(row);
+      if (!movimiento) continue;
+      totals[movimiento.medio] += movimiento.centavos;
+      movimientos.push(movimiento);
       totals.cantidad++;
     }
     if (data.length < PAGE_SIZE) break;
@@ -200,12 +198,12 @@ export async function cobrosDelPeriodo(branchPanel, req, { slug, desde, hasta })
       .order("id").range(offset, offset + PAGE_SIZE - 1);
     if (error) throw error;
     for (const turno of data) {
-      for (const pago of turno.ajuste_cobro.pagos ?? []) {
-        if (!pago.fecha || pago.fecha < desde.toISOString() || pago.fecha >= hasta.toISOString()) continue;
-        totals[pago.medio] += pago.centavos;
+      for (const movimiento of ajustesRegistrados(turno)) {
+        const momento = Date.parse(movimiento.momento);
+        if (momento < desde.getTime() || momento >= hasta.getTime()) continue;
+        totals[movimiento.medio] += movimiento.centavos;
         totals.cantidad++;
-        movimientos.push({ id: pago.id, servicio: turno.servicio_nombre, momento: pago.fecha,
-          tipo: pago.centavos < 0 ? "ajuste" : "cobro", medio: pago.medio, centavos: pago.centavos });
+        movimientos.push(movimiento);
       }
     }
     if (data.length < PAGE_SIZE) break;
