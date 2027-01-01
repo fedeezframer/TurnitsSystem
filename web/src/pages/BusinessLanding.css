@@ -4,6 +4,16 @@
 .bl-page button{font:inherit}
 .bl-page :is(a,button):focus-visible{outline:3px solid var(--bl-color);outline-offset:3px}
 .bl-wrap{min-height:100dvh;display:flex;flex-direction:column}
+.bl-page :is(.bl-nav,.bl-work-list,.bl-type-rail,.bl-service-rail,.bl-review-list){scrollbar-width:none}
+.bl-page :is(.bl-nav,.bl-work-list,.bl-type-rail,.bl-service-rail,.bl-review-list)::-webkit-scrollbar{display:none}
+.bl-page [data-drifting]{scroll-snap-type:none;scroll-behavior:auto}
+.bl-sticky-header{position:sticky;top:0;z-index:30}
+.bl-subheader{background:var(--store-bg,#fff);background:color-mix(in srgb,var(--store-bg,#fff) 86%,transparent);backdrop-filter:blur(18px);border-bottom:1px solid var(--store-border,#e0e9e0)}
+.bl-subheader .bl-nav{justify-content:safe center;gap:clamp(7px,2vw,22px);padding:0}
+.bl-page .bl-subheader .bl-nav a{min-height:42px;display:flex;align-items:center;padding:0 8px;border:0;border-radius:0;background:transparent;color:var(--store-ink,#536257)}
+.bl-subheader .bl-nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.bl-page:has(.bl-subheader) .bl-section{scroll-margin-top:166px}
+.bl-store-catalogo:has(.bl-subheader) .bl-section{scroll-margin-top:112px}
 .bl-mask-icon{display:inline-block;flex:none;width:17px;height:17px;background:currentColor;mask-repeat:no-repeat;mask-position:center;mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain}
 
 .bl-bar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:18px;min-height:64px;padding:10px max(20px,calc((100vw - 1160px)/2));background:var(--bl-ink);color:#fff;box-shadow:0 5px 18px #142a1830}
@@ -98,8 +108,13 @@
 
 .bl-work-list{overflow-x:auto;scrollbar-width:none;overscroll-behavior-inline:contain}
 .bl-work-list::-webkit-scrollbar{display:none}
+.bl-work-list[data-overflow]{cursor:grab}
+.bl-work-list[data-work-dragging],.bl-work-list[data-work-dragging] :is(a,button){cursor:grabbing;user-select:none}
 .bl-work-track,.bl-work-group{display:flex;width:max-content}
 .bl-work-group{flex:none;gap:13px;padding-right:13px}
+.bl-work-rail{width:100%;min-width:0}
+.bl-work-track.is-static{margin-inline:auto}
+.bl-work-track.is-static .bl-work-group{padding-inline:6.5px}
 .bl-work{flex:0 0 min(25vw,280px);width:min(25vw,280px);min-width:0;border:1px solid #e1e9e1;border-radius:17px;background:#fff;overflow:hidden}
 .bl-work-photo{aspect-ratio:1;overflow:hidden;background:#ecf1eb}
 .bl-work-photo img{display:block;width:100%;height:100%;object-fit:cover}
@@ -146,8 +161,24 @@
 .bl-signup>span{font-weight:800;text-transform:uppercase;letter-spacing:.08em}
 .bl-signup p{margin:0}
 .bl-signup>a{display:inline-flex;align-items:center;gap:3px;color:var(--bl-ink);font-weight:800}
-.bl-footer{display:flex;align-items:center;justify-content:center;gap:8px;min-height:70px;margin-top:auto;background:var(--bl-ink);color:#fff;font-size:13px}
-.bl-footer img{display:block;width:190px;max-width:70%;height:auto;filter:brightness(0) invert(1)}
+.bl-footer{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:70px;margin-top:auto;padding:25px 16px;background:var(--store-accent,var(--bl-ink));color:var(--store-on-accent,#fff);font:500 13px/1.2 "Turnits Store Inter",Inter,sans-serif;text-align:center}
+.bl-footer-links{display:flex;flex-wrap:wrap;justify-content:center;gap:15px}
+.bl-page .bl-footer-links a{color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+/* Use the alpha of the real Turnits logo as a mask so the brand follows
+   the actual computed footer text color, including custom themes. */
+.bl-footer-credit{display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;flex-wrap:wrap;color:inherit}
+.bl-footer-logo{display:inline-block;width:108px;max-width:70vw;color:inherit;flex:none}
+.bl-footer-logo img{display:block;width:100%;height:auto;filter:brightness(0) invert(1)}
+@supports ((mask-image:url("/assets/turnits-logo-completo.png")) or (-webkit-mask-image:url("/assets/turnits-logo-completo.png"))){
+  .bl-footer-logo{
+    aspect-ratio:600/114;
+    background-color:currentColor;
+    -webkit-mask:url("/assets/turnits-logo-completo.png") 47.7% 48.3%/114% auto no-repeat;
+    mask:url("/assets/turnits-logo-completo.png") 47.7% 48.3%/114% auto no-repeat;
+    forced-color-adjust:none;
+  }
+  .bl-footer-logo img{display:none}
+}
 
 @media(max-width:900px){
   .bl-availability .bl-list{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -244,3 +275,14 @@
 .bl-page:has(.bl-repeat-booking) .bl-footer {
   padding-bottom: 72px;
 }
+
+.bl-information-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(18px,4vw,46px);align-items:start}
+.bl-information-grid h3{margin:0 0 10px;font-size:18px;line-height:1.25}
+.bl-information-grid p{margin:0;line-height:1.55;overflow-wrap:anywhere;white-space:pre-line}
+.bl-information-contact{display:grid;gap:20px;padding:18px;border:1px solid var(--store-border,#dce6dd);border-radius:14px}
+.bl-information-socials,.bl-information-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bl-information-socials a{display:flex;align-items:center;gap:7px;min-height:42px;padding:7px 10px;border:1px solid var(--store-border,#dce6dd);border-radius:8px}
+.bl-information-socials svg,.bl-information-socials img{width:18px;height:18px;flex:none}
+.bl-information-actions .bl-share{margin-top:0}
+.bl-availability .bl-list:has(>.bl-member:only-child){grid-template-columns:minmax(0,1fr);width:min(100%,584px);margin-inline:auto}
+@media(max-width:760px){.bl-information-grid{grid-template-columns:minmax(0,1fr)}}

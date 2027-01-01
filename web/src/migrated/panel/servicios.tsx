@@ -1,3 +1,5 @@
+import { ProductOrdersPanel } from "./ProductOrdersPanel"
+import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
 import { OverlayFade } from "../../components/OverlayFade"
 import { PromotionDiscountArrow } from "./PromotionDiscountArrow"
@@ -21,6 +23,7 @@ import {
 } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
+import { ServiceCategoryPicker } from "./ServiceCategoryPicker"
 import { ServiciosManager_ImageUploaderProps, ServiciosManager_getSlug, ServiciosManager_getToken, ServiciosManager_cardBase, ServiciosManager_shimmerCSS, ServiciosManager_Extra, ServiciosManager_FORM_EMPTY, ServiciosManager_FormProps, ServiciosManager_FormData, ServiciosManager_PRECIO_MINIMO, ServiciosManager_DURACIONES, ServiciosManager_formatDuracion, ServiciosManager_EXTRA_FORM_EMPTY, ServiciosManager_ExtraFormProps, ServiciosManager_ExtraFormData, ServiciosManager_PRECIO_MINIMO_EXTRA, ServiciosManager_Servicio, ServiciosManager_EmployeeCardStyle, CatalogoProfesional, ServiciosManager_useContainerWidth, TurnitsResolveAccountPlan, ServiciosManager_parseDesc, ServiciosManager_buildDesc, TurnitsLockedStyle } from "./common"
 import { ServiciosManager_PlaceholderIcon } from "./inicio"
 import { TurnitsPlanRequirement } from "./shared"
@@ -352,26 +355,16 @@ function Turnits_ImageAdjustDialog({
 
 function ServiciosManager_ImageUploader({
     value,
+    fallbackImage,
     onChange,
-    accentColor,
     apiUrl,
-    iconoFormUrl,
     onUploadingChange,
     size = 86,
     uploadPath = "/admin/servicios/upload-imagen",
-}: ServiciosManager_ImageUploaderProps) {
+}: ServiciosManager_ImageUploaderProps & { fallbackImage?: string }) {
     const [uploading, setUploading] = React.useState(false)
-    const [imgError, setImgError] = React.useState(false)
-    const [dragOver, setDragOver] = React.useState(false)
     const [cropFile, setCropFile] = React.useState<File | null>(null)
-    const inputRef = React.useRef<HTMLInputElement>(null)
 
-    const accentVars = {
-        "--accent": accentColor,
-        "--accent-10": accentColor + "18",
-        "--accent-05": accentColor + "0d",
-        "--accent-30": accentColor + "44",
-    } as React.CSSProperties
 
     const uploadFile = async (file: File) => {
         if (!file) return
@@ -386,7 +379,6 @@ function ServiciosManager_ImageUploader({
 
         onUploadingChange?.(true)
         setUploading(true)
-        setImgError(false)
 
         try {
             const slug = ServiciosManager_getSlug()
@@ -416,278 +408,24 @@ function ServiciosManager_ImageUploader({
         onUploadingChange?.(false)
     }
 
-    const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (file) {
-            if (file.size > 3 * 1024 * 1024)
-                alert("La imagen no puede superar 3 MB.")
-            else if (file.type.startsWith("image/")) setCropFile(file)
-            else alert("Elegí una imagen JPG, PNG o WEBP.")
-        }
-        e.target.value = ""
+    const chooseFile = (file: File) => {
+        if (file.size > 3 * 1024 * 1024) alert("La imagen no puede superar 3 MB.")
+        else if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) setCropFile(file)
+        else alert("Elegí una imagen JPG, PNG o WebP.")
     }
 
-    const handleDrop = (e: React.DragEvent) => {
-        e.preventDefault()
-        setDragOver(false)
-        const file = e.dataTransfer.files?.[0]
-        if (
-            file &&
-            file.type.startsWith("image/") &&
-            file.size <= 3 * 1024 * 1024
-        )
-            setCropFile(file)
-    }
-
-    const preview = value && !imgError
-
-    return (
-        <>
-            <AnimatePresence>{cropFile && (
-                <Turnits_ImageAdjustDialog
-                    file={cropFile}
-                    aspect={1}
-                    onCancel={() => setCropFile(null)}
-                    onApply={(adjusted) => {
-                        setCropFile(null)
-                        uploadFile(adjusted)
-                    }}
-                />
-            )}</AnimatePresence>
-            <div
-                style={{
-                    display: size > 100 ? "block" : "flex",
-                    gap: 14,
-                    alignItems: "flex-start",
-                    ...accentVars,
-                }}
-            >
-                <div
-                    className="svc-upload-zone"
-                    onClick={() => !uploading && inputRef.current?.click()}
-                    onDragOver={(e) => {
-                        e.preventDefault()
-                        setDragOver(true)
-                    }}
-                    onDragLeave={() => setDragOver(false)}
-                    onDrop={handleDrop}
-                    style={{
-                        width: size > 100 ? "min(100%, 450px)" : size,
-                        height: size > 100 ? "auto" : size,
-                        aspectRatio: size > 100 ? "1 / 1" : undefined,
-                        borderRadius: size > 100 ? 20 : 16,
-                        flexShrink: 0,
-                        border: preview
-                            ? "1.5px solid #eef2f7"
-                            : `1.5px dashed ${dragOver ? accentColor : "#dde3ea"}`,
-                        background: dragOver
-                            ? accentColor + "0d"
-                            : preview
-                              ? "transparent"
-                              : "#f8fafc",
-                        overflow: "hidden",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: uploading ? "not-allowed" : "pointer",
-                        transition: "border-color 0.15s, background 0.15s",
-                        position: "relative",
-                    }}
-                >
-                    {uploading ? (
-                        <div
-                            style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                gap: 4,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: 20,
-                                    height: 20,
-                                    border: `2px solid ${accentColor}33`,
-                                    borderTop: `2px solid ${accentColor}`,
-                                    borderRadius: "50%",
-                                    animation: "svc-spin 0.7s linear infinite",
-                                }}
-                            />
-                            <span
-                                style={{
-                                    fontSize: 9,
-                                    color: accentColor,
-                                    fontWeight: 700,
-                                }}
-                            >
-                                Subiendo…
-                            </span>
-                        </div>
-                    ) : preview ? (
-                        <>
-                            <img
-                                src={value}
-                                alt=""
-                                onError={() => setImgError(true)}
-                                style={{
-                                    width: "100%",
-                                    height: "100%",
-                                    objectFit: "cover",
-                                }}
-                            />
-                            <div
-                                style={{
-                                    position: "absolute",
-                                    inset: 0,
-                                    background: "rgba(0,0,0,0.45)",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    opacity: size > 100 ? 1 : 0,
-                                    transition: "opacity 0.15s",
-                                }}
-                                onMouseEnter={(e) =>
-                                    (e.currentTarget.style.opacity = "1")
-                                }
-                                onMouseLeave={(e) =>
-                                    (e.currentTarget.style.opacity = "0")
-                                }
-                            >
-                                <span
-                                    style={{
-                                        fontSize: size > 100 ? 13 : 18,
-                                        color: "#fff",
-                                        lineHeight: 1.1,
-                                        fontWeight: 700,
-                                        background: size > 100 ? "rgba(0,0,0,.48)" : "transparent",
-                                        borderRadius: 999,
-                                        padding: size > 100 ? "9px 13px" : 0,
-                                    }}
-                                >
-                                    {size > 100 ? "Cambiar imagen" : "↑"}
-                                </span>
-                            </div>
-                        </>
-                    ) : (
-                        <div
-                            style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                gap: 4,
-                            }}
-                        >
-                            <ServiciosManager_PlaceholderIcon
-                                src={iconoFormUrl}
-                                size={size > 100 ? 52 : 28}
-                            />
-                            <span
-                                style={{
-                                    fontSize: size > 100 ? 14 : 9,
-                                    color: "#94a3b8",
-                                    textAlign: "center",
-                                    lineHeight: 1.3,
-                                    fontWeight: size > 100 ? 600 : 400,
-                                }}
-                            >
-                                {size > 100 ? "Agregar imagen" : <>Subir<br />foto</>}
-                            </span>
-                        </div>
-                    )}
-                </div>
-
-                {size <= 100 && <div
-                    style={{
-                        flex: 1,
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 6,
-                        paddingTop: 2,
-                    }}
-                >
-                    <span
-                        style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: "#64748b",
-                            textTransform: "uppercase",
-                            letterSpacing: "0.06em",
-                        }}
-                    >
-                        Foto
-                    </span>
-                    <span
-                        style={{
-                            fontSize: 11,
-                            color: "#94a3b8",
-                            lineHeight: 1.4,
-                        }}
-                    >
-                        JPG o PNG, máx. 3 MB.
-                        <br />
-                        Hacé click o arrastrá la imagen.
-                    </span>
-                    <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-                        <button
-                            className="turnits-image-action"
-                            onClick={() =>
-                                !uploading && inputRef.current?.click()
-                            }
-                            disabled={uploading}
-                            style={{
-                                padding: "5px 10px",
-                                borderRadius: 7,
-                                border: `1.5px solid ${accentColor}44`,
-                                background: accentColor + "12",
-                                color: accentColor,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                cursor: uploading ? "not-allowed" : "pointer",
-                                fontFamily:
-                                    "'Inter Display', -apple-system, sans-serif",
-                            }}
-                        >
-                            {uploading
-                                ? "Subiendo…"
-                                : preview
-                                  ? "Cambiar"
-                                  : "Elegir archivo"}
-                        </button>
-                        {preview && (
-                            <button
-                                onClick={() => {
-                                    onChange("")
-                                    setImgError(false)
-                                }}
-                                style={{
-                                    padding: "5px 10px",
-                                    borderRadius: 7,
-                                    border: "1.5px solid #fee2e2",
-                                    background: "#fff5f5",
-                                    color: "#ef4444",
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    cursor: "pointer",
-                                    fontFamily:
-                                        "'Inter Display', -apple-system, sans-serif",
-                                }}
-                            >
-                                Quitar
-                            </button>
-                        )}
-                    </div>
-                </div>}
-
-                <input
-                    ref={inputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFile}
-                    style={{ display: "none" }}
-                />
-            </div>
-        </>
-    )
+    return <>
+        <AnimatePresence>{cropFile && <Turnits_ImageAdjustDialog
+            file={cropFile} aspect={1} onCancel={() => setCropFile(null)}
+            onApply={adjusted => { setCropFile(null); void uploadFile(adjusted) }}
+        />}</AnimatePresence>
+        <div className="svc-upload-layout" style={{ width: size <= 100 ? size : "min(100%, 450px)" }}>
+            <ImageDropzone label="Imagen del catálogo" image={value || fallbackImage} busy={uploading} disabled={!!cropFile}
+                compact={size <= 100} style={{ width: size > 100 ? "min(100%, 450px)" : size, aspectRatio: "1" }}
+                onFile={chooseFile} />
+            {value && <ImageRemoveButton disabled={uploading || !!cropFile} onClick={() => onChange("")} />}
+        </div>
+    </>
 }
 
 function ServiciosManager_SkeletonLista() { return <LoadingRunner card label="Cargando servicios…" /> }
@@ -1388,6 +1126,9 @@ function ServiciosManager_ServicioForm({
                             }}
                         />
                     </div>
+
+                    {!employeeMode && !employeeVariant && !branch && <ServiceCategoryPicker api={apiUrl} value={form.categoriaId}
+                        onChange={categoriaId => setForm(previous => ({ ...previous, categoriaId }))} />}
 
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: isMobile ? 10 : 14 }}>
                         <div style={{ ...fieldStyle, display: "flex", flexDirection: "column" }}>
@@ -2227,7 +1968,7 @@ function ServiciosManager(props: any) {
                               ),
                         ...(employeeMode
                             ? { imagen_url: form.imagen.trim() || null }
-                            : {}),
+                            : { categoria_id: form.categoriaId }),
                         duracion: form.duracion === "" ? null : Number(form.duracion),
                         precio: Number(form.precio) || 0,
                         capacidad: parseInt(form.capacidad) || 1,
@@ -2316,6 +2057,7 @@ function ServiciosManager(props: any) {
                               }
                             : {
                                   slug,
+                                  categoria_id: form.categoriaId,
                                   nombre: form.nombre.trim(),
                                   descripcion: ServiciosManager_buildDesc(
                                       form.imagen.trim(),
@@ -2554,6 +2296,7 @@ function ServiciosManager(props: any) {
 
     const initialEditar: ServiciosManager_FormData | undefined = editando
         ? {
+              categoriaId: editando.categoria_id,
               nombre: editando.nombre,
               descripcion: editando.descripcion,
               imagen: editando.imagen,
@@ -3034,7 +2777,7 @@ function ServiciosManager_Promociones({api,servicios,productos,accentColor,isMob
             <fieldset disabled={busy}>
                 <label>{title("tag","Nombre de la promoción")}<small className="catalog-hint">Este nombre aparece en tu agenda pública.</small><input required placeholder="Ej. Corte + barba" maxLength={100} value={form.nombre} onChange={e=>setForm({...form,nombre:e.target.value})}/></label>
                 <div className="promo-intro">
-                    <div>{title("image","Imagen de la promoción")}<small className="catalog-hint">Subí una portada o usá la foto de un elemento incluido.</small><ServiciosManager_ImageUploader size={450} onUploadingChange={setUploadingCover} value={form.imagen_url || fallbackCover(form.items)} onChange={imagen_url=>setForm(prev=>({...prev,imagen_url}))} apiUrl={api} accentColor={accentColor} uploadPath={employeeMode ? `/empleado/${encodeURIComponent(slug)}/extras/upload-imagen` : undefined}/></div>
+                    <div>{title("image","Imagen de la promoción")}<small className="catalog-hint">Subí una portada o usá la foto de un elemento incluido.</small><ServiciosManager_ImageUploader size={450} onUploadingChange={setUploadingCover} value={form.imagen_url || ""} fallbackImage={fallbackCover(form.items)} onChange={imagen_url=>setForm(prev=>({...prev,imagen_url}))} apiUrl={api} accentColor={accentColor} uploadPath={employeeMode ? `/empleado/${encodeURIComponent(slug)}/extras/upload-imagen` : undefined}/></div>
                     <div className="promo-details"><label>{title("align-left","Descripción")}<small className="catalog-hint">Explicá qué incluye la oferta y sus condiciones.</small><textarea aria-label="Descripción" placeholder="Contá qué incluye y cuándo se puede usar." maxLength={2000} value={form.descripcion} onChange={e=>setForm({...form,descripcion:e.target.value})}/></label>
                         <div className="promo-prices"><div>{title("dollar","Precio original")}<small className="catalog-hint">Suma de las unidades elegidas.</small><output>{money(original)}</output></div>
                             <PromotionDiscountArrow original={original} final={final} />
@@ -3349,7 +3092,7 @@ function MisServiciosPanel(props: any) {
     return <ServiciosManager {...props} initialView="servicios" />
 }
 function ProductosPanel(props: any) {
-    return <ServiciosManager {...props} initialView="extras" />
+    return <><ProductOrdersPanel baseUrl={props.baseUrl}/><ServiciosManager {...props} initialView="extras" /></>
 }
 function PromocionesPanel(props: any) {
     return <ServiciosManager {...props} initialView="promociones" />

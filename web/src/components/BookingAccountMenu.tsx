@@ -9,7 +9,7 @@ import "./BookingAccountMenu.css"
 
 type Profile = { nombre_persona?: string; apellido?: string; email?: string; telefono?: string }
 type Field = "nombre_persona" | "apellido" | "telefono"
-type Reservation = { id: string; servicio: string; negocio: string; fecha: string; hora: string; estado: string; actual: boolean; imagen?: string; reprogramar?: string }
+type Reservation = { id: string; servicio: string; negocio: string; fecha: string; hora: string; estado: string; actual: boolean; pendiente_confirmacion?: boolean; imagen?: string; reprogramar?: string }
 type Subscription = { id: string; tickets: number }
 type History = { reservas: Reservation[]; suscripciones: Subscription[]; hay_mas: boolean }
 
@@ -17,8 +17,13 @@ const labels = { nombre_persona: "Nombre", apellido: "Apellido", email: "Correo 
 const fields = ["nombre_persona", "apellido", "email", "telefono"] as const
 const relativeDay = new Intl.RelativeTimeFormat("es-AR", { numeric: "auto", style: "short" })
 
+const pendingReservation = (booking: Reservation) => booking.estado === "pendiente" &&
+    (booking.pendiente_confirmacion ?? booking.actual)
+const currentReservation = (booking: Reservation) => booking.estado === "confirmado" && booking.actual
+const sortByDate = (a: Reservation, b: Reservation) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora)
+
 function timeLabel(booking: Reservation) {
-    if (booking.actual) return `${booking.fecha.split("-").reverse().join("/")} · ${booking.hora.slice(0, 5)} hs`
+    if (currentReservation(booking) || pendingReservation(booking)) return `${booking.fecha.split("-").reverse().join("/")} · ${booking.hora.slice(0, 5)} hs`
     if (booking.estado === "cancelado") return "Cancelada"
     const date = Date.parse(`${booking.fecha}T12:00:00-03:00`)
     if (!Number.isFinite(date)) return ""
@@ -137,9 +142,9 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
     }
 
     const fullName = [profile?.nombre_persona, profile?.apellido].filter(Boolean).join(" ") || name
-    const currentReservations = (history?.reservas || []).filter(row => row.actual)
-        .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora))
-    const previousReservations = (history?.reservas || []).filter(row => !row.actual)
+    const currentReservations = (history?.reservas || []).filter(currentReservation).sort(sortByDate)
+    const pendingReservations = (history?.reservas || []).filter(pendingReservation).sort(sortByDate)
+    const previousReservations = (history?.reservas || []).filter(row => !currentReservation(row) && !pendingReservation(row))
     const reservations = expanded ? previousReservations : previousReservations.slice(0, 4)
     const displayValue = (key: typeof fields[number]) => {
         const field = profile?.[key] || ""
@@ -150,6 +155,7 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
         {row.imagen ? <img alt="" src={row.imagen} loading="lazy" /> : <span className="bam-thumb" aria-hidden="true">{row.servicio.charAt(0)}</span>}
         <div className="bam-reservation-name"><strong>{row.servicio}</strong><span>en {row.negocio}</span>
             <time dateTime={row.fecha}>{timeLabel(row)}</time>
+            {row.estado === "pendiente" && <span className="bam-pending-status">{pendingReservation(row) ? "Esperando confirmación" : "No confirmado"}</span>}
         </div>
         {row.reprogramar && <div className="bam-reservation-actions">
             <a className="bam-cancel" href={bookingActionUrl(row.reprogramar, "cancelar")} referrerPolicy="no-referrer">Cancelar turno</a>
@@ -188,6 +194,11 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
                 <div className="bam-title"><h3>{currentReservations.length === 1 ? "Turno actual" : "Turnos actuales"}</h3></div>
                 <ul className="bam-reservations">{currentReservations.map(reservationRow)}</ul>
             </section>}
+            {!!pendingReservations.length && <section aria-label="Turnos pendientes de confirmación">
+                <div className="bam-title"><h3>{pendingReservations.length === 1 ? "Turno pendiente" : "Turnos pendientes"}</h3></div>
+                <p className="bam-pending-explanation">El negocio todavía tiene que confirmar {pendingReservations.length === 1 ? "esta solicitud" : "estas solicitudes"}.</p>
+                <ul className="bam-reservations bam-pending-reservations">{pendingReservations.map(reservationRow)}</ul>
+            </section>}
             {!!history?.suscripciones.length && <section className="bam-subscriptions" aria-label="Tu suscripción">
                 {history.suscripciones.map((plan, index) => <div key={plan.id}>
                     {index === 0 && <h3>Tu suscripción</h3>}
@@ -199,7 +210,7 @@ export default function BookingAccountMenu({ api, slug, token, name, accent, onC
                     {!!history?.reservas.length && !expanded && (previousReservations.length > 4 || history.hay_mas) && <button type="button" className="bam-text-button" onClick={() => setExpanded(true)}>Ver todas</button>}
                 </div>
                 {historyError ? <p role="alert">{historyError} <button type="button" className="bam-text-button" onClick={() => setRetry(x => x + 1)}>Reintentar</button></p>
-                    : !history ? <InlineLoading label="Cargando tus reservas…" /> : !reservations.length && <p>{currentReservations.length ? "Todavía no tenés reservas anteriores." : "Todavía no tenés reservas en tu cuenta."}</p>}
+                    : !history ? <InlineLoading label="Cargando tus reservas…" /> : !reservations.length && <p>{(currentReservations.length || pendingReservations.length) ? "Todavía no tenés reservas anteriores." : "Todavía no tenés reservas en tu cuenta."}</p>}
                 <ul className="bam-reservations">{reservations.map(reservationRow)}</ul>
                 {expanded && history?.hay_mas && <button type="button" className="bam-text-button" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? <InlineLoading label="Cargando más reservas…" /> : "Ver más reservas"}</button>}
             </section>

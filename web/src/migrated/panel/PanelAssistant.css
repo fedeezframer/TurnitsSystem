@@ -72,6 +72,9 @@
 .panel-assistant-window form .panel-assistant-send:disabled { opacity:.48; }
 .panel-assistant-launcher { touch-action:none; cursor:grab; }
 .panel-assistant-launcher:active { cursor:grabbing; }
+body.otturn-launcher-dragging { overscroll-behavior:none; }
+body.otturn-launcher-dragging * { pointer-events:none !important; user-select:none !important; -webkit-user-select:none !important; }
+body.otturn-launcher-dragging .panel-assistant-launcher { pointer-events:auto !important; }
 .panel-assistant-expansion.is-closing { animation:otturn-close .46s cubic-bezier(.72,0,.84,.34) forwards; }
 .panel-assistant-window.is-closing { animation:otturn-content-out .32s ease-in both; pointer-events:none; }
 @keyframes otturn-close { 0% { clip-path:circle(112vmax at calc(100% - 55px) calc(100% - 55px)); } 28% { clip-path:circle(118vmax at calc(100% - 55px) calc(100% - 55px)); } 100% { clip-path:circle(0 at calc(100% - 55px) calc(100% - 55px)); } }
@@ -221,3 +224,10 @@
  .panel-assistant-options button:hover { border-color:#438448; background:#edf7ed; }
  .panel-assistant-confirm button:hover { filter:brightness(.96); }
 }
+
+/* Mobile navigation owns layers 60 (bottom bar) and 100 (menu sheet).
+   Keep the draggable launcher below the bar, and every chat layer below
+   the full menu, without changing the desktop stack. */
+.turnits-root--mobile .panel-assistant-launcher { z-index:59; }
+.turnits-root--mobile .panel-assistant-expansion { z-index:98; }
+.turnits-root--mobile .panel-assistant-window { z-index:99; }

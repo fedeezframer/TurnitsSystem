@@ -2589,11 +2589,8 @@ function TurnitsDashboard_Content({
     const clientesAnteriores = Number(
         tramoAnterior?.clientes_nuevos ?? (range === "month" ? stats?.clientesNuevosMesAnterior : 0) ?? 0
     )
-    const ticketActual = employee ? (turnosActuales > 0 ? ingresosActuales / turnosActuales : 0) : tramoActual?.ticket ?? null
-    const ticketAnterior =
-        !employee ? tramoAnterior?.ticket ?? null : ingresosAnteriores != null && turnosAnteriores > 0
-            ? ingresosAnteriores / turnosAnteriores
-            : null
+    const ticketActual = employee ? stats?.comisionPromedio ?? null : tramoActual?.ticket ?? null
+    const ticketAnterior = !employee ? tramoAnterior?.ticket ?? null : null
     const servicioTop = tramoActual?.serviciosMasPedidos?.[0] || (range === "month" ? stats?.serviciosMasPedidos?.[0] : null) || null
     const metricCardMobile: React.CSSProperties | undefined = isMobile
         ? {
@@ -2623,7 +2620,7 @@ function TurnitsDashboard_Content({
                     monthRevenue={ingresosActuales}
                     range={range}
                     onRangeChange={employee ? undefined : setRange}
-                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros registrados"}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros por fecha del turno"}
                 />
             </div>
             <div

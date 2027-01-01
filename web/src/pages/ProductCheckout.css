@@ -1,0 +1,17 @@
+.pc-product,.pc-contact,.pc-pickups,.pc-status { display:grid; gap:12px; color:var(--bf-text,#111); }
+.pc-product { display:flex; gap:15px; align-items:center; }
+.pc-product img { width:min(40%,140px); aspect-ratio:1; object-fit:cover; border-radius:12px; }
+.pc-product p,.pc-pickups p,.pc-status p,.pc-contact p { margin:0; line-height:1.45; }
+.pc-product input { width:66px; margin-left:6px; padding:8px; background:white;border:1px solid #d7dce0;border-radius:8px;font:inherit;color:#181818; }
+.pc-pickup input { accent-color:var(--bf-accent,#292929); }
+.pc-contact h2,.pc-pickups h2 { margin:0; font-size:19px; }
+.pc-field { display:grid; gap:5px; font-size:13px; }
+.pc-field input { min-height:42px; border:1px solid #d7dce0; background:#fff; color:#181818; padding:9px 12px; border-radius:10px; font:inherit; }
+.pc-field input[readonly] { background:#f1f3f4; }
+.pc-pickup { display:flex; align-items:center; gap:12px; border:1px solid #d7dce0; background:var(--bf-card-bg,#fff); border-radius:12px; padding:12px; margin-top:8px; cursor:pointer; }
+.pc-pickup[data-selected=true] { border:2px solid var(--bf-accent,#292929); padding:11px; }
+.pc-pickup img { width:72px; height:64px; object-fit:cover; border-radius:8px; }
+.pc-pickup span { display:grid; gap:4px; flex:1; min-width:0; overflow-wrap:anywhere; }
+.pc-pickup small { font-size:12px; opacity:.75; }
+.pc-payment-heading { font-size:12px; font-weight:600; text-transform:uppercase; color:var(--bf-text,#333); }
+.pc-error { color:#c92a2a; font-size:13px; }

@@ -97,7 +97,12 @@ export function SuscripcionesPanel({ api, accentColor }: { api: string; accentCo
         const controller = new AbortController()
         setError("")
         request<Catalog>("", { signal: controller.signal })
-            .then(data => { if (!controller.signal.aborted) setCatalog(data) })
+            .then(data => {
+                if (![data.membresias, data.servicios, data.productos, data.equipo].every(Array.isArray)) {
+                    throw new Error("No pudimos cargar el catálogo de suscripciones. Volvé a intentar.")
+                }
+                if (!controller.signal.aborted) setCatalog(data)
+            })
             .catch(err => { if (!controller.signal.aborted) setError(err.message) })
         return () => controller.abort()
     }, [request, retry])
@@ -273,7 +278,7 @@ export function SuscripcionesPanel({ api, accentColor }: { api: string; accentCo
                         <div>
                             {fieldTitle("image", "Imagen de portada")}
                             <small className="catalog-hint">Si no subís una portada, se usa la foto de un servicio incluido.</small>
-                            <ServiciosManager_ImageUploader size={450} value={cover(form)}
+                            <ServiciosManager_ImageUploader size={450} value={form.imagen_url || ""} fallbackImage={cover({...form,imagen_url:null})}
                                 onChange={value => change("imagen_url", value || null)} onUploadingChange={setUploading}
                                 accentColor={accentColor} apiUrl={api} />
                         </div>

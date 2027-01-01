@@ -1,7 +1,6 @@
 import React, { lazy, Suspense } from "react"
 import { Link, Navigate, Route, Routes, useParams, useLocation } from "react-router"
 import { appConfig } from "./config"
-import ResetPassword from "./pages/ResetPassword"
 import BrandPreloader, { PublicBookingLoaderContext, StartupRouteReady } from "./components/BrandPreloader"
 import { PaymentSpinner } from "./components/PaymentSpinner"
 import AppGateway from "./pages/AppGateway"
@@ -11,14 +10,14 @@ import { isBusinessSession, storedSessionToken } from "./shared/consultation-ses
 import { applyAccountAppearance, storedAccountAppearance, fetchAccountPreferences } from "./shared/account-preferences"
 import { selectStoredSession } from "./shared/session-startup"
 
-
+const ResetPassword = lazy(() => import("./pages/ResetPassword"))
 const Login = lazy(() => import("./migrated/Login"))
 const Receipt = lazy(() => import("./pages/Receipt"))
 const Register = lazy(() => import("./migrated/Register"))
 const Browse = lazy(loadBrowse)
 const Booking = lazy(() => import("./migrated/Booking"))
 const Panel = lazy(loadPanel)
-const Home = lazy(() => import("./pages/Home"))
+const Home = lazy(() => import("./pages/MarketingLab"))
 const Legal = lazy(() => import("./pages/Legal"))
 const AccountDeletion = lazy(() => import("./pages/AccountDeletion"))
 const PublicPlans = lazy(() => import("./pages/PublicPlans"))
@@ -29,6 +28,7 @@ const Internal = lazy(() => import("./migrated/public/AdminStats"))
 const Reschedule = lazy(() => import("./pages/Reschedule"))
 const AnimationTest = lazy(() => import("./pages/AnimationTest"))
 const BusinessLanding = lazy(() => import("./pages/BusinessLanding"))
+const StoreCommerceRoute = lazy(() => import("./pages/StoreCommerceRoute"))
 const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
@@ -54,7 +54,6 @@ function PanelRoute() {
 }
 function LegacyConsultationsRoute() {
   const location = useLocation()
-  if (appConfig.nativeBusinessApp) return <Navigate to="/app" replace />
   if (!appConfig.consumerAccountsEnabled && !isBusinessSession()) return <Navigate to="/" replace />
   if (!appConfig.quoteBookingEnabled) return <Navigate to="/browse" replace />
   const business = isBusinessSession()
@@ -170,8 +169,8 @@ export default function App() {
     <Route path="/registro/negocio" element={<RegisterPage accountType="negocio" />} />
     <Route path="/registro/negocios" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
     <Route path="/register" element={<Navigate to={`/registro/negocio${window.location.search}`} replace />} />
-    <Route path="/browse" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
-    <Route path="/consultas" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <LegacyConsultationsRoute />} />
+    <Route path="/browse" element={appConfig.customerExperienceEnabled && appConfig.consumerAccountsEnabled ? <Browse /> : <Navigate to="/" replace />} />
+    <Route path="/consultas" element={<LegacyConsultationsRoute />} />
     <Route path="/panel" element={<PanelRoute />} />
     <Route path="/panel/:slug" element={<PanelRoute />} />
     <Route path="/app/cuenta" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <Suspense fallback={<main className="app-page"><PaymentSpinner label="Cargando tu cuenta…" /></main>}><BusinessAccount /></Suspense>} />
@@ -179,6 +178,7 @@ export default function App() {
     <Route path="/renovar" element={<LegacyRenewalRedirect />} />
     <Route path="/agenda" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
     <Route path="/agenda/:slug" element={<PublicBookingLoading><BookingRoute /></PublicBookingLoading>} />
+    <Route path="/catalogo/:slug/:kind?/:productId?" element={<StoreCommerceRoute />} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />
     <Route path="/planes" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <PublicPlans />} />
     <Route path="/perfil/:slug" element={<LegacyProfileRedirect />} />

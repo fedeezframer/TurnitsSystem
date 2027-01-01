@@ -7,11 +7,17 @@ import { validPoint } from "../shared/locations.js"
 const BranchMap = React.lazy(() => import("./BranchMap").then(module => ({ default: module.BranchMap })))
 
 export default function BusinessLocations({ branches, onClose }: { branches: MapBranch[]; onClose: () => void }) {
-    const [selected, setSelected] = React.useState("")
-    const pins = branches.filter(validPoint).map(({ id, nombre, latitud, longitud }) => ({ id, nombre, latitud, longitud }))
     return <PublicOverlay title="Ubicaciones" onClose={onClose}>
+        <BusinessLocationContent branches={branches} />
+    </PublicOverlay>
+}
+
+export function BusinessLocationContent({ branches }: { branches: MapBranch[] }) {
+    const [selected, setSelected] = React.useState("")
+    const pins = branches.filter(validPoint).map(({ id, nombre, latitud, longitud, foto_url }) => ({ id, nombre, latitud, longitud, foto_url }))
+    return <>
         {pins.length > 0 && <React.Suspense fallback={<InlineLoading label="Cargando mapa…" />}>
-            <BranchMap pins={pins} selected={selected} onSelect={setSelected} />
+            <BranchMap pins={pins} selected={selected} onSelect={setSelected} clusterNearby={pins.length > 1} />
         </React.Suspense>}
         <ul style={{ margin: "16px 0 0", padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
             {branches.map(branch => {
@@ -30,5 +36,5 @@ export default function BusinessLocations({ branches, onClose }: { branches: Map
                 </li>
             })}
         </ul>
-    </PublicOverlay>
+    </>
 }

@@ -1,3 +1,5 @@
+const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
+import type { ClienteAgenda } from "./cliente-agenda"
 import type { VistaAgenda } from "./agenda-dias"
 import { seccionesPagos, type VistaPagos } from "./secciones-pagos"
 import { useCatalogTransition } from "./catalog-motion"
@@ -19,6 +21,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
+import { readPanelSection, readCatalogView, readScheduleView, type CatalogView, type ScheduleView } from "../../shared/panel-navigation"
 import { SeccionId, Turnits_useElementWidth, TurnitsGlobalSaveManager_get, MenuFooter_getSlug, MenuFooter_getToken, NAV_ITEMS, SeccionHeader } from "./common"
 import { TurnitsBetaInstallPrompt, QrFlotante, TurnitsGlobalSaveBar } from "./interfaz"
 import { AmbientOrbs, BrandMark, NavButton, NavSubmenu, NavSubsection, MobilePanelMenu, BottomNavIcon, BottomNavMore } from "./navigation"
@@ -32,14 +35,12 @@ import { ChatIcon } from "../../components/ChatChrome"
 import "./design-refresh.css"
 import "./panel-controls.css"
 
-const HorarioLiberado = React.lazy(() => import("./horario-liberado"))
 const PendientesInicio = React.lazy(() => import("./pendientes-inicio").then(module => ({ default: module.PendientesInicio })))
 const Consultations = React.lazy(() => import("../../pages/Consultations"))
 const SetupGuide = React.lazy(() => import("../../components/SetupGuide"))
 const OnboardingNube = React.lazy(() => import("./onboarding").then(module => ({ default: module.OnboardingNube })))
 const BrowseBusiness = React.lazy(() => import("./browse-config"))
 const SuscripcionesPanel = React.lazy(() => import("./suscripciones").then(module => ({ default: module.SuscripcionesPanel })))
-const PanelAssistant = React.lazy(() => import("./PanelAssistant").then(module => ({ default: module.PanelAssistant })))
 
 function MenuFooter(props: any) { const branch = useBranchAdmin(); return branch ? <BranchAccountFooter {...props}/> : <OwnerMenuFooter {...props}/> }
 
@@ -90,15 +91,7 @@ function TurnitsPanel_Inner(props: any) {
     // ─── Preloader de arranque (logo → "Hola, Nombre" → se difumina) ──
 
     // ─── Estado de navegación (reemplaza las variantes de Framer) ─────────
-    const [seccionActiva, setSeccionActiva] = React.useState<SeccionId>(() => {
-        if (searchParams.get("onboarding") !== "mp" && (searchParams.get("seccion") === "pagos" || ["mp_success", "mp_error"].includes(searchParams.get("status") || ""))) return "pagos"
-        if (!branchAdmin && searchParams.get("seccion") === "analisis") return "analisis"
-        if (searchParams.get("seccion") === "agenda") return "agenda"
-        if (searchParams.get("seccion") === "horarios") return "horarios"
-        if (!branchAdmin && searchParams.get("seccion") === "perfil") return "perfil"
-        if (searchParams.get("seccion") === "equipo") return "equipo"
-        return searchParams.get("seccion") === "consultas" ? "consultas" : "inicio"
-    })
+    const [seccionActiva, setSeccionActiva] = React.useState<SeccionId>(() => readPanelSection(searchParams, !!branchAdmin))
     const [agendaConsultaPermitida, setAgendaConsultaPermitida] = React.useState(false)
     const [mensajesSinLeer, setMensajesSinLeer] = React.useState(0)
     const [avisoMensaje, setAvisoMensaje] = React.useState<any>(null)
@@ -106,12 +99,12 @@ function TurnitsPanel_Inner(props: any) {
     const [mostrarNotificaciones, setMostrarNotificaciones] =
         React.useState(false)
     const [menuMobileAbierto, setMenuMobileAbierto] = React.useState(false)
-    const [scheduleView,setScheduleView] = React.useState<"weekly"|"exceptions">("weekly")
+    const [scheduleView,setScheduleView] = React.useState<ScheduleView>(() => readScheduleView(searchParams.get("vista")))
     const vistaPagos = ["mp_success","mp_error"].includes(searchParams.get("status") || "") ? "metodos" : seccionesPagos.find(s => s.id === searchParams.get("vista"))?.id || "metodos"
     const vistaAgenda: VistaAgenda = searchParams.get("vista") === "turnos" ? "turnos" : "calendario"
-    const [menuExpandido, setMenuExpandido] = React.useState<SeccionId | null>(["pagos", "equipo", "perfil", "horarios", "agenda"].includes(seccionActiva) ? seccionActiva : null)
+    const [menuExpandido, setMenuExpandido] = React.useState<SeccionId | null>(["pagos", "equipo", "perfil", "horarios", "agenda", "servicios"].includes(seccionActiva) ? seccionActiva : null)
     const [ofertaHorarioId, setOfertaHorarioId] = React.useState<string | null>(null)
-    const [serviciosVistaInicial, setServiciosVistaInicial] = React.useState<"servicios" | "extras" | "promociones" | "suscripciones" | "offers">("servicios")
+    const [serviciosVistaInicial, setServiciosVistaInicial] = React.useState<CatalogView>(() => readCatalogView(searchParams.get("vista"), !!branchAdmin))
     // ─── Pestaña "Equipo": función Básico (prueba gratis o activo).
     // Arranca oculta y solo se muestra si confirmamos que el plan es
     // premium, así el plan gratis nunca llega a verla en el menú.
@@ -158,11 +151,15 @@ function TurnitsPanel_Inner(props: any) {
 
     const publicaciones = searchParams.get("vista") === "publicaciones"
     const sucursales = !branchAdmin && searchParams.get("vista") === "sucursales"
-    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
+    const [registroRapido, setRegistroRapido] = React.useState<boolean | ClienteAgenda>(false)
+    const irA = (id: SeccionId, vista?: VistaPagos | VistaAgenda | CatalogView | ScheduleView | "negocio" | "publicaciones" | "miembros" | "sucursales", turnoId?: string, nuevoMiembro: string | boolean = false) => {
         if (branchAdmin && !["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(id)) return
         if (id === "consultas" && (!appConfig.quoteBookingEnabled || !quoteMode || !agendaConsultaPermitida)) return
+        setRegistroRapido(false)
         setSeccionActiva(id)
         if (id === "agenda") setMenuExpandido("agenda")
+        if (id === "servicios") setServiciosVistaInicial(readCatalogView(vista || serviciosVistaInicial, !!branchAdmin))
+        if (id === "horarios") setScheduleView(readScheduleView(vista || scheduleView))
         setSearchParams(previous => {
             const next = new URLSearchParams(previous)
             next.delete("nuevo")
@@ -198,12 +195,15 @@ function TurnitsPanel_Inner(props: any) {
                 return next
             }
             next.delete("vista")
-            if (id === "consultas" || id === "analisis") next.set("seccion", id)
-            else {
-                next.delete("seccion")
+            if (id === "inicio") next.delete("seccion")
+            else next.set("seccion", id)
+            if (id === "servicios") next.set("vista", readCatalogView(vista || serviciosVistaInicial, !!branchAdmin))
+            if (id === "horarios") next.set("vista", readScheduleView(vista || scheduleView))
+            if (id !== "consultas") {
                 next.delete("id")
                 next.delete("servicio_id")
             }
+            if (["mp_success", "mp_error"].includes(next.get("status") || "")) { next.delete("status"); next.delete("reason") }
             return next
         }, { replace: true })
         setMenuMobileAbierto(false)
@@ -243,20 +243,20 @@ function TurnitsPanel_Inner(props: any) {
 
     const navItemsVisibles = NAV_ITEMS.filter(
         (item) => item.id !== "consultas" && (!branchAdmin || ["inicio","servicios","clientes","agenda","horarios","finanzas","equipo"].includes(item.id)) && (item.id !== "equipo" || equipoDisponible)
-    ).sort((a, b) => ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(a.id) - ["inicio", "servicios", "agenda", "clientes", "horarios", "pagos", "finanzas", "analisis", "temas", "equipo", "perfil"].indexOf(b.id))
+    )
 
     const abrirCatalogo = (vista: "servicios" | "extras" | "promociones" | "suscripciones" | "offers", ofertaId: string | null = null) => {
         setOfertaHorarioId(ofertaId)
         setServiciosVistaInicial(vista)
         setMenuExpandido("servicios")
-        irA("servicios")
+        irA("servicios", vista)
     }
 
     const renderSubsection = (view: string, label: string, icon: string, selected: boolean, open: () => void) =>
         <NavSubsection key={view} label={label} icon={icon} selected={selected} onClick={open} />
 
     const renderNavItems = () => navItemsVisibles.map((item) => (item.id === "servicios" || item.id === "agenda" || item.id === "horarios" || item.id === "pagos" || item.id === "perfil" || (item.id === "equipo" && !branchAdmin)) ? (
-        <div key={item.id} style={{width:"100%",padding:0,margin:0,background:"transparent"}}>
+        <div key={item.id} className="turnits-panel-menu-group">
             <NavButton item={item} active={seccionActiva === item.id} accentColor={accentColor} onClick={() => setMenuExpandido(current => current === item.id ? null : item.id)} navIconos={navIconos} showChevron chevronDown={menuExpandido === item.id} />
             <NavSubmenu open={menuExpandido === item.id}>
                 {item.id === "perfil" ? <>
@@ -270,8 +270,8 @@ function TurnitsPanel_Inner(props: any) {
                     {renderSubsection("calendario", "Calendario", "/assets/panel-nav/agenda-calendar.svg", seccionActiva === "agenda" && vistaAgenda === "calendario", () => irA("agenda", "calendario"))}
                     {renderSubsection("turnos", "Turnos", "/assets/panel-nav/agenda-appointments.svg", seccionActiva === "agenda" && vistaAgenda === "turnos", () => irA("agenda", "turnos"))}
                 </> : item.id === "pagos" ? seccionesPagos.map(({id,titulo,icono}) => renderSubsection(id,titulo,icono,seccionActiva === "pagos" && vistaPagos === id, () => irA("pagos",id))) : item.id==="horarios" ? <>
-                    {renderSubsection("weekly","Horario semanal","/assets/panel-nav/hugeicons_time-quarter-02.svg", seccionActiva === "horarios" && scheduleView === "weekly", () => {setScheduleView("weekly");irA("horarios")})}
-                    {renderSubsection("exceptions","Excepciones laborales","/assets/panel-nav/fa7-regular_calendar-alt.svg", seccionActiva === "horarios" && scheduleView === "exceptions", () => {setScheduleView("exceptions");irA("horarios")})}
+                    {renderSubsection("weekly","Horario semanal","/assets/panel-nav/hugeicons_time-quarter-02.svg", seccionActiva === "horarios" && scheduleView === "weekly", () => irA("horarios", "weekly"))}
+                    {renderSubsection("exceptions","Excepciones laborales","/assets/panel-nav/fa7-regular_calendar-alt.svg", seccionActiva === "horarios" && scheduleView === "exceptions", () => irA("horarios", "exceptions"))}
                 </> : <>{renderSubsection("servicios","Mis Servicios","/assets/panel-nav/ant-design_product-outlined.svg", seccionActiva === "servicios" && serviciosVistaInicial === "servicios", () => abrirCatalogo("servicios"))}
                 {renderSubsection("extras","Productos","/assets/panel-nav/ix_product-management.svg", seccionActiva === "servicios" && serviciosVistaInicial === "extras", () => abrirCatalogo("extras"))}
                 {renderSubsection("promociones","Promociones","/assets/panel-nav/hugeicons_sale-tag-01.svg", seccionActiva === "servicios" && serviciosVistaInicial === "promociones", () => abrirCatalogo("promociones"))}
@@ -353,7 +353,7 @@ function TurnitsPanel_Inner(props: any) {
     return (
         <div
             ref={containerRef}
-            className={`turnits-root${seccionActiva === "consultas" ? " turnits-messages-active" : ""}`}
+            className={`turnits-root${isMobile ? " turnits-root--mobile" : ""}${seccionActiva === "consultas" ? " turnits-messages-active" : ""}`}
             style={{
                 display: "flex",
                 flexDirection: isMobile ? "column" : "row",
@@ -465,23 +465,19 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     
 
                     <nav
-                        className="turnits-nav-scroll"
+                        className="turnits-panel-menu-nav turnits-nav-scroll"
                         // Si la pantalla es baja, el menú scrollea por dentro y el
                         // footer (plan, soporte, cerrar sesión) siempre queda visible.
                         data-lenis-prevent="true"
                         onWheel={(e) => e.stopPropagation()}
                         style={{
                             position: "relative",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 2,
                             flex: 1,
                             minHeight: 0,
                             overflowY: "auto",
                             overflowX: "hidden",
                         }}
                     >
-                        <style>{`.turnits-nav-scroll{scrollbar-width:none;-ms-overflow-style:none}.turnits-nav-scroll::-webkit-scrollbar{display:none}.turnits-nav-scroll>*{min-height:40px}`}</style>
                         {renderNavItems()}
                     </nav>
 
@@ -659,8 +655,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         onOpenPanel={setPanelLateral}
                         onNavigate={irA}
                         pendientes={<React.Suspense fallback={null}><PendientesInicio api={baseUrl} onTurno={id => irA("agenda", "turnos", id)}
-                            onVerTodos={() => irA("agenda", "turnos")} />
-                            {!quoteMode && <HorarioLiberado api={baseUrl} onDescuento={branchAdmin ? undefined : ofertaId => abrirCatalogo("offers", ofertaId)} />}
+                            onVerTodos={() => irA("agenda", "turnos")} mostrarHorarioLiberado={!quoteMode}
+                            onDescuento={branchAdmin ? undefined : ofertaId => abrirCatalogo("offers", ofertaId)} />
                         </React.Suspense>}
                         referidosPromoBg={referidosPromoBg}
                         referidosPromoBgDesde={referidosPromoBgDesde}
@@ -724,11 +720,15 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     >
                         <SeccionHeader
                             title="Clientes"
-                            subtitle="Ofrece promociones a tus clientes, descuentos y combos para mejorar su experiencia"
+                            subtitle="Consultá las visitas de tus clientes y agendá su próximo turno."
                             isMobile={isMobile}
                         />
                         <SectionLoadingBoundary>
                         <ClientesGrid
+                            onReservar={quoteMode ? undefined : (cliente: ClienteAgenda) => {
+                                irA("agenda", "turnos")
+                                setRegistroRapido(cliente)
+                            }}
                             baseUrl={baseUrl}
                             accentColor={accentColor}
                         />
@@ -751,6 +751,8 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                         />
                         <SectionLoadingBoundary>
                             <AgendaPanel key={vistaAgenda}
+                                registroRapido={registroRapido}
+                                onRegistroAbierto={() => setRegistroRapido(false)}
                                 vista={vistaAgenda}
                                 turnoInicial={searchParams.get("turno_id") || undefined}
                                 baseUrl={baseUrl}
@@ -879,6 +881,16 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                 {seccionActiva === "perfil" && <PerfilNegocio publicaciones={publicaciones} baseUrl={baseUrl} isMobile={isMobile}/>}
             </div>
 
+            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={(section,view,create)=>{
+                if(section==="servicios"&&view&&["servicios","extras","promociones","suscripciones","offers"].includes(view)) abrirCatalogo(view as "servicios"|"extras"|"promociones"|"suscripciones"|"offers")
+                else {
+                    if(section==="horarios"&&view==="exceptions")setScheduleView("exceptions")
+                    else if(section==="horarios"&&view==="weekly")setScheduleView("weekly")
+                    irA(section,view as VistaPagos|VistaAgenda|CatalogView|ScheduleView|"negocio"|"publicaciones"|"miembros"|"sucursales"|undefined,undefined,!!create&&section==="equipo"&&view==="miembros")
+                }
+                if(create) window.setTimeout(()=>window.dispatchEvent(new CustomEvent("turnits:otturn:create",{detail:{section,view}})),250)
+            }} /></React.Suspense>
+
             <OwnerOnly><TurnitsDashboardSidePanel
                 baseUrl={baseUrl}
                 accentColor={accentColor}
@@ -929,10 +941,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             navIconos={navIconos}
                         />
                         <BottomNavIcon
-                            id="servicios"
-                            active={seccionActiva === "servicios"}
+                            id="agenda"
+                            active={seccionActiva === "agenda"}
                             accentColor={accentColor}
-                            onClick={() => irA("servicios")}
+                            onClick={() => irA("agenda")}
                             navIconos={navIconos}
                         />
                         <div
@@ -953,10 +965,10 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                             />
                         </div>
                         <BottomNavIcon
-                            id="agenda"
-                            active={seccionActiva === "agenda"}
+                            id="servicios"
+                            active={seccionActiva === "servicios"}
                             accentColor={accentColor}
-                            onClick={() => irA("agenda")}
+                            onClick={() => irA("servicios")}
                             navIconos={navIconos}
                         />
                         <BottomNavMore
@@ -978,15 +990,6 @@ html[data-turnits-ui-theme="dark"] .turnits-panel-content{background-image:radia
                     <button type="button" className="panel-message-notice-close" aria-label="Cerrar notificación" onClick={() => setAvisoMensaje(null)}><ChatIcon name="close" size={16} /></button>
                 </div>}
             </>}
-            <React.Suspense fallback={null}><PanelAssistant baseUrl={baseUrl} onNavigate={(section,view,create)=>{
-                if(section==="servicios"&&view&&["servicios","extras","promociones","suscripciones","offers"].includes(view)) abrirCatalogo(view as "servicios"|"extras"|"promociones"|"suscripciones"|"offers")
-                else {
-                    if(section==="horarios"&&view==="exceptions")setScheduleView("exceptions")
-                    else if(section==="horarios"&&view==="weekly")setScheduleView("weekly")
-                    irA(section,view as VistaPagos|VistaAgenda|undefined,undefined,!!create&&section==="equipo"&&view==="miembros")
-                }
-                if(create) window.setTimeout(()=>window.dispatchEvent(new CustomEvent("turnits:otturn:create",{detail:{section,view}})),250)
-            }} /></React.Suspense>
         </div>
     )
 }

@@ -42,13 +42,14 @@ async function requestBookingCode(api: string, email: string, registro: boolean,
     return { response, data: await response.json().catch(() => null) }
 }
 
-export default function BookingLogin({ api, onSession, accent, loginRequest, slug, onProfileChange }: {
+export default function BookingLogin({ api, onSession, accent, loginRequest, slug, onProfileChange, iconOnly = false }: {
     api: string
     onSession?: (token: string) => void
     accent?: string
     loginRequest?: number
     slug?: string
     onProfileChange?: () => void
+    iconOnly?: boolean
 }) {
     const [open, setOpen] = React.useState(false)
     const [accountName, setAccountName] = React.useState("")
@@ -306,13 +307,13 @@ export default function BookingLogin({ api, onSession, accent, loginRequest, slu
 
     if (signedIn) return (
         <>
-            <button ref={accountButton} type="button" aria-haspopup="dialog" aria-expanded={accountOpen}
+            <button ref={accountButton} type="button" aria-label={iconOnly ? "Mi cuenta" : undefined} aria-haspopup="dialog" aria-expanded={accountOpen}
                 onClick={() => setAccountOpen(true)}
                 style={{ display: "flex", alignItems: "center", gap: 7, minHeight: 44, maxWidth: "min(68vw, 280px)", padding: "0 4px", border: 0,
                     background: "transparent", color: "#171a17", font: "inherit", cursor: "pointer" }}>
                 <span aria-hidden="true" style={{ display: "grid", placeItems: "center", flex: "0 0 25px", height: 25, borderRadius: "50%", background: actionColor, color: "white", fontSize: 13, fontWeight: 700 }}>{Array.from(accountName)[0]?.toLocaleUpperCase("es")}</span>
-                <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 14 }}>{accountName}</strong>
-                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}><path d="m3 5 3 3 3-3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {!iconOnly && <><strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 14 }}>{accountName}</strong>
+                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}><path d="m3 5 3 3 3-3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg></>}
             </button>
             {accountOpen && <BookingAccountMenu api={api} slug={slug} token={readBookingToken()} name={accountName} accent={accent ? "#196b1f" : actionColor}
                 onClose={() => { setAccountOpen(false); requestAnimationFrame(() => accountButton.current?.focus()) }}
@@ -334,6 +335,7 @@ export default function BookingLogin({ api, onSession, accent, loginRequest, slu
         <>
         <button
             type="button"
+            aria-label={iconOnly ? "Ingresar a mi cuenta" : undefined}
             style={accent ? {
                 display: "inline-flex", alignItems: "center", gap: 8, minHeight: 44,
                 border: 0, background: "transparent", color: accent,
@@ -347,7 +349,7 @@ export default function BookingLogin({ api, onSession, accent, loginRequest, slu
                     <path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
                 </svg>
             )}
-            {accent ? "Iniciar sesión" : "Ingresar con mi correo"}
+            {!iconOnly && (accent ? "Iniciar sesión" : "Ingresar con mi correo")}
         </button>
             <style>{`@keyframes booking-login-step-in{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:no-preference){.booking-login-step{animation:booking-login-step-in .22s ease-out both}}@keyframes booking-login-spin{to{transform:rotate(360deg)}}.booking-login-spinner{animation:booking-login-spin .8s linear infinite}@media(prefers-reduced-motion:reduce){.booking-login-spinner{animation:none}}html:has(dialog.turnits-booking-login[open]){overflow:hidden;overscroll-behavior:none;scrollbar-gutter:stable}dialog.turnits-booking-login{overscroll-behavior:contain}dialog.turnits-booking-login::backdrop{background:rgba(12,16,13,.42)}.turnits-booking-login input:focus-visible{outline:2px solid ${actionColor};outline-offset:2px}.turnits-booking-login .booking-code:focus-within{outline:2px solid ${actionColor};outline-offset:4px;border-radius:5px}`}</style>
             <dialog ref={dialog} className="turnits-booking-login" aria-labelledby={titleId}

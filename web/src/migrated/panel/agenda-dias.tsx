@@ -1,3 +1,5 @@
+import { medioCobroEtiqueta, medioCobroVisible, pagoPresentacion } from "./finance-display"
+import { appConfig } from "../../config"
 import { AgendaCalendar, shiftDay } from "./AgendaCalendar"
 import { InlineLoading } from "../../components/LoadingRunner"
 import PanelEmptyState from "../../components/PanelEmptyState"
@@ -7,7 +9,7 @@ import { ServiciosManager_RowMenu } from "./servicios"
 import { BackButton } from "../../components/BackButton"
 import { ComprobantePanel } from "./ComprobantePanel"
 import { useNativeDialogExit } from "../../components/useNativeDialogExit"
-import { AgendaPanel_esPendienteAprobacion, AgendaPanel_formatMonto, AgendaPanel_getSlug, AgendaPanel_metodoPagoLabel } from "./common"
+import { AgendaPanel_esPendienteAprobacion, AgendaPanel_formatMonto, AgendaPanel_getSlug } from "./common"
 import { MembershipPaymentReview, type MembershipPayment, type useAgendaMembershipPayments } from "./membership-payment-review"
 import "./agenda-dias.css"
 
@@ -16,7 +18,7 @@ export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
     servicio?: string; equipo_nombre?: string; sucursal_id?: string
     duracion_reservada?: number; gestion_url?: string | null
-    tiene_comprobante?: boolean; metodo_pago?: string; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number
+    tiene_comprobante?: boolean; metodo_pago?: string; medio_cobro?: string | null; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number; estado_cobro?: "total" | "sena" | "otro" | "sin_cobro" | null; cobro_estimado?: boolean
     reprogramacion_pendiente?: { id: string } | null
 }
 type Dia = { fecha: string; turnos: Turno[] }
@@ -82,10 +84,11 @@ function abonado(turno: Turno) {
     return turno.cobrado_centavos === undefined ? Number(turno.monto_pagado) || 0 : turno.cobrado_centavos / 100
 }
 
-function saldoPendiente(turno: Turno) {
-    if (turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado") return null
-    const computado = turno.computado_centavos === undefined ? abonado(turno) : turno.computado_centavos / 100
-    return Math.max(0, turno.precio_cobrado - computado)
+function cobroDeTurno(turno: Turno, fecha: string, ahora: number) {
+    const anulado = turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado"
+    const finalizado = turno.estado === "completado" || turno.estado === "confirmado" && ahora >= finAgendaTurno(turno, fecha)
+    return pagoPresentacion({ total: Math.round(turno.precio_cobrado * 100), recibido: Math.round(abonado(turno) * 100),
+        computado: turno.computado_centavos, estado: turno.estado_cobro, estimado: turno.cobro_estimado, finalizado, anulado })
 }
 
 function turnoEnCurso(turno: Turno, fecha: string, ahora: number) {
@@ -106,10 +109,12 @@ function esProximoConfirmado(turno: Turno, inicio: number, ahora: number) {
 function ReservaRow({ turno, fecha, showDate, onClick, acciones, ahora, siguiente }: { turno: Turno; fecha: string; showDate?: boolean; onClick: () => void; acciones?: React.ReactNode; ahora: number; siguiente?: boolean }) {
     const pending = Boolean(turno.reprogramacion_pendiente || AgendaPanel_esPendienteAprobacion(turno))
     const pagado = abonado(turno)
-    const saldo = saldoPendiente(turno)
+    const pago = cobroDeTurno(turno, fecha, ahora)
+    const saldo = turno.ausente || turno.estado === "no_asistio" || turno.estado === "cancelado" ? null : pago.saldo / 100
     const deposit = turno.tipo_cobro === "sena"
     const expected = deposit ? Math.round(turno.precio_cobrado * (turno.porcentaje_sena || 30) / 100) : turno.precio_cobrado
-    const amount = saldo === 0 && turno.precio_cobrado > 0 ? "Pago completo"
+    const amount = saldo === 0 && turno.precio_cobrado > 0 ? pago.etiqueta
+        : saldo !== null && pago.etiqueta === "Sin pago (fiado)" ? pago.etiqueta
         : saldo !== null && AgendaPanel_esPendienteAprobacion(turno) && pagado === 0
             ? (deposit ? "Seña por cobrar " : "Por cobrar ") + AgendaPanel_formatMonto(expected)
             : saldo !== null && saldo > 0 ? "Saldo " + AgendaPanel_formatMonto(saldo)
@@ -164,7 +169,7 @@ export function accionesTurno(turno: Turno, fecha: string, asistenciaHabilitada:
     if (!Number.isFinite(edad)) return { asistencia: false, cancelar: false, motivo: "No pudimos verificar el horario." }
     if (edad >= horas24) return { asistencia: false, cancelar: false, motivo: "Pasaron más de 24 horas desde el inicio del turno." }
     const cancelar = turno.estado !== "cancelado"
-    const asistencia = asistenciaHabilitada && edad >= 0 && ["confirmado", "completado"].includes(turno.estado || "")
+    const asistencia = asistenciaHabilitada && edad >= 0 && ["confirmado", "completado", "no_asistio"].includes(turno.estado || "")
     return { asistencia, cancelar, motivo: edad < 0 ? "La asistencia se registra desde el inicio del turno." : "" }
 }
 
@@ -211,7 +216,7 @@ function AccionesReserva({ turno, fecha, ahora, asistenciaHabilitada, ocupado, o
             aria-expanded={abierto} aria-disabled={ocupado} onClick={() => { if (!ocupado) setAbierto(value => !value) }}>•••</button>
         <AnimatePresence>{abierto && <ServiciosManager_RowMenu anchor={anchor}>
             {finalizado && <button ref={permiso.asistencia ? primeraAccion : undefined} type="button" disabled={!permiso.asistencia} onClick={() => elegir("asistencia")}>
-                {turno.ausente ? "Quitar ausencia" : "Ausente"}
+                {turno.ausente || turno.estado === "no_asistio" ? "Quitar ausencia" : "Ausente"}
             </button>}
             <button ref={finalizado && permiso.asistencia ? undefined : primeraAccion} type="button" className="is-danger" disabled={!permiso.cancelar} onClick={() => elegir("cancelar")}>Cancelar turno</button>
             {finalizado && <button type="button" disabled={!permiso.asistencia} onClick={() => elegir("completar")}>Completo</button>}
@@ -419,7 +424,7 @@ export function CopiarLinkReprogramacion({ url }: { url: string }) {
     const [enlaceManual, setEnlaceManual] = React.useState("")
 
     async function copiar() {
-        const enlace = new URL(url, window.location.origin).href
+        const enlace = new URL(url, appConfig.siteUrl).href
         try {
             await navigator.clipboard.writeText(enlace)
             setCopiado(true)
@@ -463,7 +468,7 @@ export function AgendaReservaDetalle({ turno, fecha, comprobante, estadoYCobro, 
             {turno.notas && <div><dt>Notas</dt><dd>{turno.notas}</dd></div>}
             <div><dt>Servicio</dt><dd>{turno.servicio || "Reserva"}</dd></div>
             {statusOf(turno) && <div><dt>Estado del turno</dt><dd>{statusOf(turno)}</dd></div>}
-            {turno.metodo_pago && turno.metodo_pago !== "none" && <div><dt>Medio de pago</dt><dd>{AgendaPanel_metodoPagoLabel(turno.metodo_pago)}</dd></div>}
+            {medioCobroVisible(turno) && <div><dt>{turno.cobro_estimado ? "Medio de pago estimado" : "Medio de pago"}</dt><dd>{medioCobroEtiqueta(turno)}</dd></div>}
         </dl>
         {estadoYCobro}
         {turno.gestion_url && <CopiarLinkReprogramacion key={turno.id} url={turno.gestion_url} />}
