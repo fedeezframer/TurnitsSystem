@@ -19,7 +19,7 @@ import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDat
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
-import { completarCobrosPorDefecto, ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, registerCashClose } from "./cash-close.js";
+import { completarCobrosPorDefecto, ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, prepararPagoManual, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, compararCobroOriginal, resumenCobroTurno, ticketPromedioAtendidos } from "./booking-income.js";
@@ -4798,6 +4798,8 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
     if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
     if (edad >= PLAZO_TURNO_MS) return res.status(409).json({ error: ERROR_PLAZO_TURNO });
     const estado = ausente ? "no_asistio" : completado ? "completado" : "confirmado";
+    if (ausente && Number(turno.precio_cobrado) > 0 && cobro_final === undefined)
+      return res.status(400).json({ error: "Indicá cuánto se cobró antes de marcar la ausencia." });
     const cambios = { estado, ausente };
     if (cobro_final !== undefined) {
       const resultado = await ajusteAnularTurno(turno, slug, cobro_final, req.sucursalAdmin?.id);
@@ -4866,7 +4868,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
     }
 
   const { data: turnoExistente, error: fetchError } = await branchPanel.from(req, "turnos")
-  .select("id, slug, equipo_id, estado, fecha, hora, nombre, apellido, email, telefono, servicio_nombre, equipo_nombre, metodo_pago, pago_estado, precio_cobrado, tipo_cobro, porcentaje_sena, extras, gestion_token, monto_pagado, ajuste_cobro, sucursal_id, ausente")
+  .select("id, slug, equipo_id, estado, fecha, hora, nombre, apellido, email, telefono, servicio_nombre, equipo_nombre, metodo_pago, pago_estado, precio_cobrado, tipo_cobro, porcentaje_sena, extras, gestion_token, monto_pagado, ajuste_cobro, sucursal_id, ausente, duracion_reservada, servicio_id")
   .eq("id", id).eq("slug", slugClean).maybeSingle();
 
     if (fetchError) throw fetchError;
@@ -4932,6 +4934,11 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
 
     const updateData = {};
     if (estado !== undefined) updateData.estado = estado;
+    if (estado === "no_asistio") updateData.ausente = true;
+    else if (["confirmado", "completado"].includes(estado) && turnoExistente.ausente) updateData.ausente = false;
+    if (cambiaAsistenciaOCancela && ["confirmado", "completado", "no_asistio"].includes(turnoExistente.estado) &&
+        Number(turnoExistente.precio_cobrado) > 0 && cobro_final === undefined && estado !== turnoExistente.estado)
+      return res.status(400).json({ error: "Indicá cuánto se cobró antes de cambiar la asistencia o cancelar." });
     if (cobro_final !== undefined) {
       if (!cambiaAsistenciaOCancela || (req.auth?.rol === "empleado" && !req.sucursalAdmin)
           || !["confirmado", "completado", "no_asistio"].includes(turnoExistente.estado)) {
@@ -4940,7 +4947,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       const resultado = await ajusteAnularTurno(turnoExistente, slugClean, cobro_final, req.sucursalAdmin?.id);
       if (resultado.error) return res.status(resultado.status).json({ error: resultado.error });
       updateData.ajuste_cobro = resultado.ajuste;
-    } else if (estado === "completado" && estado !== turnoExistente.estado) {
+    } else if (estado === "completado" && (estado !== turnoExistente.estado || turnoExistente.ausente)) {
       const ajuste = await ajusteCompletarTurno(turnoExistente, slugClean, req.sucursalAdmin?.id);
       if (ajuste) updateData.ajuste_cobro = ajuste;
     }
@@ -5106,11 +5113,6 @@ registerManualCredits({
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
     const { nombre, apellido, telefono, email, fecha, hora, servicio_id, extra_ids = [], extra_cantidades = {} } = req.body || {};
-    const senaCentavos = req.body?.sena_centavos;
-    const medio = req.body?.medio_cobro === undefined ? "efectivo" : req.body.medio_cobro;
-    if (!["none", "efectivo", "transferencia"].includes(medio)) {
-      return res.status(400).json({ success: false, error: "Elegí un medio de pago válido." });
-    }
     const solicitud = req.body?.solicitud_id || crypto.randomUUID();
     if (typeof solicitud !== "string" || !UUID_REGEX.test(solicitud)) return res.status(400).json({ error: "Solicitud inválida." });
     let { equipo_id } = req.body || {};
@@ -5223,22 +5225,13 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       capacidad      = srv.capacidad || capacidad;
     }
 
-    const medioCobro = req.body?.medio_cobro === undefined ? "efectivo" : String(req.body.medio_cobro);
-    if (!["none", "efectivo", "transferencia"].includes(medioCobro)) {
-      return res.status(400).json({ success: false, error: "Elegí un medio de pago válido." });
-    }
-    const tipoPagoManual = req.body?.tipo_pago_manual || null;
-    if (tipoPagoManual !== null && !["sena", "otro"].includes(tipoPagoManual)) {
-      return res.status(400).json({ success: false, error: "El tipo de pago parcial no es válido." });
-    }
-    let montoPagado = precio > 0 && medioCobro !== "none" ? precio : 0;
-    if (tipoPagoManual) {
-      const cents = Number(req.body?.sena_centavos);
-      if (!Number.isSafeInteger(cents) || cents <= 0 || cents >= Math.round(precio * 100)) {
-        return res.status(400).json({ success: false, error: "El pago parcial debe ser mayor a cero y menor al total." });
-      }
-      montoPagado = cents / 100;
-    }
+    const total = Math.round((precio + montoExtras) * 100) / 100;
+    const sede = miembroManual ? sedeDelDia(miembroManual, fecha) : "principal";
+    const pago = await prepararPagoManual(supabase, {
+      fecha, hora: hora + ":00", duracion_reservada: duracion, precio_cobrado: total,
+      sucursal_id: sede === "principal" ? null : sede,
+    }, req.body || {}, { slug: slugClean, alcance: req.sucursalAdmin?.id });
+    if (pago.error) return res.status(pago.status).json({ success: false, error: pago.error });
 
     // Comisión de Turnits: los turnos cargados a mano también la suman. Solo
     // si el servicio tiene precio (un turno sin servicio/precio, ej. para
@@ -5257,17 +5250,6 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       }
     }
 
-    const total = Math.round((precio + montoExtras) * 100) / 100;
-    if (senaCentavos != null && (medio === "none" || !Number.isSafeInteger(senaCentavos) || senaCentavos < 1 || senaCentavos >= Math.round(total * 100))) {
-      return res.status(400).json({ success: false, error: "La seña tiene que ser mayor a cero y menor que el total del turno." });
-    }
-    const cobrado = total > 0 && medio !== "none";
-    const tipoParcial = req.body?.tipo_pago_manual;
-    if (tipoParcial != null && !["sena", "otro"].includes(tipoParcial)) {
-      return res.status(400).json({ success: false, error: "Elegí un estado de pago válido." });
-    }
-    const estadoPagoManual = !cobrado ? "sin_cobro" : senaCentavos == null ? "total" : tipoParcial;
-    const cobradoCentavos = cobrado ? senaCentavos ?? Math.round(total * 100) : 0;
     const filaTurno = {
       slug:            slugClean,
       equipo_id:       miembroManual?.id || null,
@@ -5280,19 +5262,11 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
       hora,
       servicio_id:     servicio_id || null,
       servicio_nombre: servicioNombre,
-      precio_cobrado:  precio,
-      extras:          [],
-      monto_extras:    0,
-      // El formulario permite registrar el importe que ya se recibió. Por
-      // defecto marca el total en efectivo; las señas y saldos quedan fieles
-      // a lo indicado por el negocio.
-      monto_pagado:    montoPagado,
-      estado:          "confirmado",
-      metodo_pago:     montoPagado > 0 ? medioCobro : "none",
-      pago_estado:     montoPagado > 0 ? "aprobado" : "sin_pago",
+      precio_cobrado:  total,
+      extras,
+      monto_extras:    montoExtras,
       duracion_reservada: duracion,
-      ...(tipoPagoManual === "sena" ? { tipo_cobro: "sena", porcentaje_sena: precio > 0 ? Math.round(montoPagado / precio * 100) : 30 } : {}),
-      ...(montoPagado > 0 ? { fecha_pago: new Date().toISOString() } : {}),
+      ...pago.campos,
     };
 
     const comision = importeComisionTurnits > 0 ? {
@@ -5345,37 +5319,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const slug     = cleanSlug(req.params.slug);
     const ahoraArg = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
     const hoyISO   = ahoraArg.toISOString().split("T")[0];
-    // Un turno confirmado queda completado al terminar su duración. Las
-    // ausencias y cancelaciones conservan su estado y siguen siendo editables.
-    if (req.auth?.rol !== "empleado" || req.sucursalAdmin) {
-      if (await completarCobrosPorDefecto({supabase, branchPanel, req, slug, fecha: hoyISO})) invalidateCache(slug);
-      const horaAhora = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-      }).format(new Date());
-      const { error: vencidosError } = await branchPanel.from(req, "turnos")
-        .update({ estado: "completado" })
-        .eq("slug", slug).eq("estado", "confirmado").lt("fecha", hoyISO);
-      if (vencidosError) throw vencidosError;
-      const { data: turnosHoy, error: turnosHoyError } = await branchPanel.from(req, "turnos")
-        .select("id, hora, duracion_reservada, servicio_id")
-        .eq("slug", slug).eq("fecha", hoyISO).eq("estado", "confirmado");
-      if (turnosHoyError) throw turnosHoyError;
-      const cobroLegado = (turnosHoy || []).some(t => !(Number(t.duracion_reservada) > 0))
-        ? await cargarCobroTurno(supabase, slug) : null;
-      const idsTerminados = (turnosHoy || []).filter((turno) => {
-        if (!(Number(turno.duracion_reservada) > 0)) return cobroLegado({ ...turno, fecha: hoyISO }).finalizado;
-        const [hora, minuto] = String(turno.hora || "00:00").slice(0, 5).split(":").map(Number);
-        const fin = hora * 60 + minuto + (Number(turno.duracion_reservada) || 30);
-        const [ahoraHora, ahoraMinuto] = horaAhora.split(":").map(Number);
-        return fin <= ahoraHora * 60 + ahoraMinuto;
-      }).map((turno) => turno.id);
-      if (idsTerminados.length) {
-        const { error: completarError } = await branchPanel.from(req, "turnos")
-          .update({ estado: "completado" })
-          .eq("slug", slug).eq("estado", "confirmado").in("id", idsTerminados);
-        if (completarError) throw completarError;
-      }
-    }
+    await sincronizarCobroAutomatico(req, slug);
     const hasta    = new Date(ahoraArg); hasta.setDate(hasta.getDate() + 30);
     const hastaISO = hasta.toISOString().split("T")[0];
 
@@ -6720,12 +6664,13 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     if (fechaConsulta !== undefined && !esFechaAgenda(fechaConsulta)) {
       return res.status(400).json({ success: false, error: "Fecha inválida." });
     }
+    await sincronizarCobroAutomatico(req, slug);
 
     const hoyEmpleado = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
     const [anioEmpleado, mesEmpleado] = hoyEmpleado.slice(0, 7).split("-");
     const inicioMesEmpleado = `${anioEmpleado}-${mesEmpleado}-01`;
     const finMesEmpleado = new Date(Date.UTC(Number(anioEmpleado), Number(mesEmpleado), 0)).toISOString().slice(0, 10);
-    const columnasTurnoEmpleado = "id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, notas, precio_cobrado, monto_pagado, metodo_pago, pago_estado, tipo_cobro, porcentaje_sena, extras, equipo_nombre, comprobante_path, tc_gastados, ausente";
+    const columnasTurnoEmpleado = "id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, notas, precio_cobrado, monto_pagado, metodo_pago, pago_estado, tipo_cobro, porcentaje_sena, extras, equipo_nombre, comprobante_path, tc_gastados, ausente, ajuste_cobro, duracion_reservada, servicio_id";
     const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes, cobroTurno, turnosFechaRes] = await Promise.all([
       supabase.from("turnos").select(columnasTurnoEmpleado)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
@@ -6848,6 +6793,10 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         notas: turno.notas || null,
         precio_cobrado: Number(turno.precio_cobrado || 0),
         monto_pagado: Number(turno.monto_pagado || 0),
+        ...resumenCobroTurno(turno, cobroTurno(turno).finalizado, cobroTurno(turno).fin),
+        monto_pendiente_local: saldoDelTurno(turno) / 100,
+        ausente: Boolean(turno.ausente || turno.estado === "no_asistio"),
+        duracion_reservada: Number(turno.duracion_reservada) || 0,
         metodo_pago: turno.metodo_pago || null,
         pago_estado: turno.pago_estado || "sin_pago",
         tipo_cobro: turno.tipo_cobro || null,
@@ -7425,8 +7374,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const [anio, mesNumero] = mes.split("-").map(Number);
     const ultimoDia = numeroMesDias(anio, mesNumero);
     const hasta = `${mes}-${String(ultimoDia).padStart(2, "0")}`;
-    const hoyCaja = fechaArgentinaISO();
-    if (mes === hoyCaja.slice(0, 7) && await completarCobrosPorDefecto({supabase, branchPanel, req, slug, fecha: hoyCaja})) invalidateCache(slug);
+    await sincronizarCobroAutomatico(req, slug);
     const cargarPaginas = async (crearQuery) => {
       const filas = [];
       for (let pagina = 0; pagina < 50; pagina++) {
@@ -7607,6 +7555,10 @@ app.delete("/finanzas/:slug/gastos/:id", requireAuth, async (req, res) => {
 // ADMIN STATS
 // GET /admin-stats/:slug
 // ══════════════════════════════════════════════════════════════
+async function sincronizarCobroAutomatico(req, slug) {
+  if (await completarCobrosPorDefecto({ supabase, branchPanel, req, slug, fecha: fechaArgentinaISO() })) invalidateCache(slug);
+}
+
 function ajusteCompletarTurno(turno, slug, alcance) {
   return ajusteDeCajaAlCompletar(supabase, turno, {
     slug, fecha: promoHoyArgentina(), alcance, ahora: new Date(),
@@ -7617,7 +7569,7 @@ function ajusteAnularTurno(turno, slug, entrada, alcance) {
   return ajusteDeCajaAlAnular(supabase, turno, entrada, { slug, fecha: fechaArgentinaISO(), alcance, ahora: new Date() });
 }
 
-registerAnalysis({ app, supabase, ajusteCompletarTurno, ajusteAnularTurno, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
+registerAnalysis({ app, supabase, ajusteCompletarTurno, ajusteAnularTurno, sincronizarCobroAutomatico, requireAuth, cleanSlug, fechaArgentinaISO, sumarDiasISO,
   obtenerIntervalosDia, calcularServiciosMasPedidos, esFechaAgenda, UUID_REGEX, invalidateCache });
 
 app.get("/admin/analisis/:slug", requireAuth, async (req, res) => {
@@ -7707,6 +7659,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
     const slug = cleanSlug(req.params.slug);
     if (!slug) return res.status(400).json({ success: false, error: "Slug inválido." });
 
+    await sincronizarCobroAutomatico(req, slug);
     const now = Date.now();
     if (!req.sucursalAdmin && globalCache[slug] && now - globalCache[slug].timestamp < CACHE_DURATION) {
       return res.json(globalCache[slug].data);
@@ -8168,6 +8121,7 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
     if (equipoError) throw equipoError;
     if (!integrante) return res.status(404).json({ success: false, error: "Integrante no encontrado." });
 
+    await sincronizarCobroAutomatico(req, slug);
     const { desde, hasta } = periodo === "mes" && req.query.hasta === "hoy"
       ? rangosComparativos(fechaArgentinaISO()).mes.actual : rangoPeriodoArg(periodo);
 
@@ -8257,6 +8211,7 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
       });
     }
 
+    await sincronizarCobroAutomatico(req, slug);
     const { desde, hasta } = periodo === "mes" && req.query.hasta === "hoy"
       ? rangosComparativos(fechaArgentinaISO()).mes.actual : rangoPeriodoArg(periodo);
 
@@ -8362,6 +8317,7 @@ app.get("/admin/equipo/:id/neto", requireAuth, async (req, res) => {
       return res.status(404).json({ success: false, error: "Integrante no encontrado." });
     }
 
+    await sincronizarCobroAutomatico(req, miembro.slug);
     const { desde, hasta } = rangoPeriodoArg(periodo);
 
     const turnos = [];
