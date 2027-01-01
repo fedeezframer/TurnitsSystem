@@ -36,3 +36,16 @@ export function pagoManualPayload(pago, anticipo) {
         tipo_pago_manual: pago.modo === "none" ? "sin_cobro" : pago.modo,
     }
 }
+
+// The authoritative display medium represents the local payment or most recent
+// adjustment; the original booking method remains untouched for MP/receipt checks.
+export function medioCobroVisible(turno) {
+    if (turno.estado_cobro === "sin_cobro" && !turno.cobro_estimado && Number(turno.cobrado_centavos ?? turno.importe ?? turno.monto_pagado ?? 0) <= 0) return null
+    const medio = turno.medio_cobro ?? turno.metodo_pago
+    return typeof medio === "string" && medio !== "none" && medio.trim() ? medio : null
+}
+export function medioCobroEtiqueta(turno) {
+    const medio = medioCobroVisible(turno)
+    return medio === "transferencia" ? "Transferencia" : medio === "efectivo" ? "Efectivo"
+        : medio === "mercadopago" ? "Mercado Pago" : medio ? "Sin especificar" : "Sin cobro registrado"
+}
