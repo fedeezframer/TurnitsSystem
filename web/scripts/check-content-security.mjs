@@ -6,6 +6,9 @@ const html = await readFile(new URL("../dist/index.html", import.meta.url), "utf
 const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
 assert(policy, "Missing enforced content security policy");
 assert(!policy.includes("'unsafe-inline'") && !policy.includes("'unsafe-eval'"), "Unsafe script policy");
+const scriptPolicy = policy.split(";").find(value => value.trim().startsWith("script-src "))?.trim().split(/\s+/) || [];
+assert(scriptPolicy.includes("https://http2.mlstatic.com/frontend-assets/op-cho-bricks/build/"), "Mercado Pago Card Payment Brick CDN build path is required");
+assert(!scriptPolicy.includes("https://http2.mlstatic.com") && !scriptPolicy.includes("https://*.mlstatic.com") && !scriptPolicy.includes("*"), "CDN permission must remain scoped to official Bricks assets");
 assert(html.indexOf('http-equiv="Content-Security-Policy"') < html.indexOf("<script"), "Policy must precede scripts");
 let scripts = 0;
 for (const [, attributes, code] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
