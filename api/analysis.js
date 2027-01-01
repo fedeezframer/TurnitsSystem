@@ -1,3 +1,4 @@
+import { conBloqueoCaja } from "./cash-close.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { esTurnoAtendido, minutosReservados } from "./finance-model.js";
 import { clavesCliente, identificarTurnos } from "./customer-model.js";
@@ -217,7 +218,7 @@ export function registerAnalysis({ app, supabase, ajusteCompletarTurno, ajusteAn
     }
   });
 
-  app.put("/admin/analisis/:slug/asistencia/:id", requireAuth, titular, async (req, res) => {
+  app.put("/admin/analisis/:slug/asistencia/:id", requireAuth, titular, (req, res) => conBloqueoCaja(cleanSlug(req.params.slug), async () => {
     const { id } = req.params;
     const { ausente, completado, cobro_final } = req.body || {};
     if (!UUID_REGEX.test(id) || typeof ausente !== "boolean") return res.sendStatus(400);
@@ -263,7 +264,7 @@ export function registerAnalysis({ app, supabase, ajusteCompletarTurno, ajusteAn
     if (!data) return res.status(409).json({ error: "El turno cambió. Actualizá la agenda y volvé a intentar." });
     invalidateCache(slug);
     res.json({ success: true, cobro: resumenCobroTurno(data) });
-  });
+  }));
 
   app.get("/admin/servicios/:slug/:id/costo", requireAuth, titular, async (req, res) => {
     const { id } = req.params;

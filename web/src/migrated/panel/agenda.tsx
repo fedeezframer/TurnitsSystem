@@ -921,6 +921,7 @@ function AgendaPanel(props: any) {
     const cobro = modal && typeof modal.turno.cobrado_centavos === "number" && <CobroTurno
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
         slug={slugAgenda()} token={tokenAgenda()} precio={modal.turno.precio_cobrado}
+        medioInicial={modal.turno.medio_cobro ?? modal.turno.metodo_pago}
         cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} estimado={modal.turno.cobro_estimado} verificado={modal.turno.metodo_pago === "mercadopago" && modal.turno.pago_estado === "aprobado" ? Math.round(Number(modal.turno.monto_pagado || 0) * 100) : 0} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
         editable={puedeGestionarTurno(modal.turno) && !calendario && ["confirmado", "completado", "no_asistio", "cancelado"].includes(modal.turno.estado)}
         anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}

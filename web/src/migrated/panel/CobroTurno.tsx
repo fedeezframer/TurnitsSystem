@@ -1,14 +1,14 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { useEffect, useRef, useState } from "react"
-import { pagoPresentacion } from "./finance-display"
+import { medioLocalPreferido, pagoPresentacion } from "./finance-display"
 import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 
 export type EstadoCobro = "total" | "sena" | "otro" | "sin_cobro"
 const etiquetas = { total: "Pago completo", sena: "Seña", otro: "Otro importe", sin_cobro: "Sin pago" }
 
-export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, finalizado, estimado, verificado = 0, onCobro }: {
+export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, finalizado, estimado, verificado = 0, medioInicial, onCobro }: {
     api: string; slug: string; token: string; id: string; precio: number; cobrado: number; computado?: number; porcentaje?: number;
-    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; estimado?: boolean; verificado?: number; onCobro: (cobrado: number, computado: number, estado: EstadoCobro, medio?: string | null) => void
+    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; estimado?: boolean; verificado?: number; medioInicial?: string | null; onCobro: (cobrado: number, computado: number, estado: EstadoCobro, medio?: string | null) => void
 }) {
     const total = Math.round(precio * 100)
     const presentacion = pagoPresentacion({ total, recibido: cobrado, computado, estado, estimado, finalizado, anulado: anulada, porcentaje })
@@ -18,7 +18,8 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
     const [importe, setImporte] = useState(valorGuardado === "otro" ? String(calculado / 100) : "")
     const [error, setError] = useState("")
     const [guardando, setGuardando] = useState(false)
-    const [medio, setMedio] = useState("transferencia")
+    const [medio, setMedio] = useState(() => medioLocalPreferido({ medio_cobro: medioInicial }))
+    useEffect(() => setMedio(medioLocalPreferido({ medio_cobro: medioInicial })), [medioInicial])
     const enCurso = useRef(false)
     const reducirMovimiento = useReducedMotion()
     const duracion = reducirMovimiento ? 0 : 0.2

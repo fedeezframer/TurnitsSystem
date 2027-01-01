@@ -1,5 +1,5 @@
 import * as React from "react"
-import { medioCobroEtiqueta, medioCobroVisible, pagoPresentacion } from "./finance-display"
+import { medioCobroEtiqueta, medioCobroVisible, medioLocalPreferido, pagoPresentacion } from "./finance-display"
 
 type Tipo = "sena" | "otro" | "total" | "sin_cobro"
 type Turno = {
@@ -84,9 +84,11 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         if (!slug || !token) return
         const controller = new AbortController()
         let cargando = false
+        let pendiente = false
         let actividadAnterior = ""
         const consultar = async () => {
-            if (document.hidden || cargando) return
+            if (document.hidden || controller.signal.aborted) return
+            if (cargando) { pendiente = true; return }
             cargando = true
             const version = revision.current
             try {
@@ -110,6 +112,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 }
             } finally {
                 cargando = false
+                if (pendiente && !controller.signal.aborted) { pendiente = false; void consultar() }
             }
         }
         void consultar()
@@ -142,7 +145,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         setAbierto(turno.id)
         const pago = cobroDeTurno(turno)
         setTipo(pago.tipo as Tipo)
-        setMedio("transferencia")
+        setMedio(medioLocalPreferido(turno))
         const importe = pago.tipo === "sena" || pago.tipo === "otro" ? pago.importe : turno.sena_sugerida
         setSena(importe ? String(importe / 100).replace(".", ",") : "")
         setMensaje("")

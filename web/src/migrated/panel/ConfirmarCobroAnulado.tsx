@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { BackButton } from "../../components/BackButton"
 import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 import type { Turno } from "./agenda-dias"
+import { medioLocalPreferido } from "./finance-display"
 import "../../components/confirmDeletion.css"
 import "./confirmar-cobro-anulado.css"
 
@@ -32,7 +33,7 @@ export function ConfirmarCobroAnulado({ turno, accion, porcentaje, finish }: {
     const dialog = useRef<HTMLDialogElement>(null)
     const [tipo, setTipo] = useState<Tipo | "">("")
     const [importe, setImporte] = useState("")
-    const [medio, setMedio] = useState("transferencia")
+    const [medio, setMedio] = useState(() => medioLocalPreferido(turno))
     const [error, setError] = useState("")
     const total = Math.round((Number(turno.precio_cobrado) || 0) * 100)
     const recibido = turno.cobrado_centavos ?? Math.round((Number(turno.monto_pagado) || 0) * 100)
