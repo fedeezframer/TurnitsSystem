@@ -33,6 +33,7 @@ const MembershipPage = lazy(() => import("./pages/MembershipPage"))
 const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"))
 const QuoteAvailability = lazy(() => import("./pages/QuoteAvailability"))
 const BusinessAccount = lazy(() => import("./pages/BusinessAccount"))
+const PlatformCheckout = lazy(() => import("./pages/PlatformCheckout"))
 
 function LegacyRenewalRedirect() {
   const { search } = useLocation()
@@ -181,6 +182,7 @@ export default function App() {
     <Route path="/catalogo/:slug/:kind?/:productId?" element={<StoreCommerceRoute />} />
     <Route path="/suscripciones/:slug" element={<PublicBookingLoading><MembershipPage /></PublicBookingLoading>} />
     <Route path="/planes" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <PublicPlans />} />
+    <Route path="/checkout/:id?" element={appConfig.nativeBusinessApp ? <Navigate to="/app" replace /> : <PlatformCheckout />} />
     <Route path="/perfil/:slug" element={<LegacyProfileRedirect />} />
     <Route path="/perfil/:slug/publicaciones" element={<LegacyProfileRedirect publications />} />
     <Route path="/store-login" element={<Store />} />

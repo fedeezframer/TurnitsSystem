@@ -1,6 +1,7 @@
 import { MercadoPagoConfig, Preference } from "mercadopago";
 import { cardRejectionDetail } from "./card-rejection.js";
 import { serializarPorClave } from "./payment-notifications.js";
+import { checkoutReturnUrls } from "./platform-checkout.js";
 
 export const PAQUETES_CREDITOS_MANUALES = [
   { creditos: 50, precio_ars: 9200 },
@@ -134,7 +135,7 @@ export function registerManualCredits({ app, supabase, requireAuth, limiterBooki
           const urlEstado=estado=>{const url=new URL(retorno);url.searchParams.set("estado_creditos",estado);return url.href;};
           const preference=await crearPreferencia({items:[{id:"creditos-manuales-"+paquete.creditos,title:paquete.creditos+" créditos de reservas manuales · Turnits",quantity:1,currency_id:"ARS",unit_price:paquete.precio_ars}],
             payer:{email:cuenta.email},external_reference:compra.id,metadata:{tipo:"creditos_manuales",usuario_id:cuenta.id},
-            notification_url:apiUrl+"/webhook/creditos-manuales",back_urls:{success:urlEstado("confirmando"),pending:urlEstado("pendiente"),failure:urlEstado("cancelada")},
+            notification_url:apiUrl+"/webhook/creditos-manuales",back_urls:req.body?.origen==="checkout" ? checkoutReturnUrls(panelUrl,compra.id,"creditos",req.body?.origen_checkout) : {success:urlEstado("confirmando"),pending:urlEstado("pendiente"),failure:urlEstado("cancelada")},
             auto_return:"approved",expires:true,expiration_date_from:new Date().toISOString(),expiration_date_to:new Date(Date.now()+30*60_000).toISOString()},compra.id);
           const url=safeLink(preference.init_point);
           if(!url || !preference.id)throw Error("Mercado Pago no devolvió un enlace.");
