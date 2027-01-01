@@ -49,3 +49,10 @@ export function medioCobroEtiqueta(turno) {
     return medio === "transferencia" ? "Transferencia" : medio === "efectivo" ? "Efectivo"
         : medio === "mercadopago" ? "Mercado Pago" : medio ? "Sin especificar" : "Sin cobro registrado"
 }
+
+// Preselect the actual known collection method for corrections. The default
+// for a new/unpaid/estimated visit remains transferencia.
+export function medioLocalPreferido(turno) {
+    const medio = turno.medio_cobro ?? turno.metodo_pago
+    return ["efectivo", "transferencia", "otros"].includes(medio) ? medio : "transferencia"
+}
