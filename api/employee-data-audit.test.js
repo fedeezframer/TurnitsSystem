@@ -58,7 +58,7 @@ test("auth rejects mismatched path/body/query tenant before any database access"
 
 test("employee mutation is atomically assigned and catalog deletion checks permission",()=>{
   const update=extract('app.put("/turnos/:id"', 'registerManualCredits({');
-  assert.match(update,/actualizar\.eq\("equipo_id", req\.empleado\.id\)\.eq\("estado", "pendiente"\)\.eq\("metodo_pago", turnoExistente\.metodo_pago\)/);
+  assert.match(update,/preservarSucursalTurnoPropio\(limitarTurnoPropio\(actualizar, req\), req, turnoExistente\)\s*\.eq\("estado", turnoExistente\.estado\)\.eq\("fecha", turnoExistente\.fecha\)\.eq\("hora", turnoExistente\.hora\)/);
   assert.match(server,/app\.delete\("\/empleado\/:slug\/servicios\/:id", requireAuth, requireEmployeeCatalog,/);
   const create=extract('app.post("/empleado/:slug/extras"', 'app.put("/empleado/:slug/extras/:id"');
   assert.match(create,/const slugClean = req\.empleado\.slug/);

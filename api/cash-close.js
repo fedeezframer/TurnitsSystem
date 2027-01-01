@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { cobroBaseRegistrado, ajustesRegistrados } from "./cash-movements.js";
+import { empleadoLimitado, permisoGestionTurnosPropios, limitarTurnoPropio, preservarSucursalTurnoPropio } from "./employee-turn-management.js";
 import { ajusteAlCompletar, ajusteCobroExplicito, actualizarCobro, cargarCobroTurno, camposIngreso, camposCobroTurno, compararCobroOriginal, centavos, excepcionCobroTurno, finTurno, montoDelTurno, pagoAprobado, saldoDelTurno, validarCobroAlAnular } from "./booking-income.js";
 
 const TOTAL_KEYS = ["efectivo", "transferencia", "mercadopago", "otros"];
@@ -266,7 +267,7 @@ async function serviciosDelDia(supabase, branchPanel, req, { slug, fecha }, now,
     }];
   });
 }
-const camposActividad = "id,estado,sucursal_id,servicio_nombre,nombre,apellido,tipo_cobro,porcentaje_sena," + camposIngreso + "," + camposCobroTurno;
+const camposActividad = "id,estado,equipo_id,sucursal_id,servicio_nombre,nombre,apellido,tipo_cobro,porcentaje_sena," + camposIngreso + "," + camposCobroTurno;
 
 function vistaTurno(turno, cobroTurno) {
   const cobro = cobroTurno(turno);
@@ -385,6 +386,9 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     }
     const { tipo, centavos: importe, medio = "otros" } = req.body || {};
     const cambioEstado = req.body?.editar_estado === true;
+    if (empleadoLimitado(req) && (!cambioEstado || !permisoGestionTurnosPropios(req))) {
+      return res.status(403).json({ success: false, error: "No tenés permiso para cambiar el cobro de este turno." });
+    }
     const tipos = cambioEstado ? ["total", "sena", "otro", "sin_cobro"] : ["automatico", "sena", "total", "sin_cobro"];
     if (!tipos.includes(tipo) ||
         (cambioEstado && !["efectivo", "transferencia", "otros"].includes(medio)) ||
@@ -392,7 +396,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
       return res.status(400).json({ success: false, error: "Revisá el importe de la seña." });
     }
     const desdeTurnos = cambioEstado || (req.body?.desde_turnos === true && tipo === "sena");
-    const consulta = branchPanel.from(req, "turnos").select(camposActividad).eq("slug", slug).eq("id", id);
+    const consulta = limitarTurnoPropio(branchPanel.from(req, "turnos").select(camposActividad).eq("slug", slug).eq("id", id), req);
     if (!desdeTurnos) consulta.eq("fecha", context.fecha);
     const { data: turno, error } = await consulta.maybeSingle();
     if (error) throw error;
@@ -430,8 +434,8 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     const ajuste_cobro = cambioEstado
       ? { ...ajusteCobroExplicito(turno, monto, tipo, { id: randomUUID(), medio, fecha: new Date(now()).toISOString() }, randomUUID), origen: "estado_manual", medio }
       : tipo === "automatico" ? null : { tipo, centavos: monto, origen: desdeTurnos ? "pago_registrado" : "estado_manual", ...(desdeTurnos ? { corrige_sena: true } : {}) };
-    const actualizacion = branchPanel.from(req, "turnos")
-      .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", turno.fecha).eq("estado", turno.estado).eq("hora", turno.hora);
+    const actualizacion = preservarSucursalTurnoPropio(limitarTurnoPropio(branchPanel.from(req, "turnos")
+      .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", turno.fecha).eq("estado", turno.estado).eq("hora", turno.hora), req), req, turno);
     if (turno.ajuste_cobro == null) actualizacion.is("ajuste_cobro", null);
     else actualizacion.eq("ajuste_cobro", JSON.stringify(turno.ajuste_cobro));
     for (const campo of ["monto_pagado", "pago_estado", "metodo_pago", "ausente"]) {
