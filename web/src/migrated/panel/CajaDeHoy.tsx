@@ -1,6 +1,7 @@
 import * as React from "react"
+import { pagoPresentacion } from "./finance-display"
 
-type Tipo = "automatico" | "sena" | "total" | "sin_cobro"
+type Tipo = "sena" | "otro" | "total" | "sin_cobro"
 type Turno = {
     id: string
     hora: string
@@ -10,6 +11,7 @@ type Turno = {
     importe: number
     computado_centavos?: number
     cobro_estimado?: boolean
+    estado_cobro?: Tipo | null
     saldo_pendiente_centavos?: number
     finalizado: boolean
     ausente?: boolean
@@ -17,31 +19,33 @@ type Turno = {
     pago_registrado: number
     pago_verificado: number
     sena_sugerida: number
-    ajuste: { tipo: Exclude<Tipo, "automatico"> | "otro"; centavos: number; pagos?: unknown[] } | null
+    ajuste: { tipo: Tipo; centavos: number; pagos?: unknown[] } | null
 }
 type Actividad = { fecha: string; alcance: string; actividad: Turno[]; cobros?: Record<"efectivo" | "transferencia" | "mercadopago" | "otros", number> }
 
 const medios = { efectivo: "Efectivo", transferencia: "Transferencia", mercadopago: "Mercado Pago", otros: "Otros" } as const
 
 const opciones: Record<Tipo, string> = {
-    automatico: "Usar pago confirmado", sena: "Solo seña (pago parcial)", total: "Cobré el total", sin_cobro: "Todavía no cobré",
+    total: "Pago completo", sena: "Seña", otro: "Otro importe", sin_cobro: "Sin pago",
 }
 const currency = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" })
 const money = (cents: number) => currency.format(cents / 100)
 const fechaLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: "America/Argentina/Buenos_Aires" })
 const editable = (turno: Turno) => !turno.ausente && ["confirmado", "completado"].includes(turno.estado)
 
+function cobroDeTurno(turno: Turno) {
+    return pagoPresentacion({ total: turno.precio, recibido: turno.importe, computado: turno.computado_centavos,
+        estado: turno.estado_cobro ?? turno.ajuste?.tipo, estimado: turno.cobro_estimado,
+        finalizado: turno.finalizado && ["confirmado", "completado"].includes(turno.estado),
+        anulado: turno.ausente || ["cancelado", "no_asistio"].includes(turno.estado) })
+}
+
 function estado(turno: Turno) {
-    if (turno.estado === "cancelado") return "Cancelado"
     if (turno.estado === "pendiente") return "Pendiente de confirmación"
-    if (turno.ausente) return "No asistió"
-    if (turno.cobro_estimado) return "Pago completo"
-    if (turno.precio > 0 && (turno.computado_centavos ?? turno.importe) >= turno.precio) return "Pago completo"
-    if (turno.ajuste?.pagos?.length) return "Cobro registrado en Agenda"
-    if (turno.ajuste) return turno.ajuste.tipo === "otro" ? "Pago parcial" : opciones[turno.ajuste.tipo]
-    if (turno.estado === "no_asistio") return "No asistió"
-    if (turno.finalizado) return "Finalizado"
-    if (turno.pago_registrado) return turno.sena_sugerida ? "Seña registrada" : "Pago registrado"
+    const pago = cobroDeTurno(turno)
+    if (turno.estado === "cancelado") return "Cancelado · " + pago.etiqueta
+    if (turno.ausente || turno.estado === "no_asistio") return "No asistió · " + pago.etiqueta
+    if (turno.importe > 0 || turno.ajuste || turno.estado_cobro || turno.finalizado || pago.porDefecto) return pago.etiqueta
     return "Confirmado"
 }
 
@@ -57,7 +61,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
     const [data, setData] = React.useState<Actividad | null>(null)
     const [error, setError] = React.useState("")
     const [abierto, setAbierto] = React.useState("")
-    const [tipo, setTipo] = React.useState<Tipo>("automatico")
+    const [tipo, setTipo] = React.useState<Tipo>("sin_cobro")
     const [sena, setSena] = React.useState("")
     const [medio, setMedio] = React.useState("transferencia")
     const [guardando, setGuardando] = React.useState(false)
@@ -92,7 +96,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                 }
                 if (controller.signal.aborted || version !== revision.current) return
                 const actividad = json as Actividad
-                const firma = JSON.stringify([actividad.fecha, actividad.cobros, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe, turno.computado_centavos])])
+                const firma = JSON.stringify([actividad.fecha, actividad.cobros, actividad.actividad.map(turno => [turno.id, turno.estado, turno.importe, turno.computado_centavos, turno.estado_cobro, turno.cobro_estimado])])
                 if (actividadAnterior && firma !== actividadAnterior) void actualizarResumen.current(true)
                 actividadAnterior = firma
                 setData(actividad)
@@ -119,15 +123,24 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         }
     }, [url, slug, token])
 
+    const turnoAbierto = data?.actividad.find(turno => turno.id === abierto)
+    const pagoAbierto = turnoAbierto ? cobroDeTurno(turnoAbierto) : null
+    React.useEffect(() => {
+        if (!pagoAbierto || guardadoEnCurso.current) return
+        setTipo(pagoAbierto.tipo as Tipo)
+        if (pagoAbierto.tipo === "sena" || pagoAbierto.tipo === "otro") setSena(String(pagoAbierto.importe / 100).replace(".", ","))
+    }, [abierto, pagoAbierto?.tipo, pagoAbierto?.importe])
+
     function abrir(turno: Turno) {
         if (abierto === turno.id) {
             setAbierto("")
             return
         }
         setAbierto(turno.id)
-        setTipo(turno.ajuste?.tipo === "otro" ? "sena" : turno.ajuste?.tipo ?? "automatico")
+        const pago = cobroDeTurno(turno)
+        setTipo(pago.tipo as Tipo)
         setMedio("transferencia")
-        const importe = turno.ajuste?.tipo === "sena" || turno.ajuste?.tipo === "otro" ? turno.ajuste.centavos : turno.sena_sugerida
+        const importe = pago.tipo === "sena" || pago.tipo === "otro" ? pago.importe : turno.sena_sugerida
         setSena(importe ? String(importe / 100).replace(".", ",") : "")
         setMensaje("")
         setErrorAjuste("")
@@ -141,34 +154,35 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         setTipo(elegido)
         setMensaje("")
         setErrorAjuste("")
-        if (elegido !== "sena") void guardar(turno, elegido)
+        if (elegido === "sena" || elegido === "otro") {
+            const importe = turno.importe > 0 && turno.importe < turno.precio ? turno.importe : elegido === "sena" ? turno.sena_sugerida : 0
+            setSena(importe ? String(importe / 100).replace(".", ",") : "")
+        } else void guardar(turno, elegido)
     }
 
-    function guardarSeña(turno: Turno, valor: string) {
+    function guardarParcial(turno: Turno, valor: string) {
         const importe = importeCentavos(valor)
         if (!señaValida(turno, importe)) {
-            setErrorAjuste("Ingresá una seña válida que cubra el pago confirmado y sea menor que el precio.")
+            setErrorAjuste("Ingresá un importe válido que cubra el pago confirmado y sea menor que el precio.")
             return
         }
-        void guardar(turno, "sena", importe)
+        void guardar(turno, tipo === "otro" ? "otro" : "sena", importe)
     }
 
     async function guardar(turno: Turno, elegido: Tipo, centavos?: number) {
         if (guardadoEnCurso.current) return
-        if (elegido === (turno.ajuste?.tipo ?? "automatico") &&
-            (elegido !== "sena" || centavos === turno.ajuste?.centavos)) return
+        const estadoGuardado = turno.estado_cobro ?? turno.ajuste?.tipo
+        if (!turno.cobro_estimado && elegido === estadoGuardado &&
+            (!["sena", "otro"].includes(elegido) || centavos === turno.importe)) return
         guardadoEnCurso.current = true
         setGuardando(true)
         setErrorAjuste("")
         setMensaje("")
         try {
-            const monto = elegido === "automatico" ? turno.pago_registrado : centavos
-            const tipoRegistro = elegido === "automatico"
-                ? !monto ? "sin_cobro" : monto === turno.precio ? "total" : "otro"
-                : elegido
+            const monto = elegido === "total" ? turno.precio : elegido === "sin_cobro" ? 0 : centavos
             const response = await fetch(`${url}/${encodeURIComponent(turno.id)}`, {
                 method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ editar_estado: true, tipo: tipoRegistro, centavos: monto, medio }),
+                body: JSON.stringify({ editar_estado: true, tipo: elegido, centavos: monto, medio }),
             })
             const json = await response.json()
             if (!response.ok || !json.success) throw new Error(json.error || "No pudimos registrar el cobro.")
@@ -179,9 +193,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
             setMensaje("Cobro actualizado.")
             window.dispatchEvent(new Event("turno_actualizado"))
         } catch (err) {
-            if (elegido !== "sena") {
-                setTipo(turno.ajuste?.tipo === "otro" ? "sena" : turno.ajuste?.tipo ?? "automatico")
-            }
+            if (elegido !== "sena" && elegido !== "otro") setTipo(cobroDeTurno(turno).tipo as Tipo)
             setErrorAjuste(err instanceof Error ? err.message : "No pudimos registrar el cobro.")
         } finally {
             guardadoEnCurso.current = false
@@ -203,7 +215,7 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
         {mensaje && <p role="status">{mensaje}</p>}
         {!data && !error && slug && token && <p role="status">Cargando actividad…</p>}
         {data && (data.actividad.length ? <ul className="fin-caja-turnos" aria-label="Turnos de hoy">
-            {data.actividad.map(turno => <li key={turno.id}>
+            {data.actividad.map(turno => { const pago = cobroDeTurno(turno); return <li key={turno.id}>
                 <button type="button" className="fin-caja-turno" aria-expanded={abierto === turno.id}
                     disabled={guardando} onClick={() => abrir(turno)}>
                     <span className="fin-caja-hora">{turno.hora?.slice(0, 5) || "—"}</span>
@@ -216,11 +228,12 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                     <div className="fin-caja-recorte">
                         <div className="fin-caja-detalle">
                             <p>Total <strong>{money(turno.precio)}</strong> · Recibido <strong>{money(turno.importe)}</strong>
-                                {turno.estado !== "cancelado" && !turno.ausente && <> · Saldo pendiente <strong>{money(turno.saldo_pendiente_centavos ?? Math.max(0, turno.precio - turno.importe))}</strong></>}
+                                {turno.estado !== "cancelado" && !turno.ausente && !pago.porDefecto && <> · Saldo pendiente <strong>{money(pago.saldo)}</strong></>}
                                 {turno.pago_verificado > 0 && <> · Mercado Pago confirmó <strong>{money(turno.pago_verificado)}</strong></>}</p>
+                            {pago.porDefecto && <small>Pago completo por defecto. El importe estimado todavía no figura contabilizado en Caja.</small>}
                             {editable(turno) && <form className="fin-caja-editor" onSubmit={event => {
                                 event.preventDefault()
-                                if (tipo === "sena") guardarSeña(turno, sena)
+                                if (tipo === "sena" || tipo === "otro") guardarParcial(turno, sena)
                             }}>
                                 <label>Medio del cobro o ajuste
                                     <select value={medio} onChange={event => setMedio(event.target.value)} disabled={guardando || abierto !== turno.id}>
@@ -233,28 +246,27 @@ export function CajaDeHoy({ api, slug, token, onChange }: {
                                     <select value={tipo} disabled={guardando || abierto !== turno.id} onChange={event => cambiarTipo(turno, event.target.value as Tipo)}>
                                         {(Object.keys(opciones) as Tipo[]).map(value => <option key={value} value={value} disabled={
                                             (value === "sin_cobro" && turno.pago_verificado > 0) ||
-                                            (value === "sena" && turno.precio <= turno.pago_verificado) ||
+                                            ((value === "sena" || value === "otro") && turno.precio <= turno.pago_verificado) ||
                                             (value === "total" && turno.precio < turno.pago_verificado)
-                                        }>{opciones[value]}</option>)}
+                                        }>{value === "total" && pago.porDefecto ? pago.etiqueta : value === "sin_cobro" && turno.finalizado ? "Sin pago (fiado)" : opciones[value]}</option>)}
                                     </select>
                                 </label>
-                                {tipo === "sena" && <label>Importe de la seña
+                                {(tipo === "sena" || tipo === "otro") && <label>{tipo === "sena" ? "Importe de la seña" : "Importe recibido"}
                                     <input type="text" inputMode="decimal" placeholder="0,00" value={sena} maxLength={13}
                                         disabled={guardando || abierto !== turno.id}
                                         onChange={event => { setSena(event.target.value); setErrorAjuste(""); setMensaje("") }}
                                         onBlur={event => {
-                                            if (!(event.relatedTarget instanceof HTMLSelectElement) && sena.trim()) guardarSeña(turno, sena)
+                                            if (!(event.relatedTarget instanceof HTMLSelectElement) && sena.trim()) guardarParcial(turno, sena)
                                         }}
                                         />
-                                    <small>La seña se guarda al salir del campo.</small>
+                                    <small>El importe se guarda al salir del campo.</small>
                                 </label>}
-                                {tipo === "automatico" && <p>Se contabiliza únicamente el pago confirmado.</p>}
                                 {errorAjuste && abierto === turno.id && <p role="alert" className="fin-caja-error">{errorAjuste}</p>}
                             </form>}
                         </div>
                     </div>
                 </div>
-            </li>)}
+            </li>})}
         </ul> : <p className="fin-caja-vacio">Todavía no hay turnos para hoy.</p>)}
     </section>
 }
