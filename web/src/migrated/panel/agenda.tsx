@@ -3,7 +3,7 @@ import type { ClienteAgenda } from "./cliente-agenda"
 import { manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
-import { pagoManualPayload } from "./finance-display"
+import { medioCobroEtiqueta, pagoManualPayload } from "./finance-display"
 import { CobroTurno, type EstadoCobro } from "./CobroTurno"
 import { confirmarCobroAnulado, type CobroAlAnular } from "./ConfirmarCobroAnulado"
 import { useAgendaMembershipPayments } from "./membership-payment-review"
@@ -39,7 +39,7 @@ function reprogramacionVencida(modal: any, ahora = Date.now()) {
         || instante(propuesta.fecha_propuesta, propuesta.hora_propuesta) <= ahora
 }
 
-type ResumenCobro = { cobrado_centavos: number; computado_centavos: number; estado_cobro: EstadoCobro | null; cobro_estimado?: boolean }
+type ResumenCobro = { cobrado_centavos: number; computado_centavos: number; estado_cobro: EstadoCobro | null; cobro_estimado?: boolean; medio_cobro?: string | null }
 
 async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean, completado = false, cobro_final?: CobroAlAnular) {
     const slug = AgendaPanel_getSlug()
@@ -922,11 +922,12 @@ function AgendaPanel(props: any) {
         editable={!esEmpleado && !calendario && ["confirmado", "completado", "no_asistio", "cancelado"].includes(modal.turno.estado)}
         anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
         finalizado={modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))}
-        onCobro={(cobrado_centavos, computado_centavos, estado_cobro) => {
+        onCobro={(cobrado_centavos, computado_centavos, estado_cobro, medio_cobro) => {
             const id = modal.turno.id
-            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, cobrado_centavos, computado_centavos, estado_cobro, cobro_estimado: false } } : actual)
+            const cambios = { cobrado_centavos, computado_centavos, estado_cobro, cobro_estimado: false, ...(medio_cobro !== undefined && { medio_cobro }) }
+            setModal((actual: any) => actual?.turno.id === id ? { ...actual, turno: { ...actual.turno, ...cambios } } : actual)
             setDias(actual => actual.map(dia => ({ ...dia, turnos: dia.turnos.map((turno: Turno) =>
-                turno.id === id ? { ...turno, cobrado_centavos, computado_centavos, estado_cobro, cobro_estimado: false } : turno) })))
+                turno.id === id ? { ...turno, ...cambios } : turno) })))
             window.dispatchEvent(new CustomEvent("turno_actualizado", { detail: { id } }))
         }} />
 
@@ -1158,8 +1159,7 @@ function AgendaPanel(props: any) {
                                         }
                                     />
                                     {estadoYCobro}
-                                    <AgendaPanel_InfoRow label="Medio de pago" value={modal.turno.metodo_pago && modal.turno.metodo_pago !== "none"
-                                        ? AgendaPanel_metodoPagoLabel(modal.turno.metodo_pago) : "Sin cobro registrado"} />
+                                    <AgendaPanel_InfoRow label={modal.turno.cobro_estimado ? "Medio de pago estimado" : "Medio de pago"} value={medioCobroEtiqueta(modal.turno)} />
                                     {reprogramacionLink}
                                     {comprobanteTurno}
                                 </div>
@@ -1515,6 +1515,7 @@ function AgendaPanel(props: any) {
                                     </div>
 
                                     {estadoYCobro}
+                                    <dl className="agenda-reservation-facts"><div><dt>{modal.turno.cobro_estimado ? "Medio de pago estimado" : "Medio de pago"}</dt><dd>{medioCobroEtiqueta(modal.turno)}</dd></div></dl>
                                     {reprogramacionLink}
                                     {comprobanteTurno}
 
