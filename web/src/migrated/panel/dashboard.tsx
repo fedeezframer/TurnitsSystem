@@ -967,6 +967,13 @@ function TurnitsDashboard_RecentClients({ stats, employee = false }: any) {
     const seen = new Set<string>()
     const items: any[] = []
     for (const t of stats?.turnosLista || []) {
+        // Employee API already deduplicates normalized client identity. Don't
+        // collapse two same-name clients who use e-mail rather than phone.
+        if (employee) {
+            items.push(t)
+            if (items.length >= 4) break
+            continue
+        }
         const key = `${String(t.nombre || "")
             .trim()
             .toLowerCase()}|${String(t.telefono || "").trim()}`
