@@ -1,4 +1,5 @@
 import { registerOtturn } from "./otturn.js";
+import { verificarDestinatariosMP } from "./platform-payment-recipient.js";
 import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
 import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
@@ -5117,6 +5118,11 @@ registerManualCredits({
   app, supabase, requireAuth, limiterBooking, cleanSlug,
   paymentToken: MP_PLATFORM_TOKEN, apiUrl: API_URL, panelUrl: PANEL_URL,
 });
+if(process.env.APP_ENV!=="staging"){
+  void verificarDestinatariosMP({fetchImpl:fetch,platformToken:MP_PLATFORM_TOKEN,subscriptionsToken:process.env.MP_SUBSCRIPTIONS_ACCESS_TOKEN})
+    .then(result=>console.log("MP platform recipients:",JSON.stringify(result)))
+    .catch(()=>console.warn("MP platform recipients: unavailable"));
+}
 
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
