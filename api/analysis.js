@@ -1,4 +1,5 @@
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
+import { esTurnoAtendido, minutosReservados } from "./finance-model.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { camposAjusteTurno, compararCobroOriginal, resumenCobroTurno, camposIngreso, camposCobroConComisiones, centavos, crearCobroTurno } from "./booking-income.js";
 
@@ -147,7 +148,7 @@ function rendimiento(turnos, servicios, negocio) {
     const margen = margenes.get(servicio.id);
     margen.incompleto ||= faltaComisionMp;
     margen.margen += neto - centavos(servicio.costo_por_turno);
-    margen.minutos = (margen.minutos || 0) + Number(turno.duracion_reservada || servicio.duracion || negocio.duracion_turno || 30);
+    margen.minutos = (margen.minutos || 0) + minutosReservados(turno, servicio.duracion, negocio.duracion_turno || 30);
   }
   const mejor = [...margenes.values()].filter(s => !s.incompleto)
     .sort((a, b) => b.margen - a.margen || a.nombre.localeCompare(b.nombre))[0];
@@ -194,8 +195,8 @@ export function registerAnalysis({ app, supabase, ajusteCompletarTurno, ajusteAn
       const negocio = cuenta.data;
       const servicios = listaServicios.map(({ analisis_costos_servicio, ...s }) => ({ ...s, costo_por_turno: analisis_costos_servicio?.costo ?? null }));
       const recientes = turnos.filter(t => t.fecha >= desde && (t.fecha < hoy || edadTurno(t.fecha, t.hora, ahora) >= 0));
-      const visitas = recientes.filter(t => !t.ausente && (t.estado === "completado" ||
-        (t.estado === "confirmado" && edadTurno(t.fecha, t.hora, ahora) >= (t.duracion_reservada || negocio.duracion_turno || 30) * 60000)));
+      const calcularCobro = crearCobroTurno(servicios, negocio.duracion_turno || 30, ahora);
+      const visitas = recientes.filter(t => esTurnoAtendido(t, calcularCobro(t)));
       const idsAtendidos = new Set(visitas.map(t => t.id));
       const resultados = { completadas: 0, canceladas: 0, ausentes: 0, pendientes: 0 };
       for (const t of recientes) {
