@@ -8,6 +8,8 @@ import { appConfig } from "../config";
 import { readQuoteBookingDraft } from "../shared/quote-booking-draft";
 import { clearSocialRegistration, readSocialRegistration } from "../shared/social-registration";
 import { safeMessagesReturn } from "../shared/consultation-session.js";
+import { platformCheckoutPath } from "../shared/platform-checkout-path";
+import { readPurchaseLogin, purchaseCatalogPath, resumePurchaseLogin } from "../shared/purchase-intent.js";
 import handshakeIcon from "../components/mdi_handshake-outline.svg";
 import arrowUpRightIcon from "../components/akar-icons-arrow-up-right.svg";
 
@@ -68,6 +70,15 @@ export default function Register({
 }: any) {
   const [step, setStep] = useState(2);
   const type = accountType as AccountType;
+  function loginWithPurchaseIntent(path = "/login") {
+    const intent = type === "negocio" && !appConfig.nativeBusinessApp ? readPurchaseLogin(window.location.search) : null;
+    if (!intent) return path;
+    const url = new URL(path, window.location.origin);
+    url.searchParams.set("tipo", "negocio");
+    url.searchParams.set("intencion", intent.nonce);
+    url.searchParams.set("volver", purchaseCatalogPath(intent.selection));
+    return url.pathname + url.search;
+  }
   const [social] = useState(() => type === "negocio" ? readSocialRegistration() : null);
   const missingSocial = type === "negocio" && !social && new URLSearchParams(window.location.search).has("vinculacion");
   const [quoteDraft] = useState(() => type === "usuario" ? readQuoteBookingDraft() : null);
@@ -308,8 +319,9 @@ export default function Register({
       const { requestFirstSessionPermissions } = await import("../shared/native-session-permissions");
       await requestFirstSessionPermissions();
     }
+    const purchaseReturn = !appConfig.nativeBusinessApp && !consumer ? await resumePurchaseLogin({ search: window.location.search, owner: !result.rol || result.rol === "owner", api: baseUrl, slug: result.slug, token: result.token, checkoutPath: platformCheckoutPath }) : "";
     window.location.replace(
-      consumer ? messagesReturn || "/browse" : `/panel/${encodeURIComponent(result.slug)}`,
+      purchaseReturn || (consumer ? messagesReturn || "/browse" : `/panel/${encodeURIComponent(result.slug)}`),
     );
   }
   async function verify(code = digits.join("")) {
@@ -449,7 +461,7 @@ export default function Register({
         <Link to="/" aria-label="Turnits, inicio">
           <img src="/assets/turnits-logo-completo.png" alt="Turnits" />
         </Link>
-        <Link className="registration-login" to="/login">Ya tengo cuenta <img className="registration-login-arrow" src={arrowUpRightIcon} alt="" aria-hidden="true" /></Link>
+        <Link className="registration-login" to={loginWithPurchaseIntent()}>Ya tengo cuenta <img className="registration-login-arrow" src={arrowUpRightIcon} alt="" aria-hidden="true" /></Link>
       </header>
       <div className="registration-referral-sticky">
         {type === "negocio" && step === 2 && <div className="registration-referral" onKeyDown={(event) => {
@@ -536,10 +548,10 @@ export default function Register({
             )}
           </p>
         {step === 2 && missingSocial && <p className="registration-business-link">
-          La vinculación venció. <Link to="/login">Volvé a iniciar sesión con Apple o Google</Link>
+          La vinculación venció. <Link to={loginWithPurchaseIntent()}>Volvé a iniciar sesión con Apple o Google</Link>
         </p>}
         {step === 2 && social && <p className="registration-business-link">
-          ¿Ya tenés una cuenta? <Link to={social.provider === "apple" ? "/login?vinculacion=" + encodeURIComponent(social.id) : "/login"}>
+          ¿Ya tenés una cuenta? <Link to={loginWithPurchaseIntent(social.provider === "apple" ? "/login?vinculacion=" + encodeURIComponent(social.id) : "/login")}>
             {social.provider === "apple" ? "Ingresá para vincular Apple" : "Iniciá sesión"}
           </Link>
         </p>}
