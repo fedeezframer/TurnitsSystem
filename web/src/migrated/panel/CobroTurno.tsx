@@ -8,7 +8,7 @@ const etiquetas = { total: "Pago completo", sena: "Seña", otro: "Otro importe",
 
 export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, finalizado, estimado, verificado = 0, onCobro }: {
     api: string; slug: string; token: string; id: string; precio: number; cobrado: number; computado?: number; porcentaje?: number;
-    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; estimado?: boolean; verificado?: number; onCobro: (cobrado: number, computado: number, estado: EstadoCobro) => void
+    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; estimado?: boolean; verificado?: number; onCobro: (cobrado: number, computado: number, estado: EstadoCobro, medio?: string | null) => void
 }) {
     const total = Math.round(precio * 100)
     const presentacion = pagoPresentacion({ total, recibido: cobrado, computado, estado, estimado, finalizado, anulado: anulada, porcentaje })
@@ -48,7 +48,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
             if (!response.ok || !Number.isSafeInteger(data?.turno?.importe) || !Number.isSafeInteger(data?.turno?.computado_centavos)) {
                 throw new Error(data?.error || "No pudimos guardar el estado del pago.")
             }
-            onCobro(data.turno.importe, data.turno.computado_centavos, tipo)
+            onCobro(data.turno.importe, data.turno.computado_centavos, data.turno.estado_cobro ?? tipo, data.turno.medio_cobro)
             window.dispatchEvent(new Event("turno_actualizado"))
         } catch (e) {
             if (tipo !== "otro") setModo(valorGuardado)
