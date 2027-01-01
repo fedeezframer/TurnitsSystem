@@ -4,7 +4,7 @@ const source = fs.readFileSync("web/src/migrated/panel/finance-display.ts", "utf
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const context = { exports: {} };
 vm.runInNewContext(compiled, context);
-const { pagoPresentacion: pago, participacionColaborador: participacion, pagoManualPayload: manual } = context.exports;
+const { pagoPresentacion: pago, participacionColaborador: participacion, pagoManualPayload: manual, medioCobroEtiqueta: medio } = context.exports;
 const base = { total: 100000, recibido: 0, computado: 0, estado: null };
 assert.equal(pago(base).etiqueta, "Sin pago");
 assert.equal(pago({ ...base, finalizado:true }).etiqueta, "Pago completo (estimado)");
@@ -27,4 +27,14 @@ assert.deepEqual(plain(manual({modo:"automatico", medio:"transferencia"}, null))
 assert.deepEqual(plain(manual({modo:"none", medio:"transferencia"}, null)), {medio_cobro:"none", sena_centavos:null, tipo_pago_manual:"sin_cobro"});
 assert.deepEqual(plain(manual({modo:"sena", medio:"efectivo"}, 30000)), {medio_cobro:"efectivo", sena_centavos:30000, tipo_pago_manual:"sena"});
 assert.deepEqual(plain(manual({modo:"total", medio:"transferencia"}, null)), {medio_cobro:"transferencia", sena_centavos:null, tipo_pago_manual:"total"});
+assert.equal(medio({medio_cobro:"transferencia",metodo_pago:"none",cobrado_centavos:100000,estado_cobro:"total"}), "Transferencia");
+const mixto = {medio_cobro:"transferencia",metodo_pago:"mercadopago",monto_pagado:300,cobrado_centavos:100000,estado_cobro:"total"};
+assert.equal(medio(mixto), "Transferencia");
+assert.equal(mixto.metodo_pago, "mercadopago");
+assert.equal(mixto.monto_pagado, 300);
+assert.equal(medio({metodo_pago:"mercadopago"}), "Mercado Pago");
+assert.equal(medio({medio_cobro:null,metodo_pago:"efectivo"}), "Efectivo");
+assert.equal(medio({medio_cobro:"transferencia",metodo_pago:"none",estado_cobro:"sin_cobro",cobrado_centavos:0}), "Sin cobro registrado");
+assert.equal(medio({medio_cobro:"transferencia",metodo_pago:"none",estado_cobro:"total",cobrado_centavos:0,cobro_estimado:true}), "Transferencia");
+assert.equal(medio({medio_cobro:"otros",metodo_pago:"none"}), "Sin especificar");
 console.log("PASS payment state, estimated/real cash, closed day, explicit fiado/partial/cancel, collaborator liquidation and manual payload");
