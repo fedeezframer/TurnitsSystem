@@ -229,9 +229,10 @@ function AgendaPanel(props: any) {
                 headers: { Authorization: `Bearer ${token}` },
                 cache: "no-store",
             })
-            if (res.status === 401) {
+            if (res.status === 401 || res.status === 403) {
                 if (requestId === agendaRequestId.current) {
-                    setError("Sesión expirada.")
+                    if (esEmpleado) { setDias([]); setModal(null) }
+                    setError(res.status === 401 ? "Sesión expirada." : "No tenés acceso a esta agenda.")
                     setLoading(false)
                 }
                 return
@@ -248,9 +249,10 @@ function AgendaPanel(props: any) {
                 setDias(diasActualizados)
                 setModal((actual: any) => {
                     if (!actual) return actual
-                    const dia = diasActualizados.find((item: any) => item.fecha === actual.fecha)
+                    const dia = diasActualizados.find((item: any) =>
+                        esEmpleado ? item.turnos.some((turno: Turno) => turno.id === actual.turno.id) : item.fecha === actual.fecha)
                     const turno = dia?.turnos.find((item: Turno) => item.id === actual.turno.id)
-                    return turno ? { ...actual, turno } : actual
+                    return turno ? { ...actual, fecha: dia.fecha, turno } : esEmpleado ? null : actual
                 })
                 setError("")
             }
@@ -260,7 +262,7 @@ function AgendaPanel(props: any) {
         } finally {
             if (requestId === agendaRequestId.current) setLoading(false)
         }
-    }, [baseUrl, calendario, historial, fechaConsulta, turnoInicial, empleado?.slug, empleado?.token])
+    }, [baseUrl, calendario, historial, fechaConsulta, turnoInicial, empleado?.id, empleado?.slug, empleado?.token])
 
     React.useEffect(() => {
         if (false) {
@@ -497,7 +499,7 @@ function AgendaPanel(props: any) {
     // como aprobado y avisar al cliente por mail/WhatsApp si
     // corresponde — acá solo reflejamos el cambio en la UI.
     const handleAprobar = async () => {
-        if (!modal) return
+        if (!modal || !puedeRevisarPago) return
         if (false) return
         if (aprobandoRef.current) return
         aprobandoRef.current = true
