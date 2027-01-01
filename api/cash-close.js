@@ -9,6 +9,22 @@ const PAGE_SIZE = 1000;
 // No convertir historial anterior en ingresos automáticamente.
 export const DESDE_COBRO_AUTOMATICO = "2026-12-30";
 const diaArgentina = instante => new Date(instante - 3 * 3600000).toISOString().slice(0, 10);
+// Serialize the default settlement and closing snapshot for the same business
+// in this API process. The existing optimistic DB comparisons protect retries
+// across processes; closed rows are treated as immutable.
+const bloqueosCaja = new Map();
+async function conBloqueoCaja(slug, tarea) {
+  const anterior = bloqueosCaja.get(slug) || Promise.resolve();
+  let liberar;
+  const bloqueo = new Promise(resolve => { liberar = resolve; });
+  bloqueosCaja.set(slug, bloqueo);
+  await anterior;
+  try { return await tarea(); }
+  finally {
+    liberar();
+    if (bloqueosCaja.get(slug) === bloqueo) bloqueosCaja.delete(slug);
+  }
+}
 
 function cajaContext(req, today, cleanSlug) {
   return { slug: cleanSlug(req.params.slug), fecha: today(), alcance: req.sucursalAdmin?.id || "negocio" };
@@ -23,10 +39,16 @@ async function getCierre(db, { slug, fecha, alcance }) {
 
 // The global closing and the appointment's actual branch closing both
 // matter, including a turn without branch id (principal).
-export async function cajaAdmiteCobro(db, { slug, fecha, alcance, turno }) {
+export async function cajaAdmiteCobro(db, { slug, fecha, alcance, turno, cierres }) {
   const sede = alcance && alcance !== "negocio" ? alcance : turno?.sucursal_id || "principal";
-  return !(await getCierre(db, { slug, fecha, alcance: "negocio" }))
-    && !(await getCierre(db, { slug, fecha, alcance: sede }));
+  const cerrada = async (ambito) => {
+    const key = fecha + ":" + ambito;
+    if (cierres?.has(key)) return cierres.get(key);
+    const existe = Boolean(await getCierre(db, { slug, fecha, alcance: ambito }));
+    cierres?.set(key, existe);
+    return existe;
+  };
+  return !await cerrada("negocio") && !await cerrada(sede);
 }
 
 export async function ajusteDeCajaAlCompletar(db, turno, { slug, fecha, alcance, ahora }) {
@@ -91,7 +113,11 @@ export async function prepararPagoManual(db, turno, entrada, { slug, alcance, ah
 // a prior open day; never post the missing balance into a closed cash period.
 // Verified receipts and intentional exceptions are preserved. Optimistic
 // comparisons make this operation safe to retry and prevent duplicate writes.
-export async function completarCobrosPorDefecto({ supabase, branchPanel, req, slug, fecha, ahora = new Date(), desdePolitica = DESDE_COBRO_AUTOMATICO }) {
+export function completarCobrosPorDefecto(contexto) {
+  return conBloqueoCaja(contexto.slug, () => completarCobrosPorDefectoSinBloqueo(contexto));
+}
+
+async function completarCobrosPorDefectoSinBloqueo({ supabase, branchPanel, req, slug, fecha, ahora = new Date(), desdePolitica = DESDE_COBRO_AUTOMATICO }) {
   const empleado = req.auth?.rol === "empleado" && !req.sucursalAdmin ? req.empleado : null;
   if (req.auth?.rol === "empleado" && !req.sucursalAdmin && (!empleado?.id || empleado.slug !== slug)) return 0;
   const hoy = Date.parse(fecha + "T00:00:00-03:00");
@@ -103,7 +129,9 @@ export async function completarCobrosPorDefecto({ supabase, branchPanel, req, sl
   const consultaTurnos = () => branchPanel.from(req, "turnos");
   for (let offset = 0; ; offset += PAGE_SIZE) {
     let consulta = consultaTurnos().select("id,estado,sucursal_id,equipo_id," + camposIngreso + "," + camposCobroTurno)
-      .eq("slug", slug).in("estado", ["confirmado", "completado"]).gte("fecha", desde).lte("fecha", fecha);
+      .eq("slug", slug).in("estado", ["confirmado", "completado"]).gte("fecha", desde).lte("fecha", fecha)
+      // Finished visits already adjusted to total need no further evaluation.
+      .or("estado.eq.confirmado,ajuste_cobro.is.null,ajuste_cobro->>tipo.neq.total");
     if (empleado) consulta = consulta.eq("equipo_id", empleado.id);
     const { data, error } = await consulta.order("id").range(offset, offset + PAGE_SIZE - 1);
     if (error) throw error;
@@ -112,6 +140,7 @@ export async function completarCobrosPorDefecto({ supabase, branchPanel, req, sl
   }
   if (!turnos.length) return 0;
   const evaluar = await cargarCobroTurno(supabase, slug, ahora.getTime());
+  const cierres = new Map();
   let cambios = 0;
   for (const turno of turnos) {
     const cobro = evaluar(turno);
@@ -119,7 +148,7 @@ export async function completarCobrosPorDefecto({ supabase, branchPanel, req, sl
     const cambiosTurno = {};
     if (turno.estado === "confirmado") cambiosTurno.estado = "completado";
     if (centavos(turno.precio_cobrado) > cobro.bruto && !excepcionCobroTurno(turno, cobro.fin) &&
-        await cajaAdmiteCobro(supabase, { slug, fecha: diaArgentina(cobro.fin), alcance: req.sucursalAdmin?.id, turno })) {
+        await cajaAdmiteCobro(supabase, { slug, fecha: diaArgentina(cobro.fin), alcance: req.sucursalAdmin?.id, turno, cierres })) {
       cambiosTurno.ajuste_cobro = ajusteAlCompletar(turno, { id: randomUUID(), medio: "transferencia", fecha: new Date(cobro.fin).toISOString() });
     }
     if (!Object.keys(cambiosTurno).length) continue;
@@ -278,8 +307,9 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     }
   };
 
-  const aplicarPredeterminados = async (req, context) => {
-    if (await completarCobrosPorDefecto({ supabase, branchPanel, req, slug: context.slug, fecha: context.fecha, ahora: new Date(now()) })) invalidateCache(context.slug);
+  const aplicarPredeterminados = async (req, context, bloqueoTomado = false) => {
+    const aplicar = bloqueoTomado ? completarCobrosPorDefectoSinBloqueo : completarCobrosPorDefecto;
+    if (await aplicar({ supabase, branchPanel, req, slug: context.slug, fecha: context.fecha, ahora: new Date(now()) })) invalidateCache(context.slug);
   };
 
   app.get(path, requireAuth, route(async (req, res, context) => {
@@ -419,7 +449,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     res.json({ success: true, turno: vistaTurno(actualizado, cobroTurno) });
   }));
 
-  app.post(path, requireAuth, route(async (req, res, context) => {
+  app.post(path, requireAuth, route((req, res, context) => conBloqueoCaja(context.slug, async () => {
     const { body } = req;
     if (body?.fecha !== context.fecha) {
       return res.status(409).json({ success: false, error: "Cambió el día de caja. Actualizá el resumen antes de cerrar." });
@@ -437,12 +467,12 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     const previous = await getCierre(supabase, context);
     if (previous) return respondWithExisting(previous);
 
-    await aplicarPredeterminados(req, context);
+    await aplicarPredeterminados(req, context, true);
     const { totals: cobros } = await cobrosDelDia(branchPanel, req, context);
     const { data, error } = await supabase.from("finanzas_cierres_caja")
       .insert({ ...context, ...amounts, cobros }).select("*").single();
     if (error?.code === "23505") return respondWithExisting(await getCierre(supabase, context));
     if (error) throw error;
     res.status(201).json({ success: true, cierre: cierreConBalance(data) });
-  }));
+  })));
 }
