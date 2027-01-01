@@ -76,7 +76,7 @@ export function ConfirmarCobroAnulado({ turno, accion, porcentaje, finish }: {
                     <option value="sena" disabled={sena <= 0 || sena >= total || sena < verificado}>Seña · {AgendaPanel_formatMonto(sena / 100)}</option>
                     <option value="sin_cobro" disabled={verificado > 0}>Sin pago</option>
                     <option value="otro" disabled={total <= 0 || verificado >= total}>Otro importe</option>
-                    {total > 0 && recibido >= total && <option value="total">Pago completo (ya recibido)</option>}
+                    {total > 0 && <option value="total">Pago completo (ya recibido)</option>}
                 </select>
             </label>
             {tipo === "otro" && <label style={AgendaPanel_labelStyle}>Importe recibido
