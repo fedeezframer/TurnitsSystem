@@ -3,6 +3,7 @@ import { OverlayFade } from "../../components/OverlayFade"
 import { BackButton } from "../../components/BackButton"
 import { fetchPanelRead } from "../../shared/panel-requests"
 import { PaymentSpinner } from "../../components/PaymentSpinner"
+import { loadBookingMpSdk } from "../../shared/booking-mp-sdk.js"
 import { appConfig } from "../../config"
 import { precargarCreditos } from "./creditos-saldo"
 import * as React from "react"
@@ -16,7 +17,7 @@ import {
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
-import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaLoadMpSdk, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
+import { MenuCuenta_FONT, MenuFooter_getSlug, MenuFooter_getToken, MenuFooter_cerrarSesion, MenuCuenta_Z, MenuCuentaGraciasImagen, MenuCuentaReduccionImagen, MenuCuentaGraciasPreviewCSS, safeLocalStorage, MenuCuenta_FLY_W, MenuCuenta_TERMINOS_URL, MenuCuenta_PRIVACIDAD_URL, MenuCuenta_SHADOW, MenuUserAvatar, MenuFooter_useLogoNegocio, MenuFooter_useSoporte, OnboardingNube_FONT_DISPLAY, OnboardingNube_ACCENT, OnboardingNube_HAIRLINE, OnboardingNube_FONT_BODY, OnboardingNube_INK, OnboardingNube_MUTED } from "./common"
 import { TurnitsPlanIcon } from "./shared"
 import { UserGreeting, PlanEstado, BotonNotificaciones, NotificacionesPanel } from "./inicio"
 
@@ -553,84 +554,68 @@ type CheckoutAutomatic = {
 }
 
 function MenuCuentaPlanTarjeta({ compra, busy, onSubmit, onError }: any) {
-    const formId = React.useRef("tn-plan-form-" + Math.random().toString(36).slice(2))
+    const container = React.useRef("turnits-plan-card-" + Math.random().toString(36).slice(2))
     const callbacks = React.useRef({ onSubmit, onError })
     callbacks.current = { onSubmit, onError }
     const [ready, setReady] = React.useState(false)
-    const [fetching, setFetching] = React.useState(0)
+    const [slow, setSlow] = React.useState(false)
+    const [loadError, setLoadError] = React.useState("")
+    const [retry, setRetry] = React.useState(0)
     const sending = React.useRef(false)
-    const id = (name: string) => formId.current + "-" + name
     React.useEffect(() => {
-        if (!compra?.id || !compra.public_key) return
-        let cancelled = false, controller: any = null
-        setReady(false)
-        const autoSelect = (name: string, preferred?: string) => {
-            if (cancelled) return
-            const select = document.getElementById(id(name)) as HTMLSelectElement | null
-            if (!select) return
-            const option = Array.from(select.options).find(o => o.value === preferred) || Array.from(select.options).find(o => o.value)
-            if (option) { select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true })) }
-        }
-        MenuCuentaLoadMpSdk().then(() => {
-            if (cancelled) return
-            const email = document.getElementById(id("email")) as HTMLInputElement | null
-            if (email) email.value = compra.email || ""
+        if (!compra?.id || !compra.public_key || compra.status !== "nuevo") return
+        let cancelled = false, controller: any = null, formReady = false, timedOut = false
+        setReady(false); setSlow(false); setLoadError("")
+        const slowTimer = window.setTimeout(() => { if (!cancelled && !formReady) setSlow(true) }, 8000)
+        const stopTimers = () => { window.clearTimeout(slowTimer); window.clearTimeout(deadline) }
+        const deadline = window.setTimeout(() => {
+            if (!cancelled && !formReady) {
+                timedOut = true
+                setLoadError("El formulario está tardando demasiado. Reintentá o volvé para elegir Mercado Pago.")
+            }
+        }, 25000)
+        loadBookingMpSdk().then(async () => {
+            if (cancelled || timedOut) return
             const mp = new (window as any).MercadoPago(compra.public_key, { locale: "es-AR" })
-            const fieldStyle = { fontSize: "16px", fontFamily: "Arial, sans-serif", color: "#111111", placeholderColor: "#929292", height: "100%", padding: "0 12px" }
-            controller = mp.cardForm({
-                amount: String(compra.monto), iframe: true,
-                form: {
-                    id: formId.current,
-                    cardNumber: { id: id("number"), placeholder: "1234 1234 1234 1234", style: fieldStyle },
-                    expirationDate: { id: id("expiry"), placeholder: "MM/AA", mode: "short", style: fieldStyle },
-                    securityCode: { id: id("cvv"), placeholder: "Ej.: 123", style: { ...fieldStyle, paddingRight: "49px" } },
-                    cardholderName: { id: id("name"), placeholder: "María López" },
-                    identificationType: { id: id("doc-type") },
-                    identificationNumber: { id: id("doc"), placeholder: "99999999" },
-                    issuer: { id: id("issuer") }, installments: { id: id("installments") },
-                    cardholderEmail: { id: id("email") },
+            const instance = await mp.bricks().create("cardPayment", container.current, {
+                initialization: { amount: Number(compra.monto), payer: { email: compra.email } },
+                customization: {
+                    paymentMethods: { minInstallments: 1, maxInstallments: 1 },
+                    visual: { hideFormTitle: true, style: { theme: "default", customVariables: { baseColor: "#196b1f", borderRadiusMedium: "12px" } } },
                 },
                 callbacks: {
-                    onFormMounted: (error: any) => { if (!cancelled && error) callbacks.current.onError("No se pudo cargar el formulario de tarjeta.") },
-                    onReady: () => { if (!cancelled) setReady(true) },
-                    onIdentificationTypesReceived: () => { queueMicrotask(() => autoSelect("doc-type", "DNI")) },
-                    onIssuersReceived: () => { queueMicrotask(() => autoSelect("issuer")) },
-                    onInstallmentsReceived: () => { queueMicrotask(() => autoSelect("installments", "1")) },
-                    onError: () => { if (!cancelled) callbacks.current.onError("Revisá los datos de la tarjeta y del titular.") },
-                    onFetching: () => {
-                        if (!cancelled) setFetching(n => n + 1)
-                        return () => { if (!cancelled) setFetching(n => Math.max(0, n - 1)) }
+                    onReady: () => {
+                        if (cancelled || timedOut) return
+                        formReady = true; stopTimers(); setReady(true); setSlow(false); setLoadError("")
                     },
-                    onSubmit: async (event: Event) => {
-                        event.preventDefault()
-                        if (cancelled || sending.current || !controller) return
-                        const data = controller.getCardFormData()
-                        if (!data.token || !data.paymentMethodId || Number(data.installments) !== 1) {
+                    onError: () => {
+                        if (cancelled || timedOut) return
+                        if (!formReady) { stopTimers(); setLoadError("No se pudo cargar el formulario seguro. Reintentá o elegí Mercado Pago.") }
+                        else callbacks.current.onError("Revisá los datos de la tarjeta y del titular.")
+                    },
+                    onSubmit: async (card: any) => {
+                        if (cancelled || timedOut || sending.current) throw new Error("Hay un pago en curso.")
+                        if (!card?.token || !card.payment_method_id || Number(card.installments) !== 1) {
                             callbacks.current.onError("Revisá la tarjeta. Esta compra se realiza en un solo pago.")
-                            return
+                            throw new Error("Datos de tarjeta inválidos.")
                         }
                         sending.current = true
-                        try { await callbacks.current.onSubmit({ token: data.token, payment_method_id: data.paymentMethodId, issuer_id: data.issuerId, installments: 1,
-                            payer: { email: data.cardholderEmail || compra.email, identification: { type: data.identificationType, number: data.identificationNumber } } }) }
-                        catch {} finally { sending.current = false }
+                        try { await callbacks.current.onSubmit(card) }
+                        finally { sending.current = false }
                     },
                 },
             })
-            if (cancelled) controller.unmount()
-        }).catch(e => { if (!cancelled) callbacks.current.onError(e.message || "No se pudo cargar el formulario.") })
-        return () => { cancelled = true; if (controller) Promise.resolve(controller.unmount()).catch(() => {}) }
-    }, [compra?.id])
-    return <form id={formId.current} className="tn-checkout-card-form" noValidate onSubmit={e => e.preventDefault()} style={{ display: !compra || compra.status === "nuevo" ? "block" : "none" }}>
-        <div className="tn-checkout-field"><label htmlFor={id("number")}>Número de tarjeta</label><div id={id("number")} className="tn-checkout-secure" aria-label="Número de tarjeta" /></div>
-        <div className="tn-checkout-field-pair">
-            <div className="tn-checkout-field"><label htmlFor={id("expiry")}>Vencimiento</label><div id={id("expiry")} className="tn-checkout-secure" aria-label="Vencimiento" /></div>
-            <div className="tn-checkout-field"><label htmlFor={id("cvv")}>Código de seguridad</label><div className="tn-checkout-cvv-wrap"><div id={id("cvv")} className="tn-checkout-secure" aria-label="Código de seguridad" /><svg className="tn-checkout-cvv-icon" width="41" height="28" viewBox="0 0 44 30" fill="none" aria-hidden="true"><rect x="2" y="7" width="36" height="22" rx="3" stroke="#dadada" strokeWidth="2"/><path d="M3 13h34" stroke="#dadada" strokeWidth="5"/><path d="M8 23h11" stroke="#dadada" strokeWidth="3"/><circle cx="34" cy="9" r="9" fill="#b7b7b7"/><circle cx="29.5" cy="9" r="1.2" fill="white"/><circle cx="34" cy="9" r="1.2" fill="white"/><circle cx="38.5" cy="9" r="1.2" fill="white"/></svg></div></div>
-        </div>
-        <div className="tn-checkout-field"><label htmlFor={id("name")}>Nombre del titular como aparece en la tarjeta</label><input id={id("name")} placeholder="María López" autoComplete="cc-name" /></div>
-        <div className="tn-checkout-field"><label htmlFor={id("doc")}>Documento del titular</label><div className="tn-checkout-document"><select id={id("doc-type")} aria-label="Tipo de documento"><option value="DNI">DNI</option></select><input id={id("doc")} placeholder="99999999" inputMode="numeric" autoComplete="off" /></div></div>
-        <div hidden aria-hidden="true"><select id={id("issuer")} tabIndex={-1} /><select id={id("installments")} tabIndex={-1} /><input id={id("email")} type="email" defaultValue={compra?.email || ""} tabIndex={-1} /></div>
-        <button type="submit" className="tn-checkout-pay" disabled={busy || !ready || fetching > 0 || !compra || compra.status !== "nuevo"}>{busy || !ready ? <PaymentSpinner label="Preparando pago…" size={18} /> : <><MenuCuentaCheckoutLock />Pagar</>}</button>
-    </form>
+            if (cancelled || timedOut) instance.unmount(); else controller = instance
+        }).catch(() => {
+            if (!cancelled && !timedOut) { stopTimers(); setLoadError("No se pudo cargar el formulario seguro. Reintentá o elegí Mercado Pago.") }
+        })
+        return () => { cancelled = true; stopTimers(); if (controller) Promise.resolve(controller.unmount()).catch(() => {}) }
+    }, [compra?.id, compra?.public_key, compra?.monto, compra?.email, retry])
+    return <div className="tn-checkout-card-form" aria-busy={busy || (!ready && !loadError)} style={{ display: compra?.status === "nuevo" ? "block" : "none" }}>
+        {!ready && !loadError && <div role="status" style={{ marginBottom: 14 }}><PaymentSpinner label={slow ? "Mercado Pago está cargando el formulario..." : "Preparando pago seguro…"} /></div>}
+        {loadError && <div role="alert" className="tn-checkout-message error">{loadError}<button type="button" disabled={busy} onClick={() => setRetry(n => n + 1)} className="tn-checkout-pay" style={{ marginTop: 12, width: "fit-content" }}>Reintentar</button></div>}
+        <div id={container.current} style={{ minWidth: 0, display: loadError ? "none" : undefined }} />
+    </div>
 }
 
 function MenuCuentaGraciasCalendario() {
@@ -677,6 +662,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const [periodo, setPeriodo] = React.useState("mensual")
     const [avisoPlan, setAvisoPlan] = React.useState<any>(null)
     const [compra, setCompra] = React.useState<any>(null)
+    const [ofertaElegida, setOfertaElegida] = React.useState<any>(null)
+    const ofertaBilling = React.useRef<CheckoutAutomatic | null>(null)
     const [loading, setLoading] = React.useState(true)
     const [busy, setBusy] = React.useState(false)
     const [error, setError] = React.useState("")
@@ -753,7 +740,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 if (active) setLoading(false)
             })
             Promise.resolve(accountRequest).then(account => {
-                if (active) setCuenta(current => current ?? account)
+                if (active) { setCuenta(current => current ?? account); if (account?.compra) { setCompra(account.compra); setPeriodo(account.compra.periodo || "mensual") } }
             }).catch(error => {
                 if (active && !busyRef.current) setError(error.message)
             })
@@ -778,7 +765,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     function showResult(data: any) {
         if (!mounted.current) return
         setCompra((prev: any) => ({ ...prev, status: data.status, programada: data.programada, fecha_inicio: data.fecha_inicio }))
-        setMensaje(["rejected", "cancelled", "refunded", "charged_back"].includes(data.status) ? (data.message || "El pago no se aprobó.") : "")
+        setMensaje(data.status === "approved" || data.status === "nuevo" ? "" : data.message || (["rejected", "cancelled", "refunded", "charged_back"].includes(data.status) ? "El pago no se aprobó." : "Consultá el estado antes de volver a pagar."))
         if (data.status === "approved" && !data.programada) setCuenta((prev: any) => ({ ...prev, plan: data.plan, estado: "activo", fecha_vencimiento: data.fecha_vencimiento }))
     }
     React.useEffect(() => {
@@ -812,13 +799,27 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         await request(automaticPath + "/cancelar", { checkout_id: checkout.checkout_id, solo_pendiente: true })
         if (mounted.current) setAutomatica(prev => prev && { ...prev, suscripcion: null })
     }
-    async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, confirmed = false) {
-        const checkout = billing?.suscripcion
-        await reemplazarCheckout(billing)
-        if (!mounted.current) return
-        const data = await request(subscriptionPath + "/compra", { plan: plan.id, periodo, medio: "mercadopago" })
-        if (!data.compra?.payment_url) throw new Error("No se pudo abrir Mercado Pago.")
-        if (mounted.current) window.location.assign(data.compra.payment_url)
+    async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, _confirmed = false) {
+        ofertaBilling.current = billing
+        setAvisoPlan(null); setOfertaElegida(plan); setCompra(null); setMensaje("")
+        if (cuenta?.tarjeta_disponible !== false) void loadBookingMpSdk().catch(() => {})
+    }
+    function seleccionarMedio(medio: "mercadopago" | "tarjeta") {
+        if (!ofertaElegida || busyRef.current) return
+        if (medio === "tarjeta") void loadBookingMpSdk().catch(() => {})
+        void action(async () => {
+            await reemplazarCheckout(ofertaBilling.current)
+            ofertaBilling.current = null
+            if (!mounted.current) return
+            const data = await request(subscriptionPath + "/compra", { plan: ofertaElegida.id, periodo, medio })
+            if (!data.compra?.id) throw new Error("No se pudo preparar el pago.")
+            if (!mounted.current) return
+            setCompra(data.compra); setOfertaElegida(null)
+            if (medio === "mercadopago") {
+                if (!data.compra.payment_url) throw new Error("No se pudo abrir Mercado Pago.")
+                window.location.assign(data.compra.payment_url)
+            }
+        })
     }
     function revisarOferta(plan: any) {
         if (guest) { onGuestSelect?.(); return }
@@ -832,11 +833,8 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             const [account, billing] = await Promise.all([request(subscriptionPath), billingRequest])
             if (!mounted.current) return
             setCuenta(account); setAutomatica(billing)
-            if (!publicPage && account.compra) {
-                const pending = account.compra
-                if (pending.plan === plan.id && pending.periodo === periodo && pending.medio === "mercadopago" && pending.status === "nuevo" && pending.payment_url) {
-                    window.location.assign(pending.payment_url)
-                } else setCompra(pending)
+            if (account.compra) {
+                setOfertaElegida(null); setCompra(account.compra); setPeriodo(account.compra.periodo || "mensual")
                 return
             }
             const checkout = billing.suscripcion
@@ -896,12 +894,12 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
     const volver = () => action(async () => {
         
         if (compra && !terminal) await request(`/suscripcion/${encodeURIComponent(slug)}/compra/${compra.id}/cancelar`, {})
-        if (mounted.current) { setCompra(null); setMensaje("") }
+        if (mounted.current) { setCompra(null); setOfertaElegida(null); ofertaBilling.current = null; setMensaje("") }
     })
     const features = (id: string) => id === "gratis" ? ["Agenda y recordatorios con Mercado Pago conectado", "Hasta 5 servicios y 5 productos", "Hasta 3 promociones y 1 suscripción de servicios", "Sólo el titular", "Hasta 10 clientes visibles", "Estadísticas básicas y finanzas", "Mercado Pago: tarjetas y saldo", "$300 hasta $15.000 inclusive. Por encima, 2% del total"] : id === "basico" ? ["Todo lo de Gratis", "Hasta 10 servicios y 10 productos", "Hasta 10 promociones y 5 suscripciones de servicios", "Titular + 2 miembros de equipo", "Hasta 50 clientes visibles", "Temas y estadísticas completas", "Acceso y rendimiento del equipo", "Transferencia, efectivo y reservas sin cobro previo", "Sin comisión de Turnits"] : ["Todo lo de Básico", "Servicios, productos, promociones y suscripciones sin límite", "Profesionales y clientes ilimitados", "Sucursales y encargados por sede", "Soporte prioritario", "Sin comisión de Turnits"]
     const button: React.CSSProperties = { border: 0, borderRadius: 11, padding: "13px 18px", background: "#181b18", color: "#fff", fontFamily: "inherit", fontSize: 13, fontWeight: 650, cursor: busy ? "wait" : "pointer", opacity: busy ? .6 : 1 }
-    const oferta = compra ? catalogo.find(p => p.id === compra.plan) : null
-    const anual = compra?.periodo === "anual"
+    const oferta = compra ? catalogo.find(p => p.id === compra.plan) : ofertaElegida
+    const anual = (compra?.periodo ?? periodo) === "anual"
     const terminal = compra && ["rejected", "cancelled", "refunded", "charged_back"].includes(compra.status)
     const metodoActual = compra?.medio
     const isSuccess = compra?.status === "approved"
@@ -971,7 +969,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                         </div>
                         <div style={{ height: 1, background: "#e2e8f0" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>{features(p.id).map(f => <div key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.5 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#196b1f" strokeWidth="2" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{f}</span></div>)}</div>
-                        <button type="button" disabled={busy || Boolean(avisoPlan) || gestionRenovacion || (gratis && (actual || cuenta?.cancelacion_programada))} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: gratis ? "#f1f5f9" : current || featured ? planColor : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && (actual || cuenta?.cancelacion_programada) ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Abriendo Mercado Pago…"} size={18} /> : label}</button>
+                        <button type="button" disabled={busy || Boolean(avisoPlan) || gestionRenovacion || (gratis && (actual || cuenta?.cancelacion_programada))} onClick={() => revisarOferta(p)} style={{ ...button, marginTop: "auto", width: "100%", background: gratis ? "#f1f5f9" : current || featured ? planColor : "#181b18", color: gratis ? "#475569" : "#fff", opacity: gratis && (actual || cuenta?.cancelacion_programada) ? .6 : 1 }}>{busy && planEnCurso === p.id ? <PaymentSpinner label={gratis ? "Revisando tu plan…" : "Preparando pago…"} size={18} /> : label}</button>
                     </div>
                 })}</div>
                 {periodo === "anual" && <p style={{ margin: "20px 0 0", fontSize: 12, lineHeight: 1.6, color: "#64748b", textAlign: "center" }}>Pago único por 365 días, con 33% de descuento sobre 12 mensualidades.</p>}
@@ -1117,11 +1115,18 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 <div className="tn-checkout-right">
                     <div className="tn-checkout-details">
                     <h2 id="tn-planes-title" className="tn-checkout-plan-title">Plan {oferta.nombre}</h2>
-                    <div className="tn-checkout-summary"><div><strong>{anual ? "Plan anual" : "Plan mensual"}</strong><span>Pago único</span></div><b>{money(compra.monto)}</b></div>
+                    <div className="tn-checkout-summary"><div><strong>{anual ? "Plan anual" : "Plan mensual"}</strong><span>Pago único</span></div><b>{money(compra?.monto ?? (anual ? oferta.precio_anual : oferta.precio_mensual))}</b></div>
                     </div>
                     <div className="tn-checkout-payment">
-                    {metodoActual === "tarjeta" && <MenuCuentaPlanTarjeta compra={compra} busy={busy} onSubmit={pagarTarjeta} onError={setError} />}
-                    {metodoActual === "mercadopago" && compra.payment_url && !terminal && <div className="tn-checkout-mp-action">
+                    {!compra && <div className="tn-checkout-methods">
+                        <h3>Elegí cómo pagar</h3>
+                        <div className="tn-checkout-options">
+                            <button type="button" className="tn-checkout-option" disabled={busy} onClick={() => seleccionarMedio("mercadopago")}><span className="tn-checkout-radio" aria-hidden="true" /><span className="tn-checkout-option-copy"><strong>Mercado Pago</strong><span>Pagá desde tu cuenta de Mercado Pago.</span></span></button>
+                            {cuenta?.tarjeta_disponible === true && <button type="button" className="tn-checkout-option" disabled={busy} onClick={() => seleccionarMedio("tarjeta")}><span className="tn-checkout-radio" aria-hidden="true" /><span className="tn-checkout-option-copy"><strong>Tarjeta de crédito o débito</strong><span>Completá el pago seguro dentro de Turnits.</span></span></button>}
+                        </div>{busy && <PaymentSpinner label="Preparando pago…" size={18} />}
+                    </div>}
+                    {metodoActual === "tarjeta" && ["nuevo", "procesando"].includes(compra?.status) && <MenuCuentaPlanTarjeta compra={compra} busy={busy} onSubmit={pagarTarjeta} onError={setError} />}
+                    {metodoActual === "mercadopago" && compra?.payment_url && compra.status === "nuevo" && !terminal && <div className="tn-checkout-mp-action">
                         <a className="tn-checkout-pay" style={{ width: "fit-content" }} href={compra.payment_url}><MenuCuentaCheckoutLock />Continuar en Mercado Pago</a>
                     </div>}
                     {error && <p role="alert" className="tn-checkout-message error">{error}</p>}

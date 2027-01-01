@@ -1,11 +1,12 @@
 import { registerOtturn } from "./otturn.js";
+import { verificarDestinatariosMP } from "./platform-payment-recipient.js";
 import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
 import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
 import { serializarPorClave, verificarCupoPago, tituloNotificacionLimpio, idAlertaSobreventa } from "./payment-notifications.js";
 import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
-import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration } from "./plan-checkout.js";
+import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration, validPlanCardType, isLivePlanPayment, matchesPlanPurchase } from "./plan-checkout.js";
 import { loadInternalMetrics } from "./internal-metrics.js";
 import express        from "express";
 import cors           from "cors";
@@ -5117,6 +5118,11 @@ registerManualCredits({
   app, supabase, requireAuth, limiterBooking, cleanSlug,
   paymentToken: MP_PLATFORM_TOKEN, apiUrl: API_URL, panelUrl: PANEL_URL,
 });
+if(process.env.APP_ENV!=="staging"){
+  void verificarDestinatariosMP({fetchImpl:fetch,platformToken:MP_PLATFORM_TOKEN,subscriptionsToken:process.env.MP_SUBSCRIPTIONS_ACCESS_TOKEN})
+    .then(result=>console.log("MP platform recipients:",JSON.stringify(result)))
+    .catch(()=>console.warn("MP platform recipients: unavailable"));
+}
 
 app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
   try {
@@ -9580,7 +9586,7 @@ async function solicitarPreferenciaPlan(body, id) {
   });
   const data=await response.json().catch(()=>null);
   if(!response.ok || !data) {
-    console.error("Mercado Pago / preferencias de planes:", {operacion:id?"actualizar":"crear",status:response.status,error:data?.error,message:data?.message});
+    console.error("Mercado Pago / preferencias de planes:", {operacion:id?"actualizar":"crear",status:response.status});
     throw new Error(id ? "No se pudo cerrar el enlace de Mercado Pago. Volvé a intentar cambiar de método." : "No se pudo preparar el checkout de Mercado Pago. Volvé a intentar.");
   }
   if(!id && (!data.id || typeof data.init_point!=="string"))throw new Error("Mercado Pago no devolvió el enlace de pago. Volvé a intentar.");
@@ -9588,7 +9594,7 @@ async function solicitarPreferenciaPlan(body, id) {
 }
 function compraParaPanel(c, email) {
   return {id:c.id,plan:c.plan,periodo:c.periodo,dias:c.dias,monto:c.importe,medio:c.medio,status:c.estado,email,
-    public_key:c.medio==="tarjeta" ? process.env.MP_TURNERO_PUBLIC_KEY : undefined,payment_url:c.medio==="mercadopago" && !isFreshPlanCheckout(c) ? null : c.payment_url,
+    public_key:c.medio==="tarjeta" ? (process.env.MP_PLATFORM_PUBLIC_KEY || process.env.MP_TURNERO_PUBLIC_KEY) : undefined,payment_url:c.medio==="mercadopago" && !isFreshPlanCheckout(c) ? null : c.payment_url,
     programada:c.estado==="approved" && !!c.fecha_inicio_programada && !c.fecha_activada,
     fecha_inicio:c.fecha_inicio_programada || null};
 }
@@ -9606,7 +9612,10 @@ async function leerPagoCompra(c) {
   const response=await fetch(url,{headers:{Authorization:`Bearer ${MP_PLATFORM_TOKEN}`},signal:AbortSignal.timeout(20000)});
   if(!response.ok)throw new Error("No se pudo consultar Mercado Pago.");
   const data=await response.json();
-  if(c.payment_id)return data;
+  if(c.payment_id){
+    if(String(data?.id) !== String(c.payment_id))throw new Error("El pago no coincide con la compra.");
+    return data;
+  }
   const results=Array.isArray(data.results)?data.results:[];
   return results.find(p=>p.status==="approved") || results.find(p=>["pending","in_process","authorized"].includes(p.status)) || results[0] || null;
 }
@@ -9620,7 +9629,7 @@ async function resultadoCompraPlan(c, pay) {
     }
     return {success:true,status:c.estado==="nuevo"?"nuevo":"unknown"};
   }
-  if(pay.external_reference!==c.id || pay.metadata?.compra_id!==c.id || pay.metadata?.user_id!==c.usuario_id || pay.currency_id!=="ARS" || Number(pay.transaction_amount)!==Number(c.importe))
+  if(!matchesPlanPurchase(pay,c))
     throw new Error("El pago no coincide con la compra.");
   if(pay.status==="approved") {
     const activation=await procesarRenovacion(pay);
@@ -9632,6 +9641,11 @@ async function resultadoCompraPlan(c, pay) {
   const status=["rejected","cancelled","refunded","charged_back"].includes(pay.status)?pay.status:"pending";
   const {error}=await supabase.from("compras_planes").update({estado:status,payment_id:String(pay.id)}).eq("id",c.id).is("fecha_activada",null);
   if(error)throw error;
+  if(status==="rejected") {
+    const detail=cardRejectionDetail(pay);
+    console.warn("MP plan rejected:", JSON.stringify({payment_id:detail.paymentId,status_detail:detail.code}));
+    return {success:true,status,message:detail.message};
+  }
   return {success:true,status,message:status==="pending"?"Mercado Pago está revisando el pago. Tu plan se activará cuando se apruebe.":"El pago no se aprobó. Podés volver a elegir un medio de pago."};
 }
 async function cerrarCheckoutPlanSinPago(compra) {
@@ -9680,7 +9694,7 @@ app.get("/suscripcion/:slug", requireAuth, async(req,res)=>{
       .select("dias").eq("usuario_id",u.id).maybeSingle();
     if(regaloError)throw regaloError;
     res.json({success:true,plan:u.plan,estado:u.estado_suscripcion,fecha_vencimiento:u.fecha_vencimiento,vencida:planVencido(u),premio_basico:regalo,cancelacion_programada:scheduled,
-      tarjeta_disponible:!!(process.env.MP_TURNERO_PUBLIC_KEY && MP_PLATFORM_TOKEN),
+      tarjeta_disponible:!!((process.env.MP_PLATFORM_PUBLIC_KEY || process.env.MP_TURNERO_PUBLIC_KEY) && MP_PLATFORM_TOKEN),
       compra:retomada?compraParaPanel(retomada,u.email):null,
       cambio_programado:programada?{plan:programada.plan,periodo:programada.periodo,fecha_inicio:programada.fecha_inicio_programada}:null,reducciones});
   }catch(e){res.status(500).json({success:false,error:"No se pudo cargar la suscripción. Revisá la instalación del servidor y la base de datos."});}
@@ -9692,7 +9706,7 @@ app.post("/suscripcion/:slug/compra", limiterAuth, requireAuth, async(req,res)=>
     const oferta=condicionesCompraPlan(req.body?.plan,req.body?.periodo || "mensual");
     const medio=req.body?.medio;
     if(!["tarjeta","mercadopago"].includes(medio))throw new Error("Elegí un medio de pago.");
-    if(medio==="tarjeta" && !process.env.MP_TURNERO_PUBLIC_KEY)throw new Error("El pago con tarjeta no está configurado.");
+    if(medio==="tarjeta" && !(process.env.MP_PLATFORM_PUBLIC_KEY || process.env.MP_TURNERO_PUBLIC_KEY))throw new Error("El pago con tarjeta no está configurado.");
     const {data:abierta,error:openError}=await supabase.from("compras_planes").select("*").eq("usuario_id",u.id).in("estado",["nuevo","procesando","pending","unknown"]).maybeSingle();
     if(openError)throw openError;
     if(abierta) {
@@ -9771,13 +9785,13 @@ app.post("/suscripcion/:slug/compra/:id/pagar", limiterAuth, requireAuth, async(
     if(compra.estado!=="nuevo")return res.json(await resultadoCompraPlan(compra,await leerPagoCompra(compra)));
     const card=req.body?.card;
     if(typeof card?.token!=="string" || !/^[a-zA-Z0-9_-]{1,300}$/.test(card.token) || typeof card.payment_method_id!=="string" ||
-      !Number.isInteger(Number(card.installments)) || Number(card.installments)<1 || Number(card.installments)>48 || !validateEmail(card.payer?.email || ""))
-      return res.status(400).json({success:false,status:"nuevo",error:"Revisá los datos del formulario de tarjeta."});
+      Number(card.installments)!==1 || !validateEmail(card.payer?.email || ""))
+      return res.status(400).json({success:false,status:"nuevo",error:"Revisá los datos de la tarjeta. Esta compra se realiza en un solo pago."});
     const methodsRes=await fetch("https://api.mercadopago.com/v1/payment_methods",{headers:{Authorization:`Bearer ${MP_PLATFORM_TOKEN}`},signal:AbortSignal.timeout(20000)});
     if(!methodsRes.ok)throw new Error("No se pudieron verificar los medios de pago.");
     const methods=await methodsRes.json();
-    if(!methods.some(m=>m.id===card.payment_method_id && ["credit_card","debit_card"].includes(m.payment_type_id)))
-      return res.status(400).json({success:false,status:"nuevo",error:"Elegí una tarjeta de crédito o débito aceptada."});
+    if(!methods.some(m=>m.id===card.payment_method_id && validPlanCardType(m.payment_type_id)))
+      return res.status(400).json({success:false,status:"nuevo",error:"Elegí una tarjeta de crédito, débito o prepaga aceptada."});
     const {data:claim,error}=await supabase.from("compras_planes").update({estado:"procesando"}).eq("id",compra.id).eq("estado","nuevo").select("id");
     if(error)throw error;
     if(!claim?.length)return res.status(409).json({success:false,status:"unknown",error:"Hay un pago en curso. Consultá su estado."});
@@ -9793,12 +9807,14 @@ app.post("/suscripcion/:slug/compra/:id/pagar", limiterAuth, requireAuth, async(
       if(response.status>=400 && response.status<500 && ![408,409,429].includes(response.status) && !pay.id) {
         const {error:rejectError}=await supabase.from("compras_planes").update({estado:"rejected"}).eq("id",compra.id).is("fecha_activada",null);
         if(rejectError)throw rejectError;
+        const detail=cardRejectionDetail(pay);
+        console.warn("MP plan request rejected:", JSON.stringify({payment_id:detail.paymentId,status_detail:detail.code,http_status:response.status}));
         return res.json({success:true,status:"rejected",message:"Mercado Pago no aceptó esta solicitud. Revisá los datos o elegí otro medio de pago."});
       }
       throw new Error("Mercado Pago no confirmó el resultado. Consultá el estado antes de repetir el pago.");
     }
-    const {error:saveError}=await supabase.from("compras_planes").update({payment_id:String(pay.id)}).eq("id",compra.id);
-    if(saveError)throw saveError;
+    // Validate and reconcile the response before persisting its payment ID. If this
+    // fails, keep the checkout unknown and search by its unique external reference.
     res.json(await resultadoCompraPlan(compra,pay));
   }catch(e){
     if(compra?.estado==="procesando")await supabase.from("compras_planes").update({estado:"unknown"}).eq("id",compra.id).is("fecha_activada",null);
@@ -10668,13 +10684,13 @@ app.post("/webhook/mp", async (req, res) => {
 });
 
 async function procesarRenovacion(payData) {
-  if(payData.status!=="approved" || !payData.id || payData.metadata?.tipo!=="renovacion_associe")return null;
+  if(payData.status!=="approved" || !isLivePlanPayment(payData))return null;
   let slug=cleanSlug(payData.metadata?.slug || ""),planCompra=payData.metadata?.plan || "basico",dias=30,compra=null;
   let precioEsperado=Number(payData.metadata?.precio_ars || precioMensualPlan(planCompra));
   if(payData.metadata?.compra_id) {
     const {data,error}=await supabase.from("compras_planes").select("*").eq("id",payData.metadata.compra_id).maybeSingle();
     if(error)throw error;
-    if(!data || payData.external_reference!==data.id || payData.metadata.user_id!==data.usuario_id)throw new Error("Compra de suscripción inválida.");
+    if(!data || !matchesPlanPurchase(payData,data))throw new Error("Compra de suscripción inválida.");
     compra=data;slug=data.slug;planCompra=data.plan;dias=data.dias;precioEsperado=data.importe;
   }
   if(!slug || !["basico","premium"].includes(planCompra) || !Number.isFinite(precioEsperado) || precioEsperado<=0 || payData.currency_id!=="ARS" || Number(payData.transaction_amount)!==precioEsperado)
