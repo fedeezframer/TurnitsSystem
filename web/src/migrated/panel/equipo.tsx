@@ -1032,8 +1032,8 @@ function TeamManager_MiembroForm({
                             [
                                 [
                                     "puede_registrar_turnos_manuales",
-                                    "Permitir que registre turnos manualmente",
-                                    "Puede agendar en su propia agenda. Cada turno usa un crédito del negocio.",
+                                    "Permitir que registre y gestione sus turnos",
+                                    "Puede agendar usando créditos del negocio, cambiar la asistencia y corregir los cobros de sus propios turnos. Los cambios se reflejan en Finanzas.",
                                 ],
                                 [
                                     "puede_configurar_horarios",

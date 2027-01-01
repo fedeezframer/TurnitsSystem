@@ -41,13 +41,11 @@ function reprogramacionVencida(modal: any, ahora = Date.now()) {
 
 type ResumenCobro = { cobrado_centavos: number; computado_centavos: number; estado_cobro: EstadoCobro | null; cobro_estimado?: boolean; medio_cobro?: string | null }
 
-async function registrarAsistencia(baseUrl: string, id: string, ausente: boolean, completado = false, cobro_final?: CobroAlAnular) {
-    const slug = AgendaPanel_getSlug()
-    const token = AgendaPanel_getToken()
+async function registrarAsistencia(baseUrl: string, slug: string, token: string, id: string, ausente: boolean, completado = false, cobro_final?: CobroAlAnular, turnoEsperado?: { fecha: string; hora: string; estado: string }) {
     const url = baseUrl.replace(/\/+$/, "") + "/admin/turnos/" + encodeURIComponent(slug) + "/" + encodeURIComponent(id) + "/asistencia"
     const response = await fetch(url, {
         method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ ausente, completado, cobro_final }),
+        body: JSON.stringify({ ausente, completado, cobro_final, turnoEsperado }),
     })
     const data = await response.json().catch(() => null)
     if (!response.ok || !data?.success) throw Error(data?.error || "No pudimos actualizar la asistencia.")
@@ -74,6 +72,9 @@ function AgendaPanel(props: any) {
     } = props
 
     const esEmpleado = Boolean(empleado)
+    const puedeGestionarTurnos = !esEmpleado || empleado?.puedeCrear === true
+    // The server already scopes employee agendas; keep the controls scoped too.
+    const puedeGestionarTurno = (turno: Turno) => puedeGestionarTurnos && (!esEmpleado || String(turno.equipo_id) === String(empleado.id))
     const slugAgenda = () => empleado?.slug || AgendaPanel_getSlug()
     const tokenAgenda = () => empleado?.token || AgendaPanel_getToken()
     const calendario = vista === "calendario"
@@ -376,14 +377,14 @@ function AgendaPanel(props: any) {
         }
     }, [modal, nuevo])
 
-    const cancelarTurno = async (id: string, cobro_final?: CobroAlAnular) => {
+    const cancelarTurno = async (id: string, cobro_final?: CobroAlAnular, turnoEsperado?: { fecha: string; hora: string; estado: string }) => {
         const slug = slugAgenda()
         const token = tokenAgenda()
         const api = baseUrl.replace(/\/+$/, "")
         const res = await fetch(api + "/turnos/" + encodeURIComponent(id), {
             method: "PUT",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-            body: JSON.stringify({ estado: "cancelado", slug, cobro_final }),
+            body: JSON.stringify({ estado: "cancelado", slug, cobro_final, turnoEsperado }),
         })
         const data = await res.json().catch(() => null)
         if (!res.ok || !data?.success) throw Error(data?.error || "No se pudo cancelar el turno.")
@@ -409,7 +410,7 @@ function AgendaPanel(props: any) {
         setCancelando(true)
         setCancelError("")
         try {
-            await cancelarTurno(id)
+            await cancelarTurno(id, undefined, { fecha: modal.fecha, hora: modal.turno.hora, estado: modal.turno.estado })
             setCancelOk(true)
             setTimeout(() => {
                 setModal((actual: any) => actual?.turno.id === id ? null : actual)
@@ -428,7 +429,7 @@ function AgendaPanel(props: any) {
     // profesional asignado porque el cliente eligió "Cualquiera" al
     // reservar: el dueño lo puede repartir a mano acá.
     const handleAsignarProfesional = async (equipoIdElegido: string) => {
-        if (!modal || !puedeRevisarPago) return
+        if (!modal || esEmpleado || !puedeRevisarPago) return
         if (false) return
         setAsignandoProfesional(true)
         setAsignarProfesionalError("")
@@ -911,7 +912,7 @@ function AgendaPanel(props: any) {
     // integrante entre quienes elegir. Un turno donde el cliente ya
     // eligió un profesional puntual no se puede reasignar desde acá.
     const mostrarAsignarProfesional =
-        modal && resaltarSinProfesional && !modal.turno.equipo_id
+        modal && !esEmpleado && resaltarSinProfesional && !modal.turno.equipo_id
 
     // Turno cargado a mano: no tiene teléfono ni email (las reservas
     // por la app siempre traen teléfono).
@@ -921,7 +922,7 @@ function AgendaPanel(props: any) {
         key={modal.turno.id} id={modal.turno.id} api={baseUrl.replace(/\/+$/, "")}
         slug={slugAgenda()} token={tokenAgenda()} precio={modal.turno.precio_cobrado}
         cobrado={modal.turno.cobrado_centavos} computado={modal.turno.computado_centavos} estado={modal.turno.estado_cobro} estimado={modal.turno.cobro_estimado} verificado={modal.turno.metodo_pago === "mercadopago" && modal.turno.pago_estado === "aprobado" ? Math.round(Number(modal.turno.monto_pagado || 0) * 100) : 0} porcentaje={Number(modal.turno.porcentaje_sena) || porcentajeSena}
-        editable={!esEmpleado && !calendario && ["confirmado", "completado", "no_asistio", "cancelado"].includes(modal.turno.estado)}
+        editable={puedeGestionarTurno(modal.turno) && !calendario && ["confirmado", "completado", "no_asistio", "cancelado"].includes(modal.turno.estado)}
         anulada={modal.turno.ausente || ["cancelado", "no_asistio"].includes(modal.turno.estado)}
         finalizado={modal.turno.estado === "completado" || (modal.turno.estado === "confirmado" && ahora >= finAgendaTurno(modal.turno, modal.fecha))}
         onCobro={(cobrado_centavos, computado_centavos, estado_cobro, medio_cobro) => {
@@ -944,7 +945,9 @@ function AgendaPanel(props: any) {
     }
 
     async function ejecutarAccion(turno: Turno, fecha: string, accion: "asistencia" | "cancelar" | "completar" | "ausente") {
-        if (cancelandoRef.current) return
+        if (cancelandoRef.current || !puedeGestionarTurno(turno)) return
+        // Pending offline reservations are handled by their existing approval dialog.
+        if (esEmpleado && !["confirmado", "completado", "no_asistio"].includes(turno.estado || "")) return
         const permiso = accionesTurno(turno, fecha, !branchAdmin)
         if (!(accion === "cancelar" ? permiso.cancelar : permiso.asistencia)) { setAccionTurno({ mensaje: permiso.motivo, error: true }); return }
         cancelandoRef.current = true
@@ -957,14 +960,14 @@ function AgendaPanel(props: any) {
                     setAccionTurno({})
                     return
                 }
-                await cancelarTurno(turno.id, cobroFinal || undefined)
+                await cancelarTurno(turno.id, cobroFinal || undefined, { fecha, hora: turno.hora, estado: turno.estado || "" })
                 setAccionTurno({ mensaje: "Turno cancelado." })
             } else {
                 const completado = accion === "completar"
                 const ausente = accion === "ausente" || (accion === "asistencia" && !turno.ausente && turno.estado !== "no_asistio")
                 const cobroFinal = ausente ? await confirmarCobroAnulado(turno, "ausente", porcentajeSena) : undefined
                 if (ausente && !cobroFinal) { setAccionTurno({}); return }
-                const cobroActualizado = await registrarAsistencia(baseUrl, turno.id, ausente, completado, cobroFinal || undefined)
+                const cobroActualizado = await registrarAsistencia(baseUrl, slugAgenda(), tokenAgenda(), turno.id, ausente, completado, cobroFinal || undefined, { fecha, hora: turno.hora, estado: turno.estado || "" })
                 actualizarAsistencia(turno.id, ausente, completado, cobroActualizado)
                 setAccionTurno({ mensaje: ausente ? "Turno marcado como ausente." : completado ? "Turno completado." : "Ausencia quitada." })
             }
@@ -990,7 +993,7 @@ function AgendaPanel(props: any) {
     </div>
 
     const estadoYCobro = modal && <>
-        {!esEmpleado && asistencia}
+        {puedeGestionarTurno(modal.turno) && (!esEmpleado || modal.turno.estado !== "pendiente") && asistencia}
         {cobro || <dl className="agenda-reservation-facts">
             <div><dt>Importe del turno</dt><dd>{AgendaPanel_formatMonto(modal.turno.precio_cobrado)}</dd></div>
             <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(modal.turno.monto_pagado)}</dd></div>
@@ -1045,7 +1048,8 @@ function AgendaPanel(props: any) {
                     ? <AgendaPanel_Layout dias={diasVisibles} today={today} onTurnoClick={abrirTurno} onCrear={esEmpleado && !empleado.puedeCrear ? undefined : abrirNuevo} />
                     : <AgendaTurnos historial={historial} onHistorial={setHistorial} dias={diasVisibles} onTurnoClick={abrirTurno} onCreateTurno={esEmpleado && !empleado.puedeCrear ? undefined : () => abrirNuevo(fechaConsulta || undefined)} membership={membershipPayments} includeMembership={!esEmpleado && !calendario && sucursalFiltro === "todas"} soloProximos={!calendario}
                         fechaConsulta={fechaConsulta} onFechaConsulta={setFechaConsulta} accion={accionTurno} asistenciaHabilitada={!branchAdmin}
-                        onAccion={calendario || esEmpleado ? undefined : ejecutarAccion} />}
+                        puedeAccionarTurno={esEmpleado ? (turno: Turno) => puedeGestionarTurno(turno) && ["confirmado", "completado", "no_asistio"].includes(turno.estado || "") : undefined}
+                        onAccion={calendario || !puedeGestionarTurnos ? undefined : ejecutarAccion} />}
                 <style>{AgendaPanel_globalCSS}</style>
             </div>
 

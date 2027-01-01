@@ -16,7 +16,7 @@ import "./agenda-dias.css"
 export type VistaAgenda = "calendario" | "turnos"
 export type Turno = {
     id: string; created_at?: string; fecha_pago?: string | null; nombre: string; apellido?: string; hora: string; estado?: string; ausente?: boolean
-    servicio?: string; equipo_nombre?: string; sucursal_id?: string
+    servicio?: string; equipo_id?: string | null; equipo_nombre?: string; sucursal_id?: string
     duracion_reservada?: number; gestion_url?: string | null
     tiene_comprobante?: boolean; metodo_pago?: string; medio_cobro?: string | null; pago_estado?: string; tipo_cobro?: string; porcentaje_sena?: number; notas?: string; precio_cobrado: number; monto_pagado: number; cobrado_centavos?: number; computado_centavos?: number; estado_cobro?: "total" | "sena" | "otro" | "sin_cobro" | null; cobro_estimado?: boolean
     reprogramacion_pendiente?: { id: string } | null
@@ -263,7 +263,7 @@ function estadoFiltro(turno: Turno) {
     return turno.estado === "confirmado" || turno.estado === "completado" ? "confirmados" : undefined
 }
 
-export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, asistenciaHabilitada, onAccion, soloProximos = true }: ReservasProps & {
+export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCreateTurno, membership, includeMembership, fechaConsulta, onFechaConsulta, accion, asistenciaHabilitada, onAccion, puedeAccionarTurno, soloProximos = true }: ReservasProps & {
     historial: boolean
     soloProximos?: boolean
     onHistorial: (abierto: boolean) => void
@@ -274,6 +274,7 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
     accion: { id?: string; mensaje?: string; error?: boolean }
     asistenciaHabilitada: boolean
     onAccion?: (turno: Turno, fecha: string, accion: "asistencia" | "completar" | "cancelar") => void
+    puedeAccionarTurno?: (turno: Turno) => boolean
     membership: ReturnType<typeof useAgendaMembershipPayments>
 }) {
     const [filtro, setFiltro] = React.useState<(typeof filtrosTurnos)[number]["id"]>("todos")
@@ -331,7 +332,7 @@ export function AgendaTurnos({ historial, onHistorial, dias, onTurnoClick, onCre
         if (entry.kind === "reserva") {
             const { turno, fecha } = entry
             return <ReservaRow key={"reserva-" + turno.id} turno={turno} fecha={fecha} showDate={mostrarFecha} ahora={ahora} siguiente={entry === siguiente}
-                onClick={() => onTurnoClick(turno, fecha)} acciones={onAccion && turno.estado !== "cancelado" && <AccionesReserva turno={turno} fecha={fecha} ahora={ahora} asistenciaHabilitada={asistenciaHabilitada} ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(turno, fecha, tipo)} />} />
+                onClick={() => onTurnoClick(turno, fecha)} acciones={onAccion && turno.estado !== "cancelado" && (!puedeAccionarTurno || puedeAccionarTurno(turno)) && <AccionesReserva turno={turno} fecha={fecha} ahora={ahora} asistenciaHabilitada={asistenciaHabilitada} ocupado={Boolean(accion.id)} onAccion={tipo => onAccion(turno, fecha, tipo)} />} />
         }
         const { payment, timestamp, pending } = entry
         return <AgendaRow key={"suscripcion-" + payment.id}
