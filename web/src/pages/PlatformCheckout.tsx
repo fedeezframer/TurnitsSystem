@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router"
 import { appConfig } from "../config"
 import { selectStoredSession } from "../shared/session-startup"
@@ -81,6 +81,20 @@ export default function PlatformCheckout(){
     const [message,setMessage]=useState("")
     const [busy,setBusy]=useState(false)
     const [expanded,setExpanded]=useState(false)
+    const summaryRef=useRef<HTMLElement>(null)
+    useLayoutEffect(()=>{
+        const summary=summaryRef.current
+        if(!summary)return
+        const measure=()=>{
+            if(window.innerWidth<=760)summary.style.setProperty("--tc-summary-bottom",Math.max(0,summary.getBoundingClientRect().bottom)+"px")
+        }
+        measure()
+        const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(measure):null
+        observer?.observe(summary)
+        window.addEventListener("resize",measure);window.addEventListener("scroll",measure,{capture:true,passive:true})
+        window.visualViewport?.addEventListener("resize",measure)
+        return()=>{observer?.disconnect();window.removeEventListener("resize",measure);window.removeEventListener("scroll",measure,true);window.visualViewport?.removeEventListener("resize",measure)}
+    },[data?.compra.id])
     useEffect(()=>{
         if(!expanded)return
         const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape")setExpanded(false)}
@@ -190,7 +204,7 @@ export default function PlatformCheckout(){
     const showMpAction=data.puede_pagar&&c.medio==="mercadopago"&&c.status==="nuevo"
     return <main className="tc-page">
         <header className="tc-brand"><Link to={backPath} aria-label="Turnits - volver"><img src={appConfig.logoUrl} alt="Turnits"/></Link></header>
-        <aside className={"tc-summary"+(expanded?" is-open":"")} aria-label="Resumen de la compra">
+        <aside ref={summaryRef} className={"tc-summary"+(expanded?" is-open":"")} aria-label="Resumen de la compra">
             <div className="tc-summary-desktop"><h1>{p.title}</h1><strong>{money(c.monto)}<small> ARS</small></strong><p>{p.duration}</p></div>
             <button type="button" className="tc-summary-mobile" aria-expanded={expanded} aria-controls="tc-summary-details" onClick={()=>setExpanded(open=>!open)}>
                 <span>{p.title}</span><span className="tc-mobile-price">{money(c.monto)} <small>ARS</small><svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
@@ -199,7 +213,7 @@ export default function PlatformCheckout(){
         </aside>
         <section className="tc-payment" aria-label="Pago">
             <div className="tc-payment-inner">
-                <p className="tc-buyer">Estás comprando como <strong>{data.comprador}</strong></p>
+                <p className="tc-buyer">Estás comprando como <strong>{data.slug}</strong></p>
                 <div className="tc-order"><span>ID de compra: <span className="tc-order-id">{c.id}</span></span><button type="button" onClick={()=>void navigator.clipboard.writeText(c.id).then(()=>setCopied(true)).catch(()=>setCopied(false))}>{copied?"Copiado":"Copiar"}</button></div>
                 {approved?<div className="tc-result" role="status"><span className="tc-result-icon" aria-hidden="true">✓</span><h2>Pago aprobado</h2><p>{data.tipo==="creditos"?"Tus créditos ya están acreditados.":c.programada&&c.fecha_inicio?"Tu nuevo plan comienza el "+new Date(c.fecha_inicio+"T12:00:00").toLocaleDateString("es-AR")+".":"Tu plan ya está activo."}</p><Link className="tc-action" to={backPath}>Volver a Turnits</Link></div>:<>
                 <div role="group" aria-label="Medio de pago" className="tc-methods">
