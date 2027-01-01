@@ -2620,7 +2620,7 @@ function TurnitsDashboard_Content({
                     monthRevenue={ingresosActuales}
                     range={range}
                     onRangeChange={employee ? undefined : setRange}
-                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros recibidos"}
+                    revenueLabel={employee ? "Ingresos por comisión" : "Cobros registrados"}
                 />
             </div>
             <div
