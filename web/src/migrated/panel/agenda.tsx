@@ -1,5 +1,5 @@
 import { ClienteManual, datosCliente, HorasManuales, SugerenciasClienteManual, useSugerenciasClienteManual, type CampoClienteManual } from "./TurnoManualRapido"
-import type { ClienteAgenda } from "./cliente-agenda"
+import { payloadNombreCliente, type ClienteAgenda } from "./cliente-agenda"
 import { manualPhoneNumber, ManualPhoneField } from "./TurnoManualTelefono"
 import { ManualProductPicker, ManualServicePicker } from "./TurnoManualCatalogo"
 import { importeParcial, recibidoVacio, TurnoManualPago } from "./TurnoManualPago"
@@ -679,7 +679,7 @@ function AgendaPanel(props: any) {
             const valor = contactoAbierto ? manualPhoneNumber(nuevo.telefono) : ""
             return valor ? { campo: campoCliente, valor } : undefined
         }
-        const valor = (campoCliente === "email" ? nuevo.email : nuevo.nombre).trim().toLowerCase()
+        const valor = (campoCliente === "email" ? nuevo.email : [nuevo.nombre, nuevo.apellido].filter(Boolean).join(" ")).trim().toLowerCase()
         if (campoCliente === "email") {
             return contactoAbierto && permiteCorreo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor) ? { campo: campoCliente, valor } : undefined
         }
@@ -824,7 +824,7 @@ function AgendaPanel(props: any) {
                 body: JSON.stringify({
                     slug,
                     solicitud_id: nuevo.solicitud_id,
-                    nombre: nuevo.nombre.trim(),
+                    ...payloadNombreCliente(nuevo),
                     telefono,
                     ...(permiteCorreo && { email: nuevo.email.trim() }),
                     fecha: nuevo.fecha,
@@ -1936,7 +1936,7 @@ function AgendaPanel(props: any) {
                         <BackButton onClick={cerrarNuevo} aria-label="Cerrar" />
                     </header>
                     {nuevoOk ? <>
-                        <p role="status"><strong>{resumenFecha} · {nuevo.hora}</strong><br />{[nuevo.nombre, servicios.find(s => s.id === nuevo.servicio_id)?.nombre].filter(Boolean).join(" · ")}</p>
+                        <p role="status"><strong>{resumenFecha} · {nuevo.hora}</strong><br />{[[nuevo.nombre, nuevo.apellido].filter(Boolean).join(" "), servicios.find(s => s.id === nuevo.servicio_id)?.nombre].filter(Boolean).join(" · ")}</p>
                         <button type="button" className="manual-done" onClick={cerrarNuevo}>{calendario ? "Volver al calendario" : "Volver a turnos"}</button>
                         <button type="button" className="manual-done" onClick={() => {
                             const fecha = nuevo.fecha
@@ -1955,12 +1955,17 @@ function AgendaPanel(props: any) {
                             }}>{linkCopiado ? "Enlace copiado" : "Copiar enlace"}</button>}
                     </> : <>
                         <fieldset disabled={nuevoGuardando} className="agenda-manual-fields">
-                            <ClienteManual id={nombreClienteId} nombre={nuevo.nombre} elegido={nuevo.clienteElegido}
+                            <ClienteManual id={nombreClienteId} nombre={nuevo.nombre} apellido={nuevo.apellido || ""} elegido={nuevo.clienteElegido}
                                 opcional={permiteCorreo === true} buscar={!!clientesUrl}
                                 onNombre={nombre => {
                                     setCampoCliente("nombre")
-                                    if (nuevo.clienteElegido) setNuevo({ ...nuevo, ...datosCliente(), nombre })
+                                    if (nuevo.clienteElegido) setNuevo({ ...nuevo, ...datosCliente(), nombre, apellido: nuevo.apellido })
                                     else setCampoNuevo("nombre", nombre)
+                                }}
+                                onApellido={apellido => {
+                                    setCampoCliente("nombre")
+                                    if (nuevo.clienteElegido) setNuevo({ ...nuevo, ...datosCliente(), nombre: nuevo.nombre, apellido })
+                                    else setCampoNuevo("apellido", apellido)
                                 }}
                                 onCambiar={() => seleccionarClienteManual()} />
                             {consultaCliente?.campo === "nombre" &&
