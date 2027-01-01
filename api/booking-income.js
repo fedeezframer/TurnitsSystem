@@ -54,21 +54,62 @@ export function actualizarCobro(turno, total, tipo, movimiento) {
   };
 }
 
+// If an assumed transfer is later corrected, undo that movement in the
+// original method, then register the actual remainder in the chosen method.
+// Never erase the original receipt or confirmed Mercado Pago advance.
+export function ajusteCobroExplicito(turno, total, tipo, movimiento, crearId = () => movimiento.id + "-ajuste") {
+  const anterior = montoDelTurno(turno);
+  const ajuste = turno.ajuste_cobro;
+  const auto = ajuste?.origen === "finalizacion_automatica" ? ajuste.pagos?.at(-1) : null;
+  if (!auto || !(auto.centavos > 0) || (total === anterior && movimiento.medio === auto.medio)) {
+    return actualizarCobro(turno, total, tipo, movimiento);
+  }
+  const previo = anterior - auto.centavos;
+  const diferencia = total - previo;
+  const pagos = [...ajuste.pagos, { ...movimiento, medio: auto.medio, centavos: -auto.centavos }];
+  if (diferencia !== 0) pagos.push({ ...movimiento, id: crearId(),
+    medio: diferencia < 0 && ["efectivo", "transferencia", "otros"].includes(turno.metodo_pago) ? turno.metodo_pago : movimiento.medio,
+    centavos: diferencia });
+  return { ...ajuste, tipo, centavos: total, pagos, ultimo_pago: movimiento.fecha };
+}
+
 export const camposAjusteTurno = "ajuste_cobro,monto_pagado,pago_estado,metodo_pago,precio_cobrado";
 
-// A completed visit defaults to fully paid in the agenda. For older or
-// closed cash periods this remains a display default; never backdate cash.
-export function resumenCobroTurno(turno, finalizado = finTurno(turno) <= Date.now()) {
+// A receipt before the service is an advance, not a decision to leave a
+// debt after it ends. Explicit payment-state edits (including fiado) override
+// the default. Legacy edits without an origin are treated conservatively.
+export function excepcionCobroTurno(turno, fin = finTurno(turno)) {
+  const ajuste = turno.ajuste_cobro;
+  if (!ajuste || ajuste.tipo === "automatico") return false;
+  const tipo = ajuste.estado_pago?.tipo ?? ajuste.tipo;
+  if (tipo === "total") return false;
+  if (["estado_manual", "anulacion"].includes(ajuste.origen)) return true;
+  if (ajuste.origen === "pago_registrado" || ajuste.corrige_sena) return false;
+  if (ajuste.estado_pago || ajuste.solo_estado || ["sin_cobro", "otro"].includes(tipo)) return true;
+  if (tipo === "sena") {
+    // An old explicit adjustment without dated movements is intentional.
+    const fechas = (ajuste.pagos || []).map(pago => Date.parse(pago.fecha)).filter(Number.isFinite);
+    return !fechas.length || !Number.isFinite(fin) || fechas.some(fecha => fecha >= fin);
+  }
+  return true;
+}
+
+// Completed manual visits default to full payment. For periods that cannot be
+// reconciled automatically (legacy history or closed cash), expose the
+// assumed state separately from the actually recorded amount.
+export function resumenCobroTurno(turno, finalizado = finTurno(turno) <= Date.now(), fin = finTurno(turno)) {
   const importe = montoDelTurno(turno);
   const estado = turno.ajuste_cobro?.estado_pago?.tipo ?? turno.ajuste_cobro?.tipo ?? null;
   const precio = centavos(turno.precio_cobrado);
-  const estimado = !estado && !turno.ausente && ["confirmado", "completado"].includes(turno.estado)
+  const estimado = !excepcionCobroTurno(turno, fin) && !turno.ausente && ["confirmado", "completado"].includes(turno.estado)
     && (finalizado || turno.estado === "completado") && precio > importe;
+  const movimiento = turno.ajuste_cobro?.pagos?.filter(pago => pago.medio).at(-1);
   return {
     cobrado_centavos: importe,
     computado_centavos: estimado ? precio : importe,
-    estado_cobro: estado,
+    estado_cobro: estimado || (!estado && importe >= precio && precio > 0) ? "total" : estado,
     cobro_estimado: estimado,
+    medio_cobro: estimado ? "transferencia" : movimiento?.medio ?? turno.ajuste_cobro?.medio ?? turno.metodo_pago ?? null,
   };
 }
 
@@ -78,7 +119,7 @@ export function validarCobroAlAnular(turno, entrada) {
   const { tipo, centavos: monto, medio = "otros" } = entrada || {};
   const precio = centavos(turno.precio_cobrado);
   if (!["sena", "otro", "sin_cobro", "total"].includes(tipo) || !["efectivo", "transferencia", "otros"].includes(medio)
-      || !Number.isSafeInteger(monto) || monto < 0 || (tipo === "sin_cobro" ? monto !== 0 : tipo === "total" ? monto !== precio || monto > montoDelTurno(turno) : monto <= 0 || monto >= precio))
+      || !Number.isSafeInteger(monto) || monto < 0 || (tipo === "sin_cobro" ? monto !== 0 : tipo === "total" ? monto !== precio : monto <= 0 || monto >= precio))
     return { error: "Elegí un estado de pago y un importe parcial válido.", status: 400 };
   const verificado = turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0;
   if (monto < verificado)
@@ -89,7 +130,11 @@ export function validarCobroAlAnular(turno, entrada) {
 export function ajusteAlCompletar(turno, movimiento) {
   const precio = centavos(turno.precio_cobrado);
   const verificado = turno.metodo_pago === "mercadopago" ? pagoAprobado(turno) : 0;
-  return actualizarCobro(turno, Math.max(verificado, precio), "total", movimiento);
+  const anterior = montoDelTurno(turno);
+  const total = Math.max(verificado, precio, anterior);
+  return { ...actualizarCobro(turno, total, "total", movimiento),
+    origen: total > anterior ? "finalizacion_automatica" : turno.ajuste_cobro?.origen || "pago_registrado",
+    medio: total > anterior ? movimiento.medio : turno.ajuste_cobro?.medio ?? turno.metodo_pago };
 }
 
 export function compararCobroOriginal(query, turno) {
@@ -113,7 +158,7 @@ export function crearCobroTurno(servicios, duracionDefault, ahora = Date.now()) 
     const turnits = turnitsOnline +
       filas.reduce((total, cargo) => total + (cargo.estado === "anulada" ? 0 : centavos(cargo.importe)), 0);
     const faltaComisionMp = cobradoPorMp && turno.comision_mp == null;
-    return { bruto, mp, turnits, turnitsOnline, neto: bruto - mp - turnits, faltaComisionMp, finalizado, fin, ...resumenCobroTurno(turno, finalizado) };
+    return { bruto, mp, turnits, turnitsOnline, neto: bruto - mp - turnits, faltaComisionMp, finalizado, fin, ...resumenCobroTurno(turno, finalizado, fin) };
   };
 }
 
