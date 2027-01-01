@@ -1,4 +1,5 @@
 import { registerOtturn } from "./otturn.js";
+import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
 import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
@@ -8958,7 +8959,13 @@ async function finishCardPayment(ctx,pay,res) {
     if(turno)return res.json({status:"approved",success_url:receiptAccess.url(SUCCESS_URL,{slug:ctx.pending.slug,turnoId:turno.id})});
     return res.json({status:"review",message:"El pago fue aprobado, pero la reserva requiere revisión del negocio. No vuelvas a pagar."});
   }
-  return res.json({status:state==="pendiente"?"pending":"rejected",message:state==="pendiente"?"Mercado Pago está revisando tu pago. No vuelvas a pagar.":"La tarjeta no pudo completar el pago. Podés volver e intentar con otra tarjeta."});
+  if(state==="pendiente")return res.json({status:"pending",message:"Mercado Pago está revisando tu pago. No vuelvas a pagar."});
+  if(pay.status==="rejected"){
+    const detail=cardRejectionDetail(pay);
+    console.warn("MP card rejected:", JSON.stringify({payment_id:detail.paymentId,status_detail:detail.code}));
+    return res.json({status:"rejected",message:detail.message});
+  }
+  return res.json({status:"rejected",message:"El pago no se completó. Revisá su estado en Mercado Pago antes de volver a pagar."});
 }
 app.post("/api/card-payment",limiterBooking,async(req,res)=>{
   let lock, attempted=false;
@@ -10543,6 +10550,10 @@ app.post("/webhook/mp", async (req, res) => {
 
       const meta   = pendiente || finalPayData.metadata || {};
       const estado = finalPayData.status === "approved" ? "aprobado" : finalPayData.status === "pending" ? "pendiente" : "rechazado";
+      if(finalPayData.status==="rejected" && ["credit_card","debit_card","prepaid_card"].includes(finalPayData.payment_type_id)){
+        const detail=cardRejectionDetail(finalPayData);
+        console.warn("MP card webhook rejected:", JSON.stringify({payment_id:detail.paymentId,status_detail:detail.code}));
+      }
 
       // Comisiones que se le descuentan al negocio (para mostrar ingresos NETOS).
       // Solo se guardan si el pago se leyó con el token del vendedor: con el token
