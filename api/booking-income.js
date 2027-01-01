@@ -37,7 +37,43 @@ export function saldoDelTurno(turno) {
   return Math.max(0, centavos(turno.precio_cobrado) - montoDelTurno(turno));
 }
 
-export function actualizarCobro(turno, total, tipo, movimiento) {
+// A negative correction reduces already registered receipts, never an arbitrary
+// selected channel. Honor the selected local channel when it has money,
+// then unwind other local receipts most-recent-first. Mercado Pago is verified
+// separately and never reversed by a local bookkeeping adjustment.
+const mediosLocales = ["efectivo", "transferencia", "otros"];
+const medioLocal = medio => mediosLocales.includes(medio) ? medio : "otros";
+
+function movimientosDeReduccion(turno, base, pagos, monto, movimiento, crearId) {
+  const saldos = Object.fromEntries(mediosLocales.map(medio => [medio, 0]));
+  const aprobado = pagoAprobado(turno);
+  if (turno.metodo_pago !== "mercadopago" && aprobado > 0)
+    saldos[medioLocal(turno.metodo_pago)] += Math.min(Math.max(0, base), aprobado);
+  // Legacy unclassified balance is not assumed to be cash or transfer.
+  const legado = base - aprobado;
+  if (legado > 0) saldos.otros += legado;
+  for (const pago of pagos) {
+    if (pago.medio !== "mercadopago" && Number.isSafeInteger(pago.centavos))
+      saldos[medioLocal(pago.medio)] += pago.centavos;
+  }
+  const preferido = medioLocal(movimiento.medio);
+  const orden = [...new Set([preferido, ...pagos.slice().reverse().filter(p => p.centavos > 0 && p.medio !== "mercadopago").map(p => medioLocal(p.medio)), medioLocal(turno.metodo_pago), ...mediosLocales])];
+  const reducciones = [];
+  let restante = monto;
+  for (const medio of orden) {
+    const descontar = Math.min(restante, Math.max(0, saldos[medio]));
+    if (!descontar) continue;
+    reducciones.push({ ...movimiento, id: reducciones.length ? crearId() : movimiento.id, medio, centavos: -descontar });
+    restante -= descontar;
+    if (!restante) break;
+  }
+  // A legacy discrepancy may have no classified original receipt. Isolate its
+  // correction rather than falsely taking money out of cash or transfer.
+  if (restante) reducciones.push({ ...movimiento, id: reducciones.length ? crearId() : movimiento.id, medio: "otros", centavos: -restante });
+  return reducciones;
+}
+
+export function actualizarCobro(turno, total, tipo, movimiento, crearId = (() => { let indice = 0; return () => movimiento.id + "-ajuste-" + ++indice; })()) {
   const ajuste = turno.ajuste_cobro;
   const base = ajuste?.base_centavos ?? montoDelTurno({ ...turno, ajuste_cobro: ajuste && { ...ajuste, estado_pago: undefined } });
   const pagos = [...(ajuste?.pagos ?? [])];
@@ -46,7 +82,8 @@ export function actualizarCobro(turno, total, tipo, movimiento) {
     const legado = anterior - montoDelTurno({ ...turno, ajuste_cobro: { ...ajuste, estado_pago: undefined } });
     if (legado) pagos.push({ centavos: legado, medio: "otros" });
   }
-  if (total !== anterior) pagos.push({ ...movimiento, centavos: total - anterior });
+  if (total < anterior) pagos.push(...movimientosDeReduccion(turno, base, pagos, anterior - total, movimiento, crearId));
+  else if (total > anterior) pagos.push({ ...movimiento, centavos: total - anterior });
   return {
     tipo, centavos: total, base_centavos: base, pagos,
     ...(ajuste?.corrige_sena ? { corrige_sena: true } : {}),
@@ -57,19 +94,18 @@ export function actualizarCobro(turno, total, tipo, movimiento) {
 // If an assumed transfer is later corrected, undo that movement in the
 // original method, then register the actual remainder in the chosen method.
 // Never erase the original receipt or confirmed Mercado Pago advance.
-export function ajusteCobroExplicito(turno, total, tipo, movimiento, crearId = () => movimiento.id + "-ajuste") {
+export function ajusteCobroExplicito(turno, total, tipo, movimiento, crearId = (() => { let indice = 0; return () => movimiento.id + "-ajuste-" + ++indice; })()) {
   const anterior = montoDelTurno(turno);
   const ajuste = turno.ajuste_cobro;
   const auto = ajuste?.origen === "finalizacion_automatica" ? ajuste.pagos?.at(-1) : null;
   if (!auto || !(auto.centavos > 0) || (total === anterior && movimiento.medio === auto.medio)) {
-    return actualizarCobro(turno, total, tipo, movimiento);
+    return actualizarCobro(turno, total, tipo, movimiento, crearId);
   }
   const previo = anterior - auto.centavos;
   const diferencia = total - previo;
   const pagos = [...ajuste.pagos, { ...movimiento, medio: auto.medio, centavos: -auto.centavos }];
-  if (diferencia !== 0) pagos.push({ ...movimiento, id: crearId(),
-    medio: diferencia < 0 && ["efectivo", "transferencia", "otros"].includes(turno.metodo_pago) ? turno.metodo_pago : movimiento.medio,
-    centavos: diferencia });
+  if (diferencia < 0) pagos.push(...movimientosDeReduccion(turno, ajuste.base_centavos ?? pagoAprobado(turno), pagos, -diferencia, { ...movimiento, id: crearId() }, crearId));
+  else if (diferencia > 0) pagos.push({ ...movimiento, id: crearId(), centavos: diferencia });
   return { ...ajuste, tipo, centavos: total, pagos, ultimo_pago: movimiento.fecha };
 }
 

@@ -15,7 +15,7 @@ const diaArgentina = instante => new Date(instante - 3 * 3600000).toISOString().
 // in this API process. The existing optimistic DB comparisons protect retries
 // across processes; closed rows are treated as immutable.
 const bloqueosCaja = new Map();
-async function conBloqueoCaja(slug, tarea) {
+export async function conBloqueoCaja(slug, tarea) {
   const anterior = bloqueosCaja.get(slug) || Promise.resolve();
   let liberar;
   const bloqueo = new Promise(resolve => { liberar = resolve; });
@@ -334,7 +334,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     res.json({ success: true, fecha: context.fecha, alcance: req.sucursalAdmin?.nombre || "Todo el negocio", actividad, cobros });
   }));
 
-  app.post(path + "/:id/cobros", requireAuth, route(async (req, res, context) => {
+  app.post(path + "/:id/cobros", requireAuth, route((req, res, context) => conBloqueoCaja(context.slug, async () => {
     const { id } = req.params;
     const { centavos: importe, medio, operacion } = req.body || {};
     const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -376,9 +376,9 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     if (!data) return res.status(409).json({ error: "El turno cambió. Actualizalo antes de intentar de nuevo." });
     invalidateCache(slug);
     res.json({ cobrado_centavos: cobrado });
-  }));
+  })));
 
-  app.put(path + "/:id", requireAuth, route(async (req, res, context) => {
+  app.put(path + "/:id", requireAuth, route((req, res, context) => conBloqueoCaja(context.slug, async () => {
     const { slug } = context;
     const id = req.params.id;
     if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
@@ -412,7 +412,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
       return res.status(409).json({ error: "El turno tiene cobros registrados desde Agenda." });
     }
     if (desdeTurnos) {
-      const caja = cambioEstado ? context : { ...context, fecha: turno.fecha };
+      const caja = context; // Corrections are booked on the actual adjustment date, never an old closed service day.
       if (!await cajaAdmiteCobro(supabase, { ...caja, turno })) {
         return res.status(409).json({ error: "La caja correspondiente al ajuste está cerrada." });
       }
@@ -429,11 +429,13 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     if (desdeTurnos && !cambioEstado && monto > pagoAprobado(turno)) {
       return res.status(409).json({ success: false, error: "El importe supera el pago registrado. Usá Registrar otro pago para cargar la diferencia." });
     }
-    if (!cambioEstado && tipo !== "automatico" && !await cajaAdmiteCobro(supabase, { ...context, turno }))
+    if (!desdeTurnos && !await cajaAdmiteCobro(supabase, { ...context, turno }))
       return res.status(409).json({ error: "La caja correspondiente al ajuste está cerrada." });
-    const ajuste_cobro = cambioEstado
-      ? { ...ajusteCobroExplicito(turno, monto, tipo, { id: randomUUID(), medio, fecha: new Date(now()).toISOString() }, randomUUID), origen: "estado_manual", medio }
-      : tipo === "automatico" ? null : { tipo, centavos: monto, origen: desdeTurnos ? "pago_registrado" : "estado_manual", ...(desdeTurnos ? { corrige_sena: true } : {}) };
+    // Legacy clients also create a dated adjustment, without rewriting the
+    // original receipt amount or introducing undated effective balances.
+    const ajuste_cobro = tipo === "automatico" ? null
+      : { ...ajusteCobroExplicito(turno, monto, tipo, { id: randomUUID(), medio, fecha: new Date(now()).toISOString() }, randomUUID),
+          origen: cambioEstado || !desdeTurnos ? "estado_manual" : "pago_registrado", medio };
     const actualizacion = preservarSucursalTurnoPropio(limitarTurnoPropio(branchPanel.from(req, "turnos")
       .update({ ajuste_cobro }).eq("slug", slug).eq("id", id).eq("fecha", turno.fecha).eq("estado", turno.estado).eq("hora", turno.hora), req), req, turno);
     if (turno.ajuste_cobro == null) actualizacion.is("ajuste_cobro", null);
@@ -449,7 +451,7 @@ export function registerCashClose({ app, supabase, branchPanel, requireAuth, cle
     if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió. Volvé a abrirlo e intentá de nuevo." });
     invalidateCache(slug);
     res.json({ success: true, turno: vistaTurno(actualizado, cobroTurno) });
-  }));
+  })));
 
   app.post(path, requireAuth, route((req, res, context) => conBloqueoCaja(context.slug, async () => {
     const { body } = req;

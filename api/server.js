@@ -28,7 +28,7 @@ import { createBranchPanel } from "./branch-panel.js";
 import { registerPanelNotifications } from "./panel-notifications.js";
 import { empleadoLimitado, permisoGestionTurnosPropios, rutaGestionTurnoPropio, limitarTurnoPropio, preservarSucursalTurnoPropio, accionTurnoPropioPermitida } from "./employee-turn-management.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
-import { completarCobrosPorDefecto, ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, prepararPagoManual, registerCashClose } from "./cash-close.js";
+import { completarCobrosPorDefecto, ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, prepararPagoManual, registerCashClose, conBloqueoCaja, cajaAdmiteCobro } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
 import { edadTurno, ERROR_PLAZO_TURNO, PLAZO_TURNO_MS } from "./turno-plazo.js";
 import { cargarCobroTurno, crearCobroTurno, camposIngreso, camposCobroTurno, camposCobroConComisiones, finTurno, saldoDelTurno, montoDelTurno, compararCobroOriginal, resumenCobroTurno, ticketPromedioAtendidos } from "./booking-income.js";
@@ -4784,7 +4784,9 @@ app.get("/admin/turnos/:id/comprobante", requireAuth, async (req, res) => {
 
 // PUT /admin/turnos/:slug/:id/asistencia
 // Completa un turno, registra una ausencia o quita la marca de ausencia.
-app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
+const mutacionCaja = handler => (req, res) => conBloqueoCaja(cleanSlug(req.auth?.slug || req.params.slug || req.body?.slug || ""), () => handler(req, res));
+
+app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, mutacionCaja(async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const id = String(req.params.id || "");
@@ -4838,13 +4840,13 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, async (req, res) => {
     console.error("Error en PUT /admin/turnos/:slug/:id/asistencia:", e.message);
     res.status(500).json({ success: false, error: "No se pudo actualizar la asistencia." });
   }
-});
+}));
 
 // ══════════════════════════════════════════════════════════════
 // TURNOS — ACTUALIZAR ESTADO (admin)
 // PUT /turnos/:id
 // ══════════════════════════════════════════════════════════════
-app.put("/turnos/:id", requireAuth, async (req, res) => {
+app.put("/turnos/:id", requireAuth, mutacionCaja(async (req, res) => {
   try {
     const { id }    = req.params;
     const slugClean = cleanSlug(req.body?.slug || req.auth?.slug || "");
@@ -4987,6 +4989,9 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
       : precioTotalTurno;
 
     if (esAprobacionManual) {
+      if (Number(montoAprobado) > 0 && !await cajaAdmiteCobro(supabase, { slug: slugClean, fecha: fechaArgentinaISO(), alcance: req.sucursalAdmin?.id, turno: turnoExistente })) {
+        return res.status(409).json({ success: false, error: "La caja de hoy está cerrada. No podés registrar ese cobro." });
+      }
       updateData.pago_estado  = "aprobado";
       updateData.monto_pagado = montoAprobado;
       updateData.fecha_pago   = new Date().toISOString();
@@ -5112,7 +5117,7 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
     console.error("Error en PUT /turnos/:id:", e.message);
     res.status(500).json({ success: false, error: "No se pudo actualizar el turno." });
   }
-});
+}));
 
 // ══════════════════════════════════════════════════════════════
 // TURNOS — CARGA MANUAL (turnos acordados por fuera de la app)
@@ -5140,7 +5145,7 @@ if(process.env.APP_ENV!=="staging"){
     .catch(()=>console.warn("MP platform recipients: unavailable"));
 }
 
-app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
+app.post("/admin/turnos/manual", requireAuth, mutacionCaja(async (req, res) => {
   try {
     const { nombre, apellido, telefono, email, fecha, hora, servicio_id, extra_ids = [], extra_cantidades = {} } = req.body || {};
     const solicitud = req.body?.solicitud_id || crypto.randomUUID();
@@ -5338,7 +5343,7 @@ app.post("/admin/turnos/manual", requireAuth, async (req, res) => {
     console.error("Error en POST /admin/turnos/manual:", e.code || "", e.message);
     res.status(500).json({ success: false, error: "No se pudo agendar el turno." });
   }
-});
+}));
 
 // ══════════════════════════════════════════════════════════════
 // AGENDA — Próximos 30 días
