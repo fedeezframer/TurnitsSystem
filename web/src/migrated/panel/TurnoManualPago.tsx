@@ -2,8 +2,8 @@ import { motion, useReducedMotion } from "framer-motion"
 import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 import "./agenda-manual.css"
 
-export type Recibido = { modo: "none" | "total" | "sena" | "otro"; importe: string; medio: string }
-export const recibidoVacio: Recibido = { modo: "total", importe: "", medio: "efectivo" }
+export type Recibido = { modo: "automatico" | "none" | "total" | "sena" | "otro"; importe: string; medio: string }
+export const recibidoVacio: Recibido = { modo: "automatico", importe: "", medio: "transferencia" }
 
 export function importeParcial(pago: Recibido, total: number, porcentaje = 30) {
     if (pago.modo === "sena") {
@@ -28,15 +28,17 @@ export function TurnoManualPago({ pago, onChange, disabled, total, porcentaje }:
     const maximo = (Math.round(total * 100) - 1) / 100
     return <fieldset className="agenda-manual-payment" disabled={disabled || !(total > 0)}>
         <label style={AgendaPanel_labelStyle}>
-            Recibido
+            Estado de pago
             <select value={pago.modo} style={AgendaPanel_inputStyle} onChange={event =>
                 onChange({ ...pago, modo: event.target.value as Recibido["modo"] })}>
-                <option value="none">Aún no recibí un pago</option>
-                <option value="total">Pago completo</option>
+                <option value="automatico">Pago completo al finalizar (automático)</option>
+                <option value="total">Pago completo recibido</option>
+                <option value="none">Sin pago (fiado)</option>
                 <option value="sena">Seña</option>
                 <option value="otro">Otro importe</option>
             </select>
         </label>
+        {pago.modo === "automatico" && <small>Transferencia por defecto al finalizar el turno.</small>}
         {pago.modo === "total" && <small>Total recibido {totalFormateado}</small>}
         {pago.modo === "sena" && <small>Seña recibida {AgendaPanel_formatMonto((parcial ?? 0) / 100)}</small>}
             {pago.modo === "otro" && <motion.div className="agenda-manual-custom" key="importe"
@@ -53,7 +55,7 @@ export function TurnoManualPago({ pago, onChange, disabled, total, porcentaje }:
                     </span>
                 </label>
             </motion.div>}
-        {pago.modo !== "none" && <label style={AgendaPanel_labelStyle}>
+        {pago.modo !== "none" && pago.modo !== "automatico" && <label style={AgendaPanel_labelStyle}>
             Medio de pago
             <select value={pago.medio} style={AgendaPanel_inputStyle} onChange={event => onChange({ ...pago, medio: event.target.value })}>
                 <option value="efectivo">Efectivo</option>
