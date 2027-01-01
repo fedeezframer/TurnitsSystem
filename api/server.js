@@ -1,5 +1,6 @@
 import { registerOtturn } from "./otturn.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
+import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration } from "./plan-checkout.js";
 import { loadInternalMetrics } from "./internal-metrics.js";
@@ -6734,9 +6735,9 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
         .lt("fecha", hoyEmpleado).order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(150),
       supabase.from("servicio_equipo").select("servicio_id, precio_override, imagen_url_override, orden_override").eq("equipo_id", miembro.id),
-      supabase.from("turnos").select("id,nombre,apellido,telefono,email,servicio_nombre,estado,consumidor_id," + camposIngreso + "," + camposCobroConComisiones)
-        .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
-        .gte("fecha", inicioMesEmpleado).lte("fecha", finMesEmpleado).limit(1000),
+      leerPaginas(() => supabase.from("turnos").select("id,nombre,apellido,telefono,email,servicio_nombre,estado,consumidor_id," + camposIngreso + "," + camposCobroConComisiones)
+        .eq("slug", slug).eq("equipo_id", miembro.id)
+        .gte("fecha", inicioMesEmpleado).lte("fecha", finMesEmpleado)).then(data => ({ data })),
       cargarCobroTurno(supabase, slug),
       fechaConsulta ? supabase.from("turnos").select(columnasTurnoEmpleado)
         .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
@@ -6793,11 +6794,12 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     });
 
     const turnosMes = turnosMesRes.data || [];
-    const porcentajeComision = miembro.puede_recibir_pagos_personales ? 100 : Number(miembro.comision_por_servicio ?? 0);
-    const comisionDelTurno = (turno) => turno.estado === "pendiente"
-      ? 0 : Math.round(Math.max(0, cobroTurno(turno).neto) * porcentajeComision / 100);
-    const ingresosMes = turnosMes.reduce((total, turno) => total + comisionDelTurno(turno), 0) / 100;
-    const visitasDelMes = turnosMes.filter(t => ["confirmado", "completado"].includes(t.estado) && !t.ausente);
+    const porcentajeComision = porcentajeEmpleado(miembro);
+    const comisionDelTurno = turno => comisionEmpleado(cobroFinanciero(turno, cobroTurno), porcentajeComision);
+    const resumen = resumenFinanciero(turnosMes, cobroTurno, { porcentaje: porcentajeComision });
+    const ingresosMes = resumen.comision / 100;
+    const visitasDelMes = turnosMes.filter(t => esTurnoAtendido(t, cobroTurno(t)));
+    const reservasMes = turnosMes.filter(t => esTurnoContable(t) && t.estado !== "cancelado");
     const clientesMes = new Set(visitasDelMes.map(t => t.consumidor_id ||
       String(t.telefono || t.email || `${t.nombre}|${t.apellido || ""}`).toLowerCase())).size;
     const serviciosMasPedidos = calcularServiciosMasPedidos(visitasDelMes);
@@ -6812,7 +6814,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
       const dia = Number(String(t.fecha).slice(8, 10));
       if (dia >= 1 && dia <= 31) {
         const semana = Math.min(4, Math.floor((dia - 1) / 7));
-        semanas[semana]++;
+        if (esTurnoAtendido(t, cobroTurno(t))) semanas[semana]++;
         ingresosPorSemana[semana] += comision;
       }
       if (t.fecha) {
@@ -6860,11 +6862,13 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
       servicios,
       clientes: [...clientesPorClave.values()].sort((a, b) => b.ultimoTurno.localeCompare(a.ultimoTurno)),
       inicio: {
-        turnos: turnosMes.length,
+        turnos: reservasMes.length,
+        turnos_atendidos: resumen.atendidos,
         ingresos: ingresosMes,
         comision_por_servicio: miembro.puede_recibir_pagos_personales ? 100 : miembro.comision_por_servicio,
         clientes: clientesMes,
-        ticket_promedio: turnosMes.length ? ingresosMes / turnosMes.length : 0,
+        ticket_promedio: resumen.comisionPromedio,
+        comision_promedio: resumen.comisionPromedio,
         turnos_hoy: turnosHoy.length,
         stats: {
           chartData: semanas.map((turnos, i) => ({ label: `Sem ${i + 1}`, turnos, ingresos: ingresosPorSemana[i] })),
@@ -7437,22 +7441,20 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
       }
       return filas;
     };
-    const [turnosConsultados, gastosDb, { data: comisiones, error: comisionesError }, equipo, cobroTurno] = await Promise.all([
-      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, estado, equipo_id, servicio_nombre," + camposIngreso + "," + camposCobroTurno).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).neq("estado", "pendiente").order("id", { ascending: true })),
+    const [turnosConsultados, gastosDb, equipo, cobroTurno] = await Promise.all([
+      cargarPaginas(() => branchPanel.from(req, "turnos").select("id, estado, equipo_id, servicio_nombre," + camposIngreso + "," + camposCobroConComisiones).eq("slug", slug).gte("fecha", desde).lte("fecha", hasta).order("id", { ascending: true })),
       cargarPaginas(() => branchPanel.from(req, "finanzas_gastos").select("id, descripcion, categoria, monto, fecha, tipo, recurrente, recurrencia_hasta, created_at").eq("slug", slug).lte("fecha", hasta).order("fecha", { ascending: true })),
-      req.sucursalAdmin ? Promise.resolve({data:[],error:null}) : supabase.from("turnits_comisiones").select("importe, turno_id").eq("slug", slug).eq("periodo", desde).neq("estado", "anulada"),
-      cargarPaginas(() => branchPanel.from(req, "equipo").select("id, nombre, apellido, es_dueño").eq("slug", slug).order("id")),
+      cargarPaginas(() => branchPanel.from(req, "equipo").select("id, nombre, apellido, es_dueño, comision_por_servicio, puede_recibir_pagos_personales").eq("slug", slug).order("id")),
       cargarCobroTurno(supabase, slug),
     ]);
-    if (comisionesError) throw comisionesError;
     // Defensa adicional: ningún turno fuera del mes entra en ingresos ni comisiones.
     const turnosDelPeriodo = (turnosConsultados || []).filter(t => {
       const fecha = String(t.fecha || "").slice(0, 10);
       return fecha >= desde && fecha <= hasta;
     });
-    const turnos = turnosDelPeriodo.filter(t => t.estado !== "pendiente" && (t.estado !== "cancelado" || montoDelTurno(t) > 0));
-    const importeEstimado = turnos.reduce((total, turno) => total + (!turno.ausente && ["confirmado", "completado"].includes(turno.estado) ? Number(turno.precio_cobrado || 0) : 0), 0);
-    const saldoPendiente = turnos.reduce((total, turno) => total + saldoDelTurno(turno), 0) / 100;
+    // Se atribuyen cobros y las comisiones reales al turno del período; una
+    // reserva pendiente sin cobro no es una atención ni un ingreso.
+    const turnos = turnosDelPeriodo;
     const gastos = [];
     for (const g of gastosDb || []) {
       const inicio = String(g.fecha).slice(0, 10);
@@ -7469,47 +7471,41 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     }
     const porCategoria = {};
     for (const g of gastos) porCategoria[g.categoria] = (porCategoria[g.categoria] || 0) + Number(g.monto || 0);
-    const comisionPorTurno = new Map();
-    for (const c of comisiones || []) {
-      if (c.turno_id) comisionPorTurno.set(c.turno_id, (comisionPorTurno.get(c.turno_id) || 0) + Math.round(Number(c.importe || 0) * 100));
-    }
     const colaboradores = new Map(equipo.filter(m => !m.es_dueño).map(m => [m.id, {
       id: m.id, nombre: [m.nombre, m.apellido].filter(Boolean).join(" "), servicios: new Map(),
+      porcentaje: porcentajeEmpleado(m), configurado: m.puede_recibir_pagos_personales || m.comision_por_servicio != null,
     }]));
-    let cobrado = 0, mp = 0, turnitsOnline = 0, turnosSinComisionMp = 0;
+    const resumen = resumenFinanciero(turnos, cobroTurno);
     for (const turno of turnos) {
-      const cobro = cobroTurno(turno);
-      cobrado += cobro.bruto;
-      mp += cobro.mp;
-      turnitsOnline += cobro.turnits;
-      if (cobro.faltaComisionMp) turnosSinComisionMp++;
+      const cobro = cobroFinanciero(turno, cobroTurno);
       const miembro = colaboradores.get(turno.equipo_id);
-      if (!miembro || cobro.bruto <= 0 || turno.estado === "cancelado") continue;
+      const atendido = esTurnoAtendido(turno, cobro);
+      if (!miembro || (!atendido && !cobro.bruto && !cobro.mp && !cobro.turnits)) continue;
       const nombre = turno.servicio_nombre || "Servicio";
-      const servicio = miembro.servicios.get(nombre) || { nombre, turnos: 0, cobrado: 0, neto: 0 };
-      servicio.turnos++;
+      const servicio = miembro.servicios.get(nombre) || { nombre, turnos: 0, cobrado: 0, neto: 0, comision: 0 };
+      servicio.turnos += Number(atendido);
       servicio.cobrado += cobro.bruto;
-      servicio.neto += cobro.neto - (comisionPorTurno.get(turno.id) || 0);
+      servicio.neto += cobro.neto;
+      servicio.comision += comisionEmpleado(cobro, miembro.porcentaje);
       miembro.servicios.set(nombre, servicio);
     }
     const detalleColaboradores = [...colaboradores.values()].filter(m => m.servicios.size).map(m => {
       const servicios = [...m.servicios.values()];
       return {
-        id: m.id, nombre: m.nombre,
+        id: m.id, nombre: m.nombre, comision_por_servicio: m.configurado ? m.porcentaje : null,
         cobrado: servicios.reduce((sum, servicio) => sum + servicio.cobrado, 0) / 100,
         neto: servicios.reduce((sum, servicio) => sum + servicio.neto, 0) / 100,
-        servicios: servicios.map(s => ({ ...s, cobrado: s.cobrado / 100, neto: s.neto / 100 })),
+        liquidacion_estimada: servicios.reduce((sum, servicio) => sum + servicio.comision, 0) / 100,
+        servicios: servicios.map(({ comision, ...servicio }) => ({ ...servicio, cobrado: servicio.cobrado / 100,
+          neto: servicio.neto / 100, liquidacion_estimada: comision / 100 })),
       };
     });
-    const comisionesMercadoPago = mp / 100;
-    const comisionesTurnitsOnline = turnitsOnline / 100;
-    const comisionesTurnitsOffline = (comisiones || []).reduce((s, c) => s + Number(c.importe || 0), 0);
-    const comisionesTurnits = comisionesTurnitsOnline + comisionesTurnitsOffline;
-    const comisionesTotales = comisionesMercadoPago + comisionesTurnits;
-    const ingresosBrutos = cobrado / 100;
-    const atendidos = turnos.filter(t => !t.ausente && (t.estado === "completado" ||
-      (t.estado === "confirmado" && cobroTurno(t).finalizado)));
-    const ticket = ticketPromedioAtendidos(atendidos);
+    const comisionesMercadoPago = resumen.mp / 100;
+    const comisionesTurnits = resumen.turnits / 100;
+    const comisionesTotales = (resumen.mp + resumen.turnits) / 100;
+    const ingresosBrutos = resumen.bruto / 100;
+    const atendidos = turnos.filter(t => esTurnoAtendido(t, cobroTurno(t)));
+    const ticket = resumen.ticket;
     const gastosManuales = gastos.reduce((s, g) => s + Number(g.monto || 0), 0);
     const gastosTotales = gastosManuales + comisionesTotales;
     const balance = ingresosBrutos - gastosTotales;
@@ -7524,7 +7520,7 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const ratioVariable = ingresosBrutos > 0 ? gastosVariables / ingresosBrutos : null;
     const puntoEquilibrio = ratioVariable !== null && ratioVariable < 1 ? gastosFijos / (1 - ratioVariable) : null;
     res.json({ success: true, periodo: mes, summary: {
-      ingresosBrutos, ingresosCobrados: cobrado / 100, ingresosNetos: cobrado / 100 - comisionesTotales, turnosSinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: turnos.filter(t => t.estado !== "cancelado").length, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
+      ingresosBrutos, ingresosCobrados: ingresosBrutos, ingresosNetos: resumen.neto / 100, turnosSinComisionMp: resumen.sinComisionMp, colaboradores: detalleColaboradores, cantidadTurnos: resumen.atendidos, gastosManuales, comisionesMercadoPago, comisionesTurnits, comisionesTotales, gastosTotales, balance,
       margenOperativo: ingresosBrutos > 0 ? balance / ingresosBrutos * 100 : null,
       ticket, turnosAtendidos: atendidos.length, actividadDiaria: financeDailyActivity(atendidos, cobroTurno),
       puntoEquilibrio, mayorGasto: mayor ? { ...mayor, label: etiquetas[mayor.categoria] || mayor.categoria } : null,
@@ -7744,25 +7740,26 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
       const turnosRango = [];
       for (let pagina = 0; pagina < 50; pagina++) {
         const { data, error } = await branchPanel.from(req, "turnos")
-          .select("id, fecha, estado, servicio_nombre," + camposCobroTurno + ",ajuste_cobro")
+          .select("id, estado, servicio_nombre," + camposIngreso + "," + camposCobroConComisiones)
           .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
-          .not("estado", "in", "(cancelado,pendiente)")
           .order("id", { ascending: true })
           .range(pagina * 1000, pagina * 1000 + 999);
         if (error) throw error;
         turnosRango.push(...(data || []));
         if (!data || data.length < 1000) break;
       }
+      const visitas = turnosRango.filter(t => esTurnoAtendido(t, crearCobroTurno([], user.duracion_turno || 30)(t)));
+      const conReserva = turnosRango.filter(t => esTurnoContable(t) && t.estado !== "cancelado");
       return {
-        turnos: turnosRango.length,
-        ingresos: turnosRango.reduce((total, t) => total + montoDelTurno(t) / 100, 0),
-        serviciosMasPedidos: calcularServiciosMasPedidos(turnosRango),
-        ventasPorMes: Object.entries(turnosRango.reduce((meses, t) => {
+        turnos: conReserva.length,
+        ingresos: turnosRango.filter(esTurnoContable).reduce((total, t) => total + montoDelTurno(t), 0) / 100,
+        serviciosMasPedidos: calcularServiciosMasPedidos(visitas),
+        ventasPorMes: Object.entries(turnosRango.filter(esTurnoContable).reduce((meses, t) => {
           const mes = String(t.fecha || "").slice(0, 7);
           meses[mes] = (meses[mes] || 0) + montoDelTurno(t) / 100;
           return meses;
         }, {})).map(([label, volumen]) => ({ label, volumen })),
-        diasConMasTurnos: calcularDiasConMasTurnos(turnosRango),
+        diasConMasTurnos: calcularDiasConMasTurnos(visitas),
       };
     };
     const rangosCmp = rangosComparativos(hoyISO);
@@ -7807,7 +7804,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
       cargarTurnosIngresos(),
       leerPaginas(() => branchPanel.from(req, "turnos")
         .select("id,consumidor_id,telefono,email,estado,fecha_pago," + camposIngreso + "," + camposCobroTurno)
-        .eq("slug", slug).neq("estado", "cancelado").lte("fecha", hoyISO)),
+        .eq("slug", slug)),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
       cargarCobroTurno(supabase, slug),
@@ -7881,26 +7878,12 @@ const turnosHoyDetalle = turnosData
         tipo_cobro:     t.tipo_cobro || null,
     }));
 
-    // El resumen del panel usa los cobros aprobados y los movimientos
-    // manuales registrados en ajuste_cobro. Mantener la fuente en los
-    // turnos históricos también conserva el total acumulado de ventas.
-    const movimientos = (todosLosTurnos || []).flatMap((turno) => {
-      const pagos = [];
-      const ajuste = turno.ajuste_cobro;
-      if (turno.pago_estado === "aprobado" && Number(turno.monto_pagado) > 0 && turno.fecha_pago) {
-        const importe = ajuste?.corrige_sena
-          ? (ajuste.base_centavos ?? ajuste.centavos)
-          : Math.round(Number(turno.monto_pagado) * 100);
-        if (Number.isFinite(importe) && importe > 0) {
-          pagos.push({ momento: turno.fecha_pago, centavos: importe });
-        }
-      }
-      for (const pago of ajuste?.pagos || []) {
-        if (pago.fecha && Number.isFinite(pago.centavos)) {
-          pagos.push({ momento: pago.fecha, centavos: pago.centavos });
-        }
-      }
-      return pagos;
+    // Estadísticas de ingresos por fecha del turno, con la misma fuente que
+    // Finanzas y Equipo. Caja conserva por separado las fechas de movimientos.
+    const movimientos = (todosLosTurnos || []).flatMap(turno => {
+      if (!esTurnoContable(turno)) return [];
+      const importe = montoDelTurno(turno);
+      return importe > 0 ? [{ momento: turno.fecha + "T12:00:00-03:00", centavos: importe }] : [];
     });
     const metricas = agruparPagos(movimientos);
     const mesKey    = `${anioActual}-${String(mesActual).padStart(2, "0")}`;
@@ -7911,8 +7894,7 @@ const turnosHoyDetalle = turnosData
       fecha, ...(metricas.porDia[fecha] || { volumen: 0, cantidad: 0, aprobado: 0, pendiente: 0, rechazado: 0 }),
     }));
 
-    const visitasReales = todosLosTurnos.filter(t =>
-      !t.ausente && (t.estado === "completado" || (t.estado === "confirmado" && cobroTurno(t).finalizado)));
+    const visitasReales = todosLosTurnos.filter(t => t.fecha <= hoyISO && esTurnoAtendido(t, cobroTurno(t)));
     const primeraVezPorCliente = Object.create(null);
     const conteoPorCliente = Object.create(null);
     const activosEsteMes = new Set();
@@ -7938,7 +7920,7 @@ const turnosHoyDetalle = turnosData
     // TODO el historial del negocio, para que un logro ganado no se "pierda"
     // al cambiar el mes o el día. Se excluyen pendientes, mismo criterio de
     // "turno contable" que el resto del panel.
-    const turnosLogros      = (todosLosTurnos || []).filter((t) => t.estado !== "pendiente");
+    const turnosLogros      = (todosLosTurnos || []).filter(t => t.fecha <= hoyISO && esTurnoContable(t) && t.estado !== "cancelado");
     const turnosHistoricos  = turnosLogros.length;
 
     const turnosPorDia = {};
@@ -7951,7 +7933,7 @@ const turnosHoyDetalle = turnosData
       turnosLogros.map((t) => new Date(`${t.fecha}T12:00:00`).getDay())
     ).size; // 0 a 7: cuántos días distintos de la semana tuvieron al menos un turno
 
-    const facturacionHistorica = turnosLogros.reduce((total, turno) => total + cobroTurno(turno).bruto, 0) / 100;
+    const facturacionHistorica = (todosLosTurnos || []).filter(t => t.fecha <= hoyISO && esTurnoContable(t)).reduce((total, turno) => total + cobroTurno(turno).bruto, 0) / 100;
 
     // Programa de afiliados: ¿ya completó al menos un grupo de referidos
     // (los 3 invitados llegaron a los turnos mínimos y cobraron el premio)?
@@ -7996,7 +7978,7 @@ const turnosHoyDetalle = turnosData
     // Comparativas mes / semana contra el mismo tramo del período anterior.
     //  · turnos: mismo criterio que turnosMes (sin cancelados ni pendientes).
     //    COUNT en la base, así no depende del tope de 1000 filas.
-    //  · ingresos: movimientos de Caja por fecha efectiva de pago.
+    //  · ingresos: importes cobrados atribuidos a la fecha de reserva.
     //  · clientes_nuevos: su primer turno histórico cae dentro del tramo
     //    (fecha en horario de Argentina).
     const nuevosRango = (desde, hasta) =>
@@ -8020,7 +8002,7 @@ const turnosHoyDetalle = turnosData
       anio: { actual: armarTramo(rangosCmp.anio.actual, anioActualResumen), anterior: armarTramo(rangosCmp.anio.anterior, anioAnteriorResumen) },
     };
 
-    const serviciosMasPedidos = calcularServiciosMasPedidos(turnosParaMetricas);
+    const serviciosMasPedidos = calcularServiciosMasPedidos(visitasReales.filter(t => t.fecha >= inicioMes));
     const diasRecurrentes     = calcularDiasRecurrentes(visitasReales);
     const diasConMasTurnos = calcularDiasConMasTurnos(turnosPago.filter(t => t.fecha >= inicioMes && t.fecha <= finMesActual && !["cancelado", "pendiente"].includes(t.estado)));
 
@@ -8178,20 +8160,16 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
     const duracionPorServicio = new Map((servicios || []).map((s) => [s.id, Number(s.duracion) || 0]));
     const duracionDefault = Number(userConfig?.duracion_turno) || 30;
 
-    const { data: turnosPeriodo, error: turnosError } = await branchPanel.from(req, "turnos")
-      .select("id, estado, servicio_nombre, nombre, apellido," + camposIngreso + "," + camposCobroTurno)
+    const turnosPeriodo = await leerPaginas(() => branchPanel.from(req, "turnos")
+      .select("id, estado, servicio_nombre, nombre, apellido," + camposIngreso + "," + camposCobroConComisiones)
       .eq("slug", slug).eq("equipo_id", equipo_id)
-      .gte("fecha", desde).lte("fecha", hasta)
-      .neq("estado", "cancelado")
-      .order("fecha", { ascending: true }).order("hora", { ascending: true });
-    if (turnosError) throw turnosError;
-
-    const turnosContables = (turnosPeriodo || []).filter((t) => t.estado !== "pendiente");
-
-    const cantidadTurnos = turnosContables.length;
+      .gte("fecha", desde).lte("fecha", hasta));
     const cobroTurno = crearCobroTurno(servicios || [], duracionDefault);
-    const facturacion = turnosContables.reduce((acc, t) => acc + cobroTurno(t).bruto, 0) / 100;
-    const minutosTrabajados = turnosContables.reduce((acc, t) => acc + (duracionPorServicio.get(t.servicio_id) || duracionDefault), 0);
+    const resumen = resumenFinanciero(turnosPeriodo, cobroTurno, { duracionPorServicio, duracionDefault });
+    const detalle = turnosPeriodo.filter(t => {
+      const cobro = cobroFinanciero(t, cobroTurno);
+      return esTurnoAtendido(t, cobro) || cobro.bruto || cobro.mp || cobro.turnits;
+    }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
 
     res.json({
       success: true,
@@ -8199,18 +8177,18 @@ app.get("/admin/rendimiento-equipo/:slug", requireAuth, async (req, res) => {
       periodo,
       desde,
       hasta,
-      cantidadTurnos,
-      facturacion,
-      ingresoNeto: turnosContables.reduce((sum, turno) => sum + cobroTurno(turno).neto, 0) / 100,
-      minutosTrabajados,
-      detalle: turnosContables.map((t) => ({
+      cantidadTurnos: resumen.atendidos,
+      facturacion: resumen.bruto / 100,
+      ingresoNeto: resumen.neto / 100,
+      minutosTrabajados: resumen.minutosTrabajados,
+      detalle: detalle.map((t) => ({
         id:       t.id,
         fecha:    t.fecha,
         hora:     (t.hora || "").slice(0, 5),
         cliente:  [t.nombre, t.apellido].filter(Boolean).join(" "),
         servicio: t.servicio_nombre,
-        monto:    cobroTurno(t).bruto / 100,
-        duracion: duracionPorServicio.get(t.servicio_id) || duracionDefault,
+        monto:    cobroFinanciero(t, cobroTurno).bruto / 100,
+        duracion: esTurnoAtendido(t, cobroTurno(t)) ? minutosReservados(t, duracionPorServicio.get(t.servicio_id), duracionDefault) : 0,
         estado:   t.estado,
       })),
     });
@@ -8271,9 +8249,8 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
     const turnos = [];
     for (let pagina = 0; pagina < 50; pagina++) {
       const { data: lote, error: turnosError } = await branchPanel.from(req, "turnos")
-        .select("id, equipo_id, estado," + camposIngreso + "," + camposCobroTurno)
+        .select("id, equipo_id, estado," + camposIngreso + "," + camposCobroConComisiones)
         .eq("slug", slug).gte("fecha", desde).lte("fecha", hasta)
-        .neq("estado", "cancelado")
         .order("id", { ascending: true })
         .range(pagina * 1000, pagina * 1000 + 999);
       if (turnosError) throw turnosError;
@@ -8281,16 +8258,18 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
       if (!lote || lote.length < 1000) break;
     }
 
-    const acumulado = new Map((equipo || []).map((m) => [m.id, { turnos: 0, facturacion: 0, netoCentavos: 0 }]));
-    const sinAsignar = { turnos: 0, facturacion: 0, netoCentavos: 0 };
+    const calcularCobro = await cargarCobroTurno(supabase, slug);
+    const acumulado = new Map((equipo || []).map(m => [m.id, { turnos: 0, brutoCentavos: 0, netoCentavos: 0, brutoAtendido: 0 }]));
+    const sinAsignar = { turnos: 0, brutoCentavos: 0, netoCentavos: 0, brutoAtendido: 0 };
 
-    turnos.filter((t) => t.estado !== "pendiente").forEach((t) => {
-      const monto = cobroTurno(t).bruto / 100;
-      const fila  = t.equipo_id ? acumulado.get(t.equipo_id) : null;
-      const destino = fila || sinAsignar;   // sin profesional, o profesional ya desactivado
-      destino.turnos      += 1;
-      destino.facturacion += monto;
-      destino.netoCentavos += cobroTurno(t).neto;
+    turnos.forEach(t => {
+      const cobro = cobroFinanciero(t, calcularCobro);
+      const atendido = esTurnoAtendido(t, cobro);
+      const destino = acumulado.get(t.equipo_id) || sinAsignar;
+      destino.turnos += Number(atendido);
+      destino.brutoCentavos += cobro.bruto;
+      destino.netoCentavos += cobro.neto;
+      if (atendido) destino.brutoAtendido += cobro.bruto;
     });
 
     const integrantes = (equipo || []).map((m) => {
@@ -8298,14 +8277,16 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
       return {
         id: m.id, nombre: m.nombre, apellido: m.apellido || null, rol: m.rol,
         turnos: a.turnos,
-        facturacion: a.facturacion,
+        facturacion: a.brutoCentavos / 100,
         ingresoNeto: a.netoCentavos / 100,
-        ticket_promedio: a.turnos > 0 ? Math.round(a.facturacion / a.turnos) : 0,
+        ticket_promedio: a.turnos > 0 ? a.brutoAtendido / 100 / a.turnos : 0,
       };
     }).sort((x, y) => y.facturacion - x.facturacion || y.turnos - x.turnos);   // sort estable: empates conservan el orden dueño -> antigüedad
 
     const totalTurnos      = integrantes.reduce((acc, m) => acc + m.turnos, sinAsignar.turnos);
-    const totalFacturacion = integrantes.reduce((acc, m) => acc + m.facturacion, sinAsignar.facturacion);
+    const totalFacturacion = (sinAsignar.brutoCentavos + [...acumulado.values()].reduce((acc, m) => acc + m.brutoCentavos, 0)) / 100;
+    const totalNeto = (sinAsignar.netoCentavos + [...acumulado.values()].reduce((acc, m) => acc + m.netoCentavos, 0)) / 100;
+    const totalBrutoAtendido = (sinAsignar.brutoAtendido + [...acumulado.values()].reduce((acc, m) => acc + m.brutoAtendido, 0)) / 100;
 
     res.json({
       success: true,
@@ -8314,9 +8295,10 @@ app.get("/admin/rendimiento-equipo-resumen/:slug", requireAuth, async (req, res)
       totales: {
         turnos: totalTurnos,
         facturacion: totalFacturacion,
-        ticket_promedio: totalTurnos > 0 ? Math.round(totalFacturacion / totalTurnos) : 0,
+        ingresoNeto: totalNeto,
+        ticket_promedio: totalTurnos > 0 ? totalBrutoAtendido / totalTurnos : 0,
       },
-      sin_asignar: { turnos: sinAsignar.turnos, facturacion: sinAsignar.facturacion, ingresoNeto: sinAsignar.netoCentavos / 100 },
+      sin_asignar: { turnos: sinAsignar.turnos, facturacion: sinAsignar.brutoCentavos / 100, ingresoNeto: sinAsignar.netoCentavos / 100 },
     });
   } catch (e) {
     console.error("Error en /admin/rendimiento-equipo-resumen:", e.message);
@@ -8378,29 +8360,17 @@ app.get("/admin/equipo/:id/neto", requireAuth, async (req, res) => {
     }
 
     const cobroTurno = await cargarCobroTurno(supabase, miembro.slug);
-    let bruto = 0, comisionMp = 0, comisionPlataforma = 0, sinComision = 0, cantidad = 0;
-    for (const t of turnos) {
-      const cargo = t.turnits_comisiones;
-      const cargos = Array.isArray(cargo) ? cargo : cargo ? [cargo] : [];
-      comisionPlataforma += Number(t.comision_plataforma || 0);
-      for (const fila of cargos) if (fila.estado !== "anulada") comisionPlataforma += Number(fila.importe || 0);
-      if (t.estado === "pendiente" || t.estado === "cancelado") continue;
-      cantidad += 1;
-      bruto              += cobroTurno(t).bruto / 100;
-      comisionMp         += Number(t.comision_mp || 0);
-      if (t.metodo_pago === "mercadopago" && t.comision_mp == null) sinComision += 1;
-    }
+    const resumen = resumenFinanciero(turnos, cobroTurno);
 
-    const r2 = (n) => Math.round(n * 100) / 100;
     res.json({
       success: true,
       periodo, desde, hasta,
-      turnos: cantidad,
-      bruto: r2(bruto),
-      comision_mp: r2(comisionMp),
-      comision_plataforma: r2(comisionPlataforma),
-      neto: r2(bruto - comisionMp - comisionPlataforma),
-      turnos_sin_comision: sinComision,
+      turnos: resumen.atendidos,
+      bruto: resumen.bruto / 100,
+      comision_mp: resumen.mp / 100,
+      comision_plataforma: resumen.turnits / 100,
+      neto: resumen.neto / 100,
+      turnos_sin_comision: resumen.sinComisionMp,
     });
   } catch (e) {
     console.error("Error en /admin/equipo/:id/neto:", e.message);
