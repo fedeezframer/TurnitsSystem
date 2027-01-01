@@ -6,6 +6,7 @@ import { Capacitor } from "@capacitor/core"
 import { Link } from "react-router"
 import { clearSocialRegistration, readSocialRegistration, startSocialRegistration } from "../shared/social-registration"
 import { safeMessagesReturn } from "../shared/consultation-session.js"
+import { safeCheckoutReturn } from "../shared/platform-checkout-path"
 import { planRecoveryPath } from "../shared/session-startup"
 
 
@@ -448,9 +449,10 @@ export default function LoginApp(props: Props) {
         setPassword("")
         const requestedReturn = new URLSearchParams(window.location.search).get("volver") || ""
         const messagesReturn = safeMessagesReturn(requestedReturn, window.location.origin)
-        const accountReturn = !consumer && ["/renovar", "/planes", "/planes#creditos"].includes(requestedReturn) ? requestedReturn
+        const checkoutReturn = !consumer && !appConfig.nativeBusinessApp ? safeCheckoutReturn(requestedReturn) : ""
+        const accountReturn = checkoutReturn || (!consumer && ["/renovar", "/planes", "/planes#creditos"].includes(requestedReturn) ? requestedReturn
             : !consumer && (requestedReturn === "/app/cuenta" || requestedReturn === "/app/cuenta?origen=ios" || requestedReturn === "/app/cuenta?origen=ios-universal" || requestedReturn === "/app/cuenta?seccion=datos" || requestedReturn === "/app/cuenta?seccion=plan") ? requestedReturn
-            : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp) : ""
+            : !consumer && result.redirect === "renovar" ? planRecoveryPath("", appConfig.nativeBusinessApp) : "")
         if (appConfig.nativeBusinessApp) {
             const { requestFirstSessionPermissions } = await import("../shared/native-session-permissions")
             await requestFirstSessionPermissions()

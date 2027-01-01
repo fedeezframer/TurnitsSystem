@@ -3,6 +3,8 @@ import { BackButton } from "../../components/BackButton"
 import { createPortal } from "react-dom"
 import { cargarCreditos, creditosActualizados, creditosUrl, tomarPrecargaCreditos, type Creditos, type CompraCreditos, type Paquete } from "./creditos-saldo"
 import { loadBookingMpSdk } from "../../shared/booking-mp-sdk.js"
+import { appConfig } from "../../config"
+import { platformCheckoutPath } from "../../shared/platform-checkout-path"
 
 import "./creditos-cuenta.css"
 
@@ -69,6 +71,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
 }) {
     const titulo = useId()
     const inline = !onClose
+    const checkoutOrigin = catalogPage ? "planes" : inline ? "cuenta" : "agenda"
     const [datos, setDatos] = useState<Creditos>()
     const [compra, setCompra] = useState<number>()
     const [elegido, setElegido] = useState<Paquete>()
@@ -138,11 +141,12 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
             const response = await fetch(url + "/compra", {
                 method: "POST",
                 headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-                body: JSON.stringify({ creditos, medio, ...(inline && { origen: "cuenta" }) }),
+                body: JSON.stringify({ creditos, medio, ...(!appConfig.nativeBusinessApp ? {origen:"checkout",origen_checkout:checkoutOrigin} : inline ? { origen:"cuenta" } : {}) }),
             })
             const data = await response.json()
             if (data.compra) setCheckout(data.compra)
             if (!response.ok) throw Error(data.error)
+            if (!appConfig.nativeBusinessApp && data.compra?.id) {window.location.assign(platformCheckoutPath(data.compra.id,"creditos",checkoutOrigin));return}
             if (medio === "mercadopago") {
                 const destino = new URL(data.url || data.compra?.payment_url)
                 if (destino.protocol !== "https:" || destino.hostname !== "www.mercadopago.com.ar") throw Error()
@@ -224,7 +228,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
     const metodoActivo = checkout?.medio
     const terminal = checkout && ["rejected","cancelled","refunded","charged_back"].includes(checkout.status)
     const enCurso = checkout && ["procesando","pending","unknown"].includes(checkout.status)
-    const resumen = checkout ? <section style={{display:"grid",gap:12}}>
+    const resumen = checkout && !appConfig.nativeBusinessApp ? <section style={{display:"grid",gap:12}}><strong>{checkout.creditos} créditos · {pesos.format(checkout.monto)}</strong><p>Consultá o completá tu compra en el checkout.</p><a className="turnits-creditos-buy" href={platformCheckoutPath(checkout.id,"creditos",checkoutOrigin)}>Continuar compra</a></section> : checkout ? <section style={{display:"grid",gap:12}}>
         <strong>{checkout.creditos} créditos · {pesos.format(checkout.monto)}</strong>
         {metodoActivo==="tarjeta" && checkout.status==="nuevo" && checkout.public_key && <CreditoCardBrick compra={checkout} onSubmit={pagarTarjeta}/>}
         {metodoActivo==="mercadopago" && checkout.status==="nuevo" && checkout.payment_url && <a className="turnits-creditos-buy" href={checkout.payment_url}>Continuar a Mercado Pago</a>}
@@ -270,7 +274,7 @@ export default function CreditosCuenta({ baseUrl, slug, token, onClose, catalogP
                     </div>
                     <button className="turnits-creditos-buy" type="button" disabled={!datos?.compra_disponible || !purchaseAllowed || compra !== undefined}
                         data-procesando={compra === paquete.creditos} aria-busy={compra === paquete.creditos}
-                        onClick={() => setElegido(paquete)} aria-label={"Comprar " + paquete.creditos + " créditos"}>
+                        onClick={() => {if(appConfig.nativeBusinessApp)setElegido(paquete);else void comprar(paquete.creditos,datos?.tarjeta_disponible?"tarjeta":"mercadopago")}} aria-label={"Comprar " + paquete.creditos + " créditos"}>
                         Comprar
                     </button>
                 </li>

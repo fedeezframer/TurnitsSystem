@@ -5,6 +5,7 @@ import { fetchPanelRead } from "../../shared/panel-requests"
 import { PaymentSpinner } from "../../components/PaymentSpinner"
 import { loadBookingMpSdk } from "../../shared/booking-mp-sdk.js"
 import { appConfig } from "../../config"
+import { platformCheckoutPath } from "../../shared/platform-checkout-path"
 import { precargarCreditos } from "./creditos-saldo"
 import * as React from "react"
 import {
@@ -645,6 +646,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
 }) {
     const inline = Boolean(inlineCatalog) || publicPage
     const guest = publicPage && !sessionCatalog
+    const checkoutOrigin = publicPage ? "planes" : inline ? "cuenta" : "panel"
     const inlineAccount = inlineCatalog?.account
     const [compact, setCompact] = React.useState(() =>
         inline && typeof window !== "undefined" && window.matchMedia(compactPlanLayout).matches
@@ -799,7 +801,15 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
         await request(automaticPath + "/cancelar", { checkout_id: checkout.checkout_id, solo_pendiente: true })
         if (mounted.current) setAutomatica(prev => prev && { ...prev, suscripcion: null })
     }
-    async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, _confirmed = false) {
+    async function abrirPlan(plan: any, billing: CheckoutAutomatic | null, _confirmed = false, tarjetaDisponible = cuenta?.tarjeta_disponible === true) {
+        if (!appConfig.nativeBusinessApp) {
+            await reemplazarCheckout(billing)
+            if (!mounted.current) return
+            const data = await request(subscriptionPath + "/compra", {plan:plan.id,periodo,medio:tarjetaDisponible?"tarjeta":"mercadopago",origen:"checkout",origen_checkout:checkoutOrigin})
+            if (!data.compra?.id) throw new Error("No pudimos preparar la compra.")
+            if (mounted.current) window.location.assign(platformCheckoutPath(data.compra.id,"plan",checkoutOrigin))
+            return
+        }
         ofertaBilling.current = billing
         setAvisoPlan(null); setOfertaElegida(plan); setCompra(null); setMensaje("")
         if (cuenta?.tarjeta_disponible !== false) void loadBookingMpSdk().catch(() => {})
@@ -834,6 +844,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
             if (!mounted.current) return
             setCuenta(account); setAutomatica(billing)
             if (account.compra) {
+                if (!appConfig.nativeBusinessApp && account.compra.id) { window.location.assign(platformCheckoutPath(account.compra.id,"plan",checkoutOrigin)); return }
                 setOfertaElegida(null); setCompra(account.compra); setPeriodo(account.compra.periodo || "mensual")
                 return
             }
@@ -850,7 +861,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                 if (plan.id !== account.plan || account.cancelacion_programada) setAvisoPlan(plan)
                 return
             }
-            await abrirPlan(plan, billing)
+            await abrirPlan(plan, billing, false, account.tarjeta_disponible === true)
         }).finally(() => { if (mounted.current) setPlanEnCurso("") })
     }
     function aceptarReduccion() {
@@ -1108,7 +1119,7 @@ function MenuCuentaPlanesModal({ api, checkoutLogo, planInicial, onClose, inline
                     {avisoPlan.id !== "gratis" && <p>Si tu plan actual sigue vigente, el nuevo plan comenzará al vencimiento. Hasta ese día conservarás las funciones actuales. Este pago cubre {periodo === "mensual" ? "30 días" : "365 días"} y no programa cobros posteriores.</p>}
                 </div>
                 <div className="tn-reduction-actions"><button type="button" disabled={busy} style={{...button,background:"#f1f5f9",color:"#475569"}} onClick={() => {setAvisoPlan(null);setError("")}}>Volver</button><button type="button" disabled={busy} style={{...button,background:"#196b1f"}} onClick={aceptarReduccion}>{busy ? <PaymentSpinner label="Preparando…" size={18} /> : `Continuar con Plan ${avisoPlan.nombre}`}</button></div>
-            </> : !oferta && !compra ? planCards : isSuccess ? compra?.programada ? <div style={{ padding: "60px 24px", textAlign: "center" }}><h2 id="tn-planes-title">Cambio de plan programado</h2><p>Tu pago fue aprobado. El Plan {catalogo.find(p => p.id === compra.plan)?.nombre || compra.plan} empezará el {new Date(compra.fecha_inicio + "T12:00:00-03:00").toLocaleDateString("es-AR")}. Hasta entonces conservás tu plan actual.</p></div> : <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
+            </> : !oferta && !compra ? planCards : isSuccess ? compra?.programada ? <div style={{ padding: "60px 24px", textAlign: "center" }}><h2 id="tn-planes-title">Cambio de plan programado</h2><p>Tu pago fue aprobado. El Plan {catalogo.find(p => p.id === compra.plan)?.nombre || compra.plan} empezará el {new Date(compra.fecha_inicio + "T12:00:00-03:00").toLocaleDateString("es-AR")}. Hasta entonces conservás tu plan actual.</p></div> : <MenuCuentaGraciasPlanes logo={checkoutLogo} nombre={catalogo.find(p => p.id === (compra?.plan || cuenta?.plan))?.nombre || "Premium"} fecha={cuenta.fecha_vencimiento} /> : !appConfig.nativeBusinessApp && compra?.id ? <div style={{padding:"64px 24px",textAlign:"center"}}><h2 id="tn-planes-title">Tenés una compra en curso</h2><p>Continuá en el checkout de Turnits para consultar o completar tu pago.</p><a className="tn-checkout-pay" href={platformCheckoutPath(compra.id,"plan",checkoutOrigin)}>Continuar compra</a>{error && <p role="alert">{error}</p>}</div> : oferta && <div className={"tn-checkout-layout " + (metodoActual === "tarjeta" ? "is-card" : "is-mp")}>
                 <div className="tn-checkout-left">
                     <MenuCuentaCheckoutBrand logo={checkoutLogo} />
                 </div>
