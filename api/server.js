@@ -7736,6 +7736,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
 
     const desde90 = new Date(ahoraArg); desde90.setDate(desde90.getDate() - 90);
     const hasta7  = new Date(ahoraArg); hasta7.setDate(hasta7.getDate() + 7);
+    const cobroTurnoPromise = cargarCobroTurno(supabase, slug);
     const resumenTurnosRango = async (desde, hasta) => {
       const turnosRango = [];
       for (let pagina = 0; pagina < 50; pagina++) {
@@ -7748,7 +7749,8 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         turnosRango.push(...(data || []));
         if (!data || data.length < 1000) break;
       }
-      const visitas = turnosRango.filter(t => esTurnoAtendido(t, crearCobroTurno([], user.duracion_turno || 30)(t)));
+      const calcularCobro = await cobroTurnoPromise;
+      const visitas = turnosRango.filter(t => esTurnoAtendido(t, calcularCobro(t)));
       const conReserva = turnosRango.filter(t => esTurnoContable(t) && t.estado !== "cancelado");
       return {
         turnos: conReserva.length,
@@ -7807,7 +7809,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         .eq("slug", slug)),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
-      cargarCobroTurno(supabase, slug),
+      cobroTurnoPromise,
       ...[rangosCmp.mes.actual, rangosCmp.mes.anterior, rangosCmp.semana.actual, rangosCmp.semana.anterior, rangosCmp.anio.actual, rangosCmp.anio.anterior,
         { desde: inicioMes, hasta: finMesActual }]
         .map(({ desde, hasta }) => resumenTurnosRango(desde, hasta)),
@@ -8035,7 +8037,7 @@ const turnosHoyDetalle = turnosData
         volumenTotal:   metricas.volumenTotal,
         volumenHoy:     pagosHoy.volumen,
         volumenMes:     pagosMes.volumen  || 0,
-        ticketPromedio: metricas.ticketPromedio,
+        ticketPromedio: ticketPromedioAtendidos(visitasReales),
         cantidadTotal:  metricas.cantidadTotal,
         cantidadHoy:    pagosHoy.cantidad,
         cantidadMes:    pagosMes.cantidad || 0,
