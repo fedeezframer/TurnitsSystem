@@ -2,6 +2,7 @@ import { registerOtturn } from "./otturn.js";
 import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
 import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
+import { serializarPorClave, verificarCupoPago, tituloNotificacionLimpio, idAlertaSobreventa } from "./payment-notifications.js";
 import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration } from "./plan-checkout.js";
@@ -775,7 +776,8 @@ function cumpleAnticipacionReserva(fecha, hora, anticipacionMinutos) {
 // Inserta una fila en `notificaciones`. Nunca bloquea el flujo
 // principal: si falla, solo se loguea.
 // ══════════════════════════════════════════════════════════════
-async function crearNotificacion({ slug, tipo, titulo, mensaje, data = {} }) {
+async function crearNotificacion({ slug, tipo, titulo, mensaje, data = {}, idempotencyId = null }) {
+  titulo = tituloNotificacionLimpio(titulo);
   let equipoIdPush = null;
   try {
     const datosNotificacion = { ...(data || {}) };
@@ -791,13 +793,16 @@ async function crearNotificacion({ slug, tipo, titulo, mensaje, data = {} }) {
     }
     equipoIdPush = datosNotificacion.equipo_id || null;
     const { error } = await supabase.from("notificaciones").insert([{
+      ...(idempotencyId ? { id: idempotencyId } : {}),
       slug, tipo, titulo, mensaje, data: datosNotificacion,
     }]);
+    if (idempotencyId && error?.code === "23505") return false;
     if (error) console.error("Error creando notificación:", error.message);
   } catch (e) {
     console.error("Error creando notificación:", e.message);
   }
   enviarPush(slug, { titulo, mensaje, tipo, equipoId: equipoIdPush }).catch((e) => console.error("Error enviando push:", e.message));
+  return true;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -10321,9 +10326,18 @@ app.get("/oauth-callback", async (req, res) => {
 // función solo procesa pagos de Mercado Pago, así que el canal real es
 // siempre "mercadopago"; lo que llega en tipo_cobro es lo que antes se
 // guardaba (mal) en la columna metodo_pago del turno.
-async function procesarPagoConfirmado({ stock_pago_id, consumidor_id, browse_turno_id, estado_original, promocion, duracion_reservada, slug, nombre, apellido, telefono, email, fecha, hora, servicio_id, servicio_nombre, equipo_id, equipo_nombre, monto, moneda, tipo_cobro, precio_servicio, payment_id, estado, porcentaje_sena, extras, monto_extras, comision_mp, comision_plataforma }) {
-  const { data: turnoExistente } = await supabase
-    .from("turnos").select("id").eq("payment_id", String(payment_id)).maybeSingle();
+const procesarPagoEnSerie = serializarPorClave();
+async function procesarPagoConfirmado(datos) {
+  if (!datos.payment_id) throw new Error("Falta el identificador de pago.");
+  return procesarPagoEnSerie(String(datos.payment_id), () => procesarPagoConfirmadoUnaVez(datos));
+}
+async function procesarPagoConfirmadoUnaVez({ stock_pago_id, consumidor_id, browse_turno_id, estado_original, promocion, duracion_reservada, slug, nombre, apellido, telefono, email, fecha, hora, servicio_id, servicio_nombre, equipo_id, equipo_nombre, monto, moneda, tipo_cobro, precio_servicio, payment_id, estado, porcentaje_sena, extras, monto_extras, comision_mp, comision_plataforma }) {
+  const buscarPago = async () => {
+    const { data, error } = await supabase.from("turnos").select("id").eq("payment_id", String(payment_id)).maybeSingle();
+    if (error) throw error;
+    return data;
+  };
+  const turnoExistente = await buscarPago();
   if (turnoExistente) {
     if(['refunded','charged_back'].includes(estado_original)) {
       const {error}=await supabase.from('turnos').update({pago_estado:estado_original==='refunded'?'reembolsado':'contracargo'}).eq('id',turnoExistente.id);if(error)throw error;
@@ -10365,27 +10379,31 @@ async function procesarPagoConfirmado({ stock_pago_id, consumidor_id, browse_tur
     let queryTurnosCapacidad = supabase.from("turnos").select("id", { count: "exact" })
       .eq("slug", slug).eq("fecha", fecha).eq("hora", hora).neq("estado", "cancelado");
     if (equipo_id) queryTurnosCapacidad = queryTurnosCapacidad.eq("equipo_id", equipo_id);
-    const { count } = await queryTurnosCapacidad;
-
-    if (count >= capacidad) {
-      console.error(`🚫 SOBREVENTA bloqueada: turno ${fecha} ${hora} lleno para ${slug}, payment_id ${payment_id}. NO se confirma el turno, requiere intervención manual.`);
-      enviarMailConflictoTurno({
+    const resultadoCupo = await verificarCupoPago({ capacidad: Number(capacidad), buscarPago, leerCupo: async () => {
+      const { count, error } = await queryTurnosCapacidad;
+      if (error) throw error;
+      return count;
+    }});
+    if (resultadoCupo === "duplicado") {
+      console.log(`Pago ${payment_id} ya procesado; no es una sobreventa.`);
+      return;
+    }
+    if (resultadoCupo === "lleno") {
+      console.error(`SOBREVENTA bloqueada: turno ${fecha} ${hora} lleno para ${slug}, payment_id ${payment_id}. Requiere intervención manual.`);
+      const nuevaAlerta = await crearNotificacion({
+        slug,
+        tipo: "sistema",
+        titulo: "Conflicto de sobreventa",
+        idempotencyId: idAlertaSobreventa(slug, payment_id),
+        mensaje: `Un pago de ${nombre?.trim() || "un cliente"} se aprobó para el ${fecha} ${hora}hs pero el cupo ya estaba lleno. Requiere que lo revises manualmente.`,
+        data: { fecha, hora, payment_id, monto, seccion: "agenda" },
+      });
+      if (nuevaAlerta) enviarMailConflictoTurno({
         adminEmail: user?.email,
         nombreCliente: nombre?.trim() || "Cliente",
         fechaHora: `${fecha} ${hora}`,
         slug, payment_id, monto,
       });
-
-      crearNotificacion({
-        slug,
-        tipo: "sistema",
-        titulo: "⚠️ Conflicto de sobreventa",
-        mensaje: `Un pago de ${nombre?.trim() || "un cliente"} se aprobó para el ${fecha} ${hora}hs pero el cupo ya estaba lleno. Requiere que lo revises manualmente.`,
-        // FIX: hay que revisar el turno en cuestión → agenda, no "inicio"
-        // (el default genérico de tipo "sistema").
-        data: { fecha, hora, payment_id, monto, seccion: "agenda" },
-      });
-
       invalidateCache(slug);
       return;
     }
@@ -11191,7 +11209,7 @@ app.get("/notificaciones/:slug", requireAuth, async (req, res) => {
     if (errNotifs) throw errNotifs;
     if (errCount) throw errCount;
 
-    res.json({ success: true, notificaciones: notifs || [], no_leidas: count || 0 });
+    res.json({ success: true, notificaciones: (notifs || []).map(n => ({ ...n, titulo: tituloNotificacionLimpio(n.titulo) })), no_leidas: count || 0 });
   } catch (e) {
     console.error("Error en GET /notificaciones/:slug:", e.message);
     res.status(500).json({ success: false, error: "Error al obtener las notificaciones." });
@@ -11254,7 +11272,7 @@ app.get("/empleado/:slug/notificaciones", requireAuth, async (req, res) => {
     const [{ data: notificaciones, error }, { count, error: countError }] = await Promise.all([query, countQuery]);
     if (error) throw error;
     if (countError) throw countError;
-    res.json({ success: true, notificaciones: notificaciones || [], no_leidas: count || 0 });
+    res.json({ success: true, notificaciones: (notificaciones || []).map(n => ({ ...n, titulo: tituloNotificacionLimpio(n.titulo) })), no_leidas: count || 0 });
   } catch (e) {
     console.error("Error cargando notificaciones del colaborador:", e.message);
     res.status(500).json({ success: false, error: "No se pudieron cargar tus notificaciones." });
