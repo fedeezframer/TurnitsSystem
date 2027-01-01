@@ -3,10 +3,13 @@ import { fetchPanelRead } from "../../shared/panel-requests"
 export const creditosActualizados = "creditos_actualizados"
 
 export type Paquete = { creditos: number; precio_ars: number }
+export type CompraCreditos = { id: string; creditos: number; monto: number; medio: "tarjeta" | "mercadopago"; status: string; email?: string; public_key?: string; payment_url?: string | null }
 export type Creditos = {
     saldo: { incluidos: number; adicionales: number; cupo: number }
     paquetes: Paquete[]
     compra_disponible: boolean
+    tarjeta_disponible?: boolean
+    compra_activa?: CompraCreditos | null
     ultima_compra?: { creditos: number } | null
 }
 
