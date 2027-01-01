@@ -81,6 +81,13 @@ export default function PlatformCheckout(){
     const [message,setMessage]=useState("")
     const [busy,setBusy]=useState(false)
     const [expanded,setExpanded]=useState(false)
+    useEffect(()=>{
+        if(!expanded)return
+        const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape")setExpanded(false)}
+        const onResize=()=>{if(window.innerWidth>760)setExpanded(false)}
+        document.addEventListener("keydown",onKey);window.addEventListener("resize",onResize)
+        return()=>{document.removeEventListener("keydown",onKey);window.removeEventListener("resize",onResize)}
+    },[expanded])
     const [retry,setRetry]=useState(0)
     const [copied,setCopied]=useState(false)
     const busyRef=useRef(false)
