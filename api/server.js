@@ -3,6 +3,7 @@ import { verificarDestinatariosMP } from "./platform-payment-recipient.js";
 import { checkoutReturnUrls, registerPlatformCheckout } from "./platform-checkout.js";
 import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
+import { resumenClientes, clienteEmpleado } from "./customer-model.js";
 import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
 import { serializarPorClave, verificarCupoPago, tituloNotificacionLimpio, idAlertaSobreventa } from "./payment-notifications.js";
 import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
@@ -1019,8 +1020,10 @@ async function requireAuth(req, res, next) {
     if (payload.rol === "consumidor" || payload.consumidorId || !payload.slug) {
       return res.status(403).json({ success: false, error: "Esta cuenta no tiene acceso al panel del negocio." });
     }
-    const slugRuta = cleanSlug(req.params.slug || req.body?.slug || req.query?.slug || "");
-    if (slugRuta && payload.slug !== slugRuta) {
+    // All supplied business identifiers must agree; a path slug cannot
+    // mask the body/query slug a handler later uses.
+    const slugsSolicitados = [req.params.slug, req.body?.slug, req.query?.slug].filter(v => v != null && v !== "");
+    if (slugsSolicitados.some(v => typeof v !== "string" || cleanSlug(v) !== payload.slug)) {
       return res.status(403).json({ success: false, error: "No autorizado para este negocio." });
     }
     if (payload.rol === "empleado") {
@@ -1034,7 +1037,7 @@ async function requireAuth(req, res, next) {
         return res.status(403).json({ success: false, error: "Esta sección no está disponible para tu perfil." });
       }
       const { data: miembro, error: miembroError } = await supabase.from("equipo")
-        .select("id, slug, nombre, apellido, rol, activo, foto_url, color, es_dueño, sucursal_id, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio")
+        .select("id, slug, nombre, apellido, rol, activo, foto_url, color, es_dueño, sucursal_id, sucursales_ids, login_email, login_activado, horarios, excepciones, anticipacion_minutos, metodo_pago, porcentaje_sena, agenda_sin_pagos, mp_access_token, puede_configurar_horarios, puede_recibir_pagos_personales, puede_crear_servicios, puede_registrar_turnos_manuales, comision_por_servicio")
         .eq("id", payload.equipoId).eq("slug", payload.slug).eq("es_dueño", false).maybeSingle();
       if (miembroError) throw miembroError;
       if (!miembro || !isActivo(miembro.activo) || !miembro.login_activado) {
@@ -2907,7 +2910,7 @@ app.get("/equipo/:slug", async (req, res) => {
 // Promos públicas y cálculo autorizado para reservas.
 function promoHoyArgentina() { return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'}).format(new Date()); }
 function promoError(message) { const error=new Error(message);error.promoValidacion=true;return error; }
-const resolveClientOffer=clientOffers({app,db:supabase,branchPanel,requireAuth,limiter:limiterBooking,variant:aplicarVarianteServicio,resolvePublicPromo:resolverPromoBooking});
+const resolveClientOffer=clientOffers({app,db:supabase,branchPanel,requireAuth,limiter:limiterBooking,variant:aplicarVarianteServicio,resolvePublicPromo:resolverPromoBooking,sincronizarCobroAutomatico});
 async function resolverPromoBooking(slug,id,servicioId,fecha,equipoId,redeem) {
   if(typeof id === "string" && id.startsWith("co_"))return resolveClientOffer(slug,id,servicioId,fecha,equipoId,redeem);
   if(!id) return null;
@@ -4987,6 +4990,12 @@ app.put("/turnos/:id", requireAuth, async (req, res) => {
     }
 
     const actualizar = branchPanel.from(req, "turnos").update(updateData).eq("id", id).eq("slug", slugClean);
+    if (req.auth?.rol === "empleado" && !req.sucursalAdmin) {
+      // Ownership and pending state must remain true at the atomic write.
+      actualizar.eq("equipo_id", req.empleado.id).eq("estado", "pendiente").eq("metodo_pago", turnoExistente.metodo_pago)
+        .eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora);
+      compararCobroOriginal(actualizar, turnoExistente);
+    }
     if (cambiaAsistenciaOCancela) actualizar.eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora).eq("estado", turnoExistente.estado);
     if (updateData.ajuste_cobro) {
       if (cobro_final !== undefined) {
@@ -5334,7 +5343,6 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const slug     = cleanSlug(req.params.slug);
     const ahoraArg = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" }));
     const hoyISO   = ahoraArg.toISOString().split("T")[0];
-    await sincronizarCobroAutomatico(req, slug);
     const hasta    = new Date(ahoraArg); hasta.setDate(hasta.getDate() + 30);
     const hastaISO = hasta.toISOString().split("T")[0];
 
@@ -5343,6 +5351,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, error: "Fecha inválida." });
     }
 
+    await sincronizarCobroAutomatico(req, slug);
     const equipoPropio = req.empleado && !req.sucursalAdmin ? req.empleado.id : null;
     const turnosVisibles = (fields) => {
       const query = branchPanel.from(req, "turnos").select(fields).eq("slug", slug);
@@ -5366,7 +5375,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
     const rangoAgenda = fechaConsulta
       ? turnosAgenda.eq("fecha", fechaConsulta)
       : turnosAgenda.gte("fecha", historial ? sumarDiasISO(hoyISO, -30) : hoyISO).lte("fecha", hastaISO);
-    const upcoming = historial ? (async () => {
+    const upcoming = (async () => {
       const data = [];
       const pagina = 500;
       rangoAgenda.order("id");
@@ -5376,7 +5385,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         data.push(...resultado.data);
         if (resultado.data.length < pagina) return { data };
       }
-    })() : rangoAgenda;
+    })();
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
     const recentPayments = !historial && !fechaConsulta && vistaTurnos ? turnosVisibles(agendaFields)
       .lt("fecha", hoyISO).neq("estado", "cancelado").gt("monto_pagado", 0)
@@ -5391,12 +5400,12 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
       .eq("slug", slug).eq("estado", "pendiente");
     if (equipoPropio) pendingReschedules.eq("turnos.equipo_id", equipoPropio);
     const solicitado = !fechaConsulta && UUID_REGEX.test(String(req.query.turno_id || ""))
-      ? turnosVisibles(agendaFields).eq("id", req.query.turno_id)
-        .neq("estado", "cancelado").maybeSingle() : Promise.resolve({ data: null });
-    const [future, recent, historico, { data: pendientesReprog }, seleccionado] = await Promise.all([
-      upcoming, recentPayments, historicoEstados, pendingReschedules, solicitado,
+      ? turnosVisibles(agendaFields).eq("id", req.query.turno_id).maybeSingle() : Promise.resolve({ data: null });
+    const [future, recent, historico, reprogramaciones, seleccionado, calcularCobro] = await Promise.all([
+      upcoming, recentPayments, historicoEstados, pendingReschedules, solicitado, cargarCobroTurno(supabase, slug),
     ]);
-    const errorAgenda = future.error || recent.error || historico.error || seleccionado.error;
+    const pendientesReprog = reprogramaciones.data;
+    const errorAgenda = future.error || recent.error || historico.error || seleccionado.error || reprogramaciones.error;
     if (errorAgenda) throw errorAgenda;
     const turnos = [...new Map([...future.data || [], ...recent.data || [], ...historico.data || []]
       .map(turno => [turno.id, turno])).values()];
@@ -5433,7 +5442,7 @@ app.get("/agenda/:slug", requireAuth, async (req, res) => {
         metodo_pago:    t.metodo_pago     || "none",
         estado:         t.estado,
         ausente:        t.ausente,
-        ...resumenCobroTurno(t),
+        ...resumenCobroTurno(t, calcularCobro(t).finalizado, calcularCobro(t).fin),
         tiene_comprobante: Boolean(t.comprobante_path),
         email:          t.email,
         telefono:       t.telefono,
@@ -6525,8 +6534,8 @@ app.get("/empleado/:slug/extras", requireAuth, async (req, res) => {
 // POST /admin/extras  — crear producto
 app.post("/empleado/:slug/extras", requireAuth, requireEmployeeCatalog, async (req, res) => {
   try {
-    const { slug, nombre, descripcion, precio, imagen_url, orden, stock } = req.body;
-    const slugClean = cleanSlug(slug || req.auth.slug);
+    const { nombre, descripcion, precio, imagen_url, orden, stock } = req.body || {};
+    const slugClean = req.empleado.slug;
  
     if (!stockValido(stock)) return res.status(400).json({ success: false, error: "Ingresá un stock entre 0 y 999.999 unidades." });
     const errorValidacion = validarExtraBody({ nombre, precio });
@@ -6551,6 +6560,7 @@ app.post("/empleado/:slug/extras", requireAuth, requireEmployeeCatalog, async (r
     const {data:links,error:le}=await supabase.from("servicio_equipo").select("servicio_id").eq("equipo_id",req.empleado.id);
     if(le)throw le;
     if(links?.length){const {error:linkError}=await supabase.from("servicio_extras").upsert(links.map(v=>({servicio_id:v.servicio_id,extra_id:data.id})),{onConflict:"servicio_id,extra_id"});if(linkError)throw linkError;}
+    invalidateCache(slugClean);
     res.status(201).json({ success: true, extra: (await catalogoConProfesionales(slugClean,[data],"producto"))[0] });
   } catch (e) {
     console.error("Error creando extra:", e.message);
@@ -6562,7 +6572,7 @@ app.post("/empleado/:slug/extras", requireAuth, requireEmployeeCatalog, async (r
 app.put("/empleado/:slug/extras/:id", requireAuth, requireEmployeeCatalog, async (req, res) => {
   try {
     const { id } = req.params;
-    const slugClean = cleanSlug(req.body.slug || req.auth.slug);
+    const slugClean = req.empleado.slug;
     const { nombre, descripcion, precio, imagen_url, activo, orden, stock, stock_anterior } = req.body;
  
     if (!stockValido(stock) || !stockValido(stock_anterior)) return res.status(400).json({ success: false, error: "Ingresá un stock entre 0 y 999.999 unidades." });
@@ -6612,6 +6622,7 @@ app.put("/empleado/:slug/extras/:id", requireAuth, requireEmployeeCatalog, async
  
     if (error) throw error;
     if (!data) return res.status(404).json({ success: false, error: "Producto no encontrado." });
+    invalidateCache(slugClean);
     res.json({ success: true, extra: (await catalogoConProfesionales(slugClean,[data],"producto"))[0] });
   } catch (e) {
     res.status(500).json({ success: false, error: "No se pudo actualizar el producto." });
@@ -6623,10 +6634,11 @@ app.put("/empleado/:slug/extras/:id", requireAuth, requireEmployeeCatalog, async
 app.delete("/empleado/:slug/extras/:id", requireAuth, requireEmployeeCatalog, async (req, res) => {
   try {
     const { id } = req.params;
-    const slugClean = cleanSlug(req.body?.slug || req.query?.slug || req.auth.slug);
+    const slugClean = req.empleado.slug;
     const { data, error } = await supabase.from("extras").delete().eq("id", id).eq("slug", slugClean).eq("owner_equipo_id", req.empleado.id).select("id").maybeSingle();
     if (error) throw error;
     if(!data)return res.status(404).json({success:false,error:"Producto no encontrado en tu perfil."});
+    invalidateCache(slugClean);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ success: false, error: "No se pudo eliminar el producto." });
@@ -6681,17 +6693,17 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     }
     await sincronizarCobroAutomatico(req, slug);
 
-    const hoyEmpleado = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+    const hoyEmpleado = fechaArgentinaISO();
     const [anioEmpleado, mesEmpleado] = hoyEmpleado.slice(0, 7).split("-");
     const inicioMesEmpleado = `${anioEmpleado}-${mesEmpleado}-01`;
     const finMesEmpleado = new Date(Date.UTC(Number(anioEmpleado), Number(mesEmpleado), 0)).toISOString().slice(0, 10);
     const columnasTurnoEmpleado = "id, fecha, hora, nombre, apellido, telefono, email, servicio_nombre, estado, notas, precio_cobrado, monto_pagado, metodo_pago, pago_estado, tipo_cobro, porcentaje_sena, extras, equipo_nombre, comprobante_path, tc_gastados, ausente, ajuste_cobro, duracion_reservada, servicio_id";
-    const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes, cobroTurno, turnosFechaRes] = await Promise.all([
+    const [turnosFuturosRes, turnosPasadosRes, vinculosRes, turnosMesRes, cobroTurno, turnosFechaRes, historialClientes] = await Promise.all([
       supabase.from("turnos").select(columnasTurnoEmpleado)
-        .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
+        .eq("slug", slug).eq("equipo_id", miembro.id)
         .gte("fecha", hoyEmpleado).order("fecha", { ascending: true }).order("hora", { ascending: true }).limit(150),
       supabase.from("turnos").select(columnasTurnoEmpleado)
-        .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
+        .eq("slug", slug).eq("equipo_id", miembro.id)
         .lt("fecha", hoyEmpleado).order("fecha", { ascending: false }).order("hora", { ascending: false }).limit(150),
       supabase.from("servicio_equipo").select("servicio_id, precio_override, imagen_url_override, orden_override").eq("equipo_id", miembro.id),
       leerPaginas(() => supabase.from("turnos").select("id,nombre,apellido,telefono,email,servicio_nombre,estado,consumidor_id," + camposIngreso + "," + camposCobroConComisiones)
@@ -6699,8 +6711,10 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         .gte("fecha", inicioMesEmpleado).lte("fecha", finMesEmpleado)).then(data => ({ data })),
       cargarCobroTurno(supabase, slug),
       fechaConsulta ? supabase.from("turnos").select(columnasTurnoEmpleado)
-        .eq("slug", slug).eq("equipo_id", miembro.id).neq("estado", "cancelado")
+        .eq("slug", slug).eq("equipo_id", miembro.id)
         .eq("fecha", fechaConsulta).order("hora", { ascending: true }) : Promise.resolve({ data: null }),
+      leerPaginas(() => supabase.from("turnos").select("id,nombre,apellido,telefono,email,servicio_nombre,estado,consumidor_id," + camposIngreso + "," + camposCobroConComisiones)
+        .eq("slug", slug).eq("equipo_id", miembro.id).lte("fecha", hoyEmpleado)),
     ]);
     if (turnosFechaRes.error) throw turnosFechaRes.error;
     if (turnosFuturosRes.error) throw turnosFuturosRes.error;
@@ -6733,24 +6747,8 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
       });
     }
 
-    const clientesPorClave = new Map();
-    turnos.filter(turno => ["confirmado", "completado"].includes(turno.estado) && !turno.ausente &&
-      (turno.fecha < hoyEmpleado || edadTurno(turno.fecha, turno.hora) >= 0)).forEach((turno) => {
-      const clave = String(turno.telefono || turno.email || `${turno.nombre}|${turno.apellido || ""}`).toLowerCase();
-      const anterior = clientesPorClave.get(clave);
-      const fechaTurno = `${turno.fecha || ""}T${String(turno.hora || "").slice(0, 5)}`;
-      if (!anterior || fechaTurno > anterior.ultimoTurno) {
-        clientesPorClave.set(clave, {
-          nombre: `${turno.nombre || ""}${turno.apellido ? ` ${turno.apellido}` : ""}`.trim() || "Cliente",
-          telefono: turno.telefono || null,
-          email: turno.email || null,
-          ultimoTurno: fechaTurno,
-          cantidadTurnos: (anterior?.cantidadTurnos || 0) + 1,
-        });
-      } else {
-        anterior.cantidadTurnos++;
-      }
-    });
+    const gruposClientes = resumenClientes(historialClientes, cobroTurno).filter(c => c.ultimaAtencion);
+    const clientes = gruposClientes.map(clienteEmpleado).sort((a,b) => b.ultimoTurno.localeCompare(a.ultimoTurno));
 
     const turnosMes = turnosMesRes.data || [];
     const porcentajeComision = porcentajeEmpleado(miembro);
@@ -6759,12 +6757,9 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
     const ingresosMes = resumen.comision / 100;
     const visitasDelMes = turnosMes.filter(t => esTurnoAtendido(t, cobroTurno(t)));
     const reservasMes = turnosMes.filter(t => esTurnoContable(t) && t.estado !== "cancelado");
-    const clientesMes = new Set(visitasDelMes.map(t => t.consumidor_id ||
-      String(t.telefono || t.email || `${t.nombre}|${t.apellido || ""}`).toLowerCase())).size;
+    const clientesMes = gruposClientes.filter(c => c.visitas.some(t => t.fecha >= inicioMesEmpleado && t.fecha <= finMesEmpleado)).length;
     const serviciosMasPedidos = calcularServiciosMasPedidos(visitasDelMes);
-    const clientesRecientes = [...clientesPorClave.values()]
-      .sort((a, b) => b.ultimoTurno.localeCompare(a.ultimoTurno)).slice(0, 4)
-      .map(cliente => ({ ...cliente, fecha: cliente.ultimoTurno.slice(0, 10) }));
+    const clientesRecientes = clientes.slice(0, 4);
     const semanas = [0, 0, 0, 0, 0];
     const ingresosPorSemana = [0, 0, 0, 0, 0];
     const ventasPorDia = {};
@@ -6781,7 +6776,17 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         ventasPorDia[t.fecha].volumen += comision;
       }
     });
-    const turnosHoy = (turnosFuturosRes.data || []).filter((t) => t.fecha === hoyEmpleado && t.estado !== "cancelado");
+    const turnosHoy = turnosMes.filter(t => t.fecha === hoyEmpleado).sort((a,b) => a.hora.localeCompare(b.hora) || String(a.id).localeCompare(String(b.id)));
+    const turnosHoyConfirmados = turnosMes.filter(t => t.fecha === hoyEmpleado && esTurnoContable(t) && t.estado !== "cancelado");
+    const mostrarCobro = turno => {
+      const cobro = cobroTurno(turno);
+      const inicio = Date.parse(turno.fecha + "T" + turno.hora + "-03:00");
+      return { ...resumenCobroTurno(turno, cobro.finalizado, cobro.fin),
+        duracion: Number.isFinite(cobro.fin - inicio) ? Math.max(0, (cobro.fin - inicio) / 60000) : 0,
+        monto_pendiente_local: saldoDelTurno(turno) / 100,
+        ausente: Boolean(turno.ausente || turno.estado === "no_asistio"),
+        duracion_reservada: Number(turno.duracion_reservada) || 0 };
+    };
 
     res.json({
       success: true,
@@ -6809,10 +6814,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         notas: turno.notas || null,
         precio_cobrado: Number(turno.precio_cobrado || 0),
         monto_pagado: Number(turno.monto_pagado || 0),
-        ...resumenCobroTurno(turno, cobroTurno(turno).finalizado, cobroTurno(turno).fin),
-        monto_pendiente_local: saldoDelTurno(turno) / 100,
-        ausente: Boolean(turno.ausente || turno.estado === "no_asistio"),
-        duracion_reservada: Number(turno.duracion_reservada) || 0,
+        ...mostrarCobro(turno),
         metodo_pago: turno.metodo_pago || null,
         pago_estado: turno.pago_estado || "sin_pago",
         tipo_cobro: turno.tipo_cobro || null,
@@ -6823,7 +6825,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         tc_gastados: Number(turno.tc_gastados || 0),
       })),
       servicios,
-      clientes: [...clientesPorClave.values()].sort((a, b) => b.ultimoTurno.localeCompare(a.ultimoTurno)),
+      clientes,
       inicio: {
         turnos: reservasMes.length,
         turnos_atendidos: resumen.atendidos,
@@ -6832,7 +6834,7 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
         clientes: clientesMes,
         ticket_promedio: resumen.comisionPromedio,
         comision_promedio: resumen.comisionPromedio,
-        turnos_hoy: turnosHoy.length,
+        turnos_hoy: turnosHoyConfirmados.length,
         stats: {
           chartData: semanas.map((turnos, i) => ({ label: `Sem ${i + 1}`, turnos, ingresos: ingresosPorSemana[i] })),
           ventasPorDia,
@@ -6841,7 +6843,10 @@ app.get("/empleado/:slug/resumen", requireAuth, async (req, res) => {
           turnosLista: turnosHoy.map((t) => ({
             id: t.id, fecha: t.fecha, hora: String(t.hora || "").slice(0, 5),
             nombre: t.nombre, apellido: t.apellido, servicio: t.servicio_nombre,
-            estado: t.estado,
+            cliente: [t.nombre, t.apellido].filter(Boolean).join(" ") || "Cliente",
+            estado: t.estado, precio_cobrado: Number(t.precio_cobrado || 0), monto_pagado: Number(t.monto_pagado || 0),
+            pago_estado: t.pago_estado || "sin_pago", metodo_pago: t.metodo_pago || null,
+            ...mostrarCobro(t),
           })),
         },
       },
@@ -6897,7 +6902,7 @@ app.post("/empleado/:slug/servicios", requireAuth, async (req, res) => {
     // Si el catálogo ya tiene un servicio del mismo nombre, el empleado lo
     // reutiliza y personaliza el vínculo; nunca crea duplicados por nombre.
     const { data: existente, error: existenteError } = await supabase.from("servicios")
-      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden")
+      .select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, owner_equipo_id")
       .eq("slug", slug).eq("owner_equipo_id", miembro.id).ilike("nombre", nombre.trim()).limit(1).maybeSingle();
     if (existenteError) throw existenteError;
     let servicio = existente;
@@ -6915,7 +6920,7 @@ app.post("/empleado/:slug/servicios", requireAuth, async (req, res) => {
       capacidad: Number.isFinite(cap) && cap > 0 ? cap : 1,
       orden: 0,
       activo: "true",
-      }]).select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden").single();
+      }]).select("id, nombre, descripcion, duracion, duracion_variable, precio, capacidad, activo, orden, owner_equipo_id").single();
       servicio = creado.data;
       servicioError = creado.error;
       servicioCreadoAhora = !creado.error && !!creado.data;
@@ -6940,7 +6945,7 @@ app.post("/empleado/:slug/servicios", requireAuth, async (req, res) => {
       ...servicio,
       perfil_propio: servicio.owner_equipo_id === miembro.id,
       profesionales: (await catalogoConProfesionales(slug,[servicio],"servicio"))[0].profesionales,
-      precio: Number(precio),
+      precio: quoteMode ? 0 : Number(precio),
       imagen_url: imagen_url || null,
       orden: Number.isFinite(Number(req.body?.orden)) ? Number(req.body.orden) : (servicio.orden || 0),
       activo: isActivo(servicio.activo),
@@ -6963,19 +6968,39 @@ app.put("/empleado/:slug/servicios/:id", requireAuth, async (req, res) => {
       .eq("id", id).eq("slug", slug).maybeSingle();
     if (servicioError) throw servicioError;
     if (!servicio) return res.status(404).json({ success: false, error: "Servicio no encontrado." });
-    if(servicio.owner_equipo_id && servicio.owner_equipo_id !== miembro.id)return res.status(404).json({success:false,error:"Servicio no encontrado en tu perfil."});
-    if(servicio.owner_equipo_id === miembro.id) {
-      const {data:assigned,error:assignedError}=await supabase.from("servicio_equipo").select("servicio_id").eq("servicio_id",id).eq("equipo_id",miembro.id).maybeSingle();if(assignedError)throw assignedError;if(!assigned)return res.status(404).json({success:false,error:"Servicio no asignado a tu perfil."});
-      const body=req.body || {},fields={};
-      const validation=validarServicioBody({nombre:body.nombre ?? servicio.nombre,precio:body.precio ?? servicio.precio},await esAgendaPresupuesto(slug));if(validation)return res.status(400).json({success:false,error:validation});
-      if(body.nombre!==undefined)fields.nombre=body.nombre.trim();
-      if(body.descripcion!==undefined){if(largoDescripcionServicio(body.descripcion)>1000)return res.status(400).json({success:false,error:"Descripción demasiado larga."});fields.descripcion=body.descripcion;}
-      for(const key of ["duracion","capacidad"]){if(body[key]!==undefined && (key !== "duracion" || body[key] !== null)){const n=Number(body[key]);if(!Number.isInteger(n)||n<1||n>10000)return res.status(400).json({success:false,error:"Duración o capacidad inválida."});fields[key]=n;}}
-      if (body.duracion !== undefined) fields.duracion_variable = body.duracion === null;
-      if(Object.keys(fields).length){const {error:ue}=await supabase.from("servicios").update(fields).eq("slug",slug).eq("id",id).eq("owner_equipo_id",miembro.id);if(ue)throw ue;Object.assign(servicio,fields);}
+    if (servicio.owner_equipo_id && servicio.owner_equipo_id !== miembro.id)
+      return res.status(404).json({ success: false, error: "Servicio no encontrado en tu perfil." });
+    const { data: asignacion, error: asignacionError } = await supabase.from("servicio_equipo")
+      .select("servicio_id, precio_override, imagen_url_override, orden_override").eq("servicio_id", id).eq("equipo_id", miembro.id).maybeSingle();
+    if (asignacionError) throw asignacionError;
+    if (!asignacion) return res.status(404).json({ success: false, error: "Este servicio no está asignado a tu agenda." });
+    const body = req.body || {}, camposPropios = {}, update = {};
+    if (servicio.owner_equipo_id === miembro.id) {
+      if (body.nombre !== undefined && typeof body.nombre !== "string")
+        return res.status(400).json({ success: false, error: "Nombre inválido." });
+      const validation = validarServicioBody({ nombre: body.nombre ?? servicio.nombre, precio: body.precio ?? servicio.precio }, await esAgendaPresupuesto(slug));
+      if (validation) return res.status(400).json({ success: false, error: validation });
+      if (body.nombre !== undefined) camposPropios.nombre = body.nombre.trim();
+      if (body.activo !== undefined) {
+        if (![true, false, "true", "false"].includes(body.activo)) return res.status(400).json({success:false,error:"Estado inválido."});
+        camposPropios.activo = isActivo(body.activo) ? "true" : "false";
+      }
+      if (body.descripcion !== undefined) {
+        if ((body.descripcion !== null && typeof body.descripcion !== "string") || largoDescripcionServicio(body.descripcion) > 1000)
+          return res.status(400).json({ success: false, error: "Descripción inválida o demasiado larga." });
+        camposPropios.descripcion = body.descripcion;
+      }
+      for (const key of ["duracion", "capacidad"]) {
+        if (body[key] !== undefined && (key !== "duracion" || body[key] !== null)) {
+          const n = Number(body[key]);
+          if (!Number.isInteger(n) || n < 1 || n > 10000)
+            return res.status(400).json({ success: false, error: "Duración o capacidad inválida." });
+          camposPropios[key] = n;
+        }
+      }
+      if (body.duracion !== undefined) camposPropios.duracion_variable = body.duracion === null;
     }
-    const { precio, imagen_url, orden } = req.body || {};
-    const update = {};
+    const { precio, imagen_url, orden } = body;
     if (precio !== undefined) {
       const precioNum = Number(precio);
       if (!Number.isFinite(precioNum) || precioNum < 0 || precioNum > 100000000) return res.status(400).json({ success: false, error: "Precio inválido." });
@@ -6990,12 +7015,26 @@ app.put("/empleado/:slug/servicios/:id", requireAuth, async (req, res) => {
       if (!Number.isInteger(ordenNum) || ordenNum < 0 || ordenNum > 100000) return res.status(400).json({ success: false, error: "Orden inválido." });
       update.orden_override = ordenNum;
     }
-    if (!Object.keys(update).length) return res.status(400).json({ success: false, error: "No hay campos para actualizar." });
-    const { data: vinculo, error: vinculoError } = await supabase.from("servicio_equipo")
-      .update(update).eq("servicio_id", id).eq("equipo_id", miembro.id)
-      .select("servicio_id, precio_override, imagen_url_override, orden_override").maybeSingle();
-    if (vinculoError) throw vinculoError;
-    if (!vinculo) return res.status(404).json({ success: false, error: "Este servicio no está asignado a tu agenda." });
+    if (!Object.keys(update).length && !Object.keys(camposPropios).length)
+      return res.status(400).json({ success: false, error: "No hay campos para actualizar." });
+    // Validate every field and assignment before either write. Name/duration-
+    // only edits of private services are valid even with no price override.
+    let vinculo = asignacion;
+    if (Object.keys(update).length) {
+      const { data, error } = await supabase.from("servicio_equipo")
+        .update(update).eq("servicio_id", id).eq("equipo_id", miembro.id)
+        .select("servicio_id, precio_override, imagen_url_override, orden_override").maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(409).json({ success: false, error: "La asignación cambió. Actualizá el catálogo." });
+      vinculo = data;
+    }
+    if (Object.keys(camposPropios).length) {
+      const { data, error } = await supabase.from("servicios").update(camposPropios)
+        .eq("slug", slug).eq("id", id).eq("owner_equipo_id", miembro.id).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) return res.status(409).json({ success: false, error: "El servicio cambió. Actualizá el catálogo." });
+      Object.assign(servicio, camposPropios);
+    }
     invalidateCache(slug);
     res.json({ success: true, servicio: {
       ...servicio,
@@ -7011,16 +7050,21 @@ app.put("/empleado/:slug/servicios/:id", requireAuth, async (req, res) => {
   }
 });
 
-app.delete("/empleado/:slug/servicios/:id", requireAuth, async (req, res) => {
+app.delete("/empleado/:slug/servicios/:id", requireAuth, requireEmployeeCatalog, async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
     const { id } = req.params;
     const miembro = req.empleado;
     if (!miembro || miembro.slug !== slug) return res.status(403).json({ success: false, error: "No autorizado." });
-    const { data: vinculos, error: vinculoError } = await supabase.from("servicio_equipo")
-      .select("equipo_id").eq("servicio_id", id);
+    const { data: servicio, error: servicioError } = await supabase.from("servicios")
+      .select("id,owner_equipo_id").eq("id", id).eq("slug", slug).maybeSingle();
+    if (servicioError) throw servicioError;
+    if (!servicio || (servicio.owner_equipo_id && servicio.owner_equipo_id !== miembro.id))
+      return res.status(404).json({ success: false, error: "Servicio no encontrado." });
+    const { data: vinculo, error: vinculoError } = await supabase.from("servicio_equipo")
+      .select("servicio_id").eq("servicio_id", id).eq("equipo_id", miembro.id).maybeSingle();
     if (vinculoError) throw vinculoError;
-    if (!(vinculos || []).some((v) => v.equipo_id === miembro.id)) return res.status(404).json({ success: false, error: "Servicio no encontrado." });
+    if (!vinculo) return res.status(404).json({ success: false, error: "Servicio no encontrado." });
     // Desvincular a un empleado no modifica el servicio compartido.
     const { error } = await supabase.from("servicio_equipo").delete().eq("servicio_id", id).eq("equipo_id", miembro.id);
     if (error) throw error;

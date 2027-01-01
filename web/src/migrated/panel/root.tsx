@@ -125,12 +125,59 @@ function TurnitsPanel_SessionRouter(props: any) {
             }
         } else {
             void loadEmployeePanel().catch(() => {})
-            fetch(`${(props.baseUrl || appConfig.apiUrl).replace(/\/+$/, "")}/sesion/panel/${encodeURIComponent(slug)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" })
-                .then(async r => { const d = await r.json(); if (!r.ok || !d.success) throw Error(d.error || "No se pudo verificar tu acceso."); return d; })
-                .then(d => { if (!alive) return; const branch = d.tipo === "admin_sucursal" ? d.sucursal : null; setPanelScope(branch); setSesion({ rol: branch ? "admin_sucursal" : "empleado", slug, sucursal: branch }); })
-                .catch(e => alive && setError(e.message))
+            const api = (props.baseUrl || appConfig.apiUrl).replace(/\/+$/, "")
+            let scopeKey: string | undefined
+            const check = async () => {
+                if (!alive || checking) return
+                checking = true
+                window.clearTimeout(timer)
+                try {
+                    const response = await fetch(`${api}/sesion/panel/${encodeURIComponent(slug)}`, {
+                        headers: { Authorization: `Bearer ${token}` }, cache: "no-store"
+                    })
+                    const data = await response.json().catch(() => null)
+                    if (!alive) return
+                    if ([401, 403].includes(response.status)) {
+                        setPanelScope(null)
+                        setSesion(null)
+                        setError(data?.error || "Tu acceso al panel ya no está disponible.")
+                        return
+                    }
+                    if (!response.ok || !data?.success) throw Error(data?.error || "No se pudo verificar tu acceso.")
+                    const branch = data.tipo === "admin_sucursal" ? data.sucursal : null
+                    const nextKey = branch ? `${branch.registro_id}:${branch.equipo_id}` : "empleado"
+                    // A role/scope change must remount all cached sections instead of
+                    // allowing an old branch's data to survive the authorization change.
+                    if (verified && scopeKey !== nextKey) {
+                        setPanelScope(null)
+                        window.location.reload()
+                        return
+                    }
+                    if (!verified) {
+                        setPanelScope(branch)
+                        setSesion({ rol: branch ? "admin_sucursal" : "empleado", slug, sucursal: branch })
+                    }
+                    scopeKey = nextKey
+                    verified = true
+                    setError("")
+                } catch (e: any) {
+                    if (alive && !verified) setError(e.message || "No se pudo verificar tu acceso.")
+                } finally {
+                    checking = false
+                }
+                if (alive) timer = window.setTimeout(check, 60_000)
+            }
+            const visible = () => { if (!document.hidden) void check() }
+            void check()
+            window.addEventListener("focus", visible)
+            document.addEventListener("visibilitychange", visible)
+            return () => {
+                alive = false
+                window.clearTimeout(timer)
+                window.removeEventListener("focus", visible)
+                document.removeEventListener("visibilitychange", visible)
+            }
         }
-        return () => { alive = false }
     }, [props.baseUrl, navigate, intento])
     React.useEffect(() => {
         const session = selectStoredSession()

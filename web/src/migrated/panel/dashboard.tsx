@@ -4,6 +4,7 @@ import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
 import { OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
+import { dashboardUpcoming, hasKnownPrice } from "../../shared/dashboard-upcoming"
 import * as React from "react"
 import {
     useState,
@@ -523,15 +524,14 @@ function TurnitsDashboard_Upcoming({
     accentColor,
     onNavigate,
 }: any) {
-    const hoy = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/Argentina/Buenos_Aires",
-    }).format(new Date())
-    const items = (stats?.turnosLista || [])
-        .filter((t: any) => t.fecha === hoy && t.estado !== "cancelado")
-        .sort((a: any, b: any) =>
-            String(a.hora || "").localeCompare(String(b.hora || ""))
-        )
-        .slice(0, 5)
+    const [now, setNow] = React.useState(Date.now)
+    React.useEffect(() => {
+        const refresh = () => setNow(Date.now())
+        const timer = window.setInterval(refresh, 15000)
+        document.addEventListener("visibilitychange", refresh)
+        return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh) }
+    }, [])
+    const items = dashboardUpcoming(stats?.turnosLista, now)
     return (
         <div className="turnits-dashboard-upcoming"
             style={{
@@ -646,7 +646,7 @@ function TurnitsDashboard_Upcoming({
                                         color: "var(--turnits-ink)",
                                     }}
                                 >
-                                    {TurnitsDashboard_money(t.precio_cobrado)}
+                                    {hasKnownPrice(t.precio_cobrado) ? TurnitsDashboard_money(t.precio_cobrado) : "—"}
                                 </div>
                                 <span
                                     style={{
@@ -666,9 +666,7 @@ function TurnitsDashboard_Upcoming({
                                         fontWeight: 750,
                                     }}
                                 >
-                                    {t.estado === "pendiente"
-                                        ? "Pendiente"
-                                        : "Confirmado"}
+                                    {t.dashboardStatus}
                                 </span>
                             </div>
                         </div>
@@ -965,10 +963,17 @@ function TurnitsDashboard_ReferralPromo({
     )
 }
 
-function TurnitsDashboard_RecentClients({ stats }: any) {
+function TurnitsDashboard_RecentClients({ stats, employee = false }: any) {
     const seen = new Set<string>()
     const items: any[] = []
     for (const t of stats?.turnosLista || []) {
+        // Employee API already deduplicates normalized client identity. Don't
+        // collapse two same-name clients who use e-mail rather than phone.
+        if (employee) {
+            items.push(t)
+            if (items.length >= 4) break
+            continue
+        }
         const key = `${String(t.nombre || "")
             .trim()
             .toLowerCase()}|${String(t.telefono || "").trim()}`
@@ -1007,7 +1012,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                     <div
                         style={{ fontSize: 12, color: "#94a3b8", marginTop: 3 }}
                     >
-                        Últimas personas que reservaron
+                        {employee ? "Últimas personas que atendiste" : "Últimas personas que reservaron"}
                     </div>
                 </div>
             </div>
@@ -1071,8 +1076,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                                             marginTop: 2,
                                         }}
                                     >
-                                        {t.servicio || "Servicio"} ·{" "}
-                                        {t.fecha || ""}
+                                        {[t.servicio || (employee ? "" : "Servicio"), t.fecha].filter(Boolean).join(" · ")}
                                     </div>
                                 </div>
                             </div>
@@ -2723,7 +2727,7 @@ function TurnitsDashboard_Content({
                     valueSize={24}
                     trend={servicioTop ? {
                         tono: "sube",
-                        texto: `${Math.round(Number(servicioTop.porcentaje || 0))}% de tus reservas`,
+                        texto: `${Math.round(Number(servicioTop.porcentaje || 0))}% de tus ${employee ? "turnos atendidos" : "reservas"}`,
                     } : null}
                 />
             </div>
@@ -2746,7 +2750,7 @@ function TurnitsDashboard_Content({
                         ilustracionVacia={ilustracionProximosTurnosVacio}
                     />
                 </div>
-                <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
+                <TurnitsDashboard_RecentClients employee={employee} stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
             </div>
 
             {!employee && <>

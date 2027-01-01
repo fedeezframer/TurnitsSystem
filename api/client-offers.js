@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { camposIngreso, camposCobroConComisiones, cargarCobroTurno } from "./booking-income.js";
+import { resumenClientes } from "./customer-model.js";
 
 const tables = {servicios:"servicios", extras:"extras", promociones:"promociones"};
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -20,7 +22,7 @@ const response = handler => async (req,res) => {
   catch(error){res.status(error.promoValidacion?400:500).json({success:false,error:error.promoValidacion?error.message:"No se pudo procesar la oferta."})}
 };
 
-export function clientOffers({app,db,requireAuth,limiter,variant,branchPanel,resolvePublicPromo}) {
+export function clientOffers({app,db,requireAuth,limiter,variant,branchPanel,resolvePublicPromo,sincronizarCobroAutomatico = async () => {}}) {
   async function item(slug,table,id,req) {
     const source=req?branchPanel.from(req,table):db.from(table);
     const row=read(await source.select("*").eq("slug",slug).eq("id",id).maybeSingle());
@@ -29,33 +31,34 @@ export function clientOffers({app,db,requireAuth,limiter,variant,branchPanel,res
   }
   app.get("/admin/clientes/:slug",requireAuth,response(async req=>{
     const slug=req.params.slug;
+    await sincronizarCobroAutomatico(req, slug);
     const plan=read(await db.from("usuarios").select("plan").eq("slug",slug).single()).plan;
-    const customers=new Map(), today=day();
-    const now=new Intl.DateTimeFormat("en-GB",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit"}).format(new Date());
+    const today=day(),turnos=[];
     for(let start=0;;start+=1000){
-      const page=read(await branchPanel.from(req,"turnos").select("id,nombre,apellido,telefono,email,fecha,hora,estado,pago_estado,precio_cobrado,monto_pagado").eq("slug",slug).neq("estado","cancelado").order("fecha",{ascending:false}).order("id").range(start,start+999));
-      for(const row of page){
-        const key=row.telefono || row.email;
-        if(!key)continue;
-        if(!customers.has(key))customers.set(key,{bookingId:row.id,nombre:row.nombre || "—",apellido:row.apellido,email:row.email,telefono:row.telefono,turnos:0,total:0,visits:new Set()});
-        const customer=customers.get(key);
-        customer.turnos++;
-        const sinCobroOnline = row.pago_estado === "sin_pago" && ["confirmado", "completado"].includes(row.estado);
-        customer.total += Number((sinCobroOnline ? row.precio_cobrado : row.monto_pagado) || 0);
-        if(row.estado==="completado" || (row.estado==="confirmado" && (row.fecha<today || (row.fecha===today && row.hora.slice(0,5)<=now))))customer.visits.add(row.fecha);
-      }
+      const page=read(await branchPanel.from(req,"turnos").select("id,nombre,apellido,telefono,email,estado,consumidor_id," + camposIngreso + "," + camposCobroConComisiones)
+        .eq("slug",slug).order("fecha",{ascending:false}).order("id").range(start,start+999));
+      turnos.push(...page);
       if(page.length<1000)break;
     }
+    const calcularCobro=await cargarCobroTurno(db,slug);
+    const customers=resumenClientes(turnos,calcularCobro)
+      .filter(c=>c.ultimaReserva)
+      .sort((a,b)=>b.ultimaReserva.fecha.localeCompare(a.ultimaReserva.fecha) ||
+        String(b.ultimaReserva.hora||"").localeCompare(String(a.ultimaReserva.hora||"")));
     const limit=plan==="premium"?Infinity:plan==="basico"?50:10;
-    const clientes=[...customers.values()].slice(0,limit).map(({visits,...customer})=>{
-      const dates=[...visits].sort(),last=dates.at(-1);
+    const clientes=customers.slice(0,limit).map(c=>{
+      const ultima=c.ultimaReserva,contacto=c.contactoCompleto || c.ultimoContacto || ultima;
+      const dates=[...new Set(c.visitas.map(t=>t.fecha))].sort(),last=dates.at(-1);
       const daysSince=last?Math.round((Date.parse(today)-Date.parse(last))/86400000):null;
       const ultimaVisita=daysSince===null?null:daysSince===0?"Hoy":daysSince===1?"Ayer":"Hace "+daysSince+" días";
       const intervalo=dates.length<2?null:Math.round((Date.parse(last)-Date.parse(dates[0]))/86400000/(dates.length-1));
+      const customer={bookingId:contacto.id,nombre:ultima.nombre || "—",apellido:ultima.apellido,
+        email:contacto.email,telefono:contacto.telefono,turnos:c.turnos,total:c.cobrado/100,
+        turnos_atendidos:c.visitas.length,pendientes:c.pendientes,ultimaVisita,intervalo};
       if(plan!=="premium" && plan!=="basico"){delete customer.telefono;delete customer.email}
-      return {...customer,ultimaVisita,intervalo};
+      return customer;
     });
-    return {plan,clientes,total:customers.size};
+    return {plan,clientes,total:customers.length};
   }));
   app.post("/admin/ofertas-cliente/:slug",requireAuth,limiter,response(async req=>{
     const {slug}=req.params;

@@ -1950,7 +1950,7 @@ function NotificacionesFlotantes({
     onClose: () => void
     iconosNotif?: Record<string, string>
     employeeMode?: boolean
-    onNavigate?: (seccion: string) => void
+    onNavigate?: (seccion: string, notification?: any) => void
 }) {
     return (
         <>
@@ -2196,8 +2196,8 @@ function NotificacionesFlotantes({
                                             ? { src: iconosNotif.sistema }
                                             : undefined
                                     }
-                                    onNavigate={(seccion) => {
-                                        onNavigate?.(seccion)
+                                    onNavigate={(seccion, notification) => {
+                                        onNavigate?.(seccion, notification)
                                         onClose()
                                     }}
                                 />

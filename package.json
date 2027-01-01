@@ -10,7 +10,7 @@
     "test:security": "node --test api/security.test.js",
     "start": "node api/server.js",
     "dev": "node --watch api/server.js",
-    "postinstall": "node --test api/cash-movements.test.js api/card-rejection.test.js api/payment-notifications.test.js api/manual-credits-checkout.test.js api/platform-payment-recipient.test.js api/plan-checkout-alignment.test.js api/platform-checkout.test.js && node --test web/scripts/purchase-intent.test.mjs"
+    "postinstall": "node --test api/cash-movements.test.js api/card-rejection.test.js api/payment-notifications.test.js api/manual-credits-checkout.test.js api/platform-payment-recipient.test.js api/plan-checkout-alignment.test.js api/platform-checkout.test.js && node --test web/scripts/purchase-intent.test.mjs && node --test api/employee-data-audit.test.js web/scripts/employee-panel-data.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",
