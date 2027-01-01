@@ -1,5 +1,7 @@
 import { registerOtturn } from "./otturn.js";
+import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
+import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
 import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration } from "./plan-checkout.js";
@@ -7758,7 +7760,7 @@ app.get("/admin-stats/:slug", requireAuth, async (req, res) => {
         .not("estado", "in", "(cancelado,pendiente)"),
       cargarTurnosIngresos(),
       leerPaginas(() => branchPanel.from(req, "turnos")
-        .select("id,consumidor_id,telefono,email,estado,fecha_pago," + camposIngreso + "," + camposCobroTurno)
+        .select("id,consumidor_id,telefono,email,estado,fecha_pago,tipo_cobro,servicio_nombre," + camposIngreso + "," + camposCobroTurno)
         .eq("slug", slug)),
       req.sucursalAdmin ? Promise.resolve({ data: [] }) : supabase.from("referidos")
         .select("grupo_nro, premio_entregado_at").eq("referidor_slug", slug),
@@ -7833,13 +7835,10 @@ const turnosHoyDetalle = turnosData
         tipo_cobro:     t.tipo_cobro || null,
     }));
 
-    // Estadísticas de ingresos por fecha del turno, con la misma fuente que
-    // Finanzas y Equipo. Caja conserva por separado las fechas de movimientos.
-    const movimientos = (todosLosTurnos || []).flatMap(turno => {
-      if (!esTurnoContable(turno)) return [];
-      const importe = montoDelTurno(turno);
-      return importe > 0 ? [{ momento: turno.fecha + "T12:00:00-03:00", centavos: importe }] : [];
-    });
+    // Inicio muestra cobros efectivos por la fecha del movimiento, como Caja.
+    // Los turnos, atenciones y ticket promedio conservan su fecha de servicio.
+    const movimientos = (todosLosTurnos || []).flatMap(movimientosCobrosRegistrados)
+      .filter(movimiento => Date.parse(movimiento.momento) <= now);
     const metricas = agruparPagos(movimientos);
     const mesKey    = `${anioActual}-${String(mesActual).padStart(2, "0")}`;
     const pagosHoy  = metricas.porDia[hoyISO] || { volumen: 0, cantidad: 0, aprobado: 0, pendiente: 0, rechazado: 0 };
@@ -7933,7 +7932,7 @@ const turnosHoyDetalle = turnosData
     // Comparativas mes / semana contra el mismo tramo del período anterior.
     //  · turnos: mismo criterio que turnosMes (sin cancelados ni pendientes).
     //    COUNT en la base, así no depende del tope de 1000 filas.
-    //  · ingresos: importes cobrados atribuidos a la fecha de reserva.
+    //  · ingresos: movimientos de Caja por fecha efectiva de cobro.
     //  · clientes_nuevos: su primer turno histórico cae dentro del tramo
     //    (fecha en horario de Argentina).
     const nuevosRango = (desde, hasta) =>
@@ -7945,7 +7944,7 @@ const turnosHoyDetalle = turnosData
         desde, hasta,
         turnos: filas.filter(t => !["cancelado", "pendiente"].includes(t.estado)).length,
         clientes_nuevos: nuevosRango(desde, hasta),
-        ingresos: resumen.ingresos,
+        ingresos: importeCobrosRango(metricas.porDia, desde, hasta),
         ticket: ticketPromedioAtendidos(atendidos),
         serviciosMasPedidos: resumen.serviciosMasPedidos,
       };
@@ -7999,7 +7998,7 @@ const turnosHoyDetalle = turnosData
       ventasPorDia: pagosPorDia,
       ventasPorSem: metricas.porSemana,
       ventasPorMes: metricas.porMes,
-      ventasPorMesAnio: anioActualResumen.ventasPorMes,
+      ventasPorMesAnio: metricas.porMes.filter(m => m.label.startsWith(String(anioActual) + "-")),
       proximosDias,
       horarios: user.horarios,
       config: {
@@ -8958,7 +8957,13 @@ async function finishCardPayment(ctx,pay,res) {
     if(turno)return res.json({status:"approved",success_url:receiptAccess.url(SUCCESS_URL,{slug:ctx.pending.slug,turnoId:turno.id})});
     return res.json({status:"review",message:"El pago fue aprobado, pero la reserva requiere revisión del negocio. No vuelvas a pagar."});
   }
-  return res.json({status:state==="pendiente"?"pending":"rejected",message:state==="pendiente"?"Mercado Pago está revisando tu pago. No vuelvas a pagar.":"La tarjeta no pudo completar el pago. Podés volver e intentar con otra tarjeta."});
+  if(state==="pendiente")return res.json({status:"pending",message:"Mercado Pago está revisando tu pago. No vuelvas a pagar."});
+  if(pay.status==="rejected"){
+    const detail=cardRejectionDetail(pay);
+    console.warn("MP card rejected:", JSON.stringify({payment_id:detail.paymentId,status_detail:detail.code}));
+    return res.json({status:"rejected",message:detail.message});
+  }
+  return res.json({status:"rejected",message:"El pago no se completó. Revisá su estado en Mercado Pago antes de volver a pagar."});
 }
 app.post("/api/card-payment",limiterBooking,async(req,res)=>{
   let lock, attempted=false;
@@ -10543,6 +10548,10 @@ app.post("/webhook/mp", async (req, res) => {
 
       const meta   = pendiente || finalPayData.metadata || {};
       const estado = finalPayData.status === "approved" ? "aprobado" : finalPayData.status === "pending" ? "pendiente" : "rechazado";
+      if(finalPayData.status==="rejected" && ["credit_card","debit_card","prepaid_card"].includes(finalPayData.payment_type_id)){
+        const detail=cardRejectionDetail(finalPayData);
+        console.warn("MP card webhook rejected:", JSON.stringify({payment_id:detail.paymentId,status_detail:detail.code}));
+      }
 
       // Comisiones que se le descuentan al negocio (para mostrar ingresos NETOS).
       // Solo se guardan si el pago se leyó con el token del vendedor: con el token
