@@ -222,6 +222,7 @@ export function createBranchPanel({ app, supabase, requireAuth, cleanSlug, sedes
     )
       throw deny("La configuración de cobros está reservada al dueño general.");
     if (/^\/notificaciones\//.test(req.path) && req.params.id) {
+      if (!UUID.test(req.params.id)) throw deny("Notificación inválida.", 400);
       const { data: notification, error: ne } = await from(
         req,
         "notificaciones",

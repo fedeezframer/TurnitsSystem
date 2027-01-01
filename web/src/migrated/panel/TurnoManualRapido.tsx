@@ -2,14 +2,14 @@ import { useEffect, useState } from "react"
 import { parsePhoneInput } from "../../shared/phone-policy.js"
 import { AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 import { emptyManualPhone, manualPhoneNumber } from "./TurnoManualTelefono"
-import { clientesVisibles, coincideNombreCliente, nombreCliente, telefonoClienteConPrefijo, type ClienteAgenda } from "./cliente-agenda"
+import { clientesVisibles, coincideNombreCliente, nombreCliente, camposNombreCliente, telefonoClienteConPrefijo, type ClienteAgenda } from "./cliente-agenda"
 
 export function datosCliente(c?: ClienteAgenda) {
     const raw = (c?.telefono || "").replace(/\D/g, "").replace(/^00/, "")
     const telefono = raw ? parsePhoneInput("+" + raw, "AR") : emptyManualPhone
     const valido = raw && manualPhoneNumber(telefono) === raw
     return {
-        nombre: c ? nombreCliente(c).slice(0, 80) : "",
+        ...camposNombreCliente(c),
         telefono: valido ? { code: telefono.code, digits: telefono.digits } : emptyManualPhone,
         email: c?.email || "",
         revisarTelefono: !!raw && !valido,
@@ -52,13 +52,15 @@ export function useSugerenciasClienteManual(url: string, token: string, consulta
     return { opciones, fallo: buscar && !!actual?.fallo }
 }
 
-export function ClienteManual({id, nombre, elegido, opcional, buscar, onNombre, onCambiar}: {
+export function ClienteManual({id, nombre, apellido, elegido, opcional, buscar, onNombre, onApellido, onCambiar}: {
     id: string
     nombre: string
+    apellido: string
     elegido: boolean
     opcional: boolean
     buscar: boolean
     onNombre: (value: string) => void
+    onApellido: (value: string) => void
     onCambiar: () => void
 }) {
     return <div className="manual-person">
@@ -66,6 +68,10 @@ export function ClienteManual({id, nombre, elegido, opcional, buscar, onNombre, 
         <input id={id} type="text" autoComplete="off" required={!opcional} maxLength={80}
             style={AgendaPanel_inputStyle} value={nombre} placeholder={buscar ? "Escribí el nombre o apellido" : "Nombre del cliente"}
             onChange={e => onNombre(e.target.value)} />
+        <label htmlFor={id + "-apellido"} style={AgendaPanel_labelStyle}>Apellido (opcional)</label>
+        <input id={id + "-apellido"} type="text" autoComplete="off" maxLength={80}
+            style={AgendaPanel_inputStyle} value={apellido} placeholder="Apellido del cliente"
+            onChange={e => onApellido(e.target.value)} />
         {elegido && <div className="manual-chosen"><span role="status">Cliente seleccionado</span>
             <button type="button" onClick={onCambiar}>Cambiar</button></div>}
     </div>

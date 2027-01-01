@@ -25,6 +25,7 @@ import webpush        from "web-push";
 import { normalizePromoDays, promoAppliesOn, promoAppliesAt, promoHasMatchingDate } from "../web/src/shared/promotions.js";
 import { crearSucursales } from "./perfil-sucursales.js";
 import { createBranchPanel } from "./branch-panel.js";
+import { registerPanelNotifications } from "./panel-notifications.js";
 import { sedeDelDia, sedesDelProfesional } from "./schedule-branches.js";
 import { completarCobrosPorDefecto, ajusteDeCajaAlAnular, ajusteDeCajaAlCompletar, cobrosDelPeriodo, prepararPagoManual, registerCashClose } from "./cash-close.js";
 import { registerAnalysis, leerPaginas, visitasIdentificadas } from "./analysis.js";
@@ -11248,141 +11249,7 @@ app.delete("/push/subscribe", requireAuth, async (req, res) => {
   }
 });
 
-app.get("/notificaciones/:slug", requireAuth, async (req, res) => {
-  try {
-    const slug = cleanSlug(req.params.slug);
-    if (!slug) return res.status(400).json({ success: false, error: "Slug inválido." });
-
-    if (req.query.no_leidas === "true") {
-      const { count, error } = await branchPanel.from(req, "notificaciones")
-        .select("id", { count: "exact", head: true })
-        .eq("slug", slug).eq("leida", false);
-      if (error) throw error;
-      return res.json({ success: true, no_leidas: count || 0 });
-    }
-
-    const [{ data: notifs, error: errNotifs }, { count, error: errCount }] = await Promise.all([
-      branchPanel.from(req, "notificaciones")
-        .select("*").eq("slug", slug)
-        .order("created_at", { ascending: false }).limit(50),
-      branchPanel.from(req, "notificaciones")
-        .select("id", { count: "exact", head: true })
-        .eq("slug", slug).eq("leida", false),
-    ]);
-    if (errNotifs) throw errNotifs;
-    if (errCount) throw errCount;
-
-    res.json({ success: true, notificaciones: (notifs || []).map(n => ({ ...n, titulo: tituloNotificacionLimpio(n.titulo) })), no_leidas: count || 0 });
-  } catch (e) {
-    console.error("Error en GET /notificaciones/:slug:", e.message);
-    res.status(500).json({ success: false, error: "Error al obtener las notificaciones." });
-  }
-});
-
-app.put("/notificaciones/:id/leida", requireAuth, async (req, res) => {
-  try {
-    const { id } = req.params;
-    const slugClean = cleanSlug(req.body?.slug || req.auth.slug);
-    const { error } = await branchPanel.from(req, "notificaciones")
-      .update({ leida: true }).eq("id", id).eq("slug", slugClean);
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ success: false, error: "No se pudo marcar como leída." });
-  }
-});
-
-app.put("/notificaciones/:slug/leer-todas", requireAuth, async (req, res) => {
-  try {
-    const slug = cleanSlug(req.params.slug);
-    const { error } = await branchPanel.from(req, "notificaciones")
-      .update({ leida: true }).eq("slug", slug).eq("leida", false);
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ success: false, error: "No se pudieron marcar todas como leídas." });
-  }
-});
-
-app.delete("/notificaciones/:id", requireAuth, async (req, res) => {
-  try {
-    const { id } = req.params;
-    const slugClean = cleanSlug(req.body?.slug || req.query?.slug || req.auth.slug);
-    const { error } = await branchPanel.from(req, "notificaciones")
-      .delete().eq("id", id).eq("slug", slugClean);
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ success: false, error: "No se pudo eliminar la notificación." });
-  }
-});
-
-// Notificaciones privadas del colaborador: solo las vinculadas a su equipoId.
-app.get("/empleado/:slug/notificaciones", requireAuth, async (req, res) => {
-  try {
-    const slug = cleanSlug(req.params.slug);
-    const miembro = req.empleado;
-    if (!miembro || miembro.slug !== slug) return res.status(403).json({ success: false, error: "No autorizado." });
-    let query = supabase.from("notificaciones").select("*").eq("slug", slug)
-      .contains("data", { equipo_id: miembro.id }).order("created_at", { ascending: false }).limit(50);
-    let countQuery = supabase.from("notificaciones").select("id", { count: "exact", head: true })
-      .eq("slug", slug).eq("leida", false).contains("data", { equipo_id: miembro.id });
-    if (req.query.no_leidas === "true") {
-      const { count, error } = await countQuery;
-      if (error) throw error;
-      return res.json({ success: true, no_leidas: count || 0 });
-    }
-    const [{ data: notificaciones, error }, { count, error: countError }] = await Promise.all([query, countQuery]);
-    if (error) throw error;
-    if (countError) throw countError;
-    res.json({ success: true, notificaciones: (notificaciones || []).map(n => ({ ...n, titulo: tituloNotificacionLimpio(n.titulo) })), no_leidas: count || 0 });
-  } catch (e) {
-    console.error("Error cargando notificaciones del colaborador:", e.message);
-    res.status(500).json({ success: false, error: "No se pudieron cargar tus notificaciones." });
-  }
-});
-
-app.put("/empleado/:slug/notificaciones/leer-todas", requireAuth, async (req, res) => {
-  try {
-    const slug = cleanSlug(req.params.slug);
-    const miembro = req.empleado;
-    if (!miembro || miembro.slug !== slug) return res.status(403).json({ success: false, error: "No autorizado." });
-    const { error } = await supabase.from("notificaciones").update({ leida: true })
-      .eq("leida", false).eq("slug", slug).contains("data", { equipo_id: miembro.id });
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ success: false, error: "No se pudo marcar como leída." });
-  }
-});
-
-app.put("/empleado/:slug/notificaciones/:id/leida", requireAuth, async (req, res) => {
-  try {
-    const slug = cleanSlug(req.params.slug);
-    const miembro = req.empleado;
-    if (!miembro || miembro.slug !== slug) return res.status(403).json({ success: false, error: "No autorizado." });
-    const { error } = await supabase.from("notificaciones").update({ leida: true })
-      .eq("id", req.params.id).eq("slug", slug).contains("data", { equipo_id: miembro.id });
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ success: false, error: "No se pudo marcar como leída." });
-  }
-});
-
-app.delete("/empleado/:slug/notificaciones/:id", requireAuth, async (req, res) => {
-  try {
-    const slug = cleanSlug(req.params.slug);
-    const miembro = req.empleado;
-    if (!miembro || miembro.slug !== slug) return res.status(403).json({ success: false, error: "No autorizado." });
-    const { error } = await supabase.from("notificaciones").delete()
-      .eq("id", req.params.id).eq("slug", slug).contains("data", { equipo_id: miembro.id });
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ success: false, error: "No se pudo eliminar la notificación." });
-  }
-});
+registerPanelNotifications({ app, supabase, requireAuth, cleanSlug, tituloNotificacionLimpio });
 
 // ══════════════════════════════════════════════════════════════
 // CRON — Generar tips para negocios existentes
