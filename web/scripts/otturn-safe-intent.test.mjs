@@ -9,7 +9,7 @@ import { navigationRequest, panelDestination } from "../src/migrated/panel/ottur
 test("negaciones, hipótesis, orientación y consultas no preparan escrituras",()=>{
   const cases=[
     ["No quiero que cambies el precio","negative"],["No me pauses el servicio","negative"],
-    ["Si cambio el precio qué pasa","hypothetical"],["¿Y si reprogramo a Juan?","hypothetical"],
+    ["Si cambio el precio qué pasa","hypothetical"],["Si cambia el precio del Corte a 15000","hypothetical"],["Si cancela el turno","hypothetical"],["Si activa el efectivo","hypothetical"],["¿Y si reprogramo a Juan?","hypothetical"],
     ["Me podés decir dónde veo clientes","explanation"],["¿Cómo puedo activar el servicio?","explanation"],
     ["¿Cuántos turnos tengo?","query"],["¿Puedo pausar esto?","query"],["¿Los servicios están activos?","query"]
   ]
@@ -20,6 +20,8 @@ test("negaciones, hipótesis, orientación y consultas no preparan escrituras",(
     assert.equal(serviceStatusIntent(q),undefined,q)
     assert.equal(panelDestination(q)?.create??false,false,q)
   }
+  assert.equal(otturnNonCommandReason("sí, cambiá el precio a 15000"),undefined)
+  assert.equal(otturnNonCommandReason("Si, cambiá el precio a 15000"),undefined)
   assert.equal(productIntent("No quiero vender productos"),undefined)
   assert.equal(productIntent("Si vendo dos productos, ¿qué pasa?"),undefined)
   assert.equal(productIntent("¿Cuántos productos vendí?"),undefined)
