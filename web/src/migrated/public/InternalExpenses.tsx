@@ -60,7 +60,7 @@ export default function InternalExpenses({ revenue, first, today }: {
   return <article className="internal-profit">
     <div className="internal-profit-heading">
       <div>
-        <h3>Ganancia estimada de Turnits</h3>
+        <h3>Resultado estimado del período</h3>
         <strong className="internal-profit-value" data-negative={profitCents < 0}>{money.format(profitCents / 100)}</strong>
       </div>
       {!draft && <button type="button" className="internal-primary" onClick={() => {
@@ -69,7 +69,7 @@ export default function InternalExpenses({ revenue, first, today }: {
       }}>+ Cargar gasto</button>}
     </div>
     <dl className="internal-profit-totals">
-      <div><dt>Ingresos brutos</dt><dd>{money.format(revenue)}</dd></div>
+      <div><dt>Ingresos de la vista</dt><dd>{money.format(revenue)}</dd></div>
       <div><dt>Gastos del período</dt><dd>{money.format(totalCents / 100)}</dd></div>
       {totalCents > 0 && <div><dt>ROI estimado</dt><dd>{percent.format(profitCents / totalCents)}</dd></div>}
     </dl>
@@ -112,6 +112,6 @@ export default function InternalExpenses({ revenue, first, today }: {
         </div>
       </li>)}
     </ul> : <p><small>Sin gastos cargados. La estimación parte de los ingresos brutos.</small></p>}
-    <small>Los gastos se guardan en este navegador. Cada gasto se descuenta según su fecha.</small>
+    <small>Gastos generales guardados solo en este navegador. El resultado usa los ingresos de la vista y no es una conciliación contable.</small>
   </article>;
 }

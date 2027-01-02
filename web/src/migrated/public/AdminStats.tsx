@@ -54,6 +54,8 @@ interface Resumen {
     negocios_activos: number
     negocios_premium: number
     negocios_vip?: number
+    negocios_prueba?: number
+    incluye_pruebas?: boolean
     turnos_hoy: number
     registros_hoy: number
     ultimos_negocios: {
@@ -120,6 +122,8 @@ const formatoFecha = (iso: string) => {
 export default function AdminDashboard(props) {
     const { loginPath, refreshSeconds } = props
 
+    const [scope, setScope] = React.useState<"real" | "all">("real")
+    const requestId = React.useRef(0)
     const [acceso, setAcceso] = React.useState<EstadoAcceso>("checking")
     const [resumen, setResumen] = React.useState<Resumen | null>(null)
     const [turnosHoy, setTurnosHoy] = React.useState<TurnoHoy[]>([])
@@ -142,6 +146,7 @@ export default function AdminDashboard(props) {
 
     // ── Carga de datos, con el chequeo de acceso como paso 1 ──
     const cargarTodo = React.useCallback(async () => {
+        const id = ++requestId.current
         const token = getToken()
         if (!token) {
             setAcceso("denied")
@@ -152,10 +157,11 @@ export default function AdminDashboard(props) {
         const headers = { Authorization: `Bearer ${token}` }
 
         try {
-            const resResumen = await fetch(`${API_URL}/internal/resumen`, {
+            const resResumen = await fetch(`${API_URL}/internal/resumen?scope=${scope}`, {
                 headers,
             })
 
+            if (id !== requestId.current) return
             if (resResumen.status === 401 || resResumen.status === 403) {
                 setAcceso("denied")
                 irALogin()
@@ -170,34 +176,36 @@ export default function AdminDashboard(props) {
                     dataResumen.error || "No se pudo validar el acceso."
                 )
 
-            // A partir de acá el token quedó confirmado como superadmin válido.
+            // Los tres conjuntos se muestran juntos para evitar mezclar cohortes.
+            const [resTurnos, resNegocios] = await Promise.all([
+                fetch(`${API_URL}/internal/turnos-hoy?scope=${scope}`, { headers }),
+                fetch(`${API_URL}/superadmin/negocios?scope=${scope}`, { headers }),
+            ])
+            if (id !== requestId.current) return
+            if ([resTurnos, resNegocios].some(r => r.status === 401 || r.status === 403)) {
+                setAcceso("denied")
+                irALogin()
+                return
+            }
+            if (!resTurnos.ok || !resNegocios.ok) throw new Error("No se pudieron actualizar todas las métricas.")
+            const [dTurnos, dNegocios] = await Promise.all([resTurnos.json(), resNegocios.json()])
+            if (id !== requestId.current) return
+            if (!dTurnos.success || !dNegocios.success) throw new Error("No se pudieron validar todas las métricas.")
             setResumen(dataResumen.resumen)
+            setTurnosHoy(dTurnos.turnos || [])
+            setNegocios(dNegocios.negocios || [])
             setNombreAdmin(localStorage.getItem("user_email") || "")
             setAcceso("ready")
             setError("")
-
-            const [resTurnos, resNegocios] = await Promise.all([
-                fetch(`${API_URL}/internal/turnos-hoy`, { headers }),
-                fetch(`${API_URL}/superadmin/negocios`, { headers }),
-            ])
-
-            if (resTurnos.ok) {
-                const dTurnos = await resTurnos.json()
-                if (dTurnos.success) setTurnosHoy(dTurnos.turnos || [])
-            }
-            if (resNegocios.ok) {
-                const dNegocios = await resNegocios.json()
-                if (dNegocios.success) setNegocios(dNegocios.negocios || [])
-            }
-
             setUltimaActualizacion(new Date())
         } catch (e: any) {
+            if (id !== requestId.current) return
             setError(e.message || "Error de conexión con el servidor.")
             // Si ya habíamos confirmado acceso antes, no lo revocamos por un
             // error de red puntual; solo mostramos el aviso.
             setAcceso((prev) => (prev === "checking" ? "denied" : prev))
         }
-    }, [irALogin])
+    }, [irALogin, scope])
 
     React.useEffect(() => {
         cargarTodo()
@@ -219,7 +227,8 @@ export default function AdminDashboard(props) {
     if (acceso === "denied") {
         return (
             <div style={styles.pantallaCompleta}>
-                <div style={styles.textoVerificando}>Redirigiendo…</div>
+                <div style={styles.textoVerificando}>{error || "Redirigiendo…"}</div>
+                {error && <button style={styles.botonSalir} onClick={() => { setAcceso("checking"); setError(""); cargarTodo() }}>Reintentar</button>}
             </div>
         )
     }
@@ -236,12 +245,13 @@ export default function AdminDashboard(props) {
     })
 
     return (
-        <div style={styles.contenedor}>
+        <div className="internal-dashboard" style={styles.contenedor}>
+            <div className="internal-dashboard-inner">
             <style>{`
                 @keyframes girar { to { transform: rotate(360deg) } }
-                .ad-row:hover { background: #15161c !important; }
+                .ad-row:hover { background: #1c2026 !important; }
                 .ad-input::placeholder { color: #55575f; }
-                .ad-input:focus, .ad-select:focus { outline: none; border-color: #6366F1 !important; }
+                .ad-input:focus, .ad-select:focus { outline: 2px solid #96c4af; outline-offset: 2px; }
                 .ad-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
                 .ad-scroll::-webkit-scrollbar-thumb { background: #2a2b33; border-radius: 8px; }
             `}</style>
@@ -249,16 +259,18 @@ export default function AdminDashboard(props) {
             {/* ── Header ── */}
             <div style={styles.header}>
                 <div>
-                    <div style={styles.eyebrow}>TURNITS · PANEL INTERNO</div>
-                    <h1 style={styles.titulo}>Estado de la plataforma</h1>
+                    <div style={styles.eyebrow}><span className="internal-brand-mark" aria-hidden="true">◐</span> TURNITS / ADMINISTRACIÓN</div>
+                    <h1 style={styles.titulo}>Visión de plataforma</h1>
+                    <p className="internal-page-caption">El estado de tu negocio, los ingresos y la actividad de Turnits.</p>
                 </div>
                 <div style={styles.headerDerecha}>
                     {ultimaActualizacion && (
-                        <span style={styles.tsActualizacion}>
+                        <span style={styles.tsActualizacion} className="internal-refresh-status">
                             Actualizado{" "}
                             {ultimaActualizacion.toLocaleTimeString("es-AR")}
                         </span>
                     )}
+                    <button className="internal-refresh-button" style={styles.botonSalir} onClick={cargarTodo} aria-label="Actualizar métricas">Actualizar</button>
                     {nombreAdmin && (
                         <span style={styles.emailAdmin}>{nombreAdmin}</span>
                     )}
@@ -268,46 +280,56 @@ export default function AdminDashboard(props) {
                 </div>
             </div>
 
-            {error && <div style={styles.bannerError}>⚠ {error}</div>}
+            {error && <div role="alert" style={styles.bannerError}>{error}</div>}
 
-            {/* ── KPIs ── */}
-            <div style={styles.grillaKpis}>
+            <div className="internal-scope-strip">
+                <div><strong>{scope === "real" ? "Negocios reales" : "Todas las cuentas"}</strong><span>{scope === "real" ? `${resumen?.negocios_prueba ?? 0} cuentas de prueba excluidas del análisis` : "Incluye actividad y cobros de las cuentas de prueba"}</span></div>
+                <label>Vista <select aria-label="Vista de cuentas" value={scope} onChange={e => {
+                    requestId.current++
+                    setAcceso("checking")
+                    setResumen(null); setNegocios([]); setTurnosHoy([]); setUltimaActualizacion(null)
+                    setScope(e.target.value === "all" ? "all" : "real")
+                }}><option value="real">Solo negocios reales</option><option value="all">Incluir pruebas</option></select></label>
+            </div>
+            <div className="internal-section-heading"><div><h2>Resumen operativo</h2><p>Usuarios y turnos · hoy (Argentina)</p></div><span>01 / PLATAFORMA</span></div>
+            <div className="internal-overview-kpis" style={styles.grillaKpis}>
                 <TarjetaKpi
-                    label="Negocios totales"
+                    label="Negocios registrados"
                     valor={resumen?.total_negocios ?? "—"}
-                    acento="#6366F1"
+                    acento="#e0e4e3"
                 />
                 <TarjetaKpi
                     label="Negocios habilitados"
                     valor={resumen?.negocios_activos ?? "—"}
-                    acento="#22C55E"
+                    acento="#9fbfaf"
                 />
                 <TarjetaKpi
                     label="En plan Básico"
                     valor={resumen?.negocios_premium ?? "—"}
-                    acento="#EC4899"
+                    acento="#c2c9c4"
                 />
                 <TarjetaKpi
                     label="En plan Premium"
                     valor={resumen?.negocios_vip ?? "—"}
-                    acento="#F59E0B"
+                    acento="#c2c9c4"
                 />
                 <TarjetaKpi
                     label="Turnos de hoy"
                     valor={resumen?.turnos_hoy ?? "—"}
-                    acento="#F59E0B"
+                    acento="#c2c9c4"
                 />
                 <TarjetaKpi
                     label="Registros hoy"
                     valor={resumen?.registros_hoy ?? "—"}
-                    acento="#38BDF8"
+                    acento="#c2c9c4"
                 />
             </div>
 
-            <InternalMetrics api={API_URL} token={getToken()} businesses={negocios} updated={ultimaActualizacion?.getTime() || 0} />
+            <InternalMetrics api={API_URL} token={getToken()} businesses={negocios} updated={ultimaActualizacion?.getTime() || 0} scope={scope} />
 
             {/* ── Dos columnas: turnos de hoy / últimos negocios ── */}
-            <div style={styles.grillaDosColumnas}>
+            <div className="internal-section-heading"><div><h2>Actividad reciente</h2><p>Turnos y nuevas altas</p></div><span>03 / ACTIVIDAD</span></div>
+            <div className="internal-summary-columns" style={styles.grillaDosColumnas}>
                 <Panel titulo={`Turnos de hoy (${turnosHoy.length})`}>
                     <div className="ad-scroll" style={styles.scrollVertical}>
                         {turnosHoy.length === 0 ? (
@@ -383,6 +405,7 @@ export default function AdminDashboard(props) {
                 </Panel>
             </div>
 
+            <div className="internal-section-heading"><div><h2>Directorio de negocios</h2><p>Plan, estado y vencimientos</p></div><span>04 / CUENTAS</span></div>
             {/* ── Tabla completa de negocios ── */}
             <Panel
                 titulo={`Todos los negocios (${negociosFiltrados.length}${
@@ -395,13 +418,15 @@ export default function AdminDashboard(props) {
                     <input
                         className="ad-input"
                         style={styles.input}
-                        placeholder="Buscar por nombre, email o slug…"
+                        aria-label="Buscar negocios"
+                        placeholder="Buscar por nombre, correo o usuario…"
                         value={filtro}
                         onChange={(e) => setFiltro(e.target.value)}
                     />
                     <select
                         className="ad-select"
                         style={styles.select}
+                        aria-label="Filtrar por plan"
                         value={filtroPlan}
                         onChange={(e) => setFiltroPlan(e.target.value as any)}
                     >
@@ -460,7 +485,7 @@ export default function AdminDashboard(props) {
                                                 style={{
                                                     color: n.tiene_mp
                                                         ? "#22C55E"
-                                                        : "#55575f",
+                                                        : "#969da5",
                                                 }}
                                             >
                                                 {n.tiene_mp ? "Conectado" : "—"}
@@ -489,6 +514,7 @@ export default function AdminDashboard(props) {
                     )}
                 </div>
             </Panel>
+            </div>
         </div>
     )
 }
@@ -506,9 +532,9 @@ function TarjetaKpi({
     acento: string
 }) {
     return (
-        <div style={{ ...styles.tarjetaKpi, borderTopColor: acento }}>
-            <div style={styles.kpiValor}>{valor}</div>
+        <div style={styles.tarjetaKpi}>
             <div style={styles.kpiLabel}>{label}</div>
+            <div style={{ ...styles.kpiValor, color: acento }}>{typeof valor === "number" ? new Intl.NumberFormat("es-AR").format(valor) : valor}</div>
         </div>
     )
 }
@@ -521,7 +547,7 @@ function Panel({
     children: React.ReactNode
 }) {
     return (
-        <div style={styles.panel}>
+        <div style={styles.panel} className="internal-admin-panel">
             <div style={styles.panelTitulo}>{titulo}</div>
             {children}
         </div>
@@ -558,10 +584,8 @@ function Td({
             style={{
                 ...styles.td,
                 textAlign: align,
-                fontFamily: mono
-                    ? "'JetBrains Mono', 'SF Mono', monospace"
-                    : undefined,
-                color: muted ? "#8a8c96" : undefined,
+                fontVariantNumeric: mono ? "tabular-nums" : undefined,
+                color: muted ? "#aeb5ba" : undefined,
             }}
         >
             {children}
@@ -579,15 +603,15 @@ function Badge({
     estadoSuscripcion?: string
 }) {
     let texto = ""
-    let color = "#8a8c96"
+    let color = "#aeb5ba"
     let fondo = "#FFFFFF"
 
     if (plan) {
         texto = plan === "premium" ? "Premium" : plan === "basico" ? "Básico" : "Gratis"
-        color = plan === "premium" ? "#EC4899" : "#8a8c96"
+        color = plan === "premium" ? "#d2ddcf" : "#b6bdc4"
         fondo =
             plan === "premium"
-                ? "rgba(236,72,153,0.14)"
+                ? "rgba(174,194,173,0.13)"
                 : "rgba(138,140,150,0.12)"
     } else if (estado) {
         const mapa: Record<string, [string, string, string]> = {
@@ -595,11 +619,11 @@ function Badge({
             pendiente: ["Pendiente", "#F59E0B", "rgba(245,158,11,0.14)"],
             cancelado: ["Cancelado", "#EF4444", "rgba(239,68,68,0.14)"],
             completado: ["Completado", "#38BDF8", "rgba(56,189,248,0.14)"],
-            no_asistio: ["No asistió", "#8a8c96", "rgba(138,140,150,0.12)"],
+            no_asistio: ["No asistió", "#aeb5ba", "rgba(138,140,150,0.12)"],
         }
         ;[texto, color, fondo] = mapa[estado] || [
             estado,
-            "#8a8c96",
+            "#aeb5ba",
             "rgba(138,140,150,0.12)",
         ]
     } else if (estadoSuscripcion) {
@@ -607,11 +631,11 @@ function Badge({
             activo: ["Activo", "#22C55E", "rgba(34,197,94,0.14)"],
             trial: ["Trial", "#38BDF8", "rgba(56,189,248,0.14)"],
             suspendido: ["Suspendido", "#EF4444", "rgba(239,68,68,0.14)"],
-            desactivado: ["Desactivado", "#8a8c96", "rgba(138,140,150,0.12)"],
+            desactivado: ["Desactivado", "#aeb5ba", "rgba(138,140,150,0.12)"],
         }
         ;[texto, color, fondo] = mapa[estadoSuscripcion] || [
             estadoSuscripcion,
-            "#8a8c96",
+            "#aeb5ba",
             "rgba(138,140,150,0.12)",
         ]
     }
@@ -638,22 +662,22 @@ function Badge({
 // ESTILOS
 // ══════════════════════════════════════════════════════════════
 const FUENTE =
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif"
+    "'Inter Display', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
 
 const styles: Record<string, React.CSSProperties> = {
     contenedor: {
         fontFamily: FUENTE,
-        background: "#0b0c10",
+        background: "#111416",
         color: "#e7e8ec",
-        minHeight: "100%",
+        minHeight: "100vh",
         width: "100%",
-        padding: "28px 32px 60px",
+        padding: "clamp(16px, 3vw, 42px) clamp(12px, 3.2vw, 48px) 56px",
         boxSizing: "border-box",
     },
     pantallaCompleta: {
         fontFamily: FUENTE,
-        background: "#0b0c10",
-        color: "#8a8c96",
+        background: "#111416",
+        color: "#aeb5ba",
         width: "100%",
         height: "100%",
         minHeight: 400,
@@ -668,7 +692,7 @@ const styles: Record<string, React.CSSProperties> = {
         height: 28,
         borderRadius: "50%",
         border: "3px solid #23242c",
-        borderTopColor: "#6366F1",
+        borderTopColor: "#9fbfaf",
         animation: "girar 0.8s linear infinite",
     },
     textoVerificando: { fontSize: 14, letterSpacing: 0.3 },
@@ -684,13 +708,13 @@ const styles: Record<string, React.CSSProperties> = {
         fontSize: 11,
         fontWeight: 700,
         letterSpacing: 1.5,
-        color: "#6366F1",
+        color: "#aebfb5",
         marginBottom: 6,
     },
-    titulo: { fontSize: 24, fontWeight: 700, margin: 0, letterSpacing: -0.3 },
-    headerDerecha: { display: "flex", alignItems: "center", gap: 14 },
-    tsActualizacion: { fontSize: 12, color: "#55575f" },
-    emailAdmin: { fontSize: 13, color: "#8a8c96" },
+    titulo: { fontSize: "clamp(28px, 3.6vw, 44px)", fontWeight: 650, margin: 0, letterSpacing: -1.5, lineHeight: 1.1 },
+    headerDerecha: { display: "flex", alignItems: "center", flexWrap: "wrap", minWidth: 0, gap: 10 },
+    tsActualizacion: { fontSize: 12, color: "#969da5" },
+    emailAdmin: { fontSize: 13, color: "#aeb5ba" },
     botonSalir: {
         background: "transparent",
         border: "1px solid #2a2b33",
@@ -712,44 +736,46 @@ const styles: Record<string, React.CSSProperties> = {
     },
     grillaKpis: {
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 164px), 1fr))",
         gap: 14,
         marginBottom: 24,
     },
     tarjetaKpi: {
-        background: "#121319",
+        background: "#191d20",
         border: "1px solid #1e1f27",
-        borderTop: "3px solid",
-        borderRadius: 12,
-        padding: "16px 18px",
+        borderRadius: 14,
+        padding: "17px 16px 20px",
+        minWidth: 0,
     },
     kpiValor: {
-        fontSize: 30,
-        fontWeight: 700,
-        letterSpacing: -0.5,
+        fontSize: "clamp(31px, 3vw, 44px)",
+        fontWeight: 650,
+        letterSpacing: -1.4,
+        lineHeight: 1.15,
+        overflowWrap: "anywhere",
         fontVariantNumeric: "tabular-nums",
     },
-    kpiLabel: { fontSize: 12.5, color: "#8a8c96", marginTop: 4 },
+    kpiLabel: { fontSize: 12.5, color: "#aeb5ba", marginBottom: 12, fontWeight: 500 },
     grillaDosColumnas: {
         display: "grid",
-        gridTemplateColumns: "1.3fr 1fr",
+        gridTemplateColumns: "minmax(0,1.3fr) minmax(0,1fr)",
         gap: 16,
         marginBottom: 16,
     },
     panel: {
-        background: "#121319",
+        background: "#191d20",
         border: "1px solid #1e1f27",
         borderRadius: 12,
         padding: "16px 18px 8px",
         marginBottom: 16,
     },
     panelTitulo: {
-        fontSize: 13,
-        fontWeight: 700,
-        color: "#c7c8ce",
+        fontSize: 16,
+        fontWeight: 650,
+        color: "#e4e7e8",
         marginBottom: 12,
     },
-    scrollVertical: { maxHeight: 340, overflowY: "auto" },
+    scrollVertical: { maxHeight: 340, overflow: "auto", minWidth: 0 },
     filtrosFila: {
         display: "flex",
         gap: 10,
@@ -758,8 +784,8 @@ const styles: Record<string, React.CSSProperties> = {
     },
     input: {
         flex: 1,
-        minWidth: 200,
-        background: "#0b0c10",
+        minWidth: "min(100%, 200px)",
+        background: "#111416",
         border: "1px solid #23242c",
         borderRadius: 8,
         padding: "8px 12px",
@@ -768,7 +794,7 @@ const styles: Record<string, React.CSSProperties> = {
         fontFamily: FUENTE,
     },
     select: {
-        background: "#0b0c10",
+        background: "#111416",
         border: "1px solid #23242c",
         borderRadius: 8,
         padding: "8px 12px",
@@ -776,12 +802,12 @@ const styles: Record<string, React.CSSProperties> = {
         fontSize: 13,
         fontFamily: FUENTE,
     },
-    tabla: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
+    tabla: { width: "100%", borderCollapse: "collapse", fontSize: 13, fontVariantNumeric: "tabular-nums" },
     th: {
         position: "sticky",
         top: 0,
-        background: "#121319",
-        color: "#55575f",
+        background: "#191d20",
+        color: "#969da5",
         fontWeight: 600,
         fontSize: 11.5,
         textTransform: "uppercase",
@@ -789,12 +815,12 @@ const styles: Record<string, React.CSSProperties> = {
         padding: "8px 10px",
         borderBottom: "1px solid #1e1f27",
     },
-    td: { padding: "10px 10px", borderBottom: "1px solid #17181e" },
-    subtexto: { fontSize: 11.5, color: "#55575f", marginTop: 2 },
+    td: { padding: "10px 10px", borderBottom: "1px solid #30363b" },
+    subtexto: { fontSize: 11.5, color: "#969da5", marginTop: 2 },
     estadoVacio: {
         padding: "30px 10px",
         textAlign: "center",
-        color: "#55575f",
+        color: "#969da5",
         fontSize: 13,
     },
 }

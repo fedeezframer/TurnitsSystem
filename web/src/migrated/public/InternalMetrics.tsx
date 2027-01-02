@@ -6,7 +6,7 @@ type Activity = { bookings: number; revenue: number; collected: number; credits:
 type Customer = { id: string; nombre_persona: string; apellido: string; email: string; activo: boolean; email_verificado: boolean; created_at: string; bookings: number };
 type Business = { id: string; slug: string; business_name: string; email: string; plan: string; activo: boolean; creado: string; fecha_vencimiento: string | null; tiene_mp: boolean };
 type Metrics = {
-  days: number; first: string; today: string; revenue: number; manual: number; automatic: number;
+  testBusinessesExcluded?: number; days: number; first: string; today: string; revenue: number; manual: number; automatic: number;
   creditRevenue: number; commissionRevenue: number; platformRevenue: number;
   totalPayments: number; payingBusinesses: number; unmatched: number; bookings: number;
   activeBusinesses: number; activeCustomers: number; enabledCustomers: number;
@@ -17,13 +17,15 @@ type Metrics = {
 };
 
 const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 });
+const count = new Intl.NumberFormat("es-AR");
+const axisMoney = new Intl.NumberFormat("es-AR", { notation: "compact", maximumFractionDigits: 1, style: "currency", currency: "ARS" });
 const date = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 const showDate = (value: string) => date.format(new Date(value.length === 10 ? value + "T12:00:00-03:00" : value));
 const pageSize = 15;
 type Sort = "bookings" | "collected" | "credits" | "revenue";
 
-export default function InternalMetrics({ api, token, businesses, updated }: {
-  api: string; token: string; businesses: Business[]; updated: number;
+export default function InternalMetrics({ api, token, businesses, updated, scope }: {
+  api: string; token: string; businesses: Business[]; updated: number; scope: "real" | "all";
 }) {
   const [days, setDays] = useState(0);
   const [from, setFrom] = useState("");
@@ -35,7 +37,7 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
   const [sort, setSort] = useState<Sort>("bookings");
   const [page, setPage] = useState(0);
 
-  const query = days === -1 ? new URLSearchParams({ days: "0", desde: from }).toString() : new URLSearchParams({ days: String(days) }).toString();
+  const query = days === -1 ? new URLSearchParams({ days: "0", desde: from, scope }).toString() : new URLSearchParams({ days: String(days), scope }).toString();
   useEffect(() => {
     if (days === -1 && !from) return;
     const controller = new AbortController();
@@ -44,7 +46,8 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
     }).then(async response => {
       if (!response.ok) throw new Error("metrics");
       const result = await response.json();
-      setMetrics({ key: query, data: result.metrics });
+      if (!result.success || !result.metrics) throw new Error("metrics");
+      if (!controller.signal.aborted) setMetrics({ key: query, data: result.metrics });
       setFailed(false);
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
@@ -75,10 +78,16 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
   const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
   const currentPage = Math.min(page, lastPage);
   const max = Math.max(1, ...((data?.daily || []).map(day => day.revenue)));
+  const series = data ? [
+    { label: "Planes", value: data.revenue, color: "#bdd5c2" },
+    { label: "Créditos", value: data.creditRevenue, color: "#829f9a" },
+    { label: "Comisiones", value: data.commissionRevenue, color: "#849095" },
+  ] : [];
+  const compositionTotal = series.reduce((sum, entry) => sum + Math.max(0, entry.value), 0);
 
   return <section className="internal-metrics" aria-label="Métricas de Turnits">
     <header>
-      <div><h2>Ingresos y actividad</h2>{data && <p>{showDate(data.first)} al {showDate(data.today)} · Argentina</p>}</div>
+      <div><span className="internal-section-tag">02 / FINANZAS</span><h2>Ingresos y actividad</h2>{data && <p>{showDate(data.first)} al {showDate(data.today)} · Argentina · ARS</p>}</div>
       <label>Período <select value={days} onChange={e => { setDays(Number(e.target.value)); setPage(0); setFailed(false); }}>
         <option value={0}>Mes actual</option>
         <option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option>
@@ -90,42 +99,58 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
     {failed && <p role="alert">No se pudieron actualizar las métricas. <button onClick={() => setAttempt(attempt + 1)}>Reintentar</button></p>}
     {!data && !failed && <p role="status">{days === -1 && !from ? "Elegí la fecha de inicio." : "Cargando métricas…"}</p>}
     {data && <>
+      <article className="internal-finance-hero">
+        <div>
+          <span className="internal-hero-caption">Ingresos brutos de Turnits · {scope === "real" ? "negocios reales" : "todas las cuentas"}</span>
+          <strong className="internal-hero-total">{money.format(data.platformRevenue)}</strong>
+          <p className="internal-hero-note">{scope === "real" ? "Excluye las cuentas de prueba. Para conciliar todos los cobros, elegí Incluir pruebas." : "Incluye el total de planes, créditos y comisiones acreditados."}</p>
+        </div>
+        <div className="internal-composition">
+          <h3>Composición del ingreso</h3>
+          <div className="internal-composition-bar" aria-hidden="true">
+            {compositionTotal > 0 && series.map(part => <span key={part.label} style={{ width: Math.max(0, part.value) / compositionTotal * 100 + "%", background: part.color }} />)}
+          </div>
+          <dl className="internal-composition-items">{series.map(part => <div key={part.label}><dt><i style={{ background: part.color }} />{part.label}</dt><dd>{money.format(part.value)}</dd></div>)}</dl>
+        </div>
+      </article>
       <div className="internal-kpis">
-        <article className="internal-kpi-primary"><span>Ingresos brutos de Turnits</span><strong>{money.format(data.platformRevenue)}</strong><small>Planes, créditos y comisiones cobradas</small></article>
-        <article><span>Ingresos brutos por planes</span><strong>{money.format(data.revenue)}</strong><small>{data.totalPayments} cobros · {data.payingBusinesses} negocios pagadores</small></article>
-        <article><span>Comisiones cobradas</span><strong>{money.format(data.commissionRevenue)}</strong></article>
-        <article><span>Venta de créditos</span><strong>{money.format(data.creditRevenue)}</strong></article>
-        <article><span>Negocios con actividad</span><strong>{data.activeBusinesses}</strong><small>{data.bookings} turnos sin cancelar</small></article>
-        {data.firstBookingBusinesses !== undefined && <article><span>Negocios con su primer turno</span><strong>{data.firstBookingBusinesses}</strong><small>Primer turno atendible en el período</small></article>}
-        {data.activeBusinessesLast7 !== undefined && <article><span>Negocios activos en 7 días</span><strong>{data.activeBusinessesLast7}</strong><small>Con turnos confirmados o completados</small></article>}
-        <article><span>Clientes con actividad</span><strong>{data.activeCustomers}</strong><small>{data.enabledCustomers} cuentas habilitadas de {data.customers.length}</small></article>
+        <article><span>Cobros de planes</span><strong>{count.format(data.totalPayments)}</strong><small>{count.format(data.payingBusinesses)} negocios pagadores</small></article>
+        <article><span>Negocios con actividad</span><strong>{count.format(data.activeBusinesses)}</strong><small>{count.format(data.bookings)} turnos confirmados o completados</small></article>
+        {data.firstBookingBusinesses !== undefined && <article><span>Primer turno del negocio</span><strong>{count.format(data.firstBookingBusinesses)}</strong><small>Primera actividad en el período</small></article>}
+        {data.activeBusinessesLast7 !== undefined && <article><span>Negocios activos · 7 días</span><strong>{count.format(data.activeBusinessesLast7)}</strong><small>Con turnos confirmados o completados</small></article>}
+        <article><span>Clientes con actividad</span><strong>{count.format(data.activeCustomers)}</strong><small>{count.format(data.enabledCustomers)} cuentas de clientes habilitadas (global)</small></article>
       </div>
       {data.unmatched > 0 && <p role="status">{data.unmatched} cobros acreditados sin importe conciliado quedan fuera del total.</p>}
       <div className="internal-metrics-grid">
         <article>
           <h3>Cobros de planes por día</h3>
-          {data.revenue > 0 ? <div className="internal-bars" role="group" aria-label="Ingresos diarios en pesos argentinos">
-            {data.daily.map(day => <div key={day.date} className="internal-day" title={showDate(day.date) + " · " + money.format(day.revenue)}>
-              <span className="internal-bar" style={{ height: (day.revenue / max * 100) + "%" }} />
-            </div>)}
-          </div> : <p>Sin cobros conciliados para este período.</p>}
+          <div className="internal-chart-kicker"><strong>{money.format(data.revenue)}</strong><small>{count.format(data.totalPayments)} pagos acreditados</small></div>
+          {data.revenue > 0 ? <div className="internal-chart-scroll"><div className="internal-chart-layout" role="group" aria-label="Ingresos diarios por planes en pesos argentinos">
+            <div className="internal-chart-axis" aria-hidden="true"><span>{axisMoney.format(max)}</span><span>{axisMoney.format(max / 2)}</span><span>$ 0</span></div>
+            <div style={{ minWidth: Math.max(0, data.daily.length * 3) }}>
+              <div className="internal-bars">{data.daily.map(day => <div key={day.date} className="internal-day" title={showDate(day.date) + " · " + money.format(day.revenue)}>
+                <span className="internal-bar" style={{ height: (day.revenue / max * 100) + "%" }} />
+              </div>)}</div>
+              <div className="internal-chart-dates" aria-hidden="true"><span>{showDate(data.first)}</span><span>{showDate(data.today)}</span></div>
+            </div>
+          </div></div> : <p>Sin cobros conciliados para este período.</p>}
           <details><summary>Ver valores por día</summary>
-            <div className="internal-table"><table><thead><tr><th>Fecha</th><th>Cobros</th><th>Importe</th></tr></thead><tbody>
-              {[...data.daily].reverse().map(d => <tr key={d.date}><td>{showDate(d.date)}</td><td>{d.payments}</td><td>{money.format(d.revenue)}</td></tr>)}
+            <div className="internal-table"><table><thead><tr><th>Fecha</th><th>Cobros</th><th className="number">Importe</th></tr></thead><tbody>
+              {[...data.daily].reverse().map(d => <tr key={d.date}><td>{showDate(d.date)}</td><td>{d.payments}</td><td className="number">{money.format(d.revenue)}</td></tr>)}
             </tbody></table></div>
           </details>
         </article>
-        <InternalExpenses key={days} revenue={data.platformRevenue} first={data.first} today={data.today} />
+        <InternalExpenses key={days + scope} revenue={data.platformRevenue} first={data.first} today={data.today} />
       </div>
       <article>
-        <h3>Últimos cobros acreditados</h3>
+        <h3>Últimos cobros de planes acreditados</h3>
         {!data.recent.length ? <p>Sin cobros conciliados para mostrar.</p> : <div className="internal-table"><table>
-          <thead><tr><th>Fecha</th><th>Negocio</th><th>Plan</th><th>Origen</th><th>Importe</th></tr></thead>
-          <tbody>{data.recent.map(p => <tr key={p.id}><td>{showDate(p.date)}</td><td>{p.slug}</td><td>{p.plan}</td><td>{p.automatic ? "Renovación" : "Compra"}</td><td>{money.format(p.amount)}</td></tr>)}</tbody>
+          <thead><tr><th>Fecha</th><th>Negocio</th><th>Plan</th><th>Origen</th><th className="number">Importe</th></tr></thead>
+          <tbody>{data.recent.map(p => <tr key={p.id}><td>{showDate(p.date)}</td><td>{p.slug}</td><td>{p.plan}</td><td>{p.automatic ? "Renovación" : "Compra"}</td><td className="number">{money.format(p.amount)}</td></tr>)}</tbody>
         </table></div>}
       </article>
       <article>
-        <h3>Detalle de cuentas</h3>
+        <h3>Detalle de cuentas y actividad</h3>
         <div className="internal-filters">
           <label>Tipo <select value={kind} onChange={e => { setKind(e.target.value === "customers" ? "customers" : "businesses"); setPage(0); }}>
             <option value="businesses">Negocios</option><option value="customers">Clientes</option>
@@ -138,13 +163,13 @@ export default function InternalMetrics({ api, token, businesses, updated }: {
         </div>
         {kind === "businesses" && <p><small>Los turnos se agrupan por fecha agendada. Los ingresos del negocio suman los pagos registrados en esos turnos. Los créditos muestran el saldo actual para turnos manuales.</small></p>}
         {!filtered.length ? <p>No hay cuentas para mostrar.</p> : <div className="internal-table"><table>
-          <thead><tr><th>Cuenta</th><th>Estado</th><th>Turnos</th>{kind === "businesses" && <><th>Ingresos del negocio</th><th>Créditos disponibles</th><th>Cobros de plan</th></>}</tr></thead>
+          <thead><tr><th>Cuenta</th><th>Estado</th><th className="number">Turnos</th>{kind === "businesses" && <><th className="number">Ingresos del negocio</th><th className="number">Créditos disponibles</th><th className="number">Cobros de plan</th></>}</tr></thead>
           <tbody>{filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map(p => <tr key={p.id}>
             <td><details><summary>{p.name}</summary><div>{p.email}</div>{p.detail && <div>{p.detail}</div>}
               <small>{p.joined && "Alta: " + showDate(p.joined)} · {p.extra}{p.last && " · " + p.lastLabel + ": " + showDate(p.last)}</small>
             </details></td>
-            <td>{p.enabled ? "Habilitada" : "Desactivada"}</td><td>{p.bookings}</td>
-            {kind === "businesses" && <><td>{money.format(p.collected ?? 0)}</td><td>{p.credits ?? "—"}</td><td>{money.format(p.revenue ?? 0)}</td></>}
+            <td><span className="internal-account-badge" data-enabled={p.enabled}>{p.enabled ? "Habilitada" : "Desactivada"}</span></td><td className="number">{count.format(p.bookings)}</td>
+            {kind === "businesses" && <><td className="number">{money.format(p.collected ?? 0)}</td><td className="number">{p.credits === null ? "—" : count.format(p.credits)}</td><td className="number">{money.format(p.revenue ?? 0)}</td></>}
           </tr>)}</tbody>
         </table></div>}
         {lastPage > 0 && <div className="internal-filters">
