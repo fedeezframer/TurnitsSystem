@@ -107,9 +107,11 @@ export async function evaluate({live=false,env=process.env,fetchImpl=globalThis.
  if(env.OTTURN_QA_FREE_PLAN_CONFIRMED!=="true")return summary([],checked,mode,"qa_free_plan_not_confirmed",offset);
  // No paid plans, no automatic reset during one run. Resume later from nextOffset;
  // provider's Free plan is the account-wide hard stop including any other users.
+ const configured=Number(env.OTTURN_QA_DAILY_NEURON_LIMIT??FREE_NEURON_LIMIT);
+ const runLimit=Number.isSafeInteger(configured)&&configured>0?Math.min(configured,FREE_NEURON_LIMIT):0;
  let reserve=0,neurons=0;const rows=[];let stopReason=null;
  for(const fixture of corpus.slice(offset)){
-  if(neurons+MAX_NEURONS_PER_CALL>FREE_NEURON_LIMIT){stopReason="free_daily_cap";break}
+  if(neurons+MAX_NEURONS_PER_CALL>runLimit){stopReason="free_daily_cap";break}
   neurons+=MAX_NEURONS_PER_CALL;
   if(reserve+MAX_PER_CALL>BUDGET_USD+1e-12){stopReason="budget_cap";break}
   reserve+=MAX_PER_CALL;let result;let fetched=0;

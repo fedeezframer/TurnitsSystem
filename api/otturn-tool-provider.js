@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from "node:util";
 import { redactOtturnExternalText } from "./otturn-language.js";
 
 // Native, traditional tool calling (no embedded execution):
@@ -147,19 +148,25 @@ function checkedCalls(payload, approvedNames) {
   const compatible = result.choices?.[0]?.message?.tool_calls;
   if ((direct !== undefined && direct !== null && !Array.isArray(direct)) ||
       (compatible !== undefined && compatible !== null && !Array.isArray(compatible))) throw invalidResponse();
-  // These are alternate formats, not additional operations. A contradictory
-  // double representation is never partially dispatched.
-  if (direct?.length && compatible?.length) throw invalidResponse();
-  const rawCalls = direct?.length ? direct : compatible ?? direct ?? [];
-  if (!Array.isArray(rawCalls) || rawCalls.length > MAX_CALLS) throw invalidResponse();
-  return rawCalls.map(call => {
+  // Workers AI can return the very same native call(s) in BOTH formats.
+  // Validate every representation independently; execute neither if they differ.
+  const normalize = rawCalls => {
+    if (!Array.isArray(rawCalls) || rawCalls.length > MAX_CALLS) throw invalidResponse();
+    return rawCalls.map(call => {
     if (!plainObject(call) || (call.type !== undefined && call.type !== "function")) throw invalidResponse();
     const fn = call.function === undefined ? call : call.function;
     if (!plainObject(fn) || typeof fn.name !== "string" || !approvedNames.has(fn.name)) throw invalidResponse();
     // A mixed/contradictory call representation is invalid.
     if (call.function !== undefined && (Object.hasOwn(call, "name") || Object.hasOwn(call, "arguments"))) throw invalidResponse();
-    return { name: fn.name, args: checkedArguments(fn.arguments) };
-  });
+      return { name: fn.name, args: checkedArguments(fn.arguments) };
+    });
+  };
+  if (direct?.length && compatible?.length) {
+    const primary=normalize(direct), mirror=normalize(compatible);
+    if (!isDeepStrictEqual(primary,mirror)) throw invalidResponse();
+    return primary; // Identical mirrors are one batch, never two executions.
+  }
+  return normalize(direct?.length ? direct : compatible ?? direct ?? []);
   // Free text (result.response / assistant content) is intentionally ignored.
   // JSON written inside prose is never treated as a tool call or a success.
 }

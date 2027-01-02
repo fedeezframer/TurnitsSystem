@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {OTTURN_ADMIN_TOOLS,prepareOtturnAdmin,applyOtturnAdmin} from "../api/otturn-admin-tools.js";
-const server=readFileSync(new URL("../api/server.js",import.meta.url),"utf8");
+const server=readFileSync(new URL("../api/server.js",import.meta.url),"utf8").replace(/\r\n/g,"\n");
 const cut=(a,b)=>server.slice(server.indexOf(a),server.indexOf(b,server.indexOf(a)));
 const validators=new Function(cut("function obtenerIntervalosDia","// ══════════════════════════════════════════════════════════════\n// VALIDACIÓN")+
  'const HORA_REGEX=/^([01]\\d|2[0-3]):([0-5]\\d)$/;const DIAS_SEMANA_VALIDOS=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];'+

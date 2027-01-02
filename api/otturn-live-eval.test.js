@@ -51,3 +51,9 @@ test("QA live refuses an unverified Free plan and stops at the daily neuron cap"
  const resumed=await evaluate({live:true,offset:paused.nextOffset,env:qaEnv,fetchImpl:async()=>success([])});
  assert.equal(resumed.offset,calls);assert.equal(resumed.nextOffset,60);assert.equal(resumed.complete,true);
 });
+
+test("reduce evaluation quota after earlier calls without allowing a higher daily limit",async()=>{
+ let count=0;const r=await evaluate({live:true,env:{...qaEnv,OTTURN_QA_DAILY_NEURON_LIMIT:"1000"},fetchImpl:async()=>{count++;return success([],{prompt_tokens:24000,completion_tokens:450})}});
+ assert.equal(count,1);assert.equal(r.stopReason,"free_daily_cap");assert.ok(r.estimatedNeuronsThisRun<=1000);
+ const stopped=await evaluate({live:true,env:{...qaEnv,OTTURN_QA_DAILY_NEURON_LIMIT:"0"},fetchImpl:()=>{throw Error("no fetch")}});assert.equal(stopped.attempted,0);
+});

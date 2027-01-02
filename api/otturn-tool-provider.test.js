@@ -109,7 +109,7 @@ test("bad provider calls reject the entire batch; nothing is returned partially"
     {tool_calls:"not-native"},
     {choices:{0:{message:{tool_calls:[valid]}}}},
     {choices:[{},{}]},
-    {tool_calls:[valid],choices:[{message:{tool_calls:[valid]}}]}
+    {tool_calls:[valid],choices:[{message:{tool_calls:[{name:"consultar_turnos",arguments:{fecha:"2027-01-05"}}]}}]}
   ];
   for (const result of cases) {
     const f=mocked({result});
@@ -154,4 +154,16 @@ test("the request is aborted at 8s, with no retry", async t => {
   await rejected;
   assert.equal(signal.aborted,true);
   assert.equal(hits,1);
+});
+
+test("actual Cloudflare dual response: identical direct and OpenAI mirrors parse once, mismatches fail closed",async()=>{
+  const direct={name:"consultar_turnos",arguments:{fecha:"2027-01-04"}};
+  const compatible={id:"call-qa",type:"function",function:{name:"consultar_turnos",arguments:'{"fecha":"2027-01-04"}'}};
+  const fixture=mocked({result:{tool_calls:[direct],choices:[{message:{tool_calls:[compatible]}}],response:null,usage:{prompt_tokens:7498,completion_tokens:16,neurons:203.231}}});
+  const result=await callOtturnTools(fixture.input);
+  assert.deepEqual(result.calls,[{name:"consultar_turnos",args:{fecha:"2027-01-04"}}]);
+  assert.deepEqual(result.usage,{inputTokens:7498,outputTokens:16});
+  for(const bad of [{tool_calls:[direct],choices:[{message:{tool_calls:[{...compatible,function:{...compatible.function,arguments:'{"fecha":"2027-01-05"}'}}]}}]},{tool_calls:[direct, direct],choices:[{message:{tool_calls:[compatible]}}]}]){
+    await assert.rejects(()=>callOtturnTools(mocked({result:bad}).input),{code:"OTTURN_PROVIDER_INVALID"});
+  }
 });
