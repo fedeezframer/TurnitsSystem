@@ -8,6 +8,7 @@ import { productIntent, productSalesQuery, soldQuantity, stockAfterSale, type Pr
 import { financeFollowup } from "./otturn-followup"
 import { insightIntent, insightReply } from "./otturn-insights"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
+import { requestConversation, conversationCards, canReviewCard, type ConversationCard, type ConversationContext } from "./otturn-conversation"
 import { confirmarCobroAnulado } from "./ConfirmarCobroAnulado"
 import { bookingProposal, executeManualBooking, executeOtturnAnnulment, OTTURN_PROPOSAL_TTL, type ManualBookingProposal } from "./otturn-confirmations"
 import { TurnitsGlobalSaveManager_get } from "./common"
@@ -113,11 +114,11 @@ function CardIcon({kind}:{kind:"review"|"navigate"}) {
  </svg>
 }
 
-function ReviewCard({title,children,button,onConfirm,onCancel,busy}:{title:string;children?:React.ReactNode;button:string;onConfirm:()=>void;onCancel?:()=>void;busy:boolean}) {
+function ReviewCard({title,children,button,onConfirm,onCancel,busy,disabled=false}:{title:string;children?:React.ReactNode;button:string;onConfirm:()=>void;onCancel?:()=>void;busy:boolean;disabled?:boolean}) {
  return <section className="panel-assistant-confirm otturn-review-card" aria-label={title}>
   <div className="otturn-card-heading"><span className="otturn-card-icon"><CardIcon kind="review"/></span><div><small>Revisá antes de continuar</small><strong>{title}</strong></div></div>
   {children&&<div className="otturn-card-details">{children}</div>}
-  <div className="otturn-card-buttons"><button type="button" disabled={busy} onClick={onConfirm}>{busy?"Procesando…":button}</button>
+  <div className="otturn-card-buttons"><button type="button" disabled={busy||disabled} onClick={onConfirm}>{busy?"Procesando…":button}</button>
    {onCancel&&<button type="button" className="otturn-secondary" disabled={busy} onClick={onCancel}>Descartar</button>}</div>
  </section>
 }
@@ -178,8 +179,13 @@ export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:Secci
 }
 
 function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
- const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraftState]=useState<Draft>({}),[queuedPrompt,setQueuedPrompt]=useState<{text:string;echo:boolean}>()
+ const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraftState]=useState<Draft>({}),[queuedPrompt,setQueuedPrompt]=useState<{text:string;echo:boolean;legacy?:boolean}>()
  const [messages,setMessages]=useState<Message[]>([])
+ const [toolCards,setToolCards]=useState<ConversationCard[]>([])
+ const toolContext=useRef<ConversationContext>({active:false})
+ const toolRequesting=useRef(false),reviewingCard=useRef(false)
+ const consumedToolCards=useRef(new Set<string>())
+ const clearToolConversation=()=>{setToolCards([]);toolContext.current={active:false}}
  const applying=useRef(false)
  const attemptedManual=useRef(new Map<string,string>())
  const completedManual=useRef(new Set<string>())
@@ -262,7 +268,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  useEffect(()=>{try{const raw=localStorage.getItem("turnits.otturn.launcher.position");if(raw){const saved=JSON.parse(raw);if(Number.isFinite(saved.left)&&Number.isFinite(saved.top))setPosition({left:Math.max(8,Math.min(innerWidth-74,saved.left)),top:Math.max(8,Math.min(innerHeight-74,saved.top))})}}catch{}},[])
  useEffect(()=>{const clamp=()=>setPosition(current=>current?{left:Math.max(8,Math.min(window.innerWidth-74,current.left)),top:Math.max(8,Math.min(window.innerHeight-74,current.top))}:current);window.addEventListener("resize",clamp);return()=>window.removeEventListener("resize",clamp)},[])
  const openChat=()=>{setClosing(false);setMounted(true);setOpen(true)}
- const closeChat=()=>{if(!open||closing||busy||applying.current)return;discardPrepared();setClosing(true);window.setTimeout(()=>{setOpen(false);setMounted(false);setClosing(false)},460)}
+ const closeChat=()=>{if(!open||closing||busy||applying.current||toolRequesting.current||reviewingCard.current)return;discardPrepared();clearToolConversation();setClosing(true);window.setTimeout(()=>{setOpen(false);setMounted(false);setClosing(false)},460)}
  const pointerDown=(event:React.PointerEvent<HTMLButtonElement>)=>{
   if(open)return
   const rect=event.currentTarget.getBoundingClientRect()
@@ -362,12 +368,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   setDraft({});setMove({});setAction(undefined);setProductFlow(null);setServiceStatus(null);setAvailability(null);setQueuedPrompt(undefined)
   setMessages(ms=>ms.map(m=>({...m,proposal:undefined,interactive:undefined,clientOptions:undefined,newClientAllowed:undefined,statusOptions:undefined,productChoices:undefined})))
  }
- const priorBusiness=useRef(slug)
- useEffect(()=>{if(priorBusiness.current!==slug){priorBusiness.current=slug;discardPrepared()}},[slug])
+ const priorBusiness=useRef({slug,token})
+ useEffect(()=>{if(priorBusiness.current.slug!==slug||priorBusiness.current.token!==token){priorBusiness.current={slug,token};discardPrepared();clearToolConversation()}},[slug,token])
  useEffect(()=>{
   const timer=window.setInterval(()=>{
    if(applying.current||busy)return
    const now=Date.now()
+   setToolCards(cards=>cards.some(card=>now>=card.expiresAt)?cards.filter(card=>now<card.expiresAt):cards)
    if(draft.proposal&&now>=draft.proposal.expiresAt){setDraft({});say("La propuesta de turno venció. Volvé a prepararla antes de confirmar.")}
    if(action?.review&&action.expiresAt&&now>=action.expiresAt){setAction(undefined);say("La propuesta de cambio venció.")}
    if(move.token&&move.expiresAt&&now>=move.expiresAt){setMove({});say("La propuesta de reprogramación venció.")}
@@ -435,9 +442,9 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   }catch(error){say(error instanceof Error?error.message:"No pude preparar el cambio.")}
   finally{setBusy(false)}
  }
- const send=async(override?:string,echo=true)=>{
+ const send=async(override?:string,echo=true,legacy=false)=>{
   const prompt=(override??text).trim()
-  if(!prompt||busy||applying.current)return
+  if(!prompt||busy||applying.current||toolRequesting.current||(!legacy&&reviewingCard.current))return
   nearBottom.current=true
   setText("");if(echo)setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
@@ -447,9 +454,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const exactDismiss=/^(?:no|cancelar|dejalo|descartar|descarta|olvidalo|mejor no|salir)[.!]*$/.test(q)
   const serviceProposal=[...messages].reverse().find(m=>m.proposal)?.proposal
   const prepared=Number(!!productFlow?.review)+Number(!!serviceStatus)+Number(!!action?.review)+Number(!!move.token)+Number(!!draft.proposal)+Number(!!serviceProposal)
-  const pending=!!(prepared||draft.active||move.active||action||productFlow||serviceStatus)
-  if((exactDismiss||isBookingDismissal(prompt))&&pending){
-   discardPrepared();say("Listo, descarté la propuesta. No envié ningún cambio.");return
+  const lastMessage=messages[messages.length-1]
+  const pending=!!(prepared||draft.active||move.active||action||productFlow||serviceStatus||availability||lastMessage?.statusOptions||lastMessage?.productChoices)
+  const hasToolCards=toolCards.some(card=>card.business===slug&&Date.now()<card.expiresAt&&!consumedToolCards.current.has(card.key))
+  if((exactDismiss||isBookingDismissal(prompt))&&(pending||hasToolCards||toolContext.current.active)){
+   discardPrepared();clearToolConversation();say("Listo, descarté la propuesta. No envié ningún cambio.");return
   }
   if(exactConfirm||(draft.proposal&&isBookingConfirmation(prompt))){
    if(prepared>1){discardPrepared();say("Había más de una propuesta pendiente. Pedime un solo cambio para revisar.");return}
@@ -459,11 +468,38 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    if(move.token){await confirmMove();return}
    if(draft.proposal){await confirm();return}
    if(serviceProposal){await confirmService(serviceProposal);return}
+   if(!pending&&hasToolCards){say("Elegí «Revisar» en la propuesta que querés verificar. Todavía no hay ningún cambio listo para confirmar.");return}
    if(!pending&&/^(?:confirmar|confirmo)/.test(q)){say("No hay ningún cambio listo para confirmar. Decime qué querés hacer.");return}
   }
   const commandReason=otturnNonCommandReason(prompt)
   if(commandReason==="negative"||commandReason==="hypothetical"){
-   discardPrepared();say(commandReason==="negative"?"Entendido. No voy a ejecutar ningún cambio.":"Eso es una hipótesis; no voy a modificar el negocio. Decime qué querés consultar.");return
+   discardPrepared();clearToolConversation();say(commandReason==="negative"?"Entendido. No voy a ejecutar ningún cambio.":"Eso es una hipótesis; no voy a modificar el negocio. Decime qué querés consultar.");return
+  }
+  // Fresh conversation is read-only at the tool boundary. Drafts only become
+  // local review proposals after an explicit click; never route reply text.
+  if(!legacy&&!pending&&token&&slug){
+   if(toolCards.length>=12){say("Revisá o descartá las propuestas pendientes antes de pedir otras.");return}
+   const business=slug,auth=token
+   toolRequesting.current=true;setBusy(true)
+   try{
+    const priorReference=toolContext.current.reference
+    const answer=await requestConversation(api,auth,prompt,toolContext.current)
+    if(MenuFooter_getSlug()!==business||MenuFooter_getToken()!==auth)return
+    if(answer.handled){
+     toolContext.current=answer.contexto??{active:false}
+     const cards=conversationCards(answer,business,Date.now(),OTTURN_PROPOSAL_TTL,()=>crypto.randomUUID())
+     const information=answer.results.filter(result=>result.kind!=="draft").map(result=>[result.title,...result.lines].join("\n"))
+     const reply=[answer.reply,...information.filter(item=>item&&!answer.reply.includes(item))].filter(Boolean).join("\n\n")
+     say(reply||"Revisá las propuestas antes de realizar cualquier cambio.")
+     const replaces=!!priorReference&&answer.supersedesReference===priorReference
+     if(cards.length||replaces)setToolCards(current=>[...current.filter(card=>card.business===business&&Date.now()<card.expiresAt&&(!replaces||card.contextReference!==priorReference)),...cards])
+     return
+    }
+    toolContext.current={active:false}
+   }catch{
+    toolContext.current={active:false}
+    say("No pude verificar la respuesta de Otturn. No preparé ni ejecuté ningún cambio. Volvé a intentarlo.");return
+   }finally{toolRequesting.current=false;setBusy(false)}
   }
   if(otturnMixedCommands(prompt)){
    discardPrepared();say("Hay dos cambios distintos. Pedime uno por vez para revisarlos.");return
@@ -471,10 +507,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const readOnly=commandReason==="explanation"||commandReason==="query"
   // A new query cannot accidentally confirm a previous unrelated mutation.
   // Re-enter read-only routing after clearing the stale draft, without echoing.
-  if(readOnly&&pending){discardPrepared();setQueuedPrompt({text:prompt,echo:false});return}
+  if(readOnly&&pending){discardPrepared();setQueuedPrompt({text:prompt,echo:false,legacy});return}
   const newAction=actionKind(q)
   const distinctMutation=action&&!readOnly&&(wantsNewBooking(prompt)||wantsBookingMove(prompt)||!!productIntent(prompt)||serviceStatusIntent(prompt)!==undefined||(newAction&&newAction!==action.kind))
-  if(distinctMutation){discardPrepared();setQueuedPrompt({text:prompt,echo:false});return}
+  if(distinctMutation){discardPrepared();setQueuedPrompt({text:prompt,echo:false,legacy});return}
   if(productFlow&&!productFlow.review){
    const quantity=soldQuantity(prompt)
    if(quantity){prepareProduct(productFlow.product,productFlow.intent,quantity);return}
@@ -730,7 +766,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   let understanding: {intent:string;area?:string|null;action?:string|null;client?:string|null;service?:string|null;date?:string|null;time?:string|null;payment?:string|null;reply?:string|null}|null=null
   let interactive:Interactive|undefined
   const localMoveName=moveClientName(prompt)
-  if(!phoneOnlyInput && !(move.name || (wantsMove && localMoveName))){
+  if(!legacy&&!phoneOnlyInput && !(move.name || (wantsMove && localMoveName))){
    setBusy(true)
    try {
     const response=await fetch(api+"/otturn/comprender",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
@@ -875,7 +911,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!bookingIntent && /\b(servicios|servicio|precio|precios|duracion|cuesta|catalogo)\b/.test(q) && (!draft.active || /\b(precio|precios|duracion|cuesta)\b/.test(q))){
    setBusy(true)
    try{
-    const response=await fetch(api+"/otturn/mensaje",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({mensaje:prompt}),signal:AbortSignal.timeout(95000)})
+    const response=await fetch(api+"/otturn/mensaje",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({mensaje:prompt,...(legacy?{determinista:true}:{})}),signal:AbortSignal.timeout(95000)})
     const data=await response.json()
     if(!response.ok||!data.success)throw Error(data.error||"No pude consultar los servicios.")
     if(data.kind==="proposal"){if(readOnly){say("No modifiqué el servicio. Si querés hacer un cambio, pedímelo expresamente.");return}discardPrepared();setMessages(ms=>[...ms,{role:"assistant",text:"Revisá el cambio antes de confirmarlo.",proposal:{...data,business:slug,expiresAt:Date.now()+OTTURN_PROPOSAL_TTL}}]);return}
@@ -1059,7 +1095,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!queuedPrompt||busy||draft.active)return
   const prompt=queuedPrompt
   setQueuedPrompt(undefined)
-  void send(prompt.text,prompt.echo)
+  void send(prompt.text,prompt.echo,prompt.legacy)
  },[queuedPrompt,busy,draft.active])
  const confirm=async()=>{
   const proposal=draft.proposal
@@ -1077,7 +1113,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    attemptedManual.current.delete(proposal.key)
    say("Turno creado para "+[draft.client?.nombre,draft.client?.apellido].filter(Boolean).join(" ")+" · "+draft.date+" · "+draft.time+".")
    try{sessionStorage.setItem("turnits.otturn.created_turn_id",String(data.turno_id))}catch{}
-   window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno_id}}));setDraft({});if(followup)setQueuedPrompt({text:followup,echo:true})
+   window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno_id}}));setDraft({});if(followup)setQueuedPrompt({text:followup,echo:true,legacy:true})
   }catch(error){
    // Keep the same request id after an ambiguous network/response failure.
    // A definitive conflict asks for a new review, never a blind second write.
@@ -1085,6 +1121,14 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    if(status>=400&&status<500){setDraft({});say(error instanceof Error?error.message:"El turno no se pudo confirmar. Volvé a prepararlo.")}
    else say("No pude verificar si se creó el turno. Revisá Agenda; si reintentás esta propuesta usaré la misma solicitud para evitar duplicados.")
   }finally{applying.current=false;setBusy(false)}
+ }
+ const toolLegacyPending=!!(draft.active||draft.proposal||move.active||move.token||action||productFlow||serviceStatus||availability||messages.some(m=>m.proposal)||messages[messages.length-1]?.statusOptions||messages[messages.length-1]?.productChoices)
+ const reviewToolCard=async(card:ConversationCard)=>{
+  if(consumedToolCards.current.has(card.key)||!canReviewCard(card,MenuFooter_getSlug(),Date.now(),toolLegacyPending,busy||applying.current||toolRequesting.current||reviewingCard.current))return
+  consumedToolCards.current.add(card.key);reviewingCard.current=true
+  setToolCards(cards=>cards.filter(item=>item.key!==card.key));toolContext.current={active:false}
+  setMessages(items=>[...items,{role:"user",text:"Revisar: "+card.title}])
+  try{await send(card.command,false,true)}finally{reviewingCard.current=false}
  }
  const submit=async()=>{if(!busy&&!applying.current)await send()}
 
@@ -1119,7 +1163,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
         <OptionVisual image={serviceImage(service)} icon="service"/>
         <div><strong>{service.nombre}</strong><small>${Number(service.precio).toLocaleString("es-AR")} · {service.duracion} min</small></div>
         {service.activo===false||service.activo==="false"?<small>Pausado</small>
-         :<button type="button" disabled={busy} onClick={()=>void send("Quiero agendar un turno de "+service.nombre)}>Agendar <HintIcon name="arrow"/></button>}
+         :<button type="button" disabled={busy} onClick={()=>void send("Quiero agendar un turno de "+service.nombre,true,true)}>Agendar <HintIcon name="arrow"/></button>}
        </article>)}</div>}
       {m.statusOptions&&i===messages.length-1&&<div className="otturn-service-list">{m.statusOptions.services.map(service=>
        <button type="button" className="otturn-service-card" key={service.id} disabled={busy} onClick={()=>{
@@ -1157,10 +1201,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
        setMessages(items=>[...items,{role:"user",text:"Cliente nuevo"},{role:"assistant",text:"Escribí el nombre completo del cliente nuevo."}])
       }}>Cliente nuevo</button>}</div>}
       {m.interactive&&i===messages.length-1&&<OtturnInteractive item={m.interactive} busy={busy}
-       onMessage={message=>void send(message)} onPrepare={prepareInteractive}/>}
+       onMessage={message=>void send(message,true,true)} onPrepare={prepareInteractive}/>}
      </React.Fragment>)}
     {!busy&&draft.active&&draft.client&&draft.service&&!draft.date&&
-      <OtturnDateChoice onMessage={message=>void send(message)}/>}
+      <OtturnDateChoice onMessage={message=>void send(message,true,true)}/>}
     <AnimatePresence>
      {busy&&<motion.div key="thinking" className="otturn-thinking" role="status" aria-label="Otturn está pensando" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}}><OtturnMark thinking/><span>Otturn está pensando</span><span className="otturn-thinking-dots">…</span></motion.div>}
      {draft.showOptions&&draft.options?.length&&!draft.time&&<motion.div key="slots" className="panel-assistant-options otturn-suggestions" aria-label="Horarios sugeridos" initial={{opacity:0,y:10,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:-8,scale:.96}} transition={{duration:.22}}>
@@ -1169,6 +1213,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       <button className="otturn-show-all" onClick={()=>setShowAll(v=>!v)}>{showAll?"Ver sugeridos":"Ver todos"}</button>
      </motion.div>}
     </AnimatePresence>
+    {toolCards.map(card=><ReviewCard key={card.key} title={card.title} button="Revisar" busy={busy} disabled={toolLegacyPending}
+     onConfirm={()=>void reviewToolCard(card)} onCancel={()=>{consumedToolCards.current.add(card.key);setToolCards(cards=>cards.filter(item=>item.key!==card.key));say("Descarté esa propuesta. No envié ningún cambio.")}}>
+      {card.lines.map((line,index)=><span key={index}>{line}</span>)}
+      <span>{toolLegacyPending?"Terminá o descartá la revisión actual para continuar.":"Todavía no se hizo ningún cambio."}</span>
+    </ReviewCard>)}
     {productFlow?.review&&<ReviewCard title={(productFlow.intent==="sell"?"Descontar venta · ":productFlow.intent==="activate"?"Activar ":"Pausar ")+productFlow.product.nombre} button="Confirmar cambio" busy={busy}
      onConfirm={()=>void confirmProduct()} onCancel={()=>{setProductFlow(null);say("Descarté el cambio.")}}>
       {productFlow.intent==="sell"?<><span>{productFlow.quantity} unidad(es) · Stock {productFlow.product.stock} → {stockAfterSale(productFlow.product.stock,productFlow.quantity!)}</span>
