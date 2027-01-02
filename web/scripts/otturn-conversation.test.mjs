@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import {stripTypeScriptTypes} from "node:module"
 const source=fs.readFileSync(new URL("../src/migrated/panel/otturn-conversation.ts",import.meta.url),"utf8")
-const {parseConversationAnswer,conversationContext,requestConversation,conversationCards,canReviewCard}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64"))
+const {parseConversationAnswer,conversationContext,requestConversation,conversationCards,canReviewCard,confirmNativeProposal,definitiveNativeRejection,nativePendingKey}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64"))
 const wire={success:true,handled:true,reply:"Hay dos propuestas y una consulta.",results:[
  {kind:"read",title:"Ingresos",lines:["$10.000"],command:"confirmar"},
  {kind:"draft",title:"Cancelar turno de Ana",lines:["Revisar el cobro"],command:"Cancelar turno de Ana el 2027-01-03"},
@@ -58,7 +58,7 @@ test("PanelAssistant integration keeps native model reply text display-only and 
  assert.match(panel,/if\(!legacy&&!pending&&token&&slug\)/)
  assert.match(panel,/const answer=await requestConversation/)
  assert.match(panel,/if\(answer\.handled\)\{[\s\S]*?if\(cards\.length\|\|replaces\)setToolCards[\s\S]*?return/)
- assert.match(panel,/try\{await send\(card\.command,false,true\)\}/)
+ assert.match(panel,/else if\(card\.command\)await send\(card\.command,false,true\)/)
  assert.match(panel,/if\(!legacy&&!phoneOnlyInput/)
  assert.match(panel,/button="Revisar" busy=\{busy\} disabled=\{toolLegacyPending\}/)
  assert.doesNotMatch(panel,/send\(answer\.reply/)
@@ -71,4 +71,64 @@ test("server-confirmed correction tags cards by opaque context reference",()=>{
  const next=parseConversationAnswer({success:true,handled:true,reply:"",results:[{kind:"clarify",title:"¿Qué hora?"}],supersedesReference:wire.contexto.reference})
  assert.equal(next.supersedesReference,wire.contexto.reference)
  assert.equal(conversationCards(next,"demo",0,300000,()=>"id").length,0)
+})
+
+const signed={kind:"draft",title:"Bloquear día",lines:["Fecha: 2027-01-03","Alcance: negocio"],proposalToken:"opaque."+ "x".repeat(20000),actionType:"bloquear_dia"}
+const nativeAnswer=(results)=>parseConversationAnswer({success:true,handled:true,reply:"Revisá las propuestas.",results})
+test("signed native review and recurrence cards preserve individual payloads and scope",()=>{
+ const rows=[signed,...Array.from({length:6},(_,index)=>({kind:"draft",title:"Turno "+index,command:"Agendá a Ana el 2027-01-0"+(index+3)+" a las 10:00"}))]
+ let next=0
+ const cards=conversationCards(nativeAnswer(rows),"demo",100,300000,()=>String(++next))
+ assert.equal(cards.length,7)
+ assert.equal(cards[0].proposalToken,signed.proposalToken)
+ assert.equal(cards[0].command,undefined)
+ assert.equal(cards[0].actionType,"bloquear_dia")
+ assert.deepEqual(cards.slice(1).map(card=>card.command),rows.slice(1).map(row=>row.command))
+ assert.equal(nativePendingKey(cards[0]),"excepciones")
+ assert.equal(nativePendingKey({...cards[0],actionType:"cambiar_horario_semanal"}),"horarios")
+ assert.equal(nativePendingKey({...cards[0],actionType:"renombrar_profesional"}),"equipo")
+ assert.equal(nativePendingKey({...cards[0],actionType:"agregar_lista_espera"}),undefined)
+})
+test("native token and canonical command are mutually exclusive, unknown admin types rejected",()=>{
+ for(const row of [
+  {...signed,command:"Pausá el servicio Corte"},
+  {...signed,proposalToken:undefined},
+  {...signed,proposalToken:"x".repeat(24001)},
+  {...signed,proposalToken:" opaque "},
+  {...signed,actionType:"url_arbitraria"},
+  {...signed,actionType:undefined}
+ ])assert.throws(()=>nativeAnswer([row]))
+})
+test("native confirmation sends token only, strict success and stable token on retry",async()=>{
+ const [card]=conversationCards(nativeAnswer([signed]),"demo",0,300000,()=>"id")
+ const calls=[]
+ const uncertain=Object.assign(Error("connection reset"),{status:503})
+ const request=async(path,body,method)=>{
+  calls.push({path,body,method})
+  if(calls.length===1)throw uncertain
+  return {success:true,reply:"Día bloqueado",repeated:true}
+ }
+ await assert.rejects(confirmNativeProposal(card,request),uncertain)
+ assert.equal(definitiveNativeRejection(uncertain),false)
+ assert.deepEqual(await confirmNativeProposal(card,request),{reply:"Día bloqueado",repeated:true})
+ assert.deepEqual(calls[0],calls[1])
+ assert.deepEqual(calls[0],{path:"/otturn/confirmar-herramienta",body:{token:signed.proposalToken},method:"POST"})
+ await assert.rejects(confirmNativeProposal(card,async()=>({success:true})))
+ await assert.rejects(confirmNativeProposal(card,async()=>({success:false,reply:"no"})))
+ for(const status of [400,401,403,404,409,410,422])assert.equal(definitiveNativeRejection({status}),true)
+ for(const status of [408,425,429,500,503,200])assert.equal(definitiveNativeRejection({status}),false)
+ assert.equal(definitiveNativeRejection(Error("network")),false)
+})
+test("native review is local and confirmation guarded; no second card while pending",()=>{
+ const panel=fs.readFileSync(new URL("../src/migrated/panel/PanelAssistant.tsx",import.meta.url),"utf8")
+ const review=panel.slice(panel.indexOf("const reviewToolCard="),panel.indexOf("const submit="))
+ assert.match(review,/if\(card\.proposalToken\)\{\s*setNativeReview/)
+ assert.doesNotMatch(review,/confirmNativeProposal|requestAction|fetch\(/)
+ assert.match(panel,/if\(nativeReviewRef\.current\)\{await confirmNativeReview\(\);return\}/)
+ assert.match(panel,/const toolLegacyPending=!!\(nativeReview\|\|/)
+ assert.match(panel,/scopeMatches=\(\)=>review\.card\.business===MenuFooter_getSlug\(\)&&review\.auth===MenuFooter_getToken\(\)/)
+ assert.match(panel,/if\(pendingKey&&TurnitsGlobalSaveManager_get\(\)\?\.getPending\(pendingKey\)\)/)
+ assert.match(panel,/if\(definitiveNativeRejection\(error\)\)\{\s*setNativeReview\(undefined\)/)
+ assert.doesNotMatch(panel,/localStorage\.setItem\([^\n]*proposalToken/)
+ assert.match(panel,/nativeReview&&<ReviewCard title=\{nativeReview\.card\.title\} button="Confirmar cambio"/)
 })
