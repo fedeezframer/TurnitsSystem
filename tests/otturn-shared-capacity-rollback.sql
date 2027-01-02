@@ -43,16 +43,21 @@ begin
  r:=public.confirmar_pago_turno_seguro(fila,checkout);
  if r->>'status' is distinct from 'review' then raise exception 'second checkout charge produced booking %',r; end if;
  if (select count(*) from public.turnos where stock_pago_id=checkout)<>1 then raise exception 'checkout duplicated'; end if;
+ if (select payment_id from public.pagos_pendientes where id=checkout) is distinct from 'qa-checkout-first'
+   or (select estado from public.pagos_pendientes where id=checkout) is distinct from 'aprobado'
+ then raise exception 'second charge replaced canonical approved checkout id'; end if;
  update public.servicios set capacidad=1 where id=svc;
  -- Real legacy group RPC wrapped by payment lock. Occupied child rolls back all.
  insert into public.pagos_pendientes(slug,nombre,telefono,metodo_pago,monto,reserva_items) values(slug,'group','','total',500,jsonb_build_array(jsonb_build_object('fecha',dia,'hora','11:45','servicio_id',svc,'equipo_id',a,'duracion',45,'capacidad',1,'precio',500))) returning id into parent;
  r:=public.confirmar_reserva_grupo_pago_seguro(parent,slug,'qa-group-conflict',500,'ARS');
  if r->>'status' is distinct from 'review' or exists(select 1 from public.turnos where grupo_reserva_id=parent) then raise exception 'group conflict not atomic %',r; end if;
+ if (select payment_id from public.pagos_pendientes where id=parent) is distinct from 'qa-group-conflict' then raise exception 'group review checkout was not recorded atomically'; end if;
  insert into public.pagos_pendientes(slug,nombre,telefono,metodo_pago,monto,reserva_items) values(slug,'group-ok','','total',500,jsonb_build_array(jsonb_build_object('fecha',dia,'hora','13:00','servicio_id',svc,'equipo_id',a,'duracion',45,'capacidad',1,'precio',500))) returning id into group_ok;
  r:=public.confirmar_reserva_grupo_pago_seguro(group_ok,slug,'qa-group-success',500,'ARS');
  if r->>'status' is distinct from 'inserted' then raise exception 'group payment failed %',r; end if;
  r:=public.confirmar_reserva_grupo_pago_seguro(group_ok,slug,'qa-group-success',500,'ARS');
  if r->>'status' is distinct from 'duplicate' then raise exception 'group duplicate failed %',r; end if;
+ if (select payment_id from public.pagos_pendientes where id=group_ok) is distinct from 'qa-group-success' then raise exception 'group checkout was not recorded atomically'; end if;
  -- Offer missing hold and repeated approval persist one review.
  r:=public.confirmar_pago_offer_seguro(slug,gen_random_uuid(),null,null,'qa-offer-missing',200,'ARS',null,null);
  if r->>'status' is distinct from 'review' then raise exception 'missing offer review failed %',r; end if;

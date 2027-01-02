@@ -371,6 +371,18 @@ alter table public.pagos_reserva_revision enable row level security;
 revoke all on public.pagos_reserva_revision from public,anon,authenticated,service_role;
 grant select,insert,update on public.pagos_reserva_revision to service_role;
 
+-- Canonical checkout payment is committed under the same pending-row lock
+-- as the first approved booking or review, not in a later JS callback.
+create or replace function public.marcar_checkout_pago_reserva(p_pending_id uuid,p_slug text,p_payment_id text) returns void
+language plpgsql security invoker set search_path='' as $$
+begin
+ if p_pending_id is null then return; end if;
+ update public.pagos_pendientes set estado='aprobado',payment_id=p_payment_id
+ where id=p_pending_id and slug=p_slug and estado is distinct from 'aprobado';
+end $$;
+revoke all on function public.marcar_checkout_pago_reserva(uuid,text,text) from public,anon,authenticated;
+grant execute on function public.marcar_checkout_pago_reserva(uuid,text,text) to service_role;
+
 create or replace function public.registrar_pago_reserva_revision(
  p_slug text,p_payment_id text,p_pending_id uuid,p_importe numeric,p_moneda text,p_origen text,p_motivo text,p_fecha date,p_hora time,p_equipo uuid
 ) returns jsonb language plpgsql security invoker set search_path='' as $$
@@ -393,6 +405,7 @@ begin
  select * into strict existente from public.pagos_reserva_revision where payment_id=p_payment_id;
  if existente.slug<>p_slug or existente.importe<>p_importe or existente.moneda<>p_moneda then
    raise exception 'El pago no coincide con la revisión existente'; end if;
+ perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id);
  return jsonb_build_object('status','review','motivo',existente.motivo,'estado_pago',existente.estado_pago);
 end $$;
 revoke all on function public.registrar_pago_reserva_revision(text,text,uuid,numeric,text,text,text,date,time,uuid) from public,anon,authenticated;
@@ -428,7 +441,8 @@ begin
    end if;
    if parent.slug<>e.slug or abs(parent.monto-e.monto_pagado)>.005 then raise exception 'Pago del checkout no coincide'; end if;
    e.stock_pago_id:=p_pending_id;
-   if exists(select 1 from public.turnos where slug=e.slug and
+   if (parent.estado='aprobado' and parent.payment_id is not null and parent.payment_id<>e.payment_id)
+      or exists(select 1 from public.turnos where slug=e.slug and
       (stock_pago_id=p_pending_id or payment_id=parent.payment_id) and payment_id is distinct from e.payment_id)
       or exists(select 1 from public.pagos_reserva_revision where pending_id=p_pending_id and payment_id<>e.payment_id)
    then return public.registrar_pago_reserva_revision(e.slug,e.payment_id,p_pending_id,e.monto_pagado,coalesce(e.moneda,'ARS'),'turno','checkout_ya_procesado',e.fecha,e.hora::time,e.equipo_id); end if;
@@ -448,6 +462,7 @@ begin
    if error_text not in ('TURNITS_CUPO_AGOTADO','Ese horario ya fue reservado.','Ese horario ya fue reservado. Elegí otro.') then raise; end if;
    return public.registrar_pago_reserva_revision(e.slug,e.payment_id,p_pending_id,e.monto_pagado,coalesce(e.moneda,'ARS'),'turno','cupo_agotado',e.fecha,e.hora::time,e.equipo_id);
  end;
+ perform public.marcar_checkout_pago_reserva(p_pending_id,e.slug,e.payment_id);
  return jsonb_build_object('status','inserted','id',t.id,'gestion_token',t.gestion_token);
 end $$;
 revoke all on function public.confirmar_pago_turno_seguro(jsonb,uuid) from public,anon,authenticated;
@@ -472,7 +487,8 @@ begin
  select * into parent from public.pagos_pendientes where id=p_pending_id for update;
  if not found then return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'grupo','carrito_no_disponible',null,null,null); end if;
  if parent.slug<>p_slug or abs(parent.monto-p_importe)>.005 then raise exception 'El pago del grupo no coincide'; end if;
- if exists(select 1 from public.turnos where grupo_reserva_id=p_pending_id)
+ if (parent.estado='aprobado' and parent.payment_id is not null and parent.payment_id<>p_payment_id)
+    or exists(select 1 from public.turnos where grupo_reserva_id=p_pending_id)
     or exists(select 1 from public.pagos_reserva_revision where pending_id=p_pending_id and payment_id<>p_payment_id) then
    return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'grupo','grupo_ya_confirmado',null,null,null);
  end if;
@@ -485,6 +501,7 @@ begin
    return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'grupo','grupo_requiere_revision',null,null,null);
  end;
  if coalesce(cardinality(ids),0)=0 then raise exception 'Confirmación de grupo sin turnos'; end if;
+ perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id);
  return jsonb_build_object('status','inserted','ids',to_jsonb(ids));
 end $$;
 revoke all on function public.confirmar_reserva_grupo_pago_seguro(uuid,text,text,numeric,text) from public,anon,authenticated;
@@ -492,7 +509,7 @@ grant execute on function public.confirmar_reserva_grupo_pago_seguro(uuid,text,t
 
 create or replace function public.confirmar_pago_offer_seguro(p_slug text,p_turno_id uuid,p_consumidor uuid,p_pending_id uuid,p_payment_id text,p_importe numeric,p_moneda text,p_fee_mp numeric,p_fee_plataforma numeric) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare t public.turnos; revision public.pagos_reserva_revision; error_text text;
+declare t public.turnos; parent public.pagos_pendientes; revision public.pagos_reserva_revision; error_text text;
 begin
  if p_payment_id is null or p_payment_id='' then raise exception 'Pago Offer inválido'; end if;
  perform pg_advisory_xact_lock(hashtextextended('turnits-reserva-payment:'||p_payment_id,0));
@@ -505,6 +522,14 @@ begin
  if found then
    if revision.slug<>p_slug or revision.importe<>p_importe or revision.moneda<>p_moneda then raise exception 'Pago no coincide'; end if;
    return jsonb_build_object('status','review','motivo',revision.motivo,'estado_pago',revision.estado_pago);
+ end if;
+ if p_pending_id is not null then
+   select * into parent from public.pagos_pendientes where id=p_pending_id for update;
+   if not found then return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'offer','checkout_no_disponible',null,null,null); end if;
+   if parent.slug<>p_slug or abs(parent.monto-p_importe)>.005 then raise exception 'Pago Offer no coincide'; end if;
+   if (parent.estado='aprobado' and parent.payment_id is not null and parent.payment_id<>p_payment_id)
+      or exists(select 1 from public.pagos_reserva_revision where pending_id=p_pending_id and payment_id<>p_payment_id)
+   then return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'offer','checkout_ya_procesado',null,null,null); end if;
  end if;
  select * into t from public.turnos where id=p_turno_id and slug=p_slug and browse_tipo='offer' for update;
  if not found then return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'offer','offer_no_disponible',null,null,null); end if;
@@ -520,6 +545,7 @@ begin
    if error_text not in ('TURNITS_CUPO_AGOTADO','Ese horario ya fue reservado.','Ese horario ya fue reservado. Elegí otro.') then raise; end if;
    return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'offer','cupo_agotado',t.fecha,t.hora::time,t.equipo_id);
  end;
+ perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id);
  return jsonb_build_object('status','inserted','id',t.id,'gestion_token',t.gestion_token);
 end $$;
 revoke all on function public.confirmar_pago_offer_seguro(text,uuid,uuid,uuid,text,numeric,text,numeric,numeric) from public,anon,authenticated;
