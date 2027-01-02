@@ -1,5 +1,6 @@
 import { useNativeDialogExit } from "../../components/useNativeDialogExit"
 import "./horarios.css"
+import { isNativeAdminRefresh } from "./otturn-conversation"
 import { ScheduleTimeInput as HorariosConfig_TimeInput } from "./ScheduleTimeInput"
 import { BackButton } from "../../components/BackButton"
 import LoadingRunner from "../../components/LoadingRunner"
@@ -60,6 +61,9 @@ function HorariosConfig(props: any) {
     const [guardando, setGuardando] = React.useState(false)
     const [guardadoOk, setGuardadoOk] = React.useState(false)
     const [error, setError] = React.useState("")
+    const weeklyDraftBusy = React.useRef(false)
+    weeklyDraftBusy.current = guardando || !!(horariosGuardadosRef.current &&
+        JSON.stringify(horariosGuardadosRef.current) !== JSON.stringify({horarios,anticipacion_minutos:anticipacionMinutos,...cancelacionSettings}))
 
     React.useEffect(() => {
         if (false) {
@@ -68,15 +72,20 @@ function HorariosConfig(props: any) {
         }
 
         const api = baseUrl.replace(/\/+$/, "")
-        let retries = 0
+        let retries = 0, generation = 0
+        let disposed = false
+        let retryTimer: ReturnType<typeof setTimeout> | undefined
+        const blocked = () => weeklyDraftBusy.current || !!TurnitsGlobalSaveManager_get()?.getPending("horarios") || !!TurnitsGlobalSaveManager_get()?.isSaving()
 
-        const tryFetch = async () => {
+        const tryFetch = async (refresh = false) => {
+            if (disposed || (refresh && blocked())) return
+            const request = ++generation
             const slug = HorariosConfig_getSlug()
             const token = HorariosConfig_getToken()
 
             if (!slug || !token) {
                 if (++retries < 15) {
-                    setTimeout(tryFetch, 300)
+                    retryTimer = setTimeout(tryFetch, 300)
                     return
                 }
                 setError("No se pudo obtener la sesión.")
@@ -84,6 +93,7 @@ function HorariosConfig(props: any) {
                 return
             }
 
+            const stillCurrent = () => !disposed && generation === request && slug === HorariosConfig_getSlug() && token === HorariosConfig_getToken() && (!refresh || !blocked())
             try {
                 const configUrl = settingsUrl || (employeeMode
                     ? `${api}/empleado/${encodeURIComponent(slug)}/config`
@@ -93,14 +103,18 @@ function HorariosConfig(props: any) {
                     cache: "no-cache",
                 })
 
+                if (!stillCurrent()) return
                 if (!res.ok) {
                     const body = await res.json().catch(() => ({}))
+                    if (!stillCurrent()) return
                     setError(`Error al cargar: ${body.error || res.statusText}`)
                     setLoading(false)
                     return
                 }
 
                 const data = await res.json()
+                if (!stillCurrent()) return
+                setError("")
                 const sedesConfigurables: SucursalHorario[] = data.settings?.sucursales_horario || []
                 setSedes(sedesConfigurables)
                 // Arranca vacío; solo se llena si el backend realmente
@@ -185,13 +199,18 @@ function HorariosConfig(props: any) {
                     )
                 }
             } catch {
-                setError("Error de conexión.")
+                if (stillCurrent()) setError("Error de conexión.")
             }
 
-            setLoading(false)
+            if (stillCurrent()) setLoading(false)
         }
 
+        const onNative = (event: Event) => {
+            if (!employeeMode && !settingsUrl && isNativeAdminRefresh(event, HorariosConfig_getSlug(), "horarios")) void tryFetch(true)
+        }
+        window.addEventListener("otturn_admin_actualizado", onNative)
         tryFetch()
+        return () => { disposed = true; if (retryTimer) clearTimeout(retryTimer); window.removeEventListener("otturn_admin_actualizado", onNative) }
     }, [baseUrl, configuraCancelacion, employeeMode, settingsUrl])
 
     React.useEffect(() => {
@@ -900,6 +919,8 @@ function ExcepcionesConfig({
     const excepcionesGuardadasRef =
         React.useRef<ExcepcionesConfig_Excepciones | null>(null)
     const [selectedKey, setSelectedKey] = React.useState<string | null>(null)
+    const exceptionsDraftBusy = React.useRef(false)
+    exceptionsDraftBusy.current = !!selectedKey || !!(excepcionesGuardadasRef.current && JSON.stringify(excepcionesGuardadasRef.current) !== JSON.stringify(exceptions))
     const [sedes, setSedes] = React.useState<SucursalHorario[]>([])
 
     React.useEffect(() => {
@@ -940,8 +961,14 @@ function ExcepcionesConfig({
             setError("Sin sesión activa")
             return
         }
-        let attempt = 0
-        const tryLoad = async () => {
+        let attempt = 0, generation = 0
+        let disposed = false
+        let retryTimer: ReturnType<typeof setTimeout> | undefined
+        const blocked = () => exceptionsDraftBusy.current || !!TurnitsGlobalSaveManager_get()?.getPending("excepciones") || !!TurnitsGlobalSaveManager_get()?.isSaving()
+        const tryLoad = async (refresh = false) => {
+            if (disposed || (refresh && blocked())) return
+            const request = ++generation
+            const stillCurrent = () => !disposed && generation === request && slug === ExcepcionesConfig_getSlug() && token === ExcepcionesConfig_getToken() && (!refresh || !blocked())
             try {
                 const configUrl = settingsUrl || (employeeMode
                     ? `${api}/empleado/${encodeURIComponent(slug)}/config`
@@ -950,12 +977,16 @@ function ExcepcionesConfig({
                     headers: { Authorization: `Bearer ${token}` },
                     cache: "no-cache",
                 })
+                if (!stillCurrent()) return
                 if (res.status === 401) {
                     setError("Sesión expirada")
                     setLoading(false)
                     return
                 }
+                if (!res.ok) throw new Error("Error al cargar")
                 const data = await res.json()
+                if (!stillCurrent()) return
+                setError("")
                 const sedesConfigurables: SucursalHorario[] = data.settings?.sucursales_horario || []
                 setSedes(sedesConfigurables)
                 const raw =
@@ -986,17 +1017,23 @@ function ExcepcionesConfig({
                 setExceptions(pendiente || normalized)
                 setLoading(false)
             } catch {
-                if (attempt < 10) {
+                if (!stillCurrent()) return
+                if (!refresh && attempt < 10) {
                     attempt++
-                    setTimeout(tryLoad, 300)
+                    retryTimer = setTimeout(tryLoad, 300)
                 } else {
                     setLoading(false)
                     setError("Error al cargar")
                 }
             }
         }
+        const onNative = (event: Event) => {
+            if (!employeeMode && !settingsUrl && isNativeAdminRefresh(event, slug, "excepciones")) void tryLoad(true)
+        }
+        window.addEventListener("otturn_admin_actualizado", onNative)
         tryLoad()
-    }, [api])
+        return () => { disposed = true; if (retryTimer) clearTimeout(retryTimer); window.removeEventListener("otturn_admin_actualizado", onNative) }
+    }, [api, employeeMode, settingsUrl])
 
     const handleDaySave = (
         key: string,
