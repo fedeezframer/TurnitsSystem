@@ -60,7 +60,7 @@ alter table public.usuarios add column porcentaje_sena numeric default 30;
 alter table public.equipo add column activo boolean default true;
 alter table public.servicios add column activo boolean default true;
 create table public.servicio_equipo(servicio_id uuid,equipo_id uuid);
-create table public.pagos_pendientes(id uuid primary key default gen_random_uuid(),slug text,nombre text,apellido text,telefono text,email text,fecha date,hora text,servicio_id uuid,servicio_nombre text,equipo_id uuid,equipo_nombre text,precio_servicio numeric,metodo_pago text,monto numeric,estado text,reserva_items jsonb,consumidor_id uuid,payment_id text);
+create table public.pagos_pendientes(id uuid primary key default gen_random_uuid(),slug text,nombre text,apellido text,telefono text,email text,fecha date,hora text,servicio_id uuid,servicio_nombre text,equipo_id uuid,equipo_nombre text,precio_servicio numeric,metodo_pago text,monto numeric,estado text,reserva_items jsonb,consumidor_id uuid,payment_id text,browse_turno_id uuid);
 alter table public.turnos add column payment_id text,add column stock_pago_id uuid references public.pagos_pendientes(id),add column consumidor_id uuid,add column comision_mp numeric,add column comision_plataforma numeric,add column moneda text default 'ARS',add column tc_elegible boolean default false,add column grupo_reserva_id uuid,add column grupo_reserva_orden integer;
 create unique index on public.turnos(payment_id) where payment_id is not null;
 create table public.reprogramaciones(id uuid primary key default gen_random_uuid(),slug text,turno_id uuid references public.turnos(id),estado text default 'pendiente',fecha_actual date,hora_actual text,fecha_propuesta date,hora_propuesta text,resuelto_at timestamptz);

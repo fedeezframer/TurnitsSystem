@@ -46,6 +46,15 @@ begin
  if (select payment_id from public.pagos_pendientes where id=checkout) is distinct from 'qa-checkout-first'
    or (select estado from public.pagos_pendientes where id=checkout) is distinct from 'aprobado'
  then raise exception 'second charge replaced canonical approved checkout id'; end if;
+ -- Repair historic post-commit pending state on exact receipt replay, but
+ -- never overwrite a different already-approved identity.
+ update public.pagos_pendientes set estado='pendiente',payment_id=null where id=checkout;
+ fila:=fila||jsonb_build_object('payment_id','qa-checkout-first');
+ r:=public.confirmar_pago_turno_seguro(fila,checkout);
+ if r->>'status' is distinct from 'duplicate' or (select payment_id from public.pagos_pendientes where id=checkout) is distinct from 'qa-checkout-first' then raise exception 'historical checkout recovery failed'; end if;
+ update public.pagos_pendientes set estado='aprobado',payment_id='qa-historical-approved' where id=checkout;
+ perform public.confirmar_pago_turno_seguro(fila,checkout);
+ if (select payment_id from public.pagos_pendientes where id=checkout) is distinct from 'qa-historical-approved' then raise exception 'existing approved identity overwritten'; end if;
  update public.servicios set capacidad=1 where id=svc;
  -- Real legacy group RPC wrapped by payment lock. Occupied child rolls back all.
  insert into public.pagos_pendientes(slug,nombre,telefono,metodo_pago,monto,reserva_items) values(slug,'group','','total',500,jsonb_build_array(jsonb_build_object('fecha',dia,'hora','11:45','servicio_id',svc,'equipo_id',a,'duracion',45,'capacidad',1,'precio',500))) returning id into parent;
