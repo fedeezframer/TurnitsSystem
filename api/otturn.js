@@ -87,7 +87,7 @@ export function verifyProposal(token, secret, now = Date.now()) {
 }
 
 export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode, invalidateCache, limiter, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, toolProvider, toolValidators={}, adminExecutor=applyOtturnAdmin, toolCallingEnabled = () => process.env.OTTURN_TOOL_CALLING_ENABLED === "true" }) {
-  const modelBudget=createOtturnFreeBudget({db});
+  const modelBudget=req=>createOtturnFreeBudget({db,req});
   const ownerOnly = (req, res, next) => {
     if (req.auth?.rol !== "owner" || !req.auth.slug || !req.auth.negocioId)
       return res.status(403).json({ success: false, error: "Disponible para el titular del negocio." });
@@ -120,7 +120,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     count.n++;
     try{
       const response=await converseOtturn({message,context:req.body?.contexto,req,db,findOtturnBookings:findOtturnBookingsRead||findOtturnBookings,findOtturnAvailability,findOtturnFinance,
-        now:new Date(now),adminValidators:toolValidators,preferLocal:!toolProvider,provider:toolProvider||(args=>callOtturnTools({...args,budget:modelBudget}))});
+        now:new Date(now),adminValidators:toolValidators,preferLocal:!toolProvider,provider:toolProvider||(args=>callOtturnTools({...args,budget:modelBudget(req)}))});
       return res.status(response.success?200:400).json(response);
     }catch{return fail(res,503,"No pude preparar la respuesta de Otturn. No se ejecutó ningún cambio.");}
   });
@@ -303,7 +303,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     }
     const clarification = clarificationFor(message);
     try {
-      const understanding=await understandRemote(message,context,modelBudget);
+      const understanding=await understandRemote(message,context,modelBudget(req));
       if (["other", "clarify"].includes(understanding.intent) && !understanding.reply) understanding.reply = clarification;
       if (understanding.intent === "unsupported" && !understanding.reply)
         understanding.reply = "Esa acción todavía no la puedo hacer desde el chat.";
@@ -368,7 +368,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
         intent = { kind: "propose", field: "duracion", id, value };
       } else intent = parseOtturnMessage(message, services);
       if (req.body.determinista !== true && (intent.kind === "clarify" || intent.kind === "help")) {
-        try { intent = await interpretWithModel(message, services,modelBudget) || intent; } catch { intent = { kind: "clarify" }; }
+        try { intent = await interpretWithModel(message, services,modelBudget(req)) || intent; } catch { intent = { kind: "clarify" }; }
       }
       if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: /[$€]|\b(?:ARS|USD)\s*\d/i.test(intent.answer) ? "Para consultar un precio, indicame el servicio que querés revisar." : intent.answer });
       if (intent.kind === "list") return res.json({ success: true, kind: "list", services });
