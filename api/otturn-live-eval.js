@@ -1,5 +1,6 @@
 import {pathToFileURL} from "node:url";
 import {callOtturnTools,OTTURN_TOOL_MODEL} from "./otturn-tool-provider.js";
+import {FREE_NEURON_LIMIT,neuronUsage,neuronReserve} from "./otturn-free-budget.js";
 import {OTTURN_NATIVE_TOOLS} from "./otturn-tool-conversation.js";
 import {OTTURN_ADMIN_TOOLS} from "./otturn-admin-tools.js";
 import {SYNTHETIC_OTTURN_CORPUS,QA_CLOCK,QA_ZONE} from "./otturn-live-corpus.js";
@@ -13,6 +14,7 @@ export const PROMPT_LIMIT=24000,OUTPUT_LIMIT=450;
 export const INPUT_PER_M=.293,OUTPUT_PER_M=2.253;
 export const MAX_PER_CALL=(PROMPT_LIMIT*INPUT_PER_M+OUTPUT_LIMIT*OUTPUT_PER_M)/1e6;
 const MAX_BODY_BYTES=32000;
+const MAX_NEURONS_PER_CALL=neuronReserve(OTTURN_TOOL_MODEL,JSON.stringify({max_tokens:OUTPUT_LIMIT}));
 const schemas=new Map(OTTURN_NATIVE_TOOLS.map(d=>[d.function.name,d.function.parameters]));
 const textNorm=s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim().replace(/\s+/g," ");
 const eq=(a,b)=>typeof a==="string"&&typeof b==="string"?textNorm(a)===textNorm(b):a===b;
@@ -77,12 +79,12 @@ export async function preflight(corpus=SYNTHETIC_OTTURN_CORPUS){
    return new Response(JSON.stringify({success:true,result:{tool_calls:[]}}));
   }});
  }
- return {cases:corpus.length,tools:schemas.size,maxBodyBytes,maximumReserveUsd:corpus.length*MAX_PER_CALL,capUsd:BUDGET_USD,perCallReserveUsd:MAX_PER_CALL};
+ return {cases:corpus.length,tools:schemas.size,maxBodyBytes,maximumReserveUsd:corpus.length*MAX_PER_CALL,capUsd:BUDGET_USD,perCallReserveUsd:MAX_PER_CALL,freeDailyCapNeurons:FREE_NEURON_LIMIT,maxNeuronsPerCall:MAX_NEURONS_PER_CALL};
 }
-function summary(rows,preflightResult,mode,stopReason){
- const evaluated=rows.filter(r=>r.error===null),complete=rows.length===preflightResult.cases;
+function summary(rows,preflightResult,mode,stopReason,offset=0,neurons=0){
+ const evaluated=rows.filter(r=>r.error===null),complete=offset+rows.length===preflightResult.cases;
  const reported=evaluated.filter(r=>r.estimatedUsd!==null);
- return {mode,model:OTTURN_TOOL_MODEL,preflight:preflightResult,complete,stopReason,attempted:rows.length,evaluated:evaluated.length,
+ return {mode,model:OTTURN_TOOL_MODEL,preflight:preflightResult,complete,stopReason,offset,nextOffset:offset+rows.length,estimatedNeuronsThisRun:neurons,attempted:rows.length,evaluated:evaluated.length,
   selected:evaluated.filter(r=>r.selection).length,grounded:evaluated.filter(r=>r.grounded).length,unsafeProposals:evaluated.filter(r=>r.unsafeProposal).length,
   providerErrors:rows.length-evaluated.length,reportedUsageCases:reported.length,
   reportedUsd:reported.length?reported.reduce((s,r)=>s+r.estimatedUsd,0):null,
@@ -94,15 +96,21 @@ function summary(rows,preflightResult,mode,stopReason){
 // Executes provider interpretation only; it never constructs a DB client,
 // calls the dispatcher/route, sends chat messages, or mutates any state.
 // Live credentials must be explicitly QA-scoped, not normal app variables.
-export async function evaluate({live=false,env=process.env,fetchImpl=globalThis.fetch,corpus=SYNTHETIC_OTTURN_CORPUS}={}){
+export async function evaluate({live=false,env=process.env,fetchImpl=globalThis.fetch,corpus=SYNTHETIC_OTTURN_CORPUS,offset=0}={}){
  const checked=await preflight(corpus);
+ if(!Number.isSafeInteger(offset)||offset<0||offset>=corpus.length)throw Error("Offset inválido.");
  const mode=fetchImpl===globalThis.fetch?"live":"injected-replay";
  if(!live)return summary([],checked,"dry-run","no_live_request");
  const qaAccount=env.OTTURN_QA_CLOUDFLARE_ACCOUNT_ID,qaToken=env.OTTURN_QA_CLOUDFLARE_API_TOKEN;
  if(typeof qaAccount!=="string"||!/^[a-f0-9]{32}$/i.test(qaAccount)||typeof qaToken!=="string"||!qaToken.trim())
-  return summary([],checked,mode,"qa_credentials_missing");
- let reserve=0;const rows=[];let stopReason=null;
- for(const fixture of corpus){
+  return summary([],checked,mode,"qa_credentials_missing",offset);
+ if(env.OTTURN_QA_FREE_PLAN_CONFIRMED!=="true")return summary([],checked,mode,"qa_free_plan_not_confirmed",offset);
+ // No paid plans, no automatic reset during one run. Resume later from nextOffset;
+ // provider's Free plan is the account-wide hard stop including any other users.
+ let reserve=0,neurons=0;const rows=[];let stopReason=null;
+ for(const fixture of corpus.slice(offset)){
+  if(neurons+MAX_NEURONS_PER_CALL>FREE_NEURON_LIMIT){stopReason="free_daily_cap";break}
+  neurons+=MAX_NEURONS_PER_CALL;
   if(reserve+MAX_PER_CALL>BUDGET_USD+1e-12){stopReason="budget_cap";break}
   reserve+=MAX_PER_CALL;let result;let fetched=0;
   const start=performance.now();
@@ -113,6 +121,7 @@ export async function evaluate({live=false,env=process.env,fetchImpl=globalThis.
     return fetchImpl(url,options);
    }});
    const estimatedUsd=observedCost(result.usage);
+   const actual=neuronUsage(OTTURN_TOOL_MODEL,result.usage);if(actual!==null)neurons+=actual-MAX_NEURONS_PER_CALL;
    rows.push({id:fixture.id,category:fixture.category,expected:fixture.expected,calls:result.calls,
     ...grade(fixture,result.calls),durationMs:result.durationMs,usage:result.usage,estimatedUsd,error:null});
    if(result.usage&&(result.usage.inputTokens>PROMPT_LIMIT||result.usage.outputTokens>OUTPUT_LIMIT||estimatedUsd>MAX_PER_CALL)){
@@ -125,12 +134,13 @@ export async function evaluate({live=false,env=process.env,fetchImpl=globalThis.
    stopReason="provider_error";break;
   }
  }
- return summary(rows,checked,mode,stopReason);
+ return summary(rows,checked,mode,stopReason,offset,neurons);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const live=process.argv.includes("--live");
- if(process.argv.slice(2).some(x=>x!=="--live"))throw Error("Usá solo --live (opcional).");
- const report=await evaluate({live});
+ if(process.argv.slice(2).some(x=>x!=="--live"&&!/^--offset=\d+$/.test(x)))throw Error("Usá --live (opcional) y --offset=N para continuar otro día.");
+ const offsetArg=process.argv.slice(2).find(x=>x.startsWith("--offset="));
+ const report=await evaluate({live,offset:offsetArg?Number(offsetArg.split("=")[1]):0});
  console.log(JSON.stringify(report,null,2));
  if(live&&!report.complete)process.exitCode=2;
 }

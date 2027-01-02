@@ -14,7 +14,7 @@ El túnel anterior deja de ser necesario. La FAQ local funciona sin estas variab
 
 ## Cuota gratuita
 
-Cloudflare documenta una cuota gratuita de 10.000 Neurons por día. Si la cuenta tiene Workers Paid, el exceso se factura según consumo. Antes de activar la llamada en un servicio conectado a una cuenta Paid hay que configurar y comprobar un límite de gasto que impida cargos por encima del tope acordado. No hay contador local distribuido en la API y por eso una variable local no puede imponer un límite global fiable.
+Cloudflare documenta una cuota gratuita de 10.000 Neurons por día. Si la cuenta tiene Workers Paid, el exceso se factura según consumo. Otturn se prepara exclusivamente para Workers Free (ver OTTURN-FREE-QA.md). En la rama QA, toda inferencia de las rutas nativas y heredadas se reserva antes de enviar en un contador distribuido SQL. El límite interno deja margen respecto de la cuota gratuita y, si el plan gratuito no fue verificado, el modelo no se activa. No desplegar ni habilitar aún.
 
 Empezar en staging con el modelo 8B, observar Neurons/errores en Cloudflare y hacer la evaluación autenticada antes de cambiar producción. No introducir mensajes completos, tokens, datos de pago ni datos personales innecesarios en prompts o logs. El modelo solo devuelve una intención; las escrituras siguen validadas y confirmadas por la API.
 

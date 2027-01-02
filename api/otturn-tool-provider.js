@@ -230,7 +230,7 @@ const SYSTEM_PROMPT = [
 // provider. The caller decides whether an empty/invalid result means clarification.
 export async function callOtturnTools({
   message, context, tools, now = new Date(), timezone = "America/Argentina/Buenos_Aires",
-  fetchImpl = globalThis.fetch, env = process.env
+  fetchImpl = globalThis.fetch, env = process.env, budget
 } = {}) {
   if (typeof message !== "string" || !message.trim() || message.length > MAX_MESSAGE || typeof fetchImpl !== "function")
     throw invalidInput();
@@ -238,6 +238,11 @@ export async function callOtturnTools({
   const { definitions, names } = nativeTools(tools);
   const clock = localClock(now, timezone);
   const userContent = JSON.stringify({ message: externalText(message.trim()), context: safeContext(context), clock });
+  const body=JSON.stringify({
+    messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: userContent }],
+    tools: definitions, max_tokens: 450, temperature: 0.1, stream:false
+  });
+  const settle=budget?await budget.reserve({model:OTTURN_TOOL_MODEL,body,account}):null;
   const start = Date.now(), controller = new AbortController();
   let timer;
   const deadline = new Promise((_resolve, reject) => {
@@ -255,17 +260,19 @@ export async function callOtturnTools({
           redirect: "error",
           signal: controller.signal,
           headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: userContent }],
-            tools: definitions, max_tokens: 450, temperature: 0.1, stream: false
-          })
+          body
         });
       } catch { throw controller.signal.aborted ? timeoutError() : unavailable(); }
       return responsePayload(response);
     };
     const payload = await Promise.race([invoke(), deadline]);
+    const usage=reportedUsage(payload);
+    // The request has finished; release only the provably unused reservation.
+    // Invalid model output still counts as inference usage.
+    clearTimeout(timer);
+    if(settle)await settle(usage);
     const calls = checkedCalls(payload, names);
-    return { calls, usage: reportedUsage(payload), durationMs: Math.max(0, Date.now() - start) };
+    return { calls, usage, durationMs: Math.max(0, Date.now() - start) };
   } catch(error) {
     if(controller.signal.aborted)throw timeoutError();
     throw error;

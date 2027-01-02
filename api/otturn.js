@@ -3,6 +3,8 @@ import { understandRemote, interpretRemote as interpretWithModel } from "./ottur
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit, inferPanelRequest } from "./otturn-language.js";
 import { findOtturnFaq } from "./otturn-knowledge.js";
+import { createOtturnFreeBudget,isFreeBudgetError } from "./otturn-free-budget.js";
+import {callOtturnTools} from "./otturn-tool-provider.js";
 import { converseOtturn } from "./otturn-tool-conversation.js";
 import { OTTURN_ADMIN_TOOLS,applyOtturnAdmin } from "./otturn-admin-tools.js";
 import {verifyAdminProposalToken} from "./otturn-admin-proposal.js";
@@ -85,6 +87,7 @@ export function verifyProposal(token, secret, now = Date.now()) {
 }
 
 export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode, invalidateCache, limiter, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, toolProvider, toolValidators={}, adminExecutor=applyOtturnAdmin, toolCallingEnabled = () => process.env.OTTURN_TOOL_CALLING_ENABLED === "true" }) {
+  const modelBudget=createOtturnFreeBudget({db});
   const ownerOnly = (req, res, next) => {
     if (req.auth?.rol !== "owner" || !req.auth.slug || !req.auth.negocioId)
       return res.status(403).json({ success: false, error: "Disponible para el titular del negocio." });
@@ -117,7 +120,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     count.n++;
     try{
       const response=await converseOtturn({message,context:req.body?.contexto,req,db,findOtturnBookings:findOtturnBookingsRead||findOtturnBookings,findOtturnAvailability,findOtturnFinance,
-        now:new Date(now),adminValidators:toolValidators,...(toolProvider?{provider:toolProvider}:{})});
+        now:new Date(now),adminValidators:toolValidators,preferLocal:!toolProvider,provider:toolProvider||(args=>callOtturnTools({...args,budget:modelBudget}))});
       return res.status(response.success?200:400).json(response);
     }catch{return fail(res,503,"No pude preparar la respuesta de Otturn. No se ejecutó ningún cambio.");}
   });
@@ -300,12 +303,12 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     }
     const clarification = clarificationFor(message);
     try {
-      const understanding=await understandRemote(message,context);
+      const understanding=await understandRemote(message,context,modelBudget);
       if (["other", "clarify"].includes(understanding.intent) && !understanding.reply) understanding.reply = clarification;
       if (understanding.intent === "unsupported" && !understanding.reply)
         understanding.reply = "Esa acción todavía no la puedo hacer desde el chat.";
       return respond({success:true,understanding});
-    } catch { return respond({ success: true, understanding: { intent: "clarify", reply: clarification } }); }
+    } catch (error) { return respond({ success: true, understanding: { intent: "clarify", reply: isFreeBudgetError(error)?"Otturn está en modo gratuito. Podés seguir usando las consultas y acciones básicas o abrir la pantalla correspondiente.":clarification } }); }
   });
   app.put("/otturn/jornada", limiter, requireAuth, ownerOnly, async (req, res) => {
     const { fecha, inicio, fin, anterior } = req.body || {};
@@ -365,7 +368,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
         intent = { kind: "propose", field: "duracion", id, value };
       } else intent = parseOtturnMessage(message, services);
       if (req.body.determinista !== true && (intent.kind === "clarify" || intent.kind === "help")) {
-        try { intent = await interpretWithModel(message, services) || intent; } catch { intent = { kind: "clarify" }; }
+        try { intent = await interpretWithModel(message, services,modelBudget) || intent; } catch { intent = { kind: "clarify" }; }
       }
       if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: /[$€]|\b(?:ARS|USD)\s*\d/i.test(intent.answer) ? "Para consultar un precio, indicame el servicio que querés revisar." : intent.answer });
       if (intent.kind === "list") return res.json({ success: true, kind: "list", services });

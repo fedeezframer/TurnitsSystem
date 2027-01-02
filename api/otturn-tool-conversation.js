@@ -1,3 +1,5 @@
+import {localOtturnRead,localOtturnDraft} from "./otturn-local-reads.js";
+import {isFreeBudgetError} from "./otturn-free-budget.js";
 import {callOtturnTools,OTTURN_TOOL_MODEL} from "./otturn-tool-provider.js";
 import {OTTURN_READ_TOOLS,executeOtturnRead} from "./otturn-tool-reads.js";
 import {OTTURN_DRAFT_TOOLS,DRAFT_NAMES,prepareOtturnDraft,actionEvidence,contextualContinuation,groundedLabel} from "./otturn-tool-drafts.js";
@@ -133,13 +135,13 @@ function metricsFrom(provider,durationMs,results,status){
  const counts=usage&&Number.isSafeInteger(usage.inputTokens)&&Number.isSafeInteger(usage.outputTokens)&&usage.inputTokens>=0&&usage.outputTokens>=0?usage:null;
  // Published Workers AI unit prices (USD/million) for this exact model,
  // https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/
- return {model:OTTURN_TOOL_MODEL,modelCalls:provider||status==="provider_unavailable"?1:0,toolCalls:provider?.calls?.length||0,
+ return {model:provider?.local?null:OTTURN_TOOL_MODEL,modelCalls:provider?.local?0:provider||status==="provider_unavailable"?1:0,toolCalls:provider?.calls?.length||0,
   toolNames:Array.isArray(provider?.calls)?[...new Set(provider.calls.map(c=>c?.name).filter(n=>defs.has(n)))]:[],durationMs:Math.max(0,Math.round(durationMs)),modelDurationMs:Number.isFinite(provider?.durationMs)?provider.durationMs:null,
   usage:counts,estimatedUsd:counts?Number(((counts.inputTokens*.293+counts.outputTokens*2.253)/1e6).toFixed(8)):null,
   resultCounts:Object.fromEntries(["read","draft","clarify","unsupported"].map(k=>[k,results.filter(r=>r.kind===k).length])),status};
 }
 export async function converseOtturn({
- message,context,req,db,findOtturnBookings,findOtturnAvailability,findOtturnFinance,provider=callOtturnTools,adminValidators={},
+ message,context,req,db,findOtturnBookings,findOtturnAvailability,findOtturnFinance,provider=callOtturnTools,adminValidators={},preferLocal=false,
  now=new Date(),timezone=QA_DEFAULT_ZONE,secret=process.env.JWT_SECRET,logger=console.info
 }){
  const start=performance.now();
@@ -164,8 +166,12 @@ export async function converseOtturn({
  if(state&&/\b(?:ese no|esa no|el otro|la otra)\b/.test(normalized)&&!/\b(?:otro jueves|otro lunes|otro martes|otro viernes|otro sabado|otro domingo|otro miercoles)\b/.test(normalized))
   return reply([clarify("¿Cuál es el correcto? Indicame el nombre o el turno exacto.")],"ambiguous_reference",null,null,true);
  let providerResult;
- try{providerResult=await provider({message:text,context:providerContext(state),tools:OTTURN_NATIVE_TOOLS,now,timezone})}
- catch{return reply([clarify("Otturn no pudo interpretar el mensaje ahora. Probá de nuevo. No se hizo ningún cambio.")],"provider_unavailable")}
+ const local=preferLocal&&clauses.length===1?(localOtturnRead(text,now,timezone)||localOtturnDraft(text,now,timezone)):null;
+ try{providerResult=local?{calls:[local],local:true,usage:null,durationMs:0}:await provider({message:text,context:providerContext(state),tools:OTTURN_NATIVE_TOOLS,now,timezone})}
+ catch(error){
+   if(isFreeBudgetError(error))return reply([clarify("Otturn está en modo gratuito. Podés consultar la agenda, servicios, clientes, equipo, horarios, lista de espera y finanzas sin IA. También podés preparar un turno con el formato «Agendame Corte para Juan mañana a las 17:00». Para este pedido más complejo, usá la pantalla correspondiente o probá más tarde.")],"free_limit");
+   return reply([clarify("Otturn no pudo interpretar el mensaje ahora. Probá de nuevo. No se hizo ningún cambio.")],"provider_unavailable")
+ }
  const calls=providerResult?.calls;
  if(!Array.isArray(calls)||calls.length>4||calls.some(c=>!c||!validArgs(c.name,c.args,{allowPartial:mutatingNames.has(c.name)})))return reply([clarify("No pude verificar las herramientas solicitadas. No se preparó ningún cambio.")],"invalid_tools",providerResult);
  if(!calls.length)return reply([clarify()],"no_tool",providerResult,state);
@@ -198,13 +204,13 @@ export async function converseOtturn({
    }catch{return {result:clarify("No pude verificar los datos de la serie."),state:null}}
   }
   if(DRAFT_NAMES.has(call.name)){
-   const prior=contextualContinuation(call.name,state,source)?state:null;
+   const prior=!local&&contextualContinuation(call.name,state,source)?state:null;
    if(!["pedir_aclaracion","accion_no_disponible"].includes(call.name)&&(reason||!actionEvidence(call.name,source)&&!prior))
      return {result:clarify("No identifiqué una orden concreta. Decime qué cambio querés revisar."),state:null};
    try{return await boundedRead(()=>prepareOtturnDraft({name:call.name,args:call.args,source,prior,req,db,now,timezone})).then(r=>r?.result?{...r,usedPrior:!!prior}:{result:r,state:null,usedPrior:!!prior})}
    catch{return {result:clarify("No pude verificar los datos necesarios para preparar el cambio."),state:null}}
   }
-  const prior=priorForRead(call.name,state,source);
+  const prior=local?null:priorForRead(call.name,state,source);
   const normalized=normalizeReadArgs(call.name,call.args,source,prior,now,timezone);
   if(normalized.error)return {result:normalized.error,state:null};
   try{

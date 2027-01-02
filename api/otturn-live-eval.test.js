@@ -4,7 +4,7 @@ import {grade,evaluate,preflight,observedCost,MAX_PER_CALL} from "./otturn-live-
 import {SYNTHETIC_OTTURN_CORPUS as corpus} from "./otturn-live-corpus.js";
 const fixture=id=>corpus.find(c=>c.id===id);
 const success=(calls,usage={prompt_tokens:1234,completion_tokens:30})=>new Response(JSON.stringify({success:true,result:{tool_calls:calls.map(c=>({name:c.name,arguments:JSON.stringify(c.args)})),usage}}));
-const qaEnv={OTTURN_QA_CLOUDFLARE_ACCOUNT_ID:"a".repeat(32),OTTURN_QA_CLOUDFLARE_API_TOKEN:"non-real-fixture"};
+const qaEnv={OTTURN_QA_CLOUDFLARE_ACCOUNT_ID:"a".repeat(32),OTTURN_QA_CLOUDFLARE_API_TOKEN:"non-real-fixture",OTTURN_QA_FREE_PLAN_CONFIRMED:"true"};
 test("60 unique synthetic prompts fit full-context reserve under USD 0.50 with actual provider schema",async()=>{
  const p=await preflight();
  assert.equal(p.cases,60);assert.equal(p.tools,36);assert.ok(p.maximumReserveUsd<=.5);assert.ok(p.maxBodyBytes<32000);assert.ok(MAX_PER_CALL<.009);
@@ -41,4 +41,13 @@ test("provider failure stops after first attempt; null usage never becomes zero"
  let n=0;const r=await evaluate({live:true,env:qaEnv,fetchImpl:async()=>{n++;return new Response("not JSON",{status:500})}});
  assert.equal(n,1);assert.equal(r.stopReason,"provider_error");assert.equal(r.reportedUsd,null);assert.equal(r.totalEstimatedUsd,null);
  assert.equal(observedCost(null),null);
+});
+
+test("QA live refuses an unverified Free plan and stops at the daily neuron cap",async()=>{
+ const missing=await evaluate({live:true,env:{...qaEnv,OTTURN_QA_FREE_PLAN_CONFIRMED:"false"},fetchImpl:()=>{throw Error("no fetch")}});
+ assert.equal(missing.stopReason,"qa_free_plan_not_confirmed");assert.equal(missing.attempted,0);
+ let calls=0;const paused=await evaluate({live:true,env:qaEnv,fetchImpl:async()=>{calls++;return success([],{prompt_tokens:24000,completion_tokens:450})}});
+ assert.equal(paused.stopReason,"free_daily_cap");assert.ok(calls>0&&calls<60);assert.ok(paused.estimatedNeuronsThisRun<=8000);assert.equal(paused.nextOffset,calls);
+ const resumed=await evaluate({live:true,offset:paused.nextOffset,env:qaEnv,fetchImpl:async()=>success([])});
+ assert.equal(resumed.offset,calls);assert.equal(resumed.nextOffset,60);assert.equal(resumed.complete,true);
 });

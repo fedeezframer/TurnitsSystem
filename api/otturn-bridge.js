@@ -1,3 +1,4 @@
+import { providerUsage } from "./otturn-free-budget.js";
 import { findOtturnFaq } from "./otturn-knowledge.js";
 import { inferPanelRequest, findPanelGuidance, otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit, redactOtturnExternalText, otturnExternalContext } from "./otturn-language.js";
 
@@ -13,17 +14,20 @@ function cloudflareConfig() {
   return { account, token, model: DEFAULT_MODEL };
 }
 
-async function runModel(messages) {
+async function runModel(messages,budget) {
   const { account, token, model } = cloudflareConfig();
+  const body=JSON.stringify({ messages, max_tokens:240, temperature:0.1 });
+  const settle=budget?await budget.reserve({model,body,account}):null;
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(20000),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, max_tokens: 240, temperature: 0.1 })
+    body
   });
   if (!response.ok) throw new Error("Workers AI unavailable");
   const payload = await response.json();
+  if(settle)await settle(providerUsage(payload));
   const text = payload?.result?.response;
   if (typeof text !== "string" || text.length > 12000) throw new Error("Invalid Workers AI response");
   const json = text.match(/\{[\s\S]*\}/)?.[0];
@@ -47,7 +51,7 @@ function normalizeUnderstanding(value) {
 
 
 // Keep the server's proposal confirmation and range checks authoritative.
-export async function interpretRemote(message, services) {
+export async function interpretRemote(message, services, budget) {
   const reason=otturnNonCommandReason(message);
   if(reason==="negative"||reason==="hypothetical"||otturnMixedCommands(message))return {kind:"clarify"};
   const deterministicProposal=explicitServiceEdit(message,services);
@@ -74,7 +78,7 @@ export async function interpretRemote(message, services) {
       message: redactOtturnExternalText(message),
       services: services.map(({ id, nombre }) => ({ id, nombre: redactOtturnExternalText(nombre) }))
     }) }
-  ]);
+  ],budget);
   if (!intent || !["answer", "list", "read", "propose", "clarify"].includes(intent.kind)) return { kind: "clarify" };
   if (intent.kind === "answer") return typeof intent.answer === "string" ? { kind: "answer", answer: intent.answer.slice(0, 1500) } : { kind: "clarify" };
   if (intent.kind === "list" || intent.kind === "clarify") return { kind: intent.kind };
@@ -85,7 +89,7 @@ export async function interpretRemote(message, services) {
   return { kind: "clarify" };
 }
 
-export async function understandRemote(message, context) {
+export async function understandRemote(message, context, budget) {
   const inferred = inferPanelRequest(message);
   const reason = otturnNonCommandReason(message);
   const clarify = reply => ({
@@ -125,7 +129,7 @@ export async function understandRemote(message, context) {
       ].join(" ")
     },
     { role: "user", content: JSON.stringify({ message: redactOtturnExternalText(message), context: otturnExternalContext(context) }) }
-  ]);
+  ],budget);
   const result=normalizeUnderstanding({ area: inferred.area, action: inferred.action, ...understanding });
   const readActions=new Set(["consultar","listar","resumir","ayuda",null]);
   if(reason&&(!readActions.has(result.action)||["booking","cancel","confirm"].includes(result.intent)))
