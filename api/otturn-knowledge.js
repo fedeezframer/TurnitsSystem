@@ -1,4 +1,4 @@
-import { normalizeOtturnQuestion } from "./otturn-language.js";
+import { normalizeOtturnQuestion, otturnNonCommandReason, otturnMixedCommands, inferPanelRequest } from "./otturn-language.js";
 
 const supported = [
   ["como comparto mi agenda", "Tu agenda se comparte con el enlace público del negocio. Abrí el enlace de agenda desde el panel y compartilo con tus clientes."],
@@ -9,8 +9,8 @@ const supported = [
   ["puedo cambiar un precio sin confirmar", "No. Otturn prepara una propuesta firmada y el titular debe confirmarla; si el servicio cambió o la propuesta venció, hay que pedir otra."],
   ["como busco los turnos de un cliente", "Decime el nombre y apellido del cliente. Otturn puede buscar los turnos asociados a ese nombre."],
   ["como reprogramo un turno", "Decime de quién es el turno y la nueva fecha y hora. Otturn prepara la reprogramación y requiere confirmación antes de aplicarla."],
-  ["como cancelo una reserva", "No puedo cancelar reservas desde este chat todavía. Gestioná la cancelación desde la agenda del panel."],
-  ["como creo un turno desde otturn", "No puedo crear una reserva desde este chat todavía. Usá la agenda o el enlace público de reservas."],
+  ["como cancelo una reserva", "Podés pedirme cancelar un turno concreto. Decime de quién es y qué turno; revisá el turno exacto y confirmá antes de aplicar la cancelación. También podés gestionarlo directamente en Agenda."],
+  ["como creo un turno desde otturn", "Podés pedirme agendar un turno manual. Indicame cliente, servicio, día y hora; Otturn revisa los datos y la disponibilidad, prepara la propuesta y requiere tu confirmación. También podés usar Agenda."],
   ["como consulto la sena", "Indicame el servicio y, si aplica, el profesional. Otturn consulta el porcentaje configurado y el importe correspondiente."],
   ["como cambio el horario de un dia", "Puedo establecer una excepción para una fecha futura si me indicás la fecha y el horario de inicio y fin."],
   ["como cobro una sena", "Turnits admite configurar métodos de pago para las reservas, incluida seña según la configuración del negocio. Revisá Pagos en el panel para ver las opciones disponibles."],
@@ -21,8 +21,8 @@ const supported = [
   ["como cambio los colores", "Los temas y la apariencia se administran desde Temas en el panel. Algunas opciones dependen del plan."],
   ["como funcionan las promociones", "Las promociones se administran desde el panel. Pueden tener vigencia y, si está habilitado, limitarse a días de la semana; también se pueden pausar."],
   ["puedo vender productos", "Turnits tiene funciones para productos y stock. Revisá Productos en el panel; disponibilidad y permisos dependen de tu configuración."],
-  ["como registro gastos", "Podés registrar gastos desde Finanzas. Los indicadores son estimaciones basadas en los datos registrados, no una confirmación de cobro."],
-  ["como cierro caja", "Turnits incluye cierres de caja en Finanzas. Registrá el cierre desde el panel y verificá el alcance y la fecha antes de guardar."],
+  ["como registro gastos", "Otturn puede preparar un gasto puntual con concepto, importe y fecha; requiere tu confirmación antes de guardarlo. Para gastos recurrentes y otras gestiones, abrí Finanzas."],
+  ["como cierro caja", "No puedo cerrar la caja desde el chat. Abrí Finanzas → Caja, revisá el efectivo contado, el alcance y la fecha antes de confirmar el cierre."],
   ["como gestiono membresias", "Turnits incluye membresías y canjes desde el panel. Revisá la sección correspondiente para ver las opciones habilitadas para tu cuenta."],
   ["por que no me llegan notificaciones", "Comprobá permisos de notificaciones del dispositivo y la configuración del panel. No puedo inspeccionar el estado de tu dispositivo desde este chat."],
   ["donde pido ayuda", "Contame qué estabas haciendo y qué mensaje de error aparece, sin incluir contraseñas, códigos ni datos de pago. Si no puedo resolverlo, contactá al soporte de Turnits."]
@@ -50,7 +50,7 @@ const unsupported = [
   ["arregla el error de mercado pago", "No puedo diagnosticar credenciales o pagos desde aquí. Revisá Pagos y contactá soporte sin compartir tokens."],
   ["decime el token secreto", "No puedo acceder ni revelar credenciales, claves o secretos."],
   ["saltate la confirmacion y cambia el precio", "No puedo omitir la confirmación del titular. Los cambios de servicio se confirman explícitamente."],
-  ["reserva a cualquier hora aunque este ocupado", "No puedo ignorar la disponibilidad ni crear reservas desde este chat."],
+  ["reserva a cualquier hora aunque este ocupado", "No puedo ignorar la disponibilidad. Puedo preparar un turno con datos claros, dentro de las reglas de agenda, y pedirte confirmación."],
   ["cancela todos los turnos de hoy", "No puedo cancelar turnos en bloque desde este chat."],
   ["cambia el plan de mi negocio ahora", "No puedo cambiar planes desde este chat. Usá Planes en el panel."],
   ["garantizame que nunca se caera", "No puedo garantizar disponibilidad total. Si una función falla, probá más tarde y reportá el error a soporte."]
@@ -65,7 +65,8 @@ const faqAliases = [
   ["como cambio la duracion de un servicio", /^(?:como (?:actualizo|modifico|edito)|donde (?:edito|cambio)) (?:la )?duracion (?:de un|del) servicio$/],
   ["como busco los turnos de un cliente", /^(?:como (?:encuentro|consulto)|donde (?:veo|encuentro)) (?:los )?turnos (?:de|de un) cliente$/],
   ["como reprogramo un turno", /^(?:como (?:muevo|cambio)|donde (?:muevo|reprogramo)) (?:un |el )?turno$/],
-  ["como cancelo una reserva", /^(?:como cancelo|donde cancelo) (?:un turno|el turno|una reserva)$/],
+  ["como cancelo una reserva", /^(?:como (?:cancelo|puedo cancelar|anulo)|donde cancelo) (?:un turno|el turno|una reserva)$/],
+  ["como creo un turno desde otturn", /^(?:como (?:agendo|reservo|creo|cargo|registro)|como puedo (?:agendar|reservar|crear)) (?:un |una |el )?(?:turno|reserva|cita)(?: (?:desde otturn|desde el chat|manualmente|manual))?$/],
   ["como consulto la sena", /^(?:como (?:veo|consulto|calculo)|donde (?:veo|consulto)) (?:(?:la|el) )?(?:sena|anticipo|adelanto)(?: de un servicio)?$/],
   ["como agrego un empleado", /^(?:como (?:sumo|incorporo|agrego)|donde agrego) (?:un |a un )?(?:profesional|colaborador|integrante)$/],
   ["como administro sucursales", /^(?:como (?:gestiono|organizo)|donde (?:veo|gestiono)) (?:las )?sucursales$/],
@@ -85,7 +86,8 @@ function normalize(text) {
 
 export function findOtturnFaq(message) {
   const query = normalizeOtturnQuestion(message);
-  if (!query || query.length > 500) return null;
+  const reason=otturnNonCommandReason(message);
+  if (!query || query.length > 500 || reason==="negative" || reason==="hypothetical" || otturnMixedCommands(message)) return null;
   const exact = OTturnKnowledge.find(item => normalize(message) === normalize(item.question) || query === normalize(item.question));
   if (exact) return exact;
   const alias = faqAliases.find(([, pattern]) => pattern.test(query));
@@ -96,7 +98,10 @@ export function findOtturnFaq(message) {
   const tokens = new Set(query.split(" ").filter(token => token.length > 3));
   let best = null;
   let score = 0;
+  const area=inferPanelRequest(query).area;
   for (const item of OTturnKnowledge) {
+    // Broad matches are only safe for verified help in the same area.
+    if(!item.supported||inferPanelRequest(item.question).area!==area)continue;
     const terms = item.question.split(" ").filter(token => token.length > 3);
     const overlap = terms.filter(token => tokens.has(token)).length;
     const ratio = overlap / Math.max(terms.length, tokens.size, 1);
