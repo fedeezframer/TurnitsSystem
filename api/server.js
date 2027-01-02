@@ -10,6 +10,7 @@ import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, m
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration, validPlanCardType, isLivePlanPayment, matchesPlanPurchase } from "./plan-checkout.js";
 import { loadInternalMetrics } from "./internal-metrics.js";
+import { loadInternalBusinessScope, scopedQuery } from "./internal-business-scope.js";
 import express        from "express";
 import cors           from "cors";
 import { createClient } from "@supabase/supabase-js";
@@ -8446,9 +8447,10 @@ app.post("/superadmin/negocios", requireAdminKey, async (req, res) => {
 // no solo con la x-api-key.
 app.get("/superadmin/negocios", requireSuperadmin, async (req, res) => {
   try {
-    const { data, error } = await supabase.from("usuarios")
+    const scope = await loadInternalBusinessScope(supabase, req.query.scope !== "real");
+    const { data, error } = await scopedQuery(supabase.from("usuarios")
       .select("id, slug, business_name, nombre_persona, apellido, email, telefono, activo, plan, metodo_pago, mp_access_token, estado_suscripcion, fecha_vencimiento, created_at")
-      .order("business_name", { ascending: true });
+      .order("business_name", { ascending: true }), scope, "id");
     if (error) throw error;
     const negocios = (data || []).map((u) => ({
       id: u.id, slug: u.slug, business_name: u.business_name,
@@ -8637,7 +8639,8 @@ app.get("/internal/metricas", requireSuperadmin, async (req, res) => {
       (typeof desde !== "string" || !esFechaAgenda(desde) || desde > hoy || desde < sumarDiasISO(hoy, -1095))))
     return res.status(400).json({ success: false, error: "Período inválido." });
   try {
-    res.json({ success: true, metrics: await loadInternalMetrics(supabase, days, new Date(), lookupLegacyPlanPayment, desde) });
+    const scope = await loadInternalBusinessScope(supabase, req.query.scope !== "real");
+    res.json({ success: true, metrics: await loadInternalMetrics(supabase, days, new Date(), lookupLegacyPlanPayment, desde, scope) });
   } catch (error) {
     console.error("Turnits / métricas internas:", error.code || error.name);
     res.status(503).json({ success: false, error: "No se pudieron cargar las métricas internas." });
@@ -8645,31 +8648,35 @@ app.get("/internal/metricas", requireSuperadmin, async (req, res) => {
 });
 
 app.get("/internal/resumen", requireSuperadmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
-    const hoyISO = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" })).toISOString().split("T")[0];
-
-    const [{ count: totalNegocios }, { count: negociosActivos }, { count: negociosPremium },
-           { count: turnosHoy }, { data: registrosHoy }, { data: ultimosNegocios }] = await Promise.all([
-      supabase.from("usuarios").select("id", { count: "exact", head: true }),
-      supabase.from("usuarios").select("id", { count: "exact", head: true }).eq("activo", "true"),
-      supabase.from("usuarios").select("id", { count: "exact", head: true }).eq("plan", "basico"),
-      supabase.from("turnos").select("id", { count: "exact", head: true }).eq("fecha", hoyISO).neq("estado", "cancelado"),
-      supabase.from("usuarios").select("id").gte("created_at", hoyISO),
-      supabase.from("usuarios").select("slug, business_name, plan, created_at").order("created_at", { ascending: false }).limit(10),
+    const hoyISO = fechaArgentinaISO();
+    const scope = await loadInternalBusinessScope(supabase, req.query.scope !== "real");
+    const users = query => scopedQuery(query, scope, "id");
+    const turns = query => scopedQuery(query, scope);
+    const results = await Promise.all([
+      users(supabase.from("usuarios").select("id", { count: "exact", head: true })),
+      users(supabase.from("usuarios").select("id", { count: "exact", head: true }).eq("activo", true)),
+      users(supabase.from("usuarios").select("id", { count: "exact", head: true }).eq("plan", "basico")),
+      turns(supabase.from("turnos").select("id", { count: "exact", head: true }).eq("fecha", hoyISO).neq("estado", "cancelado")),
+      users(supabase.from("usuarios").select("id", { count: "exact", head: true }).gte("created_at", hoyISO + "T00:00:00-03:00")),
+      users(supabase.from("usuarios").select("slug, business_name, plan, created_at").order("created_at", { ascending: false }).limit(10)),
+      users(supabase.from("usuarios").select("id", { count: "exact", head: true }).eq("plan", "premium")),
     ]);
-
-    const { count: negociosVip } = await supabase.from("usuarios").select("id", { count: "exact", head: true }).eq("plan", "premium");
-
+    if (results.some(result => result.error)) throw results.find(result => result.error).error;
+    const [total, active, basic, bookings, registrations, latest, premium] = results;
     res.json({
       success: true,
       resumen: {
-        total_negocios:   totalNegocios   || 0,
-        negocios_activos: negociosActivos || 0,
-        negocios_premium: negociosPremium || 0,
-        negocios_vip:     negociosVip     || 0,
-        turnos_hoy:       turnosHoy       || 0,
-        registros_hoy:    registrosHoy?.length || 0,
-        ultimos_negocios: ultimosNegocios || [],
+        total_negocios: total.count || 0,
+        negocios_activos: active.count || 0,
+        negocios_premium: basic.count || 0,
+        negocios_vip: premium.count || 0,
+        turnos_hoy: bookings.count || 0,
+        registros_hoy: registrations.count || 0,
+        ultimos_negocios: latest.data || [],
+        negocios_prueba: scope.testCount,
+        incluye_pruebas: scope.includeTests,
       },
     });
   } catch (e) {
@@ -8679,12 +8686,14 @@ app.get("/internal/resumen", requireSuperadmin, async (req, res) => {
 
 // GET /internal/turnos-hoy — reservas de hoy, de todos los negocios
 app.get("/internal/turnos-hoy", requireSuperadmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
+    const scope = await loadInternalBusinessScope(supabase, req.query.scope !== "real");
     const hoyISO = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" })).toISOString().split("T")[0];
-    const { data, error } = await supabase.from("turnos")
+    const { data, error } = await scopedQuery(supabase.from("turnos")
       .select("id, slug, nombre, apellido, hora, servicio_nombre, precio_cobrado, estado, pago_estado, metodo_pago")
       .eq("fecha", hoyISO).neq("estado", "cancelado")
-      .order("slug", { ascending: true }).order("hora", { ascending: true });
+      .order("slug", { ascending: true }).order("hora", { ascending: true }), scope);
     if (error) throw error;
     res.json({ success: true, fecha: hoyISO, turnos: data || [] });
   } catch (e) {

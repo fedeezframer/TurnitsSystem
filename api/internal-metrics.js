@@ -1,4 +1,5 @@
 import { centavos, montoDelTurno } from "./booking-income.js";
+import { scopedRows } from "./internal-business-scope.js";
 
 const timeZone = "America/Argentina/Buenos_Aires";
 const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone });
@@ -27,13 +28,13 @@ async function byPayment(db, table, columns, payments, filter = query => query) 
   return new Map(rows.map(row => [row.payment_id, row]));
 }
 
-export async function loadInternalMetrics(db, days, now = new Date(), lookupLegacyPayment, desde) {
+export async function loadInternalMetrics(db, days, now = new Date(), lookupLegacyPayment, desde, scope) {
   const today = dayFormat.format(now);
   const first = desde ?? (days === 0 ? today.slice(0, 7) + "-01"
     : new Date(Date.parse(today) - (days - 1) * dayMs).toISOString().slice(0, 10));
   const dayCount = (Date.parse(today) - Date.parse(first)) / dayMs + 1;
   const since = first + "T00:00:00-03:00";
-  const [ledger, bookings, accounts, businesses, creditSales, offlineFees, onlineFees, historial] = await Promise.all([
+  const [rawLedger, rawBookings, accounts, rawBusinesses, rawCreditSales, rawOfflineFees, rawOnlineFees, rawHistorial] = await Promise.all([
     readPages(() => db.from("renovaciones_procesadas")
       .select("payment_id,slug,created_at").gte("created_at", since).order("payment_id")),
     readPages(() => db.from("turnos")
@@ -44,16 +45,23 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
       .select("id,nombre_persona,apellido,email,activo,email_verificado,created_at").order("id")),
     readPages(() => db.from("usuarios").select("slug").order("id")),
     readPages(() => db.from("creditos_manuales_compras")
-      .select("importe").gte("acreditado_at", since).is("revocado_at", null).order("id")),
+      .select("usuario_id,importe").gte("acreditado_at", since).is("revocado_at", null).order("id")),
     readPages(() => db.from("turnits_comision_cobros")
-      .select("importe").gte("paid_at", since).eq("estado", "pagada").order("id")),
+      .select("slug,importe").gte("paid_at", since).eq("estado", "pagada").order("id")),
     readPages(() => db.from("turnos")
-      .select("payment_id,comision_plataforma").gte("fecha_pago", since)
+      .select("slug,payment_id,comision_plataforma").gte("fecha_pago", since)
       .eq("pago_estado", "aprobado").eq("metodo_pago", "mercadopago")
       .gt("comision_plataforma", 0).order("id")),
     readPages(() => db.from("turnos").select("slug,fecha,ausente")
       .in("estado", ["confirmado", "completado"]).lte("fecha", today).order("id")),
   ]);
+  const ledger = scopedRows(rawLedger, scope);
+  const bookings = scopedRows(rawBookings, scope);
+  const businesses = scopedRows(rawBusinesses, scope);
+  const creditSales = scopedRows(rawCreditSales, scope, "usuario_id");
+  const offlineFees = scopedRows(rawOfflineFees, scope);
+  const onlineFees = scopedRows(rawOnlineFees, scope);
+  const historial = scopedRows(rawHistorial, scope);
   const primeraActividad = new Map();
   const activosUltimosSiete = new Set();
   const haceSeisDias = new Date(Date.parse(today) - 6 * dayMs).toISOString().slice(0, 10);
@@ -140,6 +148,7 @@ export async function loadInternalMetrics(db, days, now = new Date(), lookupLega
     + [...feesByPayment.values()].reduce((sum, amount) => sum + amount, 0)) / 100;
   for (const activity of business.values()) activity.collected /= 100;
   return {
+    testBusinessesExcluded: scope?.includeTests ? 0 : scope?.testCount || 0,
     firstBookingBusinesses: [...primeraActividad.values()].filter(fecha => fecha >= first).length,
     activeBusinessesLast7: activosUltimosSiete.size,
     creditRevenue, commissionRevenue, platformRevenue: manual + automatic + creditRevenue + commissionRevenue,

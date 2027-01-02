@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadInternalMetrics } from "./internal-metrics.js";
+import { loadInternalBusinessScope, scopedQuery } from "./internal-business-scope.js";
 
 test("internal metrics use the accreditation ledger and local calendar", async () => {
   const tables = {
@@ -24,12 +25,12 @@ test("internal metrics use the accreditation ledger and local calendar", async (
       { slug: "barberia", estado: "confirmado", fecha: "2026-12-04" },
     ],
     consumidores: [{ id: "c1", activo: true }, { id: "c2", activo: true }],
-    usuarios: [{ slug: "barberia" }, { slug: "otro" }],
+    usuarios: [{ id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", slug: "barberia" }, { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", slug: "otro" }, { id: "cccccccc-cccc-cccc-cccc-cccccccccccc", slug: "nuevo-real" }],
     creditos_manuales_compras: [
-      { importe: 700, acreditado_at: "2026-12-03T05:00:00Z", revocado_at: null },
+      { usuario_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", importe: 700, acreditado_at: "2026-12-03T05:00:00Z", revocado_at: null },
       { importe: 800, acreditado_at: "2026-12-03T05:00:00Z", revocado_at: "2026-12-03T06:00:00Z" },
     ],
-    turnits_comision_cobros: [{ importe: 100, estado: "pagada", paid_at: "2026-12-03T05:00:00Z" }],
+    turnits_comision_cobros: [{ slug: "otro", importe: 100, estado: "pagada", paid_at: "2026-12-03T05:00:00Z" }],
   };
   const db = { async rpc() { return { data: { incluidos: 10, adicionales: 2 } }; }, from(name) {
     let data = tables[name];
@@ -70,4 +71,28 @@ test("internal metrics use the accreditation ledger and local calendar", async (
   assert.equal(result.commissionRevenue, 400);
   assert.equal(result.platformRevenue, 4600);
   assert.equal(result.customers.find(customer => customer.id === "c2").bookings, 0);
+  const scope = await loadInternalBusinessScope(db, false, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+  assert.equal(scope.testCount, 1);
+  const { data: visible } = await scopedQuery(db.from("usuarios").select("id,slug"), scope, "id");
+  assert.deepEqual(visible.map(row=>row.slug), ["barberia", "nuevo-real"]);
+  const scoped = await loadInternalMetrics(db, 0, new Date("2026-12-03T12:00:00Z"), async () => null, undefined, scope);
+  assert.equal(scoped.testBusinessesExcluded, 1);
+  assert.equal(scoped.revenue, 3000);
+  assert.equal(scoped.creditRevenue, 0);
+  assert.equal(scoped.commissionRevenue, 300);
+  assert.equal(scoped.platformRevenue, 3300);
+  assert.equal(scoped.bookings, 1);
+  assert.equal(scoped.unmatched, 0);
+  assert.equal(scoped.payingBusinesses, 1);
+  assert.equal(scoped.activeBusinesses, 1);
+  assert.equal(Object.hasOwn(scoped.business,"otro"), false);
+  assert.equal(Object.hasOwn(scoped.business,"nuevo-real"), true);
+  assert(scoped.recent.every(p => p.slug !== "otro"));
+  const all = await loadInternalBusinessScope(db, true, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+  const restored = await loadInternalMetrics(db, 0, new Date("2026-12-03T12:00:00Z"),
+    async ({ payment_id }) => payment_id === "3" ? { importe: 500, plan: "basico" } : null, undefined, all);
+  assert.equal(restored.platformRevenue, result.platformRevenue);
+  assert.equal(restored.testBusinessesExcluded, 0);
+  assert.equal(restored.business.otro.credits, 12);
+  await assert.rejects(loadInternalBusinessScope(db, false, "not-a-uuid"));
 });
