@@ -69,8 +69,12 @@ export async function executeOtturnAnnulment(review:OtturnActionReview,request:R
     validProposal()
     const latest=await readAnnulmentVisit(info,request)
     if (!canAnnulVisit(latest,info.absent,now())) throw Error("Ese turno ya no permite este cambio. Revisá Agenda.")
+    const requiresPayment=requiresAnnulmentPayment(latest,info.absent)
+    if(requiresPayment!==info.requiresPayment)throw Error("El turno cambió. Volvé a preparar la propuesta.")
+    const expectedPath=info.absent?"/admin/turnos/"+encodeURIComponent(info.business)+"/"+encodeURIComponent(latest.id)+"/asistencia":"/turnos/"+encodeURIComponent(latest.id)
+    if(review.path!==expectedPath)throw Error("No pude verificar el destino del cambio.")
     let cobro:CobroAlAnular|undefined
-    if(info.requiresPayment) {
+    if(requiresPayment) {
         // An incomplete response is not permission to assume zero or erase a payment.
         if (!Number.isFinite(Number(latest.precio_cobrado))||latest.precio_cobrado==null||
             !Number.isFinite(Number(latest.monto_pagado))||latest.monto_pagado==null)
@@ -90,8 +94,9 @@ export async function executeOtturnAnnulment(review:OtturnActionReview,request:R
     const current=await readAnnulmentVisit(info,request)
     if (!canAnnulVisit(current,info.absent,now())) throw Error("Ese turno ya no permite este cambio. Revisá Agenda.")
     if(cobro)validAnnulmentAmount(current,cobro)
-    const body={...review.body,turnoEsperado:annulmentExpected(current),...(cobro?{cobro_final:cobro}:{})}
-    const result=await request(review.path,body,"PUT")
+    const body={...(info.absent?{ausente:true,completado:false}:{estado:"cancelado",slug:info.business}),
+        turnoEsperado:annulmentExpected(current),...(cobro?{cobro_final:cobro}:{})}
+    const result=await request(expectedPath,body,"PUT")
     if(result?.success!==true)throw Error("No pude verificar si el cambio se guardó. Revisá Agenda.")
     return {applied:true} as const
 }
