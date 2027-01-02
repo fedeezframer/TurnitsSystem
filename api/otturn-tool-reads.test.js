@@ -25,7 +25,7 @@ test("native read schemas are bounded, never expose tenant/identity args; invali
  const h=harness();
  assert.equal(OTTURN_READ_TOOLS.length,10);
  for(const t of OTTURN_READ_TOOLS){assert.equal(t.type,"function");const p=t.function.parameters;assert.equal(p.additionalProperties,false);assert.equal("slug" in p.properties,false);assert.equal("user_id" in p.properties,false);}
- for(const [name,args] of [["listar_servicios",{slug:other}],["consultar_servicio",{nombre:"x".repeat(101)}],["consultar_agenda",{fecha:"2027-02-30"}],["consultar_agenda",{fecha:"2031-01-01"}],["consultar_finanzas",{mes:"2028-01"}],["consultar_finanzas",{metrica:"inventar"}],["buscar_huecos",{fecha:"2027-01-01",servicio:"Corte"}]])assert.equal((await h.run(name,args)).kind,"clarify");
+ for(const [name,args] of [["listar_servicios",{slug:other}],["consultar_servicio",{nombre:"x".repeat(101)}],["consultar_servicio",{nombre:" ".repeat(2000)+"Corte"}],["consultar_agenda",{fecha:"2027-02-30"}],["consultar_agenda",{fecha:"2031-01-01"}],["consultar_finanzas",{mes:"2028-01"}],["consultar_finanzas",{metrica:"inventar"}],["buscar_huecos",{fecha:"2027-01-01",servicio:"Corte"}]])assert.equal((await h.run(name,args)).kind,"clarify");
  assert.equal((await h.run("listar_servicios",{}, {req:{auth:{rol:"empleado",slug:req.auth.slug,negocioId:"x"}}})).kind,"unsupported");
  assert.equal((await h.run("listar_servicios",{},{req:{auth:{rol:"owner",slug:req.auth.slug}}})).kind,"unsupported");
  assert.equal((await h.run("borrar_clientes")).kind,"unsupported");
@@ -86,6 +86,7 @@ test("client search uses real lookup and strips identifiers/contact fields; fina
  const finance=await h.run("consultar_finanzas",{mes:"2027-01"},{findOtturnFinance:async(r,q)=>{assert.equal(r.auth.slug,req.auth.slug);assert.equal(q.mes,"2027-01");return {periodo:"2027-01",summary:{ingresosBrutos:10000,ingresosNetos:9000,gastosTotales:2000,balance:7000,ticket:null,turnosAtendidos:2,cantidadTurnos:3}}}});
  assert.equal(finance.kind,"read");assert.match(text(finance),/7\.000/);assert.match(text(finance),/Ticket promedio: No disponible/);
  assert.equal((await h.run("consultar_finanzas",{})).kind,"unsupported");
+ assert.equal((await h.run("consultar_finanzas",{mes:"2027-01"},{findOtturnFinance:async()=>({periodo:"2026-12",summary:{ingresosBrutos:1000}})})).kind,"clarify");
 });
 test("FAQ uses verified supported and unsupported guidance; unknown topic is a clarification",async()=>{
  const h=harness();

@@ -30,8 +30,8 @@ const failure=()=>clarify("No pude consultar los datos","Probá de nuevo en un m
 const safe=(value,max=100)=>typeof value==="string"?value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,"[correo omitido]").replace(/(?:\+?\d[\d ().-]{6,}\d)/g,"[número omitido]").replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,"[identificador omitido]").replace(/\s+/g," ").trim().slice(0,max):"";
 const norm=value=>safe(value,300).normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 const isActive=v=>v===true||v==="true";
-const validName=v=>typeof v==="string"&&v.trim().length>=1&&v.trim().length<=100&&!/[\u0000-\u001f\u007f-\u009f]/.test(v);
-const validClient=v=>typeof v==="string"&&v.trim().length>=2&&v.trim().length<=80&&/^[\p{L} '\u2019-]+$/u.test(v.trim());
+const validName=v=>typeof v==="string"&&v.trim().length>=1&&v.length<=100&&!/[\u0000-\u001f\u007f-\u009f]/.test(v);
+const validClient=v=>typeof v==="string"&&v.trim().length>=2&&v.length<=80&&/^[\p{L} '\u2019-]+$/u.test(v.trim());
 const validDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!v.startsWith("0000-")&&
  Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
 const validMonth=v=>typeof v==="string"&&/^\d{4}-(?:0[1-9]|1[0-2])$/.test(v)&&!v.startsWith("0000-");
@@ -46,7 +46,8 @@ const labelService=s=>safe(s.nombre)||"Servicio sin nombre";
 const labelMember=m=>[safe(m?.nombre),safe(m?.apellido)].filter(Boolean).join(" ")||"Profesional sin nombre";
 const serviceStatus=s=>isActive(s.activo)?"Activo":"Inactivo";
 const serviceDuration=s=>s.duracion_variable?"Duración variable":Number.isSafeInteger(Number(s.duracion))&&Number(s.duracion)>0?`${s.duracion} min`:"Duración no disponible";
-const labelStatus=t=>t.ausente===true?"Ausente":({confirmado:"Confirmado",pendiente:"Pendiente",completado:"Finalizado",cancelado:"Cancelado",no_asistio:"Ausente"})[t.estado]||"Estado no disponible";
+const statusLabels={confirmado:"Confirmado",pendiente:"Pendiente",completado:"Finalizado",cancelado:"Cancelado",no_asistio:"Ausente"};
+const labelStatus=t=>t.ausente===true?"Ausente":Object.hasOwn(statusLabels,t.estado)?statusLabels[t.estado]:"Estado no disponible";
 const labelBooking=t=>[
  validDate(t.fecha)?t.fecha:null,clock(t.hora),[safe(t.nombre),safe(t.apellido)].filter(Boolean).join(" ")||"Sin nombre",
  safe(t.servicio_nombre)||"Sin servicio",safe(t.equipo_nombre)||"Sin profesional asignado",labelStatus(t)
@@ -271,7 +272,8 @@ async function financeRead(req,args,today,findOtturnFinance){
  if(typeof findOtturnFinance!=="function")return unsupported("Finanzas no disponibles","Consultá Finanzas para ver tus datos reales.");
  const mes=args.mes||today.slice(0,7);
  const r=await findOtturnFinance(req,{mes});
- if(!r||!r.summary||r.error)throw Error("Finance lookup failed");
+ if(!r||!r.summary||typeof r.summary!=="object"||Array.isArray(r.summary)||r.error||
+    (r.periodo!=null&&r.periodo!==mes))throw Error("Finance lookup failed");
  const values=r.summary;const spec={
   ingresosBrutos:["Ingresos brutos",money],ingresosNetos:["Ingresos netos",money],
   gastosTotales:["Gastos totales",money],balance:["Balance",money],ticket:["Ticket promedio",money],
