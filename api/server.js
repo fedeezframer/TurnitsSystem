@@ -1091,7 +1091,7 @@ async function requireAuth(req, res, next) {
 // COMISIONES TURNITS — saldo mensual por efectivo / transferencia
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
-if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}) });
+if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, findOtturnBookings, moveOtturnBooking, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}) });
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug,sedesParaHorarios:sucursalesApp.sedesParaHorarios});
 allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
 registerAccountPasswordCode({ app, db: supabase, requireAuth, limiter: limiterAuth, bcrypt, rounds: BCRYPT_ROUNDS, validatePassword, passwordError: PASSWORD_ERROR });
@@ -3001,7 +3001,7 @@ function matchesOtturnClientName(booking, name) {
   ));
 }
 
-async function findOtturnBookings(req, name) {
+async function findOtturnBookings(req, name, {maxPages=Infinity}={}) {
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
   const fields = "id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,equipo_nombre,sucursal_id,estado,ausente";
   const forBusiness = () => branchPanel.from(req, "turnos").select(fields).eq("slug", req.auth.slug);
@@ -3019,6 +3019,7 @@ async function findOtturnBookings(req, name) {
     query.order("id");
 
     for (let start = 0; ; start += pageSize) {
+      if(start/pageSize>=maxPages)return {turnos:results.slice(0,20),hayMas:true,busquedaIncompleta:true};
       const { data, error } = await query.range(start, start + pageSize - 1);
       if (error) throw error;
       for (const booking of data || []) {
@@ -3042,6 +3043,7 @@ async function findOtturnBookings(req, name) {
   }
   return { turnos: results, ...(results.length || !inactive ? {} : { turnoNoVigente: inactive }) };
 }
+async function findOtturnBookingsRead(req,name){return findOtturnBookings(req,name,{maxPages:10});}
 async function moveOtturnBooking(req, input, apply=false) {
   const { id, fecha, originalFecha, originalHora } = input;
   const preference = apply ? undefined : input.preferencia;
@@ -3283,6 +3285,15 @@ const slotsDisponiblesHandler = async (req, res) => {
     res.status(500).json({ success: false, error: "Error al obtener los turnos disponibles." });
   }
 };
+// Reuse the real availability handler with a server-owned identity/query.
+async function findOtturnAvailability(req,{fecha,servicio_id,equipo_id=""}){
+  if(req.auth?.rol!=="owner"||!req.auth.slug||!esFechaAgenda(fecha)||!UUID_REGEX.test(String(servicio_id))||!(equipo_id===""||equipo_id==="cualquiera"||UUID_REGEX.test(String(equipo_id))))throw Error("Consulta de horarios inválida");
+  let status=200,result;
+  await slotsDisponiblesHandler({auth:req.auth,params:{slug:req.auth.slug},query:{fecha,servicio_id,equipo_id},
+    path:"/slots-disponibles/"+req.auth.slug},{status(n){status=n;return this;},json(value){result=value;return this;}});
+  if(status!==200||!result?.success)throw Error("No pude consultar la disponibilidad");
+  return result;
+}
 app.get("/slots-disponibles/:slug", slotsDisponiblesHandler);
 app.get("/otturn/horarios/:slug", requireAuth, slotsDisponiblesHandler);
 
@@ -7479,7 +7490,7 @@ const cobroTurno = crearCobroTurno([], 30);
 
 registerCashClose({ app, supabase, branchPanel, requireAuth, cleanSlug, today: promoHoyArgentina, invalidateCache });
 
-app.get("/finanzas/:slug", requireAuth, async (req, res) => {
+async function financeSummaryHandler(req, res, options={}) {
   try {
     const slug = cleanSlug(req.params.slug);
     const mes = String(req.query.mes || "");
@@ -7488,14 +7499,16 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     const [anio, mesNumero] = mes.split("-").map(Number);
     const ultimoDia = numeroMesDias(anio, mesNumero);
     const hasta = `${mes}-${String(ultimoDia).padStart(2, "0")}`;
-    await sincronizarCobroAutomatico(req, slug);
+    if(options.readOnly!==true)await sincronizarCobroAutomatico(req, slug);
     const cargarPaginas = async (crearQuery) => {
       const filas = [];
-      for (let pagina = 0; pagina < 50; pagina++) {
+      const maxPages=options.readOnly===true?5:50;
+      for (let pagina = 0; pagina < maxPages; pagina++) {
         const { data, error } = await crearQuery().range(pagina * 1000, pagina * 1000 + 999);
         if (error) throw error;
         filas.push(...(data || []));
         if (!data || data.length < 1000) break;
+        if(options.readOnly===true&&pagina===maxPages-1)throw Error("El período supera el límite de consulta de Otturn; revisalo en Finanzas.");
       }
       return filas;
     };
@@ -7588,7 +7601,19 @@ app.get("/finanzas/:slug", requireAuth, async (req, res) => {
     console.error("Error en /finanzas:", e.message);
     res.status(500).json({ success: false, error: "No se pudieron calcular las finanzas." });
   }
-});
+}
+app.get("/finanzas/:slug", requireAuth, financeSummaryHandler);
+
+// Same totals/formulas as Finanzas, but its read-only model tool must
+// not implicitly apply the automatic cash updates the panel GET performs.
+async function findOtturnFinance(req,{mes}){
+ if(req.auth?.rol!=="owner"||!req.auth.slug||!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(mes))throw Error("Período inválido");
+ let result,status=200;
+ await financeSummaryHandler({auth:req.auth,params:{slug:req.auth.slug},query:{mes}},
+  {status(n){status=n;return this;},json(value){result=value;return this;}},{readOnly:true});
+ if(status!==200||!result?.success)throw Error("No pude consultar Finanzas");
+ return {periodo:result.periodo,summary:result.summary};
+}
 
 app.post("/finanzas/:slug/gastos", requireAuth, async (req, res) => {
   try {

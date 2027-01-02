@@ -3,6 +3,7 @@ import { understandRemote, interpretRemote as interpretWithModel } from "./ottur
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit, inferPanelRequest } from "./otturn-language.js";
 import { findOtturnFaq } from "./otturn-knowledge.js";
+import { converseOtturn } from "./otturn-tool-conversation.js";
 
 function normalizeMessage(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -81,7 +82,7 @@ export function verifyProposal(token, secret, now = Date.now()) {
   } catch { return null; }
 }
 
-export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode, invalidateCache, limiter }) {
+export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode, invalidateCache, limiter, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, toolProvider, toolCallingEnabled = () => process.env.OTTURN_TOOL_CALLING_ENABLED === "true" }) {
   const ownerOnly = (req, res, next) => {
     if (req.auth?.rol !== "owner" || !req.auth.slug || !req.auth.negocioId)
       return res.status(403).json({ success: false, error: "Disponible para el titular del negocio." });
@@ -95,6 +96,29 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     if (error) throw error;
     return data || [];
   };
+  // Native tool calling is deliberately opt-in until QA and rollout approval.
+  // Existing routes remain available to old clients. Owner scope is enforced
+  // BEFORE the model is asked anything, and no model path can perform a write.
+  const attemptsByOwner=new Map();
+  app.post("/otturn/conversar", limiter, requireAuth, ownerOnly, async (req,res) => {
+    if(!toolCallingEnabled())return res.json({success:true,handled:false});
+    if(req.empleado||req.sucursalAdmin)return fail(res,403,"Disponible para el titular del negocio.");
+    const message=typeof req.body?.mensaje==="string"?req.body.mensaje.trim():"";
+    if(!message||message.length>500)return fail(res,400,"Mensaje inválido.");
+    const local=readSmallTalk(message);
+    if(local)return res.json({success:true,handled:true,reply:local.intent==="help"?"Puedo consultar tu agenda, catálogo, equipo, horarios, señas y finanzas del mes, y preparar cambios de turnos, servicios, gastos y stock. Los cambios requieren revisión y confirmación.":local.reply,results:[]});
+    const now=Date.now(),key=req.auth.negocioId;
+    if(attemptsByOwner.size>=10000)for(const [owner,value] of attemptsByOwner)if(now-value.since>=60000)attemptsByOwner.delete(owner);
+    let count=attemptsByOwner.get(key);
+    if(!count||now-count.since>=60000){if(!count&&attemptsByOwner.size>=10000)return fail(res,429,"Demasiadas solicitudes. Probá de nuevo.");count={since:now,n:0};attemptsByOwner.set(key,count);}
+    if(count.n>=12)return fail(res,429,"Demasiadas consultas de Otturn. Probá en un momento.");
+    count.n++;
+    try{
+      const response=await converseOtturn({message,context:req.body?.contexto,req,db,findOtturnBookings:findOtturnBookingsRead||findOtturnBookings,findOtturnAvailability,findOtturnFinance,
+        now:new Date(now),...(toolProvider?{provider:toolProvider}:{})});
+      return res.status(response.success?200:400).json(response);
+    }catch{return fail(res,503,"No pude preparar la respuesta de Otturn. No se ejecutó ningún cambio.");}
+  });
   app.get("/otturn/turnos", limiter, requireAuth, ownerOnly, async (req,res) => {
     const name=String(req.query.nombre||"").trim();
     if(name.length<2||name.length>80||! /^[\p{L} '\u2019-]+$/u.test(name))return fail(res,400,"Indicá un nombre válido.");
@@ -321,7 +345,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
           return fail(res, 400, "Indicá una duración en minutos, entre 1 y 1440.");
         intent = { kind: "propose", field: "duracion", id, value };
       } else intent = parseOtturnMessage(message, services);
-      if (intent.kind === "clarify" || intent.kind === "help") {
+      if (req.body.determinista !== true && (intent.kind === "clarify" || intent.kind === "help")) {
         try { intent = await interpretWithModel(message, services) || intent; } catch { intent = { kind: "clarify" }; }
       }
       if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: /[$€]|\b(?:ARS|USD)\s*\d/i.test(intent.answer) ? "Para consultar un precio, indicame el servicio que querés revisar." : intent.answer });
