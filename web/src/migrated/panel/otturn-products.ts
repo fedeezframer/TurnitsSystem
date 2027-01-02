@@ -19,8 +19,8 @@ export function productIntent(text:string):ProductIntent|undefined {
      !/\b(?:cambia\w*|ajust\w*|modifica\w*|carga\w*|suma\w*|resta\w*|pone\w*|pon\w*)\b/.test(q))return "stock"
   if(!nonCommand&&/\b(?:vendi|vendimos|vendieron|registr\w* (?:una )?venta|carg\w* (?:una )?venta|se vendi\w*)\b/.test(q))return "sell"
   if(/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:mostra\w*|ver|lista\w*|que|cuales)\b/.test(q))return "list"
-  if(!nonCommand&&/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:desactiv(?:a|ar|ame|alo|ala|es)|paus(?:a|ar|ame|alo|ala|es))\b/.test(q))return "pause"
-  if(!nonCommand&&/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:reactiv(?:a|ar|ame|alo|ala|es)|activ(?:a|ar|ame|alo|ala|es))\b/.test(q))return "activate"
+  if(!nonCommand&&/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:desactiv(?:a|ar(?:me|le|lo|la)?|ame|alo|ala|es)|paus(?:a|ar(?:me|le|lo|la)?|ame|alo|ala|es))\b/.test(q))return "pause"
+  if(!nonCommand&&/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:reactiv(?:a|ar(?:me|le|lo|la)?|ame|alo|ala|es)|activ(?:a|ar(?:me|le|lo|la)?|ame|alo|ala|es))\b/.test(q))return "activate"
 }
 export function soldQuantity(text:string):number|undefined {
   const q=everydayOtturn(text)
