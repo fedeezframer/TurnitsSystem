@@ -6,7 +6,7 @@ import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
 import { resumenClientes, clienteEmpleado } from "./customer-model.js";
 import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
-import { serializarPorClave, verificarCupoPago, tituloNotificacionLimpio, idAlertaSobreventa } from "./payment-notifications.js";
+import { serializarPorClave, tituloNotificacionLimpio, idAlertaSobreventa } from "./payment-notifications.js";
 import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration, validPlanCardType, isLivePlanPayment, matchesPlanPurchase } from "./plan-checkout.js";
@@ -803,8 +803,10 @@ async function crearNotificacion({ slug, tipo, titulo, mensaje, data = {}, idemp
       slug, tipo, titulo, mensaje, data: datosNotificacion,
     }]);
     if (idempotencyId && error?.code === "23505") return false;
+    if (idempotencyId && error) throw error;
     if (error) console.error("Error creando notificación:", error.message);
   } catch (e) {
+    if (idempotencyId) throw e;
     console.error("Error creando notificación:", e.message);
   }
   enviarPush(slug, { titulo, mensaje, tipo, equipoId: equipoIdPush }).catch((e) => console.error("Error enviando push:", e.message));
@@ -3442,7 +3444,7 @@ async function devolverPagoSinStock(token, paymentId, pendingId) {
   });
   if (!response.ok) return false;
   if (pendingId) {
-    const { error } = await supabase.from("pagos_pendientes").update({ estado: "rechazado", payment_id: String(paymentId) }).eq("id", pendingId);
+    const { error } = await supabase.from("pagos_pendientes").update({ estado: "rechazado", payment_id: String(paymentId) }).eq("id", pendingId).neq("estado","aprobado");
     if (error) throw error;
   }
   return true;
@@ -4347,12 +4349,8 @@ let { extras: extrasResueltos, montoExtras } = await resolverExtras(slugClean, s
       }
     }catch(e){if(e.promoValidacion)return res.status(400).json({success:false,error:e.message});throw e;}
 
-    let queryCapacidad = supabase.from("turnos").select("id", { count: "exact" })
-      .eq("slug", slugClean).eq("fecha", fecha).eq("hora", hora).neq("estado", "cancelado");
-    if (empleadoReserva?.es_dueño) queryCapacidad = queryCapacidad.or(`equipo_id.eq.${empleadoReserva.id},equipo_id.is.null`);
-    else if (empleadoReserva?.id) queryCapacidad = queryCapacidad.eq("equipo_id", empleadoReserva.id);
-    const { count } = await queryCapacidad;
-    if (count >= capacidad) return res.status(400).json({ success: false, error: "Este turno ya está lleno." });
+    // El trigger compartido verifica el cupo dentro de la transacción.
+
 
     const { data: turno, error: turnoError } = await supabase.from("turnos").insert([{
       slug:            slugClean,
@@ -4377,6 +4375,7 @@ let { extras: extrasResueltos, montoExtras } = await resolverExtras(slugClean, s
       metodo_pago:     "none",
       pago_estado:     "sin_pago",
     }]).select().single();
+    if(isBookingCapacityConflict(turnoError))return res.status(409).json({success:false,error:"Ese horario ya fue reservado. Elegí otro."});
     if (turnoError) throw turnoError;
 
     // FIX BUG: era "jsenviarMailTurno" (typo, función inexistente),
@@ -4573,12 +4572,8 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
       : null;
     const porcSenaTransferencia = configReserva.porcentaje_sena || 30;
 
-    let queryCapacidadManual = supabase.from("turnos").select("id", { count: "exact" })
-      .eq("slug", slugClean).eq("fecha", fecha).eq("hora", hora).neq("estado", "cancelado");
-    if (empleadoReserva?.es_dueño) queryCapacidadManual = queryCapacidadManual.or(`equipo_id.eq.${empleadoReserva.id},equipo_id.is.null`);
-    else if (equipoIdValido) queryCapacidadManual = queryCapacidadManual.eq("equipo_id", equipoIdValido);
-    const { count } = await queryCapacidadManual;
-    if (count >= capacidad) return res.status(400).json({ success: false, error: "Este turno ya está lleno." });
+    // El trigger compartido verifica el cupo dentro de la transacción.
+
 
     let comprobantePath = null;
     if (metodo_pago === "transferencia") {
@@ -4608,6 +4603,10 @@ app.post("/turnos/reservar-manual", limiterBooking, (req, res, next) => {
       pago_estado: "pendiente",
       comprobante_path: comprobantePath,
     }]).select().single();
+    if(isBookingCapacityConflict(turnoError)){
+      if(comprobantePath)await supabase.storage.from("comprobantes").remove([comprobantePath]).catch(()=>{});
+      return res.status(409).json({success:false,error:"Ese horario ya fue reservado. Elegí otro."});
+    }
     if (turnoError) throw turnoError;
 
     if (importeComisionTurnits > 0) {
@@ -6043,17 +6042,27 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     }
  
     const { data: solicitud, error: fetchError } = await branchPanel.from(req, "reprogramaciones")
-      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id, fecha, hora, estado)")
-      .eq("id", id).eq("slug", slugClean).eq("estado", "pendiente").maybeSingle();
+      .select("*, turnos!inner(id, nombre, telefono, email, servicio_nombre, servicio_id, fecha, hora, estado, equipo_id, sucursal_id, duracion_reservada, ausente")
+      .eq("id", id).eq("slug", slugClean).maybeSingle();
     if (fetchError) throw fetchError;
     if (!solicitud) return res.status(404).json({ success: false, error: "Solicitud no encontrada o ya resuelta." });
  
     const turno = solicitud.turnos;
- 
+    const resultadoEsperado=accion==="aprobar"?"aprobada":"rechazada";
+    if(solicitud.estado===resultadoEsperado)return res.json({success:true,estado:resultadoEsperado});
+    if(solicitud.estado!=="pendiente")return res.status(409).json({success:false,error:"La solicitud ya fue resuelta."});
+    const resolver = async () => {
+      const {data,error}=await supabase.rpc("resolver_reprogramacion_segura",{p_slug:slugClean,p_id:id,p_accion:accion,
+        p_equipo:turno.equipo_id||null,p_sucursal:turno.sucursal_id||null,p_estado:turno.estado,p_servicio:turno.servicio_id||null,
+        p_duracion:turno.duracion_reservada??null});
+      if(error)throw error;
+      return data;
+    };
     if (accion === "rechazar") {
-      await branchPanel.from(req, "reprogramaciones")
-        .update({ estado: "rechazada", resuelto_at: new Date().toISOString() })
-        .eq("id", id);
+      const resultado=await resolver();
+      if(resultado?.estado!=="rechazada")return res.status(409).json({success:false,error:"La solicitud cambió."});
+      if(resultado.repetido)return res.json({success:true,estado:"rechazada"});
+
  
       if (emailEnabled && turno.email) {
         sendNotificationEmail({
@@ -6084,40 +6093,17 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     });
     if (!sigueVigente()) return vencida();
 
-    let capacidad = 1;
     const { data: userCap, error: configError } = await supabase.from("usuarios")
       .select("capacidad_por_turno,horarios,excepciones,activo,plan,estado_suscripcion,fecha_vencimiento").eq("slug", slugClean).maybeSingle();
     if (configError) throw configError;
     const config = userCap && await configReprogramacion(turno, userCap, slugClean, solicitud.fecha_propuesta);
     if (!config || !horaDentroDeIntervalos(config.horarios, config.excepciones, solicitud.fecha_propuesta, solicitud.hora_propuesta))
       return res.status(409).json({ success: false, error: "El profesional ya no atiende en esa sucursal en el horario propuesto." });
-    capacidad = userCap?.capacidad_por_turno || 1;
-    if (turno.servicio_id) {
-      const { data: srv } = await branchPanel.from(req, "servicios").select("capacidad").eq("id", turno.servicio_id).maybeSingle();
-      if (srv?.capacidad) capacidad = srv.capacidad;
-    }
-    const { count } = await branchPanel.from(req, "turnos").select("id", { count: "exact" })
-      .eq("slug", slugClean).eq("fecha", solicitud.fecha_propuesta).eq("hora", solicitud.hora_propuesta)
-      .neq("estado", "cancelado").neq("id", turno.id);
-    if (count >= capacidad) {
-      return res.status(409).json({
-        success: false,
-        error: "Ese horario ya no está disponible (se ocupó mientras tanto). Rechazá la solicitud o coordiná otra fecha con el cliente.",
-      });
-    }
- 
     if (!sigueVigente()) return vencida();
-    const { data: turnoActualizado, error: turnoError } = await branchPanel.from(req, "turnos")
-      .update({ fecha: solicitud.fecha_propuesta, hora: solicitud.hora_propuesta })
-      .eq("id", turno.id).eq("slug", slugClean).eq("fecha", turno.fecha).eq("hora", turno.hora)
-      .eq("estado", turno.estado).select("id").maybeSingle();
-    if (turnoError) throw turnoError;
-    if (!turnoActualizado) return vencida();
- 
-    await branchPanel.from(req, "reprogramaciones")
-      .update({ estado: "aprobada", resuelto_at: new Date().toISOString() })
-      .eq("id", id);
- 
+    const resultado=await resolver();
+    if(resultado?.estado!=="aprobada")return vencida();
+    if(resultado.repetido)return res.json({success:true,estado:"aprobada"});
+
     notificarListaEspera(slugClean, solicitud.fecha_actual)
       .catch((e) => console.error("Error notificando lista de espera:", e.message));
  
@@ -6152,6 +6138,7 @@ app.put("/admin/reprogramaciones/:id", requireAuth, async (req, res) => {
     invalidateCache(slugClean);
     res.json({ success: true, estado: "aprobada" });
   } catch (e) {
+    if(isBookingCapacityConflict(e))return res.status(409).json({success:false,error:"Ese horario ya no está disponible."});
     console.error("Error en PUT /admin/reprogramaciones/:id:", e.message);
     res.status(500).json({ success: false, error: "No se pudo procesar la solicitud." });
   }
@@ -9056,12 +9043,20 @@ async function findCardPayment(ctx) {
   const data=await response.json();
   return ctx.pending.payment_id ? data : data.results?.[0] || null;
 }
+// MP can deliver old rejected/pending webhooks after an approved event.
+// Never replace the first confirmed payment identity with an older attempt.
+async function actualizarPagoPendienteReserva(id,paymentId,estado) {
+  if(!id)return;
+  const {error}=await supabase.from("pagos_pendientes").update({payment_id:String(paymentId),estado})
+    .eq("id",id).neq("estado","aprobado");
+  if(error)throw error;
+}
 async function finishCardPayment(ctx,pay,res) {
   if(!pay || pay.external_reference!==ctx.pending.id || Number(pay.transaction_amount)!==Number(ctx.pending.monto) || pay.currency_id!=="ARS")
     return res.status(409).json({error:"No pudimos verificar el pago."});
   if(!["credit_card","debit_card","prepaid_card"].includes(pay.payment_type_id))return res.status(409).json({error:"Medio de pago inválido."});
   const state=pay.status==="approved"?"aprobado":["pending","in_process","authorized","in_mediation"].includes(pay.status)?"pendiente":"rechazado";
-  await supabase.from("pagos_pendientes").update({payment_id:String(pay.id),estado:state}).eq("id",ctx.pending.id);
+  if(state!=="aprobado")await actualizarPagoPendienteReserva(ctx.pending.id,pay.id,state);
   if(state==="aprobado") {
     let mpFee=null,appFee=null;
     if(Array.isArray(pay.fee_details)) {
@@ -9074,7 +9069,9 @@ async function finishCardPayment(ctx,pay,res) {
       if (!errorStockProductos(error) || !await devolverPagoSinStock(ctx.token, pay.id, ctx.pending.id)) throw error;
       return res.json({status:"rejected",message:"Se agotó un producto de la reserva. Solicitamos la devolución de tu pago."});
     }
-    const {data:turno}=await supabase.from("turnos").select("id").eq("payment_id",String(pay.id)).maybeSingle();
+    await actualizarPagoPendienteReserva(ctx.pending.id,pay.id,state);
+    const {data:turno,error:turnoError}=await supabase.from("turnos").select("id").eq("payment_id",String(pay.id)).eq("slug",ctx.pending.slug).maybeSingle();
+    if(turnoError)throw turnoError;
     if(turno)return res.json({status:"approved",success_url:receiptAccess.url(SUCCESS_URL,{slug:ctx.pending.slug,turnoId:turno.id})});
     return res.json({status:"review",message:"El pago fue aprobado, pero la reserva requiere revisión del negocio. No vuelvas a pagar."});
   }
@@ -9275,7 +9272,7 @@ app.post("/turnos/reservar-grupo",limiterBooking,async(req,res)=>{
     notificarReservaGrupo(group.slug,data,false,0).catch(e=>console.error("Aviso de grupo:",e.message));
     invalidateCache(group.slug);
     return res.json({success:true,turno_ids:data,comprobante_url:receiptAccess.url(SUCCESS_URL,{slug:group.slug,turnoId:data[0]})});
-  }catch(e){return res.status(e.promoValidacion ? 400 : 500).json({success:false,error:e.promoValidacion ? e.message : "No se pudo confirmar el grupo de reservas."});}
+  }catch(e){const cupo=isBookingCapacityConflict(e)||e.code==="P0001"&&/horario.*(?:disponible|reservado)/i.test(e.message||"");return res.status(cupo?409:e.promoValidacion?400:500).json({success:false,error:cupo?"Un horario del carrito ya no está disponible.":e.promoValidacion?e.message:"No se pudo confirmar el grupo de reservas."});}
 });
 
 app.post("/membresias/:slug/canjear-grupo", limiterBooking, async (req, res) => {
@@ -10459,153 +10456,115 @@ async function procesarPagoConfirmado(datos) {
   if (!datos.payment_id) throw new Error("Falta el identificador de pago.");
   return procesarPagoEnSerie(String(datos.payment_id), () => procesarPagoConfirmadoUnaVez(datos));
 }
-async function procesarPagoConfirmadoUnaVez({ stock_pago_id, consumidor_id, browse_turno_id, estado_original, promocion, duracion_reservada, slug, nombre, apellido, telefono, email, fecha, hora, servicio_id, servicio_nombre, equipo_id, equipo_nombre, monto, moneda, tipo_cobro, precio_servicio, payment_id, estado, porcentaje_sena, extras, monto_extras, comision_mp, comision_plataforma }) {
-  const buscarPago = async () => {
-    const { data, error } = await supabase.from("turnos").select("id").eq("payment_id", String(payment_id)).maybeSingle();
-    if (error) throw error;
-    return data;
-  };
-  const turnoExistente = await buscarPago();
-  if (turnoExistente) {
-    if(['refunded','charged_back'].includes(estado_original)) {
-      const {error}=await supabase.from('turnos').update({pago_estado:estado_original==='refunded'?'reembolsado':'contracargo'}).eq('id',turnoExistente.id);if(error)throw error;
-    }
-    console.log(`⚠️ Pago ${payment_id} ya procesado, ignorando.`); return;
+async function notificarRevisionPagoReserva({ slug,payment_id,monto,nombre,fecha,hora,origen,estado_pago,adminEmail }) {
+  if (estado_pago && estado_pago !== "aprobado") return;
+  const titulo=origen==="grupo"?"Pago grupal requiere atención":"Pago de reserva requiere atención";
+  const fechaHora=origen==="grupo"?"varios turnos":fecha&&hora?`${fecha} ${hora}`:"horario de la reserva";
+  // The review row MUST already be committed. The deterministic notification
+  // is retried on a DB error and claims email/push delivery at most once.
+  if (!adminEmail) {
+    const {data:user,error}=await supabase.from("usuarios").select("email").eq("slug",slug).maybeSingle();
+    if(error)throw error;
+    if(!user)return; // durable review still exists for a deleted account
+    adminEmail=user.email;
   }
-  if(browse_turno_id) {
-    const {data:held,error:he}=await supabase.from('turnos').select('*').eq('id',browse_turno_id).eq('slug',slug).eq('browse_tipo','offer').maybeSingle();if(he)throw he;
-    if(!held || held.consumidor_id!==consumidor_id || Math.abs(Number(held.precio_cobrado)-Number(monto))>.005)throw new Error('La reserva de Offer no coincide con el pago.');
-    if(estado!=='aprobado')return;
-    if(held.estado==='cancelado') {enviarMailConflictoTurno({adminEmail:(await supabase.from('usuarios').select('email').eq('slug',slug).maybeSingle()).data?.email,nombreCliente:nombre,fechaHora:`${fecha} ${hora}`,slug,payment_id,monto});return;}
-    const {data:confirmed,error:ce}=await supabase.from('turnos').update({estado:'confirmado',pago_estado:'aprobado',monto_pagado:Number(monto),payment_id:String(payment_id),fecha_pago:new Date().toISOString(),comision_mp:comision_mp??null,comision_plataforma:comision_plataforma??null}).eq('id',held.id).eq('estado','pendiente').select('id').maybeSingle();if(ce)throw ce;
-    if(confirmed){const {data:u}=await supabase.from('usuarios').select('email').eq('slug',slug).maybeSingle();enviarMailTurno({adminEmail:u?.email,emailCliente:held.email,nombreCliente:held.nombre,fechaHora:`${held.fecha} ${held.hora}`,slug,servicio:held.servicio_nombre,profesional:held.equipo_nombre,precioTotal:Number(monto),montoOnline:Number(monto),metodoPago:'mercadopago',tipoCobro:'total',reprogramarUrl:armarReprogramarUrl(held.id,held.gestion_token,slug),extras:[]});crearNotificacion({slug,tipo:'pago_aprobado',titulo:'Turnits Offer reservada',mensaje:`${held.nombre} pagó $${monto} por ${held.servicio_nombre}.`,data:{turno_id:held.id,equipo_id:held.equipo_id,fecha:held.fecha,hora:held.hora}});invalidateCache(slug)}
-    return;
-  }
-
-  const { data: user } = await supabase.from("usuarios")
-    .select("email, business_name, porcentaje_sena, capacidad_por_turno").eq("slug", slug).maybeSingle();
-
-  // El negocio ya no existe (cuenta eliminada mientras el cliente pagaba, o
-  // webhook que llega tarde). No se crea el turno: quedaría huérfano y, como
-  // los slugs se reutilizan, lo heredaría el próximo negocio con ese nombre.
-  // El pago ya se acreditó en la cuenta de Mercado Pago del negocio, así que
-  // queda logueado para revisarlo a mano (contactar / devolver al cliente).
-  if (!user) {
-    console.error(`🚫 Pago ${payment_id} (${estado}) para un negocio que ya no existe (${slug}). NO se crea el turno. Cliente: ${nombre || "?"} ${telefono || ""} — requiere revisión manual.`);
-    return;
-  }
-
-  const porcSena   = porcentaje_sena || user?.porcentaje_sena || 30;
-  const pagoEstado = estado === "aprobado" ? "aprobado" : estado === "pendiente" ? "pendiente" : "rechazado";
-
-  if (estado === "aprobado") {
-    let capacidad = user?.capacidad_por_turno || 1;
-    if (servicio_id) {
-      const { data: servicioCapacidad } = await supabase.from("servicios").select("capacidad").eq("id", servicio_id).eq("slug", slug).maybeSingle();
-      capacidad = servicioCapacidad?.capacidad || capacidad;
-    }
-    let queryTurnosCapacidad = supabase.from("turnos").select("id", { count: "exact" })
-      .eq("slug", slug).eq("fecha", fecha).eq("hora", hora).neq("estado", "cancelado");
-    if (equipo_id) queryTurnosCapacidad = queryTurnosCapacidad.eq("equipo_id", equipo_id);
-    const resultadoCupo = await verificarCupoPago({ capacidad: Number(capacidad), buscarPago, leerCupo: async () => {
-      const { count, error } = await queryTurnosCapacidad;
-      if (error) throw error;
-      return count;
-    }});
-    if (resultadoCupo === "duplicado") {
-      console.log(`Pago ${payment_id} ya procesado; no es una sobreventa.`);
-      return;
-    }
-    if (resultadoCupo === "lleno") {
-      console.error(`SOBREVENTA bloqueada: turno ${fecha} ${hora} lleno para ${slug}, payment_id ${payment_id}. Requiere intervención manual.`);
-      const nuevaAlerta = await crearNotificacion({
-        slug,
-        tipo: "sistema",
-        titulo: "Conflicto de sobreventa",
-        idempotencyId: idAlertaSobreventa(slug, payment_id),
-        mensaje: `Un pago de ${nombre?.trim() || "un cliente"} se aprobó para el ${fecha} ${hora}hs pero el cupo ya estaba lleno. Requiere que lo revises manualmente.`,
-        data: { fecha, hora, payment_id, monto, seccion: "agenda" },
-      });
-      if (nuevaAlerta) enviarMailConflictoTurno({
-        adminEmail: user?.email,
-        nombreCliente: nombre?.trim() || "Cliente",
-        fechaHora: `${fecha} ${hora}`,
-        slug, payment_id, monto,
-      });
-      invalidateCache(slug);
-      return;
-    }
-
-    const { data: turnoInsertado, error: turnoError } = await supabase.from("turnos").insert([{
-      slug, nombre: nombre?.trim() || "Cliente", apellido: apellido?.trim() || null,
-      telefono: cleanPhone(telefono?.toString() || "0"), email: email?.trim().toLowerCase() || null,
-      fecha, hora, servicio_id: servicio_id || null, servicio_nombre: servicio_nombre || null,
-      equipo_id: equipo_id || null, equipo_nombre: equipo_nombre || null,
-      ...(promocion ? {promocion,duracion_reservada:Number(duracion_reservada || promocion.duracion)} : {}),
-      precio_cobrado: Number(precio_servicio || 0) + Number(monto_extras || 0),
-      monto_pagado: monto,
-      extras: extras || [],
-      stock_pago_id: stock_pago_id || null,
-      monto_extras: monto_extras || 0,
-      porcentaje_sena: tipo_cobro === "sena" ? porcSena : null,
-      tipo_cobro: tipo_cobro || null,
-      metodo_pago: "mercadopago", pago_estado: pagoEstado, fecha_pago: new Date().toISOString(),
-      // Comisiones reales cobradas por MP en este pago (null = no se pudo leer). Base de los ingresos netos.
-      comision_mp: comision_mp ?? null, comision_plataforma: comision_plataforma ?? null,
-      moneda: moneda || "ARS", estado: "confirmado", payment_id: String(payment_id),
-      consumidor_id: consumidor_id || null, tc_elegible: true,
-    }]).select().single();
-
-
-    if (turnoError) {
-      if (turnoError.code === "23505") { console.log(`⚠️ Turno duplicado bloqueado por DB: ${payment_id}`); }
-      else throw turnoError;
-    } else {
-      if (user?.email) {
-  enviarMailTurno({
-    adminEmail:    user.email,
-    emailCliente:  email?.trim().toLowerCase() || "",
-    nombreCliente: nombre?.trim() || "Cliente",
-    fechaHora:     `${fecha} ${hora}`,
-    slug, servicio: servicio_nombre || "",
-    profesional:   equipo_nombre || "",
-    precioTotal:   Number(precio_servicio || 0) + Number(monto_extras || 0),
-    montoOnline:   Number(monto || 0),
-    metodoPago:    "mercadopago",
-    tipoCobro:     tipo_cobro || null,
-    extras:        extras || [],
-    reprogramarUrl: armarReprogramarUrl(turnoInsertado.id, turnoInsertado.gestion_token, slug),
-  });
+  const nueva=await crearNotificacion({slug,tipo:"sistema",titulo,
+    idempotencyId:idAlertaSobreventa(slug,payment_id),
+    mensaje:`El pago de ${nombre?.trim() || "un cliente"} para ${fechaHora} se aprobó, pero la reserva requiere revisión. No vuelvas a cobrar y coordiná con el cliente.`,
+    data:{fecha,hora,payment_id:String(payment_id),monto,seccion:"agenda"}});
+  if(nueva && adminEmail)enviarMailConflictoTurno({adminEmail,nombreCliente:nombre?.trim()||"Cliente",fechaHora,slug,payment_id,monto});
+  invalidateCache(slug);
+}
+async function actualizarRevisionPagoReserva(slug,paymentId,status) {
+  if(!["refunded","charged_back"].includes(status))return;
+  const {error}=await supabase.from("pagos_reserva_revision").update({
+    estado_pago:status==="refunded"?"reembolsado":"contracargo",updated_at:new Date().toISOString()
+  }).eq("payment_id",String(paymentId)).eq("slug",slug);
+  if(error)throw error;
 }
 
-      enviarWhatsapp(telefono, WHATSAPP_TEMPLATES.TURNO_NUEVO, [
-        nombre?.trim() || "Cliente", user?.business_name || slug, fecha, hora.slice(0, 5), servicio_nombre || "turno",
-      ]).catch((e) => console.error("Error WhatsApp turno nuevo (pago):", e.message));
-
-      // Notificación in-app: turno pagado (una sola, con servicio + monto)
-      crearNotificacion({
-        slug,
-        tipo: "pago_aprobado",
-        titulo: "Turno pagado",
-        mensaje: `${nombre?.trim() || "Cliente"} pagó ${tipo_cobro === "sena" ? "la seña" : "el turno completo"} (${servicio_nombre ? servicio_nombre + " — " : ""}$${monto}) para el ${fecha} a las ${hora}hs.`,
-        data: { fecha, hora, monto },
-      });
+async function procesarPagoConfirmadoUnaVez({ stock_pago_id, pending_id, consumidor_id, browse_turno_id, estado_original, promocion, duracion_reservada, slug, nombre, apellido, telefono, email, fecha, hora, servicio_id, servicio_nombre, equipo_id, equipo_nombre, monto, moneda, tipo_cobro, precio_servicio, payment_id, estado, porcentaje_sena, extras, monto_extras, comision_mp, comision_plataforma }) {
+  const pago=String(payment_id);
+  const {data:turnoExistente,error:lookupError}=await supabase.from("turnos").select("id,slug").eq("payment_id",pago).maybeSingle();
+  if(lookupError)throw lookupError;
+  if(turnoExistente && turnoExistente.slug!==slug)throw Error("El pago pertenece a otro negocio.");
+  if(["refunded","charged_back"].includes(estado_original)){
+    if(turnoExistente){
+      const {error}=await supabase.from("turnos").update({pago_estado:estado_original==="refunded"?"reembolsado":"contracargo"}).eq("id",turnoExistente.id).eq("slug",slug);
+      if(error)throw error;
     }
+    await actualizarRevisionPagoReserva(slug,pago,estado_original);
+    return;
   }
-
+  if(turnoExistente || estado!=="aprobado")return;
+  if(!Number.isFinite(Number(monto)) || Number(monto)<0)throw Error("Importe de reserva inválido.");
+  const {data:user,error:userError}=await supabase.from("usuarios").select("email,business_name,porcentaje_sena").eq("slug",slug).maybeSingle();
+  if(userError)throw userError;
+  const pendingId=pending_id||stock_pago_id||null;
+  let result;
+  if(browse_turno_id){
+    const {data,error}=await supabase.rpc("confirmar_pago_offer_seguro",{
+      p_slug:slug,p_turno_id:browse_turno_id,p_consumidor:consumidor_id||null,p_pending_id:pendingId,p_payment_id:pago,
+      p_importe:Number(monto),p_moneda:moneda||"ARS",p_fee_mp:comision_mp??null,p_fee_plataforma:comision_plataforma??null
+    });
+    if(error)throw error;
+    result=data;
+  }else{
+    const porcSena=porcentaje_sena||user?.porcentaje_sena||30;
+    const fila={
+      slug,nombre:nombre?.trim()||"Cliente",apellido:apellido?.trim()||null,
+      telefono:cleanPhone(telefono?.toString()||"0"),email:email?.trim().toLowerCase()||null,
+      fecha,hora,servicio_id:servicio_id||null,servicio_nombre:servicio_nombre||null,
+      equipo_id:equipo_id||null,equipo_nombre:equipo_nombre||null,
+      promocion:promocion||null,duracion_reservada:duracion_reservada?Number(duracion_reservada):promocion?.duracion||null,
+      precio_cobrado:Number(precio_servicio||0)+Number(monto_extras||0),monto_pagado:Number(monto),
+      extras:extras||[],stock_pago_id:stock_pago_id||null,monto_extras:monto_extras||0,
+      porcentaje_sena:tipo_cobro==="sena"?porcSena:null,tipo_cobro:tipo_cobro||null,
+      metodo_pago:"mercadopago",pago_estado:"aprobado",fecha_pago:new Date().toISOString(),
+      comision_mp:comision_mp??null,comision_plataforma:comision_plataforma??null,
+      moneda:moneda||"ARS",estado:"confirmado",payment_id:pago,consumidor_id:consumidor_id||null,tc_elegible:true
+    };
+    const {data,error}=await supabase.rpc("confirmar_pago_turno_seguro",{p_turno:fila,p_pending_id:pendingId});
+    if(error)throw error;
+    result=data;
+  }
+  if(result?.status==="review"){
+    await notificarRevisionPagoReserva({slug,payment_id:pago,monto,nombre,fecha,hora,origen:browse_turno_id?"offer":"turno",estado_pago:result.estado_pago,adminEmail:user?.email});
+    return;
+  }
+  if(result?.status==="duplicate")return;
+  if(result?.status!=="inserted" || !result.id)throw Error("Confirmación de pago sin resultado válido.");
+  // Only the transaction that inserted/confirmed this payment may emit the
+  // normal booking notifications. Replays never send them a second time.
+  const {data:turno,error:turnError}=await supabase.from("turnos").select("*").eq("id",result.id).eq("slug",slug).maybeSingle();
+  if(turnError)throw turnError;
+  if(!turno)throw Error("Turno confirmado no disponible.");
+  if(user?.email)enviarMailTurno({adminEmail:user.email,emailCliente:turno.email||"",nombreCliente:turno.nombre||"Cliente",
+    fechaHora:`${turno.fecha} ${turno.hora}`,slug,servicio:turno.servicio_nombre||"",profesional:turno.equipo_nombre||"",
+    precioTotal:Number(turno.precio_cobrado||0),montoOnline:Number(monto||0),metodoPago:"mercadopago",tipoCobro:turno.tipo_cobro||null,
+    extras:turno.extras||[],reprogramarUrl:armarReprogramarUrl(turno.id,turno.gestion_token,slug)});
+  if(!browse_turno_id)enviarWhatsapp(turno.telefono,WHATSAPP_TEMPLATES.TURNO_NUEVO,[turno.nombre||"Cliente",user?.business_name||slug,turno.fecha,String(turno.hora).slice(0,5),turno.servicio_nombre||"turno"]).catch(e=>console.error("Error WhatsApp turno nuevo (pago):",e.message));
+  crearNotificacion({slug,tipo:"pago_aprobado",titulo:browse_turno_id?"Turnits Offer reservada":"Turno pagado",
+    mensaje:`${turno.nombre||"Un cliente"} pagó $${monto} para el ${turno.fecha} a las ${String(turno.hora).slice(0,5)}hs.`,
+    data:{turno_id:turno.id,equipo_id:turno.equipo_id,fecha:turno.fecha,hora:turno.hora,monto}});
   invalidateCache(slug);
-  console.log(`✅ Pago procesado: ${payment_id} — slug: ${slug} — estado: ${pagoEstado}`);
 }
 
 app.post("/webhook/mp", async (req, res) => {
   const { query, body } = req;
+  let retryBooking=false;
   try {
     if (query.topic === "payment" || body.type === "payment") {
       const paymentId = query.id || body.data?.id;
       if (!paymentId) return res.sendStatus(200);
 
       const payRes  = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, { headers: { Authorization: `Bearer ${MP_PLATFORM_TOKEN}` } });
-      const payData = await payRes.json();
+      const platformData = await payRes.json().catch(()=>null);
+      const platformVerified=payRes.ok && String(platformData?.id||"")===String(paymentId);
+      // Some older seller callbacks are visible only with the merchant's
+      // token. The inbound reference is merely a lookup hint in that case;
+      // no booking is created before the seller response is independently verified.
+      const payData=platformVerified?platformData:{};
 
       if (payData.metadata?.tipo === "comision_turnits") {
         const cobroId = String(payData.metadata?.comision_cobro_id || payData.external_reference || "");
@@ -10652,26 +10611,33 @@ app.post("/webhook/mp", async (req, res) => {
 
       if (payData.metadata?.tipo === "renovacion_associe") { await procesarRenovacion(payData); return res.sendStatus(200); }
 
+      // Only booking callbacks below should be retried on persistence failure.
+      retryBooking=true;
       // 1) Intentar resolver por external_reference contra pagos_pendientes (fuente confiable)
       let pendiente = null;
-      const externalRef = payData.external_reference || body.external_reference || (UUID_REGEX.test(String(query.membresia_reserva || "")) ? query.membresia_reserva : null);
+      const verifiedExternalRef=platformVerified?String(payData.external_reference||""):"";
+      const externalRef=verifiedExternalRef || body.external_reference || (UUID_REGEX.test(String(query.membresia_reserva||""))?query.membresia_reserva:null);
       if (externalRef) {
-        const { data } = await supabase.from("pagos_pendientes").select("*").eq("id", externalRef).maybeSingle();
-        pendiente = data;
+        if(UUID_REGEX.test(String(externalRef))){
+          const { data,error } = await supabase.from("pagos_pendientes").select("*").eq("id", externalRef).maybeSingle();
+          if(error)throw error;
+          pendiente = data;
+        }
       }
 
       // 2) Fallback a metadata si no hay pendiente (ej. pagos viejos antes de este fix)
       const slug = cleanSlug(pendiente?.slug || payData.metadata?.slug || "");
       if (!slug) {
         console.error(`⚠️ Webhook MP: no se pudo resolver el slug para payment ${paymentId}. external_reference=${externalRef}`);
-        return res.sendStatus(200);
+        return res.sendStatus(platformVerified?200:503);
       }
 
-      const { data: userNegocio } = await supabase.from("usuarios")
+      const { data: userNegocio,error: negocioError } = await supabase.from("usuarios")
         .select("email, mp_access_token, mp_refresh_token, mp_token_expires_at").eq("slug", slug).maybeSingle();
+      if(negocioError)throw negocioError;
 
       // 3) Releer el pago con el token del vendedor para confirmar estado/monto reales
-      let finalPayData = payData;
+      let finalPayData = platformVerified?payData:null;
       let leidoConTokenVendedor = false;
       let tokenVendedor = null;
       if (pendiente?.equipo_id) {
@@ -10685,13 +10651,38 @@ app.post("/webhook/mp", async (req, res) => {
       if (tokenVendedor) {
         try {
           const vendorRes  = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, { headers: { Authorization: `Bearer ${tokenVendedor}` } });
-          const vendorData = await vendorRes.json();
-          if (vendorData?.id) { finalPayData = vendorData; leidoConTokenVendedor = true; }
+          const vendorData = await vendorRes.json().catch(()=>null);
+          if(vendorRes.ok && String(vendorData?.id||"")===String(paymentId)){
+            finalPayData=vendorData;leidoConTokenVendedor=true;
+          }
         } catch (e) {
           console.error("No se pudo releer el pago con token del vendedor, se usa data de plataforma:", e.message);
         }
       }
 
+      if(!finalPayData)return res.sendStatus(503);
+      const refConfirmado=String(finalPayData.external_reference||verifiedExternalRef||"");
+      if(verifiedExternalRef && refConfirmado && verifiedExternalRef!==refConfirmado)
+        throw Error("La referencia del pago no coincide.");
+      const slugVerificado=cleanSlug(finalPayData.metadata?.slug||"");
+      if(slugVerificado && slugVerificado!==slug)throw Error("El pago pertenece a otro negocio.");
+      // In particular, query.membresia_reserva and body.external_reference
+      // cannot select an arbitrary pending checkout. On a genuine approved
+      // seller payment without an exact verified link retain a review entry.
+      if(pendiente && refConfirmado!==String(pendiente.id)){
+        if(finalPayData.status!=="approved")return res.sendStatus(200);
+        if(!leidoConTokenVendedor && !slugVerificado)return res.sendStatus(503);
+        const importe=Number(finalPayData.transaction_amount);
+        if(!Number.isFinite(importe)||importe<0)throw Error("Importe de reserva no verificado.");
+        const {data:review,error}=await supabase.rpc("registrar_pago_reserva_revision",{
+          p_slug:slug,p_payment_id:String(paymentId),p_pending_id:null,p_importe:importe,p_moneda:finalPayData.currency_id||"ARS",
+          p_origen:Array.isArray(pendiente.reserva_items)?"grupo":pendiente.browse_turno_id?"offer":"turno",
+          p_motivo:"referencia_no_verificada",p_fecha:null,p_hora:null,p_equipo:null
+        });
+        if(error)throw error;
+        if(review?.status==="review")await notificarRevisionPagoReserva({slug,payment_id:paymentId,monto:importe,origen:Array.isArray(pendiente.reserva_items)?"grupo":"turno",estado_pago:review.estado_pago,adminEmail:userNegocio?.email});
+        return res.sendStatus(200);
+      }
       const meta   = pendiente || finalPayData.metadata || {};
       const estado = finalPayData.status === "approved" ? "aprobado" : finalPayData.status === "pending" ? "pendiente" : "rechazado";
       if(finalPayData.status==="rejected" && ["credit_card","debit_card","prepaid_card"].includes(finalPayData.payment_type_id)){
@@ -10717,35 +10708,53 @@ app.post("/webhook/mp", async (req, res) => {
         comisionPlataforma = Math.round(comisionPlataforma * 100) / 100;
       }
 
+      const montoVerificado=Number(finalPayData.transaction_amount);
+      const monedaVerificada=finalPayData.currency_id||"ARS";
+      if(estado==="aprobado" && (!Number.isFinite(montoVerificado)||montoVerificado<0))throw Error("Importe de reserva no verificado.");
+      const origenPago=Array.isArray(meta.reserva_items)?"grupo":pendiente?.browse_turno_id?"offer":"turno";
+      if(estado==="aprobado" && pendiente && (Math.abs(montoVerificado-Number(pendiente.monto))>.005 || monedaVerificada!=="ARS")){
+        const {data:review,error}=await supabase.rpc("registrar_pago_reserva_revision",{
+          p_slug:slug,p_payment_id:String(paymentId),p_pending_id:pendiente.id,p_importe:montoVerificado,p_moneda:monedaVerificada,
+          p_origen:origenPago,p_motivo:"importe_no_coincide",p_fecha:meta.fecha||null,p_hora:meta.hora||null,p_equipo:meta.equipo_id||null
+        });
+        if(error)throw error;
+        if(review?.status==="review")await notificarRevisionPagoReserva({slug,payment_id:paymentId,monto:montoVerificado,nombre:meta.nombre,fecha:meta.fecha,hora:meta.hora,origen:origenPago,estado_pago:review.estado_pago,adminEmail:userNegocio?.email});
+        await actualizarPagoPendienteReserva(pendiente.id,paymentId,estado);
+        return res.sendStatus(200);
+      }
       if(Array.isArray(meta.reserva_items)) {
         if(["refunded","charged_back"].includes(finalPayData.status)) {
-          await supabase.from("turnos").update({pago_estado:finalPayData.status === "refunded" ? "reembolsado" : "contracargo"}).eq("grupo_reserva_id",pendiente.id);
+          // A different payment attempt for the same pending group may
+          // have been refunded; only the payment owning its group may mark it.
+          const {data:pagado,error:lookupError}=await supabase.from("turnos").select("grupo_reserva_id").eq("payment_id",String(paymentId)).eq("slug",slug).maybeSingle();
+          if(lookupError)throw lookupError;
+          if(pagado?.grupo_reserva_id){
+            const {error}=await supabase.from("turnos").update({pago_estado:finalPayData.status==="refunded"?"reembolsado":"contracargo"}).eq("grupo_reserva_id",pagado.grupo_reserva_id).eq("slug",slug);
+            if(error)throw error;
+          }
+          await actualizarRevisionPagoReserva(slug,paymentId,finalPayData.status);
           return res.sendStatus(200);
         }
-        if(estado === "aprobado") {
-          if(Math.abs(Number(finalPayData.transaction_amount)-Number(meta.monto))>0.005)
-            throw new Error("El monto del pago grupal no coincide con el carrito.");
-          const {data:alreadyCreated}=await supabase.from("turnos").select("id").eq("grupo_reserva_id",pendiente.id).limit(1);
-          const {data:created,error:groupError}=await supabase.rpc("confirmar_reserva_grupo",{
-            p_pending_id:pendiente.id,p_payment_id:String(paymentId),p_paid:true
+        if(estado==="aprobado"){
+          const {data:result,error:groupError}=await supabase.rpc("confirmar_reserva_grupo_pago_seguro",{
+            p_pending_id:pendiente?.id||null,p_slug:slug,p_payment_id:String(paymentId),p_importe:montoVerificado,p_moneda:monedaVerificada
           });
-          if(groupError){
-            console.error("Pago grupal aprobado sin turnos:",pendiente.id,groupError.message);
-            enviarMailConflictoTurno({adminEmail:userNegocio?.email,nombreCliente:meta.nombre,fechaHora:"varios turnos",slug,payment_id:paymentId,monto:meta.monto});
-            crearNotificacion({slug,tipo:"sistema",titulo:"Pago grupal requiere atención",mensaje:`El pago ${paymentId} se aprobó pero un horario del carrito ya no estaba disponible. Revisá el cobro y contactá al cliente.`,data:{payment_id:paymentId,seccion:"agenda"}});
-            return res.sendStatus(200);
-          }
-          if(created?.length && !alreadyCreated?.length){
+          if(groupError)throw groupError;
+          if(result?.status==="review"){
+            await notificarRevisionPagoReserva({slug,payment_id:paymentId,monto:montoVerificado,nombre:meta.nombre,origen:"grupo",estado_pago:result.estado_pago,adminEmail:userNegocio?.email});
+          }else if(result?.status==="inserted" && result.ids?.length){
             invalidateCache(slug);
-            notificarReservaGrupo(slug,created,true,meta.monto).catch(e=>console.error("Aviso de grupo:",e.message));
-          }
+            notificarReservaGrupo(slug,result.ids,true,montoVerificado).catch(e=>console.error("Aviso de grupo:",e.message));
+          }else if(result?.status!=="duplicate")throw Error("Confirmación de grupo sin resultado válido.");
         }
-        await supabase.from("pagos_pendientes").update({estado,payment_id:String(paymentId)}).eq("id",pendiente.id);
+        if(pendiente?.id)await actualizarPagoPendienteReserva(pendiente.id,paymentId,estado);
         return res.sendStatus(200);
       }
 
       try {
         await procesarPagoConfirmado({
+  pending_id: pendiente?.id || null,
+  stock_pago_id: pendiente?.id || null,
   consumidor_id: pendiente?.consumidor_id || null,
   browse_turno_id: pendiente?.browse_turno_id || null,
   estado_original: finalPayData.status,
@@ -10760,7 +10769,7 @@ app.post("/webhook/mp", async (req, res) => {
   servicio_nombre:  meta.servicio_nombre || null,
   equipo_id:        meta.equipo_id || null,
   equipo_nombre:    meta.equipo_nombre || null,
-  monto:            Number(finalPayData.transaction_amount || meta.monto || 0),
+  monto:            estado==="aprobado"?montoVerificado:Number(finalPayData.transaction_amount||0),
   moneda:           finalPayData.currency_id || "ARS",
   // meta.metodo_pago viene seteado por /api/create-preference como
   // "sena" | "total" (nunca "mercadopago" en sí) -> es el tipo de cobro.
@@ -10782,16 +10791,12 @@ app.post("/webhook/mp", async (req, res) => {
         catch (refundError) { console.error("Devolución por stock:",refundError.message);return res.sendStatus(503); }
       }
 
-      if (pendiente) {
-        await supabase.from("pagos_pendientes")
-          .update({ estado, payment_id: String(paymentId) })
-          .eq("id", pendiente.id);
-      }
+      if(pendiente)await actualizarPagoPendienteReserva(pendiente.id,paymentId,estado);
     }
     res.sendStatus(200);
   } catch (e) {
     console.error("Error en /webhook/mp:", e.message);
-    res.sendStatus(200);
+    res.sendStatus(retryBooking ? 503 : 200);
   }
 });
 
