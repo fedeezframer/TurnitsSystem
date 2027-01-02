@@ -36,4 +36,4 @@ create table public.consulta_presupuestos(id uuid primary key default gen_random
 grant all on public.consumidores,public.turnits_recompensas,public.turnits_offers,public.extras,public.tc_billeteras,public.tc_movimientos,public.consultas,public.consulta_presupuestos to service_role;
 create table public.membresias(id uuid primary key default gen_random_uuid());
 alter table public.pagos_pendientes add column fecha date,add column hora text,add column servicio_id uuid,
- add column servicio_nombre text,add column equipo_id uuid,add column equipo_nombre text,add column precio_servicio numeric;
+ add column servicio_nombre text,add column equipo_id uuid,add column equipo_nombre text,add column precio_servicio numeric,add column browse_turno_id uuid;

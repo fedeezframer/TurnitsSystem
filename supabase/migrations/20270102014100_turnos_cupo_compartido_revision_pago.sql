@@ -394,6 +394,10 @@ begin
  select * into t from public.turnos where payment_id=p_payment_id;
  if found then
    if t.slug<>p_slug then raise exception 'Pago de otro negocio'; end if;
+   if p_pending_id is not null and (t.stock_pago_id=p_pending_id or t.grupo_reserva_id=p_pending_id
+      or exists(select 1 from public.pagos_pendientes where id=p_pending_id and slug=p_slug and payment_id=p_payment_id)) then
+     perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id);
+   end if;
    return jsonb_build_object('status','duplicate','id',t.id);
  end if;
  if p_pending_id is not null then
@@ -422,11 +426,16 @@ begin
  select * into t from public.turnos where payment_id=e.payment_id;
  if found then
    if t.slug<>e.slug then raise exception 'Pago de otro negocio'; end if;
+   if p_pending_id is not null and (t.stock_pago_id=p_pending_id
+      or exists(select 1 from public.pagos_pendientes where id=p_pending_id and slug=e.slug and payment_id=e.payment_id)) then
+     perform public.marcar_checkout_pago_reserva(p_pending_id,e.slug,e.payment_id);
+   end if;
    return jsonb_build_object('status','duplicate','id',t.id);
  end if;
  select * into revision from public.pagos_reserva_revision where payment_id=e.payment_id;
  if found then
    if revision.slug<>e.slug or revision.importe<>e.monto_pagado or revision.moneda<>coalesce(e.moneda,'ARS') then raise exception 'Pago no coincide'; end if;
+   if revision.pending_id=p_pending_id then perform public.marcar_checkout_pago_reserva(p_pending_id,e.slug,e.payment_id); end if;
    return jsonb_build_object('status','review','motivo',revision.motivo,'estado_pago',revision.estado_pago);
  end if;
  if not exists(select 1 from public.usuarios where slug=e.slug) then
@@ -477,11 +486,13 @@ begin
  select * into t from public.turnos where payment_id=p_payment_id;
  if found then
    if t.slug<>p_slug or t.grupo_reserva_id is distinct from p_pending_id then raise exception 'Pago de otro grupo'; end if;
+   perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id);
    return jsonb_build_object('status','duplicate','id',t.id);
  end if;
  select * into revision from public.pagos_reserva_revision where payment_id=p_payment_id;
  if found then
    if revision.slug<>p_slug or revision.importe<>p_importe or revision.moneda<>p_moneda then raise exception 'Pago no coincide'; end if;
+   if revision.pending_id=p_pending_id then perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id); end if;
    return jsonb_build_object('status','review','motivo',revision.motivo,'estado_pago',revision.estado_pago);
  end if;
  select * into parent from public.pagos_pendientes where id=p_pending_id for update;
@@ -516,11 +527,16 @@ begin
  select * into t from public.turnos where payment_id=p_payment_id;
  if found then
    if t.slug<>p_slug or t.id<>p_turno_id then raise exception 'Pago de otra Offer'; end if;
+   if p_pending_id is not null and exists(select 1 from public.pagos_pendientes where id=p_pending_id and slug=p_slug
+     and (payment_id=p_payment_id or browse_turno_id=t.id)) then
+     perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id);
+   end if;
    return jsonb_build_object('status','duplicate','id',t.id);
  end if;
  select * into revision from public.pagos_reserva_revision where payment_id=p_payment_id;
  if found then
    if revision.slug<>p_slug or revision.importe<>p_importe or revision.moneda<>p_moneda then raise exception 'Pago no coincide'; end if;
+   if revision.pending_id=p_pending_id then perform public.marcar_checkout_pago_reserva(p_pending_id,p_slug,p_payment_id); end if;
    return jsonb_build_object('status','review','motivo',revision.motivo,'estado_pago',revision.estado_pago);
  end if;
  if p_pending_id is not null then
