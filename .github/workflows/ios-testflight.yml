@@ -131,7 +131,7 @@ jobs:
           PY
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$signing/Turnits.xcarchive" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" archive
+            MARKETING_VERSION=1.0.9 CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" archive
           xcodebuild -exportArchive -archivePath "$signing/Turnits.xcarchive" \
             -exportPath "$signing/export" -exportOptionsPlist "$signing/ExportOptions.plist"
       - name: Upload to App Store Connect
