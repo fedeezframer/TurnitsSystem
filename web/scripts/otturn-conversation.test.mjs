@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import {stripTypeScriptTypes} from "node:module"
 const source=fs.readFileSync(new URL("../src/migrated/panel/otturn-conversation.ts",import.meta.url),"utf8")
-const {parseConversationAnswer,conversationContext,requestConversation,conversationCards,canReviewCard,confirmNativeProposal,definitiveNativeRejection,nativePendingKey}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64"))
+const {parseConversationAnswer,conversationContext,requestConversation,conversationCards,canReviewCard,confirmNativeProposal,definitiveNativeRejection,nativePendingKey,nativeAdminSection,isNativeAdminRefresh}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64"))
 const wire={success:true,handled:true,reply:"Hay dos propuestas y una consulta.",results:[
  {kind:"read",title:"Ingresos",lines:["$10.000"],command:"confirmar"},
  {kind:"draft",title:"Cancelar turno de Ana",lines:["Revisar el cobro"],command:"Cancelar turno de Ana el 2027-01-03"},
@@ -131,4 +131,30 @@ test("native review is local and confirmation guarded; no second card while pend
  assert.match(panel,/if\(definitiveNativeRejection\(error\)\)\{\s*setNativeReview\(undefined\)/)
  assert.doesNotMatch(panel,/localStorage\.setItem\([^\n]*proposalToken/)
  assert.match(panel,/nativeReview&&<ReviewCard title=\{nativeReview\.card\.title\} button="Confirmar cambio"/)
+})
+
+test("confirmed admin refresh is limited to the matching business and section",()=>{
+ const evt=(actionType,business="demo")=>new CustomEvent("otturn_admin_actualizado",{detail:{actionType,business}})
+ assert.equal(nativeAdminSection("cambiar_horario_semanal"),"horarios")
+ assert.equal(nativeAdminSection("bloquear_franja"),"excepciones")
+ assert.equal(nativeAdminSection("crear_colaborador"),"equipo")
+ assert.equal(nativeAdminSection("quitar_lista_espera"),"lista_espera")
+ assert.equal(isNativeAdminRefresh(evt("bloquear_dia"),"demo","excepciones"),true)
+ assert.equal(isNativeAdminRefresh(evt("bloquear_dia"),"demo","horarios"),false)
+ assert.equal(isNativeAdminRefresh(evt("bloquear_dia","other"),"demo","excepciones"),false)
+ assert.equal(isNativeAdminRefresh(evt("renombrar_profesional"),"demo","equipo"),true)
+ assert.equal(isNativeAdminRefresh(evt("agregar_lista_espera"),"demo","equipo"),false)
+ assert.equal(isNativeAdminRefresh(new Event("otturn_admin_actualizado"),"demo","equipo"),false)
+})
+test("panel refresh handlers retain local drafts and ignore stale async responses",()=>{
+ const horarios=fs.readFileSync(new URL("../src/migrated/panel/horarios.tsx",import.meta.url),"utf8")
+ const equipo=fs.readFileSync(new URL("../src/migrated/panel/equipo.tsx",import.meta.url),"utf8")
+ assert.match(horarios,/weeklyDraftBusy.current \|\| !!TurnitsGlobalSaveManager_get\(\)\?\.getPending\("horarios"\)/)
+ assert.match(horarios,/exceptionsDraftBusy.current = !!selectedKey/)
+ assert.match(horarios,/if \(disposed \|\| \(refresh && blocked\(\)\)\) return/)
+ assert.match(horarios,/generation === request && slug === ExcepcionesConfig_getSlug\(\) && token === ExcepcionesConfig_getToken\(\) && \(!refresh \|\| !blocked\(\)\)/)
+ assert.match(equipo,/teamDraftBusy.current = guardando \|\| mostrarForm \|\| !!editando/)
+ assert.match(equipo,/revision===nativeTeamWrites.current.revision/)
+ assert.match(equipo,/if \(!branch && isNativeAdminRefresh\(event, slug, "equipo"\)\) void tryLoad\(true\)/)
+ assert.match(equipo,/removeEventListener\("otturn_admin_actualizado", onNative\)/)
 })
