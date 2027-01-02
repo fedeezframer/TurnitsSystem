@@ -8,7 +8,7 @@ import { productIntent, productSalesQuery, soldQuantity, stockAfterSale, type Pr
 import { financeFollowup } from "./otturn-followup"
 import { insightIntent, insightReply } from "./otturn-insights"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
-import { requestConversation, conversationCards, canReviewCard, type ConversationCard, type ConversationContext } from "./otturn-conversation"
+import { requestConversation, conversationCards, canReviewCard, confirmNativeProposal, definitiveNativeRejection, nativePendingKey, type ConversationCard, type ConversationContext } from "./otturn-conversation"
 import { confirmarCobroAnulado } from "./ConfirmarCobroAnulado"
 import { bookingProposal, executeManualBooking, executeOtturnAnnulment, OTTURN_PROPOSAL_TTL, type ManualBookingProposal } from "./otturn-confirmations"
 import { TurnitsGlobalSaveManager_get } from "./common"
@@ -18,6 +18,8 @@ import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./commo
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
 import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, isAtOrAfterTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, otturnNonCommandReason, otturnAmbiguousDate, otturnAmbiguousTime, otturnMixedCommands, dateFromText, timeFromText, containsName, nameFromReply, requiresClientIdentityConfirmation, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, bookingClientsFromText, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, sequentialBookingForClient } from "./otturn-language"
+
+type NativeReview = { card:ConversationCard; auth:string; attempted:boolean }
 
 type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string; business:string; expiresAt:number }
 
@@ -185,7 +187,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const toolContext=useRef<ConversationContext>({active:false})
  const toolRequesting=useRef(false),reviewingCard=useRef(false)
  const consumedToolCards=useRef(new Set<string>())
- const clearToolConversation=()=>{setToolCards([]);toolContext.current={active:false}}
+ const [nativeReview,setNativeReviewState]=useState<NativeReview>()
+ const nativeReviewRef=useRef<NativeReview|undefined>(undefined)
+ const setNativeReview=(next:NativeReview|undefined)=>{nativeReviewRef.current=next;setNativeReviewState(next)}
+ const clearToolConversation=()=>{setToolCards([]);setNativeReview(undefined);toolContext.current={active:false}}
  const applying=useRef(false)
  const attemptedManual=useRef(new Map<string,string>())
  const completedManual=useRef(new Set<string>())
@@ -365,7 +370,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  const [action,setActionState]=useState<TimedAction>()
  const setAction=(next:Action|FinanceAction|undefined)=>setActionState(next?{...next,proposalBusiness:slug,expiresAt:next.review?Date.now()+OTTURN_PROPOSAL_TTL:undefined}:undefined)
  const discardPrepared=()=>{
-  setDraft({});setMove({});setAction(undefined);setProductFlow(null);setServiceStatus(null);setAvailability(null);setQueuedPrompt(undefined)
+  setNativeReview(undefined);setDraft({});setMove({});setAction(undefined);setProductFlow(null);setServiceStatus(null);setAvailability(null);setQueuedPrompt(undefined)
   setMessages(ms=>ms.map(m=>({...m,proposal:undefined,interactive:undefined,clientOptions:undefined,newClientAllowed:undefined,statusOptions:undefined,productChoices:undefined})))
  }
  const priorBusiness=useRef({slug,token})
@@ -374,6 +379,8 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const timer=window.setInterval(()=>{
    if(applying.current||busy)return
    const now=Date.now()
+   const reviewed=nativeReviewRef.current
+   if(reviewed&&now>=reviewed.card.expiresAt){setNativeReview(undefined);say(reviewed.attempted?"La propuesta venció. Revisá el panel para comprobar el intento anterior.":"La propuesta venció. Volvé a pedir el cambio.")}
    setToolCards(cards=>cards.some(card=>now>=card.expiresAt)?cards.filter(card=>now<card.expiresAt):cards)
    if(draft.proposal&&now>=draft.proposal.expiresAt){setDraft({});say("La propuesta de turno venció. Volvé a prepararla antes de confirmar.")}
    if(action?.review&&action.expiresAt&&now>=action.expiresAt){setAction(undefined);say("La propuesta de cambio venció.")}
@@ -383,7 +390,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    setMessages(ms=>ms.some(m=>m.proposal&&now>=m.proposal.expiresAt)?ms.map(m=>m.proposal&&now>=m.proposal.expiresAt?{...m,proposal:undefined}:m):ms)
   },1000)
   return()=>window.clearInterval(timer)
- },[draft.proposal,action,move,productFlow,serviceStatus,busy,slug])
+ },[draft.proposal,action,move,productFlow,serviceStatus,busy,slug,nativeReview])
  const requestAction = async (path:string, body?:object, method="POST") => {
   if (!token || !slug) throw Error("Volvé a iniciar sesión en el panel.")
   if (!body) return getJson(api+path,token)
@@ -394,6 +401,39 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const data = await response.json().catch(()=>null)
   if (!response.ok || data?.success!==true) throw Object.assign(Error(data?.error || "No pude verificar si se guardó el cambio. Revisá el panel."),{status:response.status})
   return data
+ }
+ const confirmNativeReview=async(expectedKey?:string)=>{
+  const review=nativeReviewRef.current
+  if(!review||!review.card.proposalToken||(expectedKey&&review.card.key!==expectedKey)||busy||applying.current||toolRequesting.current||reviewingCard.current)return
+  const scopeMatches=()=>review.card.business===MenuFooter_getSlug()&&review.auth===MenuFooter_getToken()&&review.auth===token&&review.card.business===slug
+  if(!scopeMatches()||Date.now()>=review.card.expiresAt){
+   setNativeReview(undefined);say(review.attempted?"La propuesta venció o cambió la sesión. Revisá el panel para comprobar el intento anterior.":"La propuesta venció o cambió la sesión. Volvé a preparar el cambio.");return
+  }
+  const pendingKey=nativePendingKey(review.card)
+  if(pendingKey&&TurnitsGlobalSaveManager_get()?.getPending(pendingKey)){
+   say("Hay cambios sin guardar en "+(pendingKey==="equipo"?"Equipo":"Horarios")+". Guardalos o descartalos antes de confirmar esta propuesta.");return
+  }
+  applying.current=true;setBusy(true)
+  // Keep the same authenticated opaque token for uncertain outcomes.
+  setNativeReview({...review,attempted:true})
+  try{
+   const result=await confirmNativeProposal(review.card,requestAction)
+   if(!scopeMatches()||nativeReviewRef.current?.card.key!==review.card.key)return
+   setNativeReview(undefined);say(result.reply)
+   window.dispatchEvent(new CustomEvent("otturn_admin_actualizado",{detail:{actionType:review.card.actionType,business:review.card.business}}))
+   window.dispatchEvent(new Event("turno_actualizado"))
+  }catch(error){
+   if(!scopeMatches()||nativeReviewRef.current?.card.key!==review.card.key)return
+   if(definitiveNativeRejection(error)){
+    setNativeReview(undefined);say(error instanceof Error?error.message:"No se pudo confirmar el cambio. Volvé a preparar la propuesta.")
+   }else say("No pude verificar si se guardó el cambio. Revisá el panel; podés reintentar la misma propuesta sin duplicar la operación.")
+  }finally{applying.current=false;setBusy(false)}
+ }
+ const discardNativeReview=()=>{
+  if(applying.current||busy)return
+  const review=nativeReviewRef.current
+  setNativeReview(undefined)
+  say(review?.attempted?"Descarté la revisión. Revisá el panel para comprobar el intento anterior.":"Descarté la propuesta. No envié ningún cambio.")
  }
  const applyAction = async () => {
   if (!action?.review || busy || applying.current || consumedActions.current.has(action.review)) return
@@ -453,15 +493,17 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const exactConfirm=/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)
   const exactDismiss=/^(?:no|cancelar|dejalo|descartar|descarta|olvidalo|mejor no|salir)[.!]*$/.test(q)
   const serviceProposal=[...messages].reverse().find(m=>m.proposal)?.proposal
-  const prepared=Number(!!productFlow?.review)+Number(!!serviceStatus)+Number(!!action?.review)+Number(!!move.token)+Number(!!draft.proposal)+Number(!!serviceProposal)
+  const prepared=Number(!!nativeReviewRef.current)+Number(!!productFlow?.review)+Number(!!serviceStatus)+Number(!!action?.review)+Number(!!move.token)+Number(!!draft.proposal)+Number(!!serviceProposal)
   const lastMessage=messages[messages.length-1]
   const pending=!!(prepared||draft.active||move.active||action||productFlow||serviceStatus||availability||lastMessage?.statusOptions||lastMessage?.productChoices)
   const hasToolCards=toolCards.some(card=>card.business===slug&&Date.now()<card.expiresAt&&!consumedToolCards.current.has(card.key))
   if((exactDismiss||isBookingDismissal(prompt))&&(pending||hasToolCards||toolContext.current.active)){
-   discardPrepared();clearToolConversation();say("Listo, descarté la propuesta. No envié ningún cambio.");return
+   const attempted=nativeReviewRef.current?.attempted
+   discardPrepared();clearToolConversation();say(attempted?"Descarté la revisión. Revisá el panel para comprobar el intento anterior.":"Listo, descarté la propuesta. No envié ningún cambio.");return
   }
   if(exactConfirm||(draft.proposal&&isBookingConfirmation(prompt))){
    if(prepared>1){discardPrepared();say("Había más de una propuesta pendiente. Pedime un solo cambio para revisar.");return}
+   if(nativeReviewRef.current){await confirmNativeReview();return}
    if(productFlow?.review){await confirmProduct();return}
    if(serviceStatus){await confirmServiceStatus();return}
    if(action?.review){await applyAction();return}
@@ -474,6 +516,17 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   const commandReason=otturnNonCommandReason(prompt)
   if(commandReason==="negative"||commandReason==="hypothetical"){
    discardPrepared();clearToolConversation();say(commandReason==="negative"?"Entendido. No voy a ejecutar ningún cambio.":"Eso es una hipótesis; no voy a modificar el negocio. Decime qué querés consultar.");return
+  }
+  // A native signed review must be explicitly confirmed or dismissed before
+  // another mutation can be prepared. A read query supersedes an unsent review.
+  if(nativeReviewRef.current){
+   if(commandReason==="query"||commandReason==="explanation"){
+    const attempted=nativeReviewRef.current.attempted
+    setNativeReview(undefined)
+    if(attempted)say("Revisá el panel para comprobar el intento anterior.")
+    setQueuedPrompt({text:prompt,echo:false,legacy});return
+   }
+   say("Terminá o descartá la revisión actual antes de preparar otro cambio.");return
   }
   // Fresh conversation is read-only at the tool boundary. Drafts only become
   // local review proposals after an explicit click; never route reply text.
@@ -1122,13 +1175,18 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    else say("No pude verificar si se creó el turno. Revisá Agenda; si reintentás esta propuesta usaré la misma solicitud para evitar duplicados.")
   }finally{applying.current=false;setBusy(false)}
  }
- const toolLegacyPending=!!(draft.active||draft.proposal||move.active||move.token||action||productFlow||serviceStatus||availability||messages.some(m=>m.proposal)||messages[messages.length-1]?.statusOptions||messages[messages.length-1]?.productChoices)
+ const toolLegacyPending=!!(nativeReview||draft.active||draft.proposal||move.active||move.token||action||productFlow||serviceStatus||availability||messages.some(m=>m.proposal)||messages[messages.length-1]?.statusOptions||messages[messages.length-1]?.productChoices)
  const reviewToolCard=async(card:ConversationCard)=>{
-  if(consumedToolCards.current.has(card.key)||!canReviewCard(card,MenuFooter_getSlug(),Date.now(),toolLegacyPending,busy||applying.current||toolRequesting.current||reviewingCard.current))return
+  if(!token||MenuFooter_getToken()!==token||nativeReviewRef.current||consumedToolCards.current.has(card.key)||!toolCards.some(item=>item.key===card.key)||!canReviewCard(card,MenuFooter_getSlug(),Date.now(),toolLegacyPending,busy||applying.current||toolRequesting.current||reviewingCard.current))return
   consumedToolCards.current.add(card.key);reviewingCard.current=true
   setToolCards(cards=>cards.filter(item=>item.key!==card.key));toolContext.current={active:false}
   setMessages(items=>[...items,{role:"user",text:"Revisar: "+card.title}])
-  try{await send(card.command,false,true)}finally{reviewingCard.current=false}
+  try{
+   if(card.proposalToken){
+    setNativeReview({card,auth:token,attempted:false})
+    say("Revisá los detalles y confirmá el cambio solo si son correctos.")
+   }else if(card.command)await send(card.command,false,true)
+  }finally{reviewingCard.current=false}
  }
  const submit=async()=>{if(!busy&&!applying.current)await send()}
 
@@ -1218,6 +1276,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       {card.lines.map((line,index)=><span key={index}>{line}</span>)}
       <span>{toolLegacyPending?"Terminá o descartá la revisión actual para continuar.":"Todavía no se hizo ningún cambio."}</span>
     </ReviewCard>)}
+    {nativeReview&&<ReviewCard title={nativeReview.card.title} button="Confirmar cambio" busy={busy}
+     onConfirm={()=>void confirmNativeReview(nativeReview.card.key)} onCancel={discardNativeReview}>
+      {nativeReview.card.lines.map((line,index)=><span key={index}>{line}</span>)}
+      <span>{nativeReview.attempted?"Podés reintentar con la misma propuesta si todavía no verificaste el cambio.":"Confirmá solo si los datos del cambio son correctos."}</span>
+    </ReviewCard>}
     {productFlow?.review&&<ReviewCard title={(productFlow.intent==="sell"?"Descontar venta · ":productFlow.intent==="activate"?"Activar ":"Pausar ")+productFlow.product.nombre} button="Confirmar cambio" busy={busy}
      onConfirm={()=>void confirmProduct()} onCancel={()=>{setProductFlow(null);say("Descarté el cambio.")}}>
       {productFlow.intent==="sell"?<><span>{productFlow.quantity} unidad(es) · Stock {productFlow.product.stock} → {stockAfterSale(productFlow.product.stock,productFlow.quantity!)}</span>

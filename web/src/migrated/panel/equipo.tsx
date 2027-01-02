@@ -1,5 +1,6 @@
 import { ImageDropzone, ImageRemoveButton } from "../../components/ImageDropzone"
 import PanelEmptyState from "../../components/PanelEmptyState"
+import { isNativeAdminRefresh } from "./otturn-conversation"
 import { BackButton } from "../../components/BackButton"
 import { confirmDeletion } from "../../components/confirmDeletion"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
@@ -1690,6 +1691,11 @@ function TeamManager(props: any) {
     const [editando, setEditando] = React.useState<TeamManager_Miembro | null>(
         null
     )
+    const teamDraftBusy = React.useRef(false)
+    teamDraftBusy.current = guardando || mostrarForm || !!editando
+    const nativeTeamWrites = React.useRef({active:0, revision:0})
+    const startTeamWrite = () => { nativeTeamWrites.current.active++; nativeTeamWrites.current.revision++ }
+    const finishTeamWrite = () => { nativeTeamWrites.current.active--; nativeTeamWrites.current.revision++ }
 
     if (false) {
         return (
@@ -1712,12 +1718,18 @@ function TeamManager(props: any) {
     React.useEffect(() => {
         const slug = TeamManager_getSlug()
         const token = TeamManager_getToken()
-        let retries = 0
+        let retries = 0, generation = 0
+        let disposed = false
+        let retryTimer: ReturnType<typeof setTimeout> | undefined
+        const blocked = () => teamDraftBusy.current || nativeTeamWrites.current.active>0 || !!TurnitsGlobalSaveManager_get()?.getPending("equipo") || !!TurnitsGlobalSaveManager_get()?.isSaving()
 
-        const tryLoad = async () => {
+        const tryLoad = async (refresh = false) => {
+            if (disposed || (refresh && blocked())) return
+            const request = ++generation, revision = nativeTeamWrites.current.revision
+            const stillCurrent = () => !disposed && generation === request && slug === TeamManager_getSlug() && token === TeamManager_getToken() && (!refresh || (!blocked() && revision===nativeTeamWrites.current.revision))
             if (!slug || !token) {
                 if (++retries < 10) {
-                    setTimeout(tryLoad, 300)
+                    retryTimer = setTimeout(tryLoad, 300)
                     return
                 }
                 setLoading(false)
@@ -1743,6 +1755,7 @@ function TeamManager(props: any) {
                     }),
                 ])
 
+                if (!stillCurrent()) return
                 if (equipoRes.status === 401 || settingsRes.status === 401) {
                     setError("Sesión expirada")
                     setLoading(false)
@@ -1750,13 +1763,15 @@ function TeamManager(props: any) {
                 }
 
                 const settingsData = await respuestaEquipo(settingsRes)
+                const equipoData = await respuestaEquipo(equipoRes)
+                if (!stillCurrent()) return
+                setError("")
                 const cfg = settingsData?.settings || {}
                 if (!branch) setOwnerContact({email:cfg.email,telefono:cfg.telefono})
                 setBusinessName(cfg.business_name || "")
                 setPlanEquipo(cfg.plan || "gratis")
                 setEsPremium(cfg.plan === "basico" || cfg.plan === "premium")
 
-                const equipoData = await respuestaEquipo(equipoRes)
                 const listaEquipo: TeamManager_Miembro[] =
                     equipoData.equipo || []
                 setEquipo(listaEquipo)
@@ -1774,15 +1789,19 @@ function TeamManager(props: any) {
 
                 setLoading(false)
             } catch {
-                if (++retries < 10) setTimeout(tryLoad, 300)
+                if (!stillCurrent()) return
+                if (!refresh && ++retries < 10) retryTimer = setTimeout(tryLoad, 300)
                 else {
                     setLoading(false)
                     setError("Error al cargar el equipo")
                 }
             }
         }
+        const onNative = (event: Event) => { if (!branch && isNativeAdminRefresh(event, slug, "equipo")) void tryLoad(true) }
+        window.addEventListener("otturn_admin_actualizado", onNative)
         tryLoad()
-    }, [api])
+        return () => { disposed = true; if (retryTimer) clearTimeout(retryTimer); window.removeEventListener("otturn_admin_actualizado", onNative) }
+    }, [api, branch?.equipo_id])
 
     const handleCrear = async (form: TeamManager_FormData) => {
         if (!form.nombre.trim()) {
@@ -1791,7 +1810,7 @@ function TeamManager(props: any) {
         }
         const slug = TeamManager_getSlug()
         const token = TeamManager_getToken()
-        setGuardando(true)
+        startTeamWrite();setGuardando(true)
         setFormError("")
         try {
             const res = await fetch(`${api}/admin/equipo`, {
@@ -1830,14 +1849,14 @@ function TeamManager(props: any) {
         } catch (e: any) {
             setFormError(e.message || "Error al agregar")
         }
-        setGuardando(false)
+        finishTeamWrite();setGuardando(false)
     }
 
     const handleEditar = async (form: TeamManager_FormData) => {
         if (!editando) return
         const slug = TeamManager_getSlug()
         const token = TeamManager_getToken()
-        setGuardando(true)
+        startTeamWrite();setGuardando(true)
         setFormError("")
         try {
             const res = await fetch(`${api}/admin/equipo/${editando.id}`, {
@@ -1877,8 +1896,9 @@ function TeamManager(props: any) {
         } catch (e: any) {
             setFormError(e.message || "Error al guardar")
             throw e
+        } finally {
+            finishTeamWrite();setGuardando(false)
         }
-        setGuardando(false)
     }
 
     const handleToggle = async (miembro: TeamManager_Miembro) => {
@@ -1886,6 +1906,7 @@ function TeamManager(props: any) {
         const slug = TeamManager_getSlug()
         const token = TeamManager_getToken()
         const nuevo = !miembro.activo
+        startTeamWrite()
         // Optimistic update
         setEquipo((p) =>
             p.map((m) => (m.id === miembro.id ? { ...m, activo: nuevo } : m))
@@ -1908,13 +1929,14 @@ function TeamManager(props: any) {
                     m.id === miembro.id ? { ...m, activo: miembro.activo } : m
                 )
             )
-        }
+        } finally { finishTeamWrite() }
     }
 
     const handleDelete = async (miembro: TeamManager_Miembro) => {
         if (miembro.es_dueño) return // blindaje extra en el cliente
         const slug = TeamManager_getSlug()
         const token = TeamManager_getToken()
+        startTeamWrite()
         // Optimistic remove
         setEquipo((p) => p.filter((m) => m.id !== miembro.id))
         try {
@@ -1934,7 +1956,7 @@ function TeamManager(props: any) {
                     a.created_at.localeCompare(b.created_at)
                 )
             )
-        }
+        } finally { finishTeamWrite() }
     }
 
     if (loading) return <TeamManager_SkeletonTeam />
