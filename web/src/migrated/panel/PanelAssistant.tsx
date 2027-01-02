@@ -420,7 +420,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    const result=await confirmNativeProposal(review.card,requestAction)
    if(!scopeMatches()||nativeReviewRef.current?.card.key!==review.card.key)return
    setNativeReview(undefined);say(result.reply)
-   window.dispatchEvent(new CustomEvent("otturn_admin_actualizado",{detail:{actionType:review.card.actionType}}))
+   window.dispatchEvent(new CustomEvent("otturn_admin_actualizado",{detail:{actionType:review.card.actionType,business:review.card.business}}))
    window.dispatchEvent(new Event("turno_actualizado"))
   }catch(error){
    if(!scopeMatches()||nativeReviewRef.current?.card.key!==review.card.key)return
