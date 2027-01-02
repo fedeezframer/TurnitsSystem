@@ -6,7 +6,7 @@ import { cardRejectionDetail } from "./card-rejection.js";
 import { financeDailyActivity } from "./finance-daily-activity.js";
 import { resumenClientes, clienteEmpleado } from "./customer-model.js";
 import { movimientosCobrosRegistrados, importeCobrosRango } from "./cash-movements.js";
-import { serializarPorClave, verificarCupoPago, tituloNotificacionLimpio, idAlertaSobreventa } from "./payment-notifications.js";
+import { serializarPorClave, tituloNotificacionLimpio, idAlertaSobreventa } from "./payment-notifications.js";
 import { cobroFinanciero, resumenFinanciero, esTurnoAtendido, esTurnoContable, minutosReservados, porcentajeEmpleado, comisionEmpleado } from "./finance-model.js";
 import { apnsConfigured, sendIosPush } from "./ios-push.js";
 import { expireUnusedPlanCheckout, isFreshPlanCheckout, planCheckoutExpiration, validPlanCardType, isLivePlanPayment, matchesPlanPurchase } from "./plan-checkout.js";
@@ -3444,7 +3444,7 @@ async function devolverPagoSinStock(token, paymentId, pendingId) {
   });
   if (!response.ok) return false;
   if (pendingId) {
-    const { error } = await supabase.from("pagos_pendientes").update({ estado: "rechazado", payment_id: String(paymentId) }).eq("id", pendingId);
+    const { error } = await supabase.from("pagos_pendientes").update({ estado: "rechazado", payment_id: String(paymentId) }).eq("id", pendingId).neq("estado","aprobado");
     if (error) throw error;
   }
   return true;

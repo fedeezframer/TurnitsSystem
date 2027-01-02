@@ -46,10 +46,22 @@ test("booking webhook uses DB group claim and responds 503 when durable review f
  const supabase={from(table){return {select(){return this},eq(){return this},async maybeSingle(){return {data:table==="pagos_pendientes"?pending:table==="usuarios"?mockOwner:null}}}},async rpc(name,args){events.push(["rpc",name,args]);return reply instanceof Error?{error:reply}:{data:reply}}};
  const app={post(path,fn){handler=fn}};
  new Function("app","fetch","MP_PLATFORM_TOKEN","supabase","UUID_REGEX","cleanSlug","obtenerTokenMpVigente","notificarRevisionPagoReserva","notificarReservaGrupo","actualizarPagoPendienteReserva","invalidateCache",cut('app.post("/webhook/mp"',"\nasync function procesarRenovacion"))(app,async()=>({ok:true,json:async()=>pay}),"qa",supabase,/^[0-9a-f-]{36}$/i,x=>x,async()=>null,async x=>events.push(["review",x]),async(...x)=>events.push(["group",x]),async(...x)=>events.push(["pending",x]),()=>{});
- const invoke=async()=>{let status;const res={sendStatus(n){status=n;return this}};await handler({query:{topic:"payment",id:"qa-group"},body:{}},res);return status};
+ const invoke=async(body={})=>{let status;const res={sendStatus(n){status=n;return this}};await handler({query:{topic:"payment",id:"qa-group"},body},res);return status};
  assert.equal(await invoke(),200);assert.equal(events[0][1],"confirmar_reserva_grupo_pago_seguro");assert.equal(events[1][0],"review");assert.equal(events[2][0],"pending");
  reply=new Error("review write failed");assert.equal(await invoke(),503);
  reply={status:"inserted",ids:["a","b"]};assert.equal(await invoke(),200);
  reply={status:"duplicate"};assert.equal(await invoke(),200);
  assert.equal(events.filter(x=>x[0]==="group").length,1);
+ // Untrusted body cannot override the verified external_reference.
+ const count=events.length;
+ assert.equal(await invoke({external_reference:"22222222-2222-4222-8222-222222222222"}),200);
+ assert.equal(events[count][1],"confirmar_reserva_grupo_pago_seguro");
+ pay.id="different-payment";
+ const before=events.length;assert.equal(await invoke(),503);assert.equal(events.length,before);
+ pay.id="qa-group";delete pay.external_reference;
+ assert.equal(await invoke({external_reference:pendingId}),503);
+ pay.metadata={slug:"qa"};reply={status:"review",estado_pago:"aprobado"};
+ const start=events.length;assert.equal(await invoke({external_reference:pendingId}),200);
+ assert.equal(events[start][1],"registrar_pago_reserva_revision");
+ assert.equal(events[start][2].p_pending_id,null);
 });
