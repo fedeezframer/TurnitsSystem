@@ -1,4 +1,4 @@
-import { dateFromText, everydayOtturn } from "./otturn-language.ts"
+import { dateFromText, everydayOtturn, otturnNonCommandReason, otturnMixedCommands } from "./otturn-language.ts"
 
 type Read = (path: string) => Promise<any>
 type Review = { path: string; body: object; title: string; done: string }
@@ -91,7 +91,7 @@ function breakdown(kind:"expenses"|"team",s:any,period:string,q:string):Response
 
 export function depositPercentRequest(text:string):{value?:number;invalid?:boolean}|undefined {
   const q=everydayOtturn(text)
-  if(!/\bsena\b/.test(q))return
+  if(otturnNonCommandReason(text)||otturnMixedCommands(text)||!/\bsena\b/.test(q))return
   const change=/\b(?:cambia\w*|cambie\w*|pone\w*|ponga\w*|dej\w*|subi\w*|baja\w*|ajust\w*|modific\w*|fij\w*|establec\w*|quiero)\b/.test(q)
   const target=q.match(/\b(?:a|al|en|sea|de)\s+(-?\d+(?:[.,]\d+)?)\s*(%|por ciento|pesos|\$)?/)
   const explicitPercent=!!target&&!!target[2]&&/%|por ciento/.test(target[2])
@@ -154,7 +154,7 @@ async function dailyBreakdown(q:string,slug:string,today:string,read:Read):Promi
   if(!measure)return
   if(!best&&!/\b(?:hoy|ayer|dia|dias|semana)\b/.test(q))return
   if(measure==="billed"&&!best&&!/\b(?:facture|facturado|facturacion|por dia|cada dia|que dia|cual dia|dias)\b/.test(q))return
-  const date=/\b(?:hoy|ayer)\b/.test(q)?dateFromText(q,new Date(today+"T15:00:00Z")):undefined
+  const date=/\bayer\b/.test(q)?new Date(Date.parse(today)-86400000).toISOString().slice(0,10):/\bhoy\b/.test(q)?today:undefined
   let start=date,end=date
   if(!start){
     const month=period(q,today)
@@ -496,6 +496,17 @@ export async function financeReply(
   now = new Date()
 ): Promise<Response | undefined> {
   const q = everydayOtturn(text).trim()
+  const nonCommand=otturnNonCommandReason(text)
+  if(nonCommand==="negative"||nonCommand==="hypothetical"){
+    if(/\b(?:finanzas|caja|gastos?|pagos?|cobros?|sena|efectivo|transferencias?)\b/.test(q))
+      return {reply:"No voy a preparar ningún cambio. Si querés consultar un dato, decime qué necesitás revisar."}
+    return
+  }
+  if(otturnMixedCommands(text))return {reply:"Hay más de un cambio distinto en el mensaje. Pedime uno por vez para poder revisarlo."}
+  // Closing cash is a financial operation, not a read of today's totals.
+  // There is no assisted close flow: state the limit clearly, without reading.
+  if(/\bcaja\b/.test(q)&&/\b(?:cierro|cierra|cerra|cerrar|cerrame|cerralo|cerrala|hac(?:e|eme|er) (?:el |un )?cierre|quiero (?:el )?cierre|registra\w* (?:el |un )?cierre)\b/.test(q))
+    return {reply:"No puedo cerrar la caja desde el chat. Abrí Finanzas → Caja y revisá el efectivo contado, el alcance y la fecha antes de confirmar el cierre."}
   const daily=await dailyBreakdown(q,slug,dateFromText("hoy",now)!,read)
   if(daily)return daily
   const deposit=await depositPercent(q,slug,read)
@@ -503,10 +514,7 @@ export async function financeReply(
   if (/\b(?:como (?:va|anda|viene) (?:el|mi) negocio|que tal va (?:el|mi) negocio|que hago para mejorar)\b/.test(q))
     return report(q + " consejos", slug, dateFromText("hoy", now)!, read)
   const today = dateFromText("hoy", now)!
-  const query =
-    /[?¿]|\b(?:no|cuanto|cuanta|cuantos|como|que|cual|recom\w*|conviene|compar\w*|resumen|listado|detalle|ultimos|si|mostra\w*|consulta\w*|ver|puedo|deberia|podria|consejo|sugeri\w*|reducir|ahorrar|mejorar)\b/.test(
-      q
-    )
+  const query = !!nonCommand
   if (
     /\bcaja\b|\bhoy\b.*\b(cobre|cobros|ingresos|recaude)\b|\b(cobre|cobros|ingresos|recaude)\b.*\bhoy\b/.test(
       q

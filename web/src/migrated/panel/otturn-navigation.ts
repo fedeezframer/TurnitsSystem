@@ -1,5 +1,5 @@
 import type { SeccionId } from "./common"
-import { normalizeOtturn } from "./otturn-language.ts"
+import { normalizeOtturn, otturnNonCommandReason, otturnMixedCommands } from "./otturn-language.ts"
 
 export type PanelDestination = { section:SeccionId; view?:string; create?:boolean; label:string; path:string }
 type Target = Omit<PanelDestination, "label" | "create"> & { name:string; pattern:RegExp; help:string }
@@ -44,6 +44,8 @@ function normalized(value:string) {
 
 export function navigationRequest(value:string):"open"|"guide"|undefined {
  const q=normalized(value).replace(/^(?:che|otturn|por favor) /,"")
+ const nonCommand=otturnNonCommandReason(value)
+ if(nonCommand==="negative"||nonCommand==="hypothetical"||otturnMixedCommands(value))return
  if (/\b(?:no quiero|no me lleves|no abras|si abro|si cambio|cuanto|cuantos|cuantas|quien)\b/.test(q)) return
  if (/^(?:donde (?:esta|estan|encuentro|veo|puedo encontrar|puedo ver)|en que (?:parte|seccion)|como (?:hago para|puedo|se hace para|se configura|se crea|cambio|actualizo|edito|agrego|creo|gestiono|administro|pauso|activo|consulto|veo|listo|registro|reprogramo|cancelo|busco|encuentro|ubico|entro|accedo|llego|miro|cambiar|editar|agregar|crear|consultar|reprogramar))\b/.test(q)) return "guide"
  if (/^(?:me (?:podes|podrias) (?:decir|mostrar|explicar) |me (?:decis|mostras|explicas) |decime |explicame |mostrame donde |necesito saber |quiero saber )/.test(q)) {
@@ -63,7 +65,7 @@ export function panelDestination(value:string, area?:string|null, _action?:strin
  const target=(movingTurn ? targets.find(t=>t.section==="agenda") : matches[0]?.target) ||
   targets.find(t=>t.pattern.test(normalized(area||"")))
  if (!target) return
- const create=!navigationRequest(value) && /\b(?:crear|crea|agregar|agrega|anadir|anadi|sumar|suma|cargar|carga|nueva|nuevo|armar|publicar|publica)\b/.test(q)
+ const create=!otturnNonCommandReason(value)&&!otturnMixedCommands(value)&&!navigationRequest(value) && /\b(?:crear|crea|agregar|agrega|anadir|anadi|sumar|suma|cargar|carga|nueva|nuevo|armar|publicar|publica)\b/.test(q)
  const profileView=target.section==="perfil" && !/\b(?:pagina publica|publicaciones?|redes sociales)\b/.test(q) ? "negocio" : target.view
  return {section:target.section,view:profileView,create,label:create?"Crear "+target.name:"Ir a "+target.name,path:target.path}
 }

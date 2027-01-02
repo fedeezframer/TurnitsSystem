@@ -14,12 +14,93 @@ export function everydayOtturn(value:string) {
     .replace(/\blaburar\b/g,"trabajar")
 }
 
+// Read-only questions, negations and hypotheses never authorize preparing a change.
+// Mirror this vocabulary in api/otturn-language.js; model output cannot override it.
+export type OtturnNonCommandReason = "negative" | "hypothetical" | "explanation" | "query"
+export function otturnNonCommandReason(value:string): OtturnNonCommandReason|undefined {
+  const text=everydayOtturn(value).replace(/[^\p{L}\p{N}%\s]/gu," ").replace(/\s+/g," ").trim()
+  const q=text.replace(/^(?:(?:hola|che|otturn|buenas|por favor|bueno|ahora) )+/,"")
+  const action="(?:agend|reserv|reprogram|reagend|mov|muev|pas|cancel|anul|borr|elimin|paus|suspend|activ|reactiv|desactiv|habilit|deshabilit|cambi|modific|ajust|actualiz|edit|cre|carg|registr|agreg|anot|sum|vend|cobr|confirm|aprob|pon|dej|cerr|abre|abr|quita|sac)\\w*"
+  // A non-payment or absence is a factual detail, not negation of the command.
+  if(new RegExp("\\b(?:no|nunca|jamas) (?:(?:me|lo|la|le|nos|los|las|te|se|quiero|quiere|necesito|necesita|hace falta|debes|tienes que|hay que|quieras|vayas a|vas a|que) )*"+action+"\\b").test(q)||
+     /\b(?:no (?:lo|la) hagas|mejor no|no hagas (?:el |ningun )?cambio|no hagamos cambios|no quiero que|no necesito que|no hace falta que)\b/.test(q))return "negative"
+  if(/\b(?:por ejemplo|supongamos|si yo|si quisiera|si quisieramos|si pudiera|si pudieramos|si fuera|si fuesen|si hubiera|si hubiese|que pasaria|que pasa si|en caso de|hipoteticamente|imaginemos|ponele que|digamos que)\b/.test(q)||
+     /(?:^|\b(?:y|pero|a ver) )si (?:cambio|cambiara|cambiase|cambiamos|cancelo|cancelara|borro|elimino|activo|pauso|desactivo|reprogramo|agendo|reservo|registro|cargo|creo|muevo|vendo|cierro|abro|pago|quiero|necesito|no hay)\b/.test(q)||
+     /^(?:podria|podriamos)\b/.test(q))return "hypothetical"
+  const request=q.replace(/^(?:me (?:podes|podrias) (?:decir|explicar|mostrar)|me (?:decis|explicas|mostras)|decime|explicame|mostrame|quiero saber|necesito saber|quisiera saber) +/,"")
+  if(/^(?:como|donde|en que (?:parte|seccion)|que significa|por que|que tengo que hacer para|que hay que hacer para)\b/.test(request))return "explanation"
+  // «¿Podés cancelar…?» requests action; «¿Puedo cancelar…?» requests advice.
+  if(/^(?:cuant[oa]s?|cual(?:es)?|que|cuando|quien(?:es)?|hay|puedo|podemos|se puede|es posible|esta|estan|tengo|tenemos)\b/.test(request)||
+     /^(?:consulta(?:me|r)?|consultame|ver|mostra(?:me)?|mostrame|lista(?:me|r)?|enumer(?:a|ame)|decime|dime|explicame|recomenda(?:me)?|quiero (?:ver|saber|consultar|mostrar|entender|revisar|listar)|necesito (?:ver|saber|consultar|mostrar|entender|revisar|listar)|quisiera saber)\b/.test(q)||
+     /\b(?:que opinas|que recomendas|me conviene|seria posible que yo)\b/.test(q)) {
+    // "Tengo dos clientes, necesito que agendes..." contains an explicit request.
+    if(!/\b(?:necesito|quiero) (?:que )?(?:agend|reserv|reprogram|mov|muev|cancel|cre|registr|carg|anot|cambi|activ|paus|vend|cerr)\w*\b/.test(q)||
+       /^(?:como|que|cuanto|cuando|puedo|quiero saber|necesito saber|quiero ver)\b/.test(q))return "query"
+  }
+  // Questions not starting with interrogatives may still be read-only.
+  // A direct request addressed to Otturn ("¿me podés ...?") remains a command.
+  if(/[¿?]/.test(value)&&!new RegExp("^(?:me )?(?:podes|podrias|puedes|podrias vos) "+action+"\\b").test(q)&&
+     !/^(?:agendame|agendalo|reservame|reprogramame|reprogramalo|moveme|movelo|cancelame|cancelalo|cambiame|cambiale|registrame|cargame|anotame|pausame|activame|desactivame|cerrame|poneme|dejame)\b/.test(q))return "query"
+  return undefined
+}
+
+// This version of Otturn prepares a single mutation category at a time.
+// Multiple clients in one booking request remain a supported reservation flow.
+export function otturnMixedCommands(value:string):boolean {
+  const q=everydayOtturn(value)
+  const clauses=q.split(/[,;]|\b(?:y|ademas|tambien|despues)\b/).map(part=>part.trim()).filter(Boolean)
+  if(clauses.length<2)return false
+  if(/\b(?:cambi|actualiz|ajust|modific|pon|edit)\w*\b/.test(q)&&/\b(?:precio|valor)\b/.test(q)&&/\bduracion\b/.test(q))return true
+  const intents=new Set<string>()
+  for(const part of clauses){
+    if(/\b(?:agend(?:a|ar|ame|alo|ala|ale|amelo|amelos|es)|reserv(?:a|ar|ame|alo|ala|ale|es)|sacame un turno|pone(?:me)? un turno)\b/.test(part))intents.add("reserve")
+    if(/\b(?:reprogram(?:a|ar|ame|alo|ala)|reagend(?:a|ar|ame|alo|ala)|mov(?:er|eme|elo|ela)|muev(?:e|elo|ela)|pas(?:a|alo|ala|ame))\b/.test(part)&&/\b(?:turno|reserva|cita)\b/.test(part))intents.add("move")
+    if(/\b(?:cancel(?:a|ame|alo|ala|ar)|anul(?:a|ame|alo|ar))\b/.test(part)&&/\b(?:turno|reserva|cita)\b/.test(part))intents.add("cancel")
+    const change=/\b(?:cambi|actualiz|ajust|modific|subi|baj|pon|dej|fij|establec|edit)\w*\b/.test(part)
+    if(change&&/\b(?:precio|valor)\b/.test(part))intents.add("price")
+    if(change&&/\b(?:duracion|minutos)\b/.test(part))intents.add("duration")
+    if(change&&/\b(?:sena|porcentaje|cobro)\b/.test(part))intents.add("payment")
+    if(/\b(?:cierra|cerrame|cerrar|cerrala|cerra|hac(?:e|eme|er) (?:el |un )?cierre)\b/.test(part)&&/\bcaja\b/.test(part))intents.add("cash-close")
+    if(/\b(?:registr|carg|anot|agreg)\w*\b.*\bgastos?\b|\b(?:gaste|pague)\s+\$?\d+.*\b(?:en|por|de)\b/.test(part))intents.add("expense")
+    if(/\b(?:vend(?:i|imos|ieron)|registr\w* (?:una )?venta|carg\w* (?:una )?venta)\b/.test(part))intents.add("sale")
+    if(/\b(?:desactiv(?:a|ame|ar|alo|ala)|paus(?:a|ame|ar|alo|ala))\b/.test(part))intents.add("pause")
+    if(/\b(?:reactiv(?:a|ame|ar|alo|ala)|activ(?:a|ame|ar|alo|ala))\b/.test(part))intents.add("activate")
+  }
+  return intents.size>1
+}
+
+export function otturnAmbiguousDate(value:string):boolean {
+  const q=everydayOtturn(value).replace(/\b(?:de la|por la|a la|en la) manana\b/g,"")
+  const weekday="(?:domingo|lunes|martes|miercoles|jueves|viernes|sabado)"
+  if(new RegExp("\\b(?:el |la )?otr[oa] "+weekday+"\\b").test(q)||/\b(?:otra semana|semana posterior|semana subsiguiente|pasado el otro)\b/.test(q))return true
+  if(/\b(?:finde|findes|fin de semana|fines de semana|entre semana)\b/.test(q)&&!new RegExp("\\b"+weekday+"\\b").test(q)&&!/(?:\b\d{1,2}[/-]\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b)/.test(q))return true
+  const day="(?:"+weekday+"|hoy|manana|pasado manana|(?:el )?dia \\d{1,2})"
+  return new RegExp("\\b"+day+" +(?:o|u|y) +(?:el |la )?"+day+"\\b").test(q)
+}
+
+const clockWords:Record<string,number>={una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20}
+function otturnClockText(value:string):string {
+  return everydayOtturn(value).replace(/\b(a las?|para las?|desde las?)\s+(una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte)\b/g,
+    (_all,prefix:string,word:string)=>prefix+" "+clockWords[word])
+}
+export function otturnAmbiguousTime(value:string):boolean {
+  const q=otturnClockText(value)
+  // Explicit low 24-hour clock (e.g. 05:30, 10:30) or a period is precise;
+  // informal "a las cinco / 5 / 5:30" isn't. Do not infer from the model.
+  const matches=[...q.matchAll(/\b(?:a las?|para las?|desde las?)\s+(\d{1,2})(?::([0-5]\d)|\s+y\s+(?:media|cuarto)|\s+y\s+\d{1,2}\s+minutos?)?(?:\s*(?:hs?|horas?))?(?:\s*(de la (?:tarde|noche|manana)|a\.?m\.?|p\.?m\.?))?\b/g)]
+  if(matches.some(m=>Number(m[1])>=1&&Number(m[1])<=12&&!m[3]&&!(m[2]&&m[1].length===2)))return true
+  if(matches.some((m,i)=>i>0&&/\b(?:o|u)\b/.test(q.slice((matches[i-1].index??0)+matches[i-1][0].length,m.index))))return true
+  if(/^\s*(?:[1-9]|1[0-2])(?:[.!?]|\s)*$/.test(q))return true
+  if(/^\s*[1-9]:[0-5]\d(?:\s*(?:hs?|horas?))?\s*$/.test(q))return true
+  return false
+}
+
 // When a user corrects a detail, prefer the part after the correction marker.
 export function correctedBookingDetail(value:string):string {
   const parts=value.split(/\b(?:mejor dicho|quise decir|mejor|corrijo|cambiemos a|cambialo a)\b[\s,:]*/iu)
   if(parts.length<2)return value
   const tail=parts.at(-1)?.trim()||""
-  return dateFromText(tail)||timeFromText(tail)?tail:value
+  return dateFromText(tail)||timeFromText(tail)||otturnAmbiguousDate(tail)||otturnAmbiguousTime(tail)?tail:value
 }
 const days = ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"]
 function todayInArgentina(now: Date) {
@@ -28,7 +109,8 @@ function todayInArgentina(now: Date) {
   return new Date(Date.UTC(part("year"), part("month")-1, part("day")))
 }
 export function dateFromText(value: string, now = new Date()): string | undefined {
-  const text = everydayOtturn(value).replace(/\bde la manana\b/g,""), today = todayInArgentina(now)
+  if (otturnAmbiguousDate(value)) return undefined
+  const text = everydayOtturn(value).replace(/\b(?:de la|por la|a la|en la) manana\b/g,""), today = todayInArgentina(now)
   const result = new Date(today)
   const relative=text.match(/\b(?:dentro de|en)\s+(un|uno|dos|tres|cuatro|cinco|\d{1,2})\s+dias?\b/)
   if(relative){
@@ -100,7 +182,8 @@ export function timeFromText(value: string): string | undefined {
     text.match(/\b(?:a|para) las?\s+(\d{1,2})(?::([0-5]\d))?\b/)
   if (!m) return undefined
   let hour = Number(m[1])
-  if (/de la (tarde|noche)/.test(text) && hour < 12) hour += 12
+  if (/(?:de la (tarde|noche)|\bp\.?m\.?\b)/.test(text) && hour < 12) hour += 12
+  if (/\ba\.?m\.?\b/.test(text) && hour === 12) hour = 0
   if (hour > 23) return undefined
   return String(hour).padStart(2,"0")+":"+String(Number(m[2]||0)).padStart(2,"0")
 }
@@ -327,8 +410,7 @@ const unclearMessage = "No entendí bien qué querés hacer. ¿Me lo podés expl
 const unsupportedMessage = "Esa acción todavía no la puedo hacer desde el chat. Puedo ayudarte con turnos, precios, horarios y consultas del negocio."
 
 export function asksForExplanation(value: string) {
-  const text = normalizeOtturn(value).trim().replace(/^[¿¡]+/, "")
-  return /^(?:como|donde|en que parte|que significa|por que)\b/.test(text)
+  return otturnNonCommandReason(value) === "explanation"
 }
 
 export function cannotExecuteFromChat(value: string) {
@@ -345,8 +427,8 @@ export function unclearRequestReply(intent?: string, assistantOffline = false) {
 
 export function wantsNewBooking(value: string) {
   const text = everydayOtturn(value)
-  return !asksForExplanation(text) && !/\bno (?:quiero|necesito|me (?:agendes|reserves)|agendes|reserves)\b/.test(text) && (
-    /\b(?:agend(?:a|e)(?:me|le|lo|la)?s?|agendar|reserv(?:a|e)(?:me|le|lo|la)?s?|reservar)\b/.test(text) ||
+  return !otturnNonCommandReason(value) && !otturnMixedCommands(value) && (
+    /\b(?:agend(?:a(?:me|le|lo|la|melo|melos)|es|ar)|reserv(?:a(?:me|le|lo|la|melo|melos)|es|ar))\b/.test(text) || /\b(?:agenda|reserva)\s+(?:un|una|otro|otra|el|la|dos|tres)\s+(?:turnos?|reservas?|citas?)\b/.test(text) ||
     /\b(?:crea(?:me|r|s)?|carga(?:me|r|s)?|anota(?:me|r|s)?|agrega(?:me|r|s)?|suma(?:me|r|s)?|pone(?:me|r|s)?|quiero|necesito|dame)\b.{0,30}\b(?:un|otro|nuevo)\s+turno\b/.test(text) ||
     /\b(?:quiere|quieren|necesita|necesitan|busca|buscan|pide|piden)\b.{0,40}\b(?:un\s+)?turnos?\b/.test(text) ||
     /^\s*[\p{L}][\p{L}'’-]{0,39}\s+y\s+[\p{L}][\p{L}'’-]{0,39},\s*(?:corte|servicio|turno)\b.*\b(?:\d{1,2}|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/u.test(text) ||
@@ -378,10 +460,10 @@ export function moveTimePreference(value: string): "primero" | "ultimo" | undefi
 
 export function wantsBookingMove(value: string) {
   const text = normalizeOtturn(value)
-  if (asksForExplanation(value)) return false
+  if (otturnNonCommandReason(value) || otturnMixedCommands(value)) return false
   if (/\b(?:no (?:lo )?(?:muevas|pases|cambies|reprogram(?:es|ar))|no (?:quiere|quiero) (?:mover|pasar|cambiar|reprogramar))\b/.test(text))
     return false
-  if (/\b(?:reprog(?:r)?am\w*|reagend\w*)\b/.test(text)) return true
+  if (/\b(?:reprog(?:r)?am(?:a|ar|ame|alo|ala|ale|es)|reagend(?:a|ar|ame|alo|ala|ale|es))\b/.test(text)) return true
   return /\b(?:mover|movelo|moverlo|move|moveme|movele|mueve|muevelo|pasarlo|pasalo|pasar|pasa|cambiar|cambialo)\b/.test(text) &&
     (/\b(?:turno|reserva|su horario|el horario (?:de su turno|del turno))\b/.test(text) || !!moveClientName(value))
 }

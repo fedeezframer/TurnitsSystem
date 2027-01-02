@@ -1,4 +1,4 @@
-import { everydayOtturn } from "./otturn-language.ts"
+import { everydayOtturn, otturnNonCommandReason, otturnMixedCommands } from "./otturn-language.ts"
 
 export type Product = {id:string;nombre:string;precio:number;stock:number|null;activo:boolean|string;imagen_url?:string|null}
 export type ProductIntent = "list"|"stock"|"sell"|"pause"|"activate"
@@ -12,13 +12,15 @@ export function productSalesQuery(text:string):boolean {
 export function productIntent(text:string):ProductIntent|undefined {
   const q=everydayOtturn(text)
   if(/\b(?:no|nunca)\s+(?:quiero\s+)?(?:vend\w*|vendi\w*|paus\w*|activ\w*)\b/.test(q))return
-  if(productSalesQuery(q))return
+  if(productSalesQuery(q)||otturnMixedCommands(text))return
+  const nonCommand=otturnNonCommandReason(text)
+  if(nonCommand==="negative"||nonCommand==="hypothetical"||nonCommand==="explanation")return
   if(/\b(?:stock|inventario|unidades disponibles|unidades quedan|cuantas quedan)\b/.test(q)&&
      !/\b(?:cambia\w*|ajust\w*|modifica\w*|carga\w*|suma\w*|resta\w*|pone\w*|pon\w*)\b/.test(q))return "stock"
-  if(/\b(?:vendi|vendimos|vendimos|vendid[oa]s?|registr\w* (?:una )?venta|carg\w* (?:una )?venta|se vendi\w*)\b/.test(q))return "sell"
+  if(!nonCommand&&/\b(?:vendi|vendimos|vendieron|registr\w* (?:una )?venta|carg\w* (?:una )?venta|se vendi\w*)\b/.test(q))return "sell"
   if(/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:mostra\w*|ver|lista\w*|que|cuales)\b/.test(q))return "list"
-  if(/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:desactiv\w*|paus\w*)\b/.test(q))return "pause"
-  if(/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:reactiv\w*|activ\w*)\b/.test(q))return "activate"
+  if(!nonCommand&&/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:desactiv(?:a|ar|ame|alo|ala|es)|paus(?:a|ar|ame|alo|ala|es))\b/.test(q))return "pause"
+  if(!nonCommand&&/\b(?:productos?|extras?)\b/.test(q)&&/\b(?:reactiv(?:a|ar|ame|alo|ala|es)|activ(?:a|ar|ame|alo|ala|es))\b/.test(q))return "activate"
 }
 export function soldQuantity(text:string):number|undefined {
   const q=everydayOtturn(text)
