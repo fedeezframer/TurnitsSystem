@@ -1,5 +1,5 @@
 import { registerOtturn } from "./otturn.js";
-import { manualBookingFingerprint, moveProposalArgs, moveProposalMatches, bookingSnapshotMatches, preserveBookingSnapshot } from "./otturn-write-safety.js";
+import { manualBookingFingerprint, moveProposalArgs, moveProposalMatches, bookingSnapshotMatches, preserveBookingSnapshot, isBookingCapacityConflict } from "./otturn-write-safety.js";
 import { verificarDestinatariosMP } from "./platform-payment-recipient.js";
 import { checkoutReturnUrls, registerPlatformCheckout } from "./platform-checkout.js";
 import { cardRejectionDetail } from "./card-rejection.js";
@@ -3056,7 +3056,10 @@ async function moveOtturnBooking(req, input, apply=false) {
     return { error: "La propuesta no es válida. Preparala de nuevo.", status: 400 };
   const executeMove = async (write) => {
     const {data,error}=await supabase.rpc("mover_turno_otturn",moveProposalArgs(input,slug,write));
-    if(error)throw error;
+    if(error){
+      if(isBookingCapacityConflict(error))return {error:"conflicto"};
+      throw error;
+    }
     return data;
   };
   const replay = apply ? await executeMove(false) : null;
@@ -5372,6 +5375,7 @@ app.post("/admin/turnos/manual", requireAuth, mutacionCaja(async (req, res) => {
       p_capacidad: capacidad,
       p_duracion_default: user.duracion_turno || 30,
     });
+    if (isBookingCapacityConflict(insertError)) return res.status(409).json({success:false,conflicto:true,error:"Ese horario ya fue reservado. Elegí otro."});
     if (insertError) throw insertError;
     if (turno?.error === "sin_creditos") {
       return res.status(409).json({ success: false, codigo: "sin_creditos", error: "Te quedaste sin créditos para registrar turnos manuales." });

@@ -73,3 +73,7 @@ export function preserveBookingSnapshot(query, turno) {
   }
   return query;
 }
+
+export function isBookingCapacityConflict(error) {
+  return error?.code === "P0001" && /(?:horario ya fue reservado|horario ya está ocupado|horario ya no está disponible)/i.test(error.message || "");
+}

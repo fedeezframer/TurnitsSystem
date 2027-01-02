@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {manualBookingFingerprint,bookingSnapshotMatches,preserveBookingSnapshot,moveProposalArgs,moveProposalMatches} from "../api/otturn-write-safety.js";
+import {manualBookingFingerprint,bookingSnapshotMatches,preserveBookingSnapshot,moveProposalArgs,moveProposalMatches,isBookingCapacityConflict} from "../api/otturn-write-safety.js";
 
 const id="11111111-1111-4111-8111-111111111111", request="22222222-2222-4222-8222-222222222222";
 const team="33333333-3333-4333-8333-333333333333", otherTeam="44444444-4444-4444-8444-444444444444";
@@ -39,16 +39,18 @@ test("actual server move function revalidates proposal; replay does not duplicat
  const branchPanel={from:()=>({select(){return this},eq(){return this},async maybeSingle(){return {data:{...row}}}})};
  const supabase={async rpc(name,args){assert.equal(name,"mover_turno_otturn");if(receipt) return {data:{id,repetido:true}};
    if(!args.p_aplicar) return {data:{status:"nuevo"}};
+   if(blocked==="trigger")return {error:{code:"P0001",message:"Ese horario ya fue reservado."}};
    if(blocked)return {data:{error:"conflicto"}};
    row={...row,fecha:args.p_fecha,hora:args.p_hora+":00"};receipt=args;return {data:{id,repetido:false}};
  }};
- const factory=new Function("branchPanel","supabase","moveProposalArgs","moveProposalMatches","slotsDisponiblesHandler","sendNotificationEmail","invalidateCache","emailEnabled","UUID_REGEX","HORA_REGEX","esFechaAgenda","ESTADOS_GESTION_TURNO","horarioDeReprogramacionVigente",src+"\nreturn moveOtturnBooking");
- const move=factory(branchPanel,supabase,moveProposalArgs,moveProposalMatches,async(_,res)=>res.json({success:true,slots:[{hora:"11:00",disponibles:1}]}),async()=>notices++,()=>{},true,/^[0-9a-f-]{36}$/i,/^\d\d:\d\d$/,()=>true,["confirmado","pendiente"],()=>true);
+ const factory=new Function("branchPanel","supabase","moveProposalArgs","moveProposalMatches","isBookingCapacityConflict","slotsDisponiblesHandler","sendNotificationEmail","invalidateCache","emailEnabled","UUID_REGEX","HORA_REGEX","esFechaAgenda","ESTADOS_GESTION_TURNO","horarioDeReprogramacionVigente",src+"\nreturn moveOtturnBooking");
+ const move=factory(branchPanel,supabase,moveProposalArgs,moveProposalMatches,isBookingCapacityConflict,async(_,res)=>res.json({success:true,slots:[{hora:"11:00",disponibles:1}]}),async()=>notices++,()=>{},true,/^[0-9a-f-]{36}$/i,/^\d\d:\d\d$/,()=>true,["confirmado","pendiente"],()=>true);
  const req={auth:{rol:"owner",slug:"qa"}};
  const preview=await move(req,{id,fecha:"2030-01-02",hora:"11:00"});
  const proposal={...preview.turno,solicitud_id:request};
  assert.equal(proposal.originalEquipo,team);
  blocked=true;assert.equal((await move(req,proposal,true)).status,409);assert.equal(notices,0);
+ blocked="trigger";assert.equal((await move(req,proposal,true)).status,409);assert.equal(notices,0);
  blocked=false;assert.equal((await move(req,proposal,true)).turno.hora,"11:00");assert.equal(notices,1);
  assert.equal((await move(req,proposal,true)).repetido,true);assert.equal(notices,1);
  assert.equal((await move({auth:{rol:"empleado",slug:"qa"}},proposal,true)).status,403);
