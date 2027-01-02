@@ -9043,12 +9043,20 @@ async function findCardPayment(ctx) {
   const data=await response.json();
   return ctx.pending.payment_id ? data : data.results?.[0] || null;
 }
+// MP can deliver old rejected/pending webhooks after an approved event.
+// Never replace the first confirmed payment identity with an older attempt.
+async function actualizarPagoPendienteReserva(id,paymentId,estado) {
+  if(!id)return;
+  const {error}=await supabase.from("pagos_pendientes").update({payment_id:String(paymentId),estado})
+    .eq("id",id).neq("estado","aprobado");
+  if(error)throw error;
+}
 async function finishCardPayment(ctx,pay,res) {
   if(!pay || pay.external_reference!==ctx.pending.id || Number(pay.transaction_amount)!==Number(ctx.pending.monto) || pay.currency_id!=="ARS")
     return res.status(409).json({error:"No pudimos verificar el pago."});
   if(!["credit_card","debit_card","prepaid_card"].includes(pay.payment_type_id))return res.status(409).json({error:"Medio de pago inválido."});
   const state=pay.status==="approved"?"aprobado":["pending","in_process","authorized","in_mediation"].includes(pay.status)?"pendiente":"rechazado";
-  await supabase.from("pagos_pendientes").update({payment_id:String(pay.id),estado:state}).eq("id",ctx.pending.id);
+  if(state!=="aprobado")await actualizarPagoPendienteReserva(ctx.pending.id,pay.id,state);
   if(state==="aprobado") {
     let mpFee=null,appFee=null;
     if(Array.isArray(pay.fee_details)) {
@@ -9061,7 +9069,9 @@ async function finishCardPayment(ctx,pay,res) {
       if (!errorStockProductos(error) || !await devolverPagoSinStock(ctx.token, pay.id, ctx.pending.id)) throw error;
       return res.json({status:"rejected",message:"Se agotó un producto de la reserva. Solicitamos la devolución de tu pago."});
     }
-    const {data:turno}=await supabase.from("turnos").select("id").eq("payment_id",String(pay.id)).maybeSingle();
+    await actualizarPagoPendienteReserva(ctx.pending.id,pay.id,state);
+    const {data:turno,error:turnoError}=await supabase.from("turnos").select("id").eq("payment_id",String(pay.id)).eq("slug",ctx.pending.slug).maybeSingle();
+    if(turnoError)throw turnoError;
     if(turno)return res.json({status:"approved",success_url:receiptAccess.url(SUCCESS_URL,{slug:ctx.pending.slug,turnoId:turno.id})});
     return res.json({status:"review",message:"El pago fue aprobado, pero la reserva requiere revisión del negocio. No vuelvas a pagar."});
   }
@@ -10549,7 +10559,12 @@ app.post("/webhook/mp", async (req, res) => {
       if (!paymentId) return res.sendStatus(200);
 
       const payRes  = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, { headers: { Authorization: `Bearer ${MP_PLATFORM_TOKEN}` } });
-      const payData = await payRes.json();
+      const platformData = await payRes.json().catch(()=>null);
+      const platformVerified=payRes.ok && String(platformData?.id||"")===String(paymentId);
+      // Some older seller callbacks are visible only with the merchant's
+      // token. The inbound reference is merely a lookup hint in that case;
+      // no booking is created before the seller response is independently verified.
+      const payData=platformVerified?platformData:{};
 
       if (payData.metadata?.tipo === "comision_turnits") {
         const cobroId = String(payData.metadata?.comision_cobro_id || payData.external_reference || "");
@@ -10600,7 +10615,8 @@ app.post("/webhook/mp", async (req, res) => {
       retryBooking=true;
       // 1) Intentar resolver por external_reference contra pagos_pendientes (fuente confiable)
       let pendiente = null;
-      const externalRef = payData.external_reference || body.external_reference || (UUID_REGEX.test(String(query.membresia_reserva || "")) ? query.membresia_reserva : null);
+      const verifiedExternalRef=platformVerified?String(payData.external_reference||""):"";
+      const externalRef=verifiedExternalRef || body.external_reference || (UUID_REGEX.test(String(query.membresia_reserva||""))?query.membresia_reserva:null);
       if (externalRef) {
         if(UUID_REGEX.test(String(externalRef))){
           const { data,error } = await supabase.from("pagos_pendientes").select("*").eq("id", externalRef).maybeSingle();
@@ -10613,7 +10629,7 @@ app.post("/webhook/mp", async (req, res) => {
       const slug = cleanSlug(pendiente?.slug || payData.metadata?.slug || "");
       if (!slug) {
         console.error(`⚠️ Webhook MP: no se pudo resolver el slug para payment ${paymentId}. external_reference=${externalRef}`);
-        return res.sendStatus(200);
+        return res.sendStatus(platformVerified?200:503);
       }
 
       const { data: userNegocio,error: negocioError } = await supabase.from("usuarios")
@@ -10621,7 +10637,7 @@ app.post("/webhook/mp", async (req, res) => {
       if(negocioError)throw negocioError;
 
       // 3) Releer el pago con el token del vendedor para confirmar estado/monto reales
-      let finalPayData = payData;
+      let finalPayData = platformVerified?payData:null;
       let leidoConTokenVendedor = false;
       let tokenVendedor = null;
       if (pendiente?.equipo_id) {
@@ -10635,13 +10651,38 @@ app.post("/webhook/mp", async (req, res) => {
       if (tokenVendedor) {
         try {
           const vendorRes  = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, { headers: { Authorization: `Bearer ${tokenVendedor}` } });
-          const vendorData = await vendorRes.json();
-          if (vendorData?.id) { finalPayData = vendorData; leidoConTokenVendedor = true; }
+          const vendorData = await vendorRes.json().catch(()=>null);
+          if(vendorRes.ok && String(vendorData?.id||"")===String(paymentId)){
+            finalPayData=vendorData;leidoConTokenVendedor=true;
+          }
         } catch (e) {
           console.error("No se pudo releer el pago con token del vendedor, se usa data de plataforma:", e.message);
         }
       }
 
+      if(!finalPayData)return res.sendStatus(503);
+      const refConfirmado=String(finalPayData.external_reference||verifiedExternalRef||"");
+      if(verifiedExternalRef && refConfirmado && verifiedExternalRef!==refConfirmado)
+        throw Error("La referencia del pago no coincide.");
+      const slugVerificado=cleanSlug(finalPayData.metadata?.slug||"");
+      if(slugVerificado && slugVerificado!==slug)throw Error("El pago pertenece a otro negocio.");
+      // In particular, query.membresia_reserva and body.external_reference
+      // cannot select an arbitrary pending checkout. On a genuine approved
+      // seller payment without an exact verified link retain a review entry.
+      if(pendiente && refConfirmado!==String(pendiente.id)){
+        if(finalPayData.status!=="approved")return res.sendStatus(200);
+        if(!leidoConTokenVendedor && !slugVerificado)return res.sendStatus(503);
+        const importe=Number(finalPayData.transaction_amount);
+        if(!Number.isFinite(importe)||importe<0)throw Error("Importe de reserva no verificado.");
+        const {data:review,error}=await supabase.rpc("registrar_pago_reserva_revision",{
+          p_slug:slug,p_payment_id:String(paymentId),p_pending_id:null,p_importe:importe,p_moneda:finalPayData.currency_id||"ARS",
+          p_origen:Array.isArray(pendiente.reserva_items)?"grupo":pendiente.browse_turno_id?"offer":"turno",
+          p_motivo:"referencia_no_verificada",p_fecha:null,p_hora:null,p_equipo:null
+        });
+        if(error)throw error;
+        if(review?.status==="review")await notificarRevisionPagoReserva({slug,payment_id:paymentId,monto:importe,origen:Array.isArray(pendiente.reserva_items)?"grupo":"turno",estado_pago:review.estado_pago,adminEmail:userNegocio?.email});
+        return res.sendStatus(200);
+      }
       const meta   = pendiente || finalPayData.metadata || {};
       const estado = finalPayData.status === "approved" ? "aprobado" : finalPayData.status === "pending" ? "pendiente" : "rechazado";
       if(finalPayData.status==="rejected" && ["credit_card","debit_card","prepaid_card"].includes(finalPayData.payment_type_id)){
@@ -10678,14 +10719,17 @@ app.post("/webhook/mp", async (req, res) => {
         });
         if(error)throw error;
         if(review?.status==="review")await notificarRevisionPagoReserva({slug,payment_id:paymentId,monto:montoVerificado,nombre:meta.nombre,fecha:meta.fecha,hora:meta.hora,origen:origenPago,estado_pago:review.estado_pago,adminEmail:userNegocio?.email});
-        const {error:pendingError}=await supabase.from("pagos_pendientes").update({estado,payment_id:String(paymentId)}).eq("id",pendiente.id);
-        if(pendingError)throw pendingError;
+        await actualizarPagoPendienteReserva(pendiente.id,paymentId,estado);
         return res.sendStatus(200);
       }
       if(Array.isArray(meta.reserva_items)) {
         if(["refunded","charged_back"].includes(finalPayData.status)) {
-          if(pendiente?.id){
-            const {error}=await supabase.from("turnos").update({pago_estado:finalPayData.status==="refunded"?"reembolsado":"contracargo"}).eq("grupo_reserva_id",pendiente.id);
+          // A different payment attempt for the same pending group may
+          // have been refunded; only the payment owning its group may mark it.
+          const {data:pagado,error:lookupError}=await supabase.from("turnos").select("grupo_reserva_id").eq("payment_id",String(paymentId)).eq("slug",slug).maybeSingle();
+          if(lookupError)throw lookupError;
+          if(pagado?.grupo_reserva_id){
+            const {error}=await supabase.from("turnos").update({pago_estado:finalPayData.status==="refunded"?"reembolsado":"contracargo"}).eq("grupo_reserva_id",pagado.grupo_reserva_id).eq("slug",slug);
             if(error)throw error;
           }
           await actualizarRevisionPagoReserva(slug,paymentId,finalPayData.status);
@@ -10703,10 +10747,7 @@ app.post("/webhook/mp", async (req, res) => {
             notificarReservaGrupo(slug,result.ids,true,montoVerificado).catch(e=>console.error("Aviso de grupo:",e.message));
           }else if(result?.status!=="duplicate")throw Error("Confirmación de grupo sin resultado válido.");
         }
-        if(pendiente?.id){
-          const {error}=await supabase.from("pagos_pendientes").update({estado,payment_id:String(paymentId)}).eq("id",pendiente.id);
-          if(error)throw error;
-        }
+        if(pendiente?.id)await actualizarPagoPendienteReserva(pendiente.id,paymentId,estado);
         return res.sendStatus(200);
       }
 
@@ -10750,12 +10791,7 @@ app.post("/webhook/mp", async (req, res) => {
         catch (refundError) { console.error("Devolución por stock:",refundError.message);return res.sendStatus(503); }
       }
 
-      if (pendiente) {
-        const {error}=await supabase.from("pagos_pendientes")
-          .update({ estado, payment_id: String(paymentId) })
-          .eq("id", pendiente.id);
-        if(error)throw error;
-      }
+      if(pendiente)await actualizarPagoPendienteReserva(pendiente.id,paymentId,estado);
     }
     res.sendStatus(200);
   } catch (e) {

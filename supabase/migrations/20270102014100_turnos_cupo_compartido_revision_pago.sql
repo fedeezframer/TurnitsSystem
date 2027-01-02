@@ -366,6 +366,7 @@ create table if not exists public.pagos_reserva_revision (
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
+create index if not exists idx_pagos_reserva_revision_pending on public.pagos_reserva_revision(pending_id) where pending_id is not null;
 alter table public.pagos_reserva_revision enable row level security;
 revoke all on public.pagos_reserva_revision from public,anon,authenticated,service_role;
 grant select,insert,update on public.pagos_reserva_revision to service_role;
@@ -383,6 +384,9 @@ begin
    if t.slug<>p_slug then raise exception 'Pago de otro negocio'; end if;
    return jsonb_build_object('status','duplicate','id',t.id);
  end if;
+ if p_pending_id is not null then
+   perform 1 from public.pagos_pendientes where id=p_pending_id and slug=p_slug for update;
+ end if;
  insert into public.pagos_reserva_revision(payment_id,slug,pending_id,importe,moneda,origen,motivo,fecha,hora,equipo_id)
  values(p_payment_id,p_slug,p_pending_id,p_importe,p_moneda,p_origen,p_motivo,p_fecha,p_hora,p_equipo)
  on conflict(payment_id) do nothing;
@@ -397,7 +401,7 @@ grant execute on function public.registrar_pago_reserva_revision(text,text,uuid,
 create or replace function public.confirmar_pago_turno_seguro(p_turno jsonb,p_pending_id uuid) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare e public.turnos:=jsonb_populate_record(null::public.turnos,p_turno);
- t public.turnos; revision public.pagos_reserva_revision; error_text text;
+ t public.turnos; parent public.pagos_pendientes; revision public.pagos_reserva_revision; error_text text;
 begin
  if e.payment_id is null or e.payment_id='' or e.pago_estado<>'aprobado' or e.estado<>'confirmado' or e.metodo_pago<>'mercadopago'
    or e.monto_pagado is null or e.monto_pagado<0 then raise exception 'Pago de reserva inválido'; end if;
@@ -414,6 +418,20 @@ begin
  end if;
  if not exists(select 1 from public.usuarios where slug=e.slug) then
    return public.registrar_pago_reserva_revision(e.slug,e.payment_id,p_pending_id,e.monto_pagado,coalesce(e.moneda,'ARS'),'turno','negocio_no_disponible',e.fecha,e.hora::time,e.equipo_id);
+ end if;
+ if p_pending_id is not null then
+   -- One checkout may be charged twice by the gateway. Distinct payment IDs
+   -- can never create two bookings for that same checkout, even at capacity>1.
+   select * into parent from public.pagos_pendientes where id=p_pending_id for update;
+   if not found then
+     return public.registrar_pago_reserva_revision(e.slug,e.payment_id,p_pending_id,e.monto_pagado,coalesce(e.moneda,'ARS'),'turno','checkout_no_disponible',e.fecha,e.hora::time,e.equipo_id);
+   end if;
+   if parent.slug<>e.slug or abs(parent.monto-e.monto_pagado)>.005 then raise exception 'Pago del checkout no coincide'; end if;
+   e.stock_pago_id:=p_pending_id;
+   if exists(select 1 from public.turnos where slug=e.slug and
+      (stock_pago_id=p_pending_id or payment_id=parent.payment_id) and payment_id is distinct from e.payment_id)
+      or exists(select 1 from public.pagos_reserva_revision where pending_id=p_pending_id and payment_id<>e.payment_id)
+   then return public.registrar_pago_reserva_revision(e.slug,e.payment_id,p_pending_id,e.monto_pagado,coalesce(e.moneda,'ARS'),'turno','checkout_ya_procesado',e.fecha,e.hora::time,e.equipo_id); end if;
  end if;
  begin
    insert into public.turnos(slug,nombre,apellido,telefono,email,fecha,hora,servicio_id,servicio_nombre,equipo_id,equipo_nombre,
@@ -454,7 +472,8 @@ begin
  select * into parent from public.pagos_pendientes where id=p_pending_id for update;
  if not found then return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'grupo','carrito_no_disponible',null,null,null); end if;
  if parent.slug<>p_slug or abs(parent.monto-p_importe)>.005 then raise exception 'El pago del grupo no coincide'; end if;
- if exists(select 1 from public.turnos where grupo_reserva_id=p_pending_id) then
+ if exists(select 1 from public.turnos where grupo_reserva_id=p_pending_id)
+    or exists(select 1 from public.pagos_reserva_revision where pending_id=p_pending_id and payment_id<>p_payment_id) then
    return public.registrar_pago_reserva_revision(p_slug,p_payment_id,p_pending_id,p_importe,p_moneda,'grupo','grupo_ya_confirmado',null,null,null);
  end if;
  begin
