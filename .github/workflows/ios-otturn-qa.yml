@@ -1,0 +1,48 @@
+name: Turnits Negocios - iOS Otturn QA (unsigned)
+
+on:
+  push:
+    branches:
+      - codex/qa-otturn-ios-20270102
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/codex/qa-otturn-ios-20270102'
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 37764a77ca6e9e9ca16a04d8d6fe83d9fd51fc50
+          persist-credentials: false
+      - name: Verify exact QA web source
+        run: |
+          set -euo pipefail
+          EXPECTED=37764a77ca6e9e9ca16a04d8d6fe83d9fd51fc50
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          printf 'QA web commit: `%s`\n' "$EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build and synchronize Capacitor (iOS)
+        working-directory: web
+        env:
+          VITE_IOS_SOCIAL_LOGIN_ENABLED: "true"
+        run: |
+          set -euo pipefail
+          npm ci
+          node --test scripts/otturn-confirmations.test.mjs scripts/otturn-conversation.test.mjs scripts/otturn-safe-intent.test.mjs
+          npm run native:sync:ios
+          test -n "$(find ios/App/App/public/assets -name 'analisis-*.js' -print -quit)"
+      - name: Compile unsigned iOS QA app
+        working-directory: web
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' MARKETING_VERSION=1.0.9 CURRENT_PROJECT_VERSION=93.1 \
+            CODE_SIGNING_ALLOWED=NO build
