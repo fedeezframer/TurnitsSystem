@@ -4,6 +4,7 @@ import { BackButton } from "../../components/BackButton"
 import LoadingRunner, { InlineLoading } from "../../components/LoadingRunner"
 import { appConfig } from "../../config"
 import { OwnerOnly, useBranchAdmin } from "../../components/BranchAdmin"
+import { dashboardUpcoming, hasKnownPrice } from "../../shared/dashboard-upcoming"
 import * as React from "react"
 import {
     useState,
@@ -12,7 +13,7 @@ import {
     useCallback,
     useLayoutEffect,
 } from "react"
-import { motion, AnimatePresence, animate as animateValue, useReducedMotion } from "framer-motion"
+import { motion, AnimatePresence, animate as animateValue, useReducedMotion, useIsPresent } from "framer-motion"
 import { createPortal } from "react-dom"
 import { Turnits_useElementWidth, TurnitsDashboard_shortMoney, TurnitsDashboard_dateLabel, TurnitsDashboard_money, TurnitsDashboard_COLOR_SUBE, TurnitsDashboard_COLOR_BAJA, TurnitsDashboard_COLOR_IGUAL, TurnitsDashboard_rangoLabel, TurnitsDashboard_variacion, TurnitsDashboard_getSlug, TurnitsDashboard_getToken, QrPanel_slug, TurnitsDashboard_percent } from "./common"
 import { PlanEstado, RendimientoEquipo } from "./inicio"
@@ -133,8 +134,31 @@ function TurnitsDashboard_Sparkline({ values, accentColor }: any) {
     )
 }
 
+// Each period has a different number of points (7, 28–31, 12). Crossfade the
+// entire plot, rather than attempting to morph incompatible SVG path commands.
+// The previous plot is decorative during its exit, so it cannot receive input.
+function TurnitsDashboard_ChartLayer({ reducedMotion, children }: {
+    reducedMotion: boolean | null
+    children: (active: boolean) => React.ReactNode
+}) {
+    const active = useIsPresent()
+    return (
+        <motion.div
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reducedMotion ? 0 : active ? .22 : .14, ease: "easeOut" }}
+            aria-hidden={active ? undefined : true}
+            style={{ position: "absolute", inset: 0, zIndex: active ? 1 : 0, pointerEvents: active ? "auto" : "none" }}
+        >
+            {children(active)}
+        </motion.div>
+    )
+}
+
 function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = "month", onRangeChange, revenueLabel = "Ingresos" }: any) {
     const [hoveredPoint, setHoveredPoint] = React.useState<number | null>(null)
+    React.useLayoutEffect(() => setHoveredPoint(null), [range])
     // Ancho real de la tarjeta: el SVG se dibuja a ese ancho (1 unidad = 1px)
     // para que llene todo el espacio y los textos se vean a tamaño real.
     const wrapRef = React.useRef<HTMLDivElement>(null)
@@ -181,7 +205,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
     const fmtValue = (n: number) => TurnitsDashboard_shortMoney(n)
 
     const values = data.map((d: any) => d.value)
-    const hasActivity = values.some((value: number) => value > 0)
+    const hasActivity = values.some((value: number) => value !== 0)
     const totalSeries = values.reduce((sum: number, value: number) => sum + value, 0)
     const year = Number(hoy.slice(0, 4))
     const previousYearTotal = (Array.isArray(stats?.ventasPorMes) ? stats.ventasPorMes : [])
@@ -221,7 +245,7 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
         : TurnitsDashboard_percent(periodRevenue, previousRevenue)
     const showRevenueTrend = revenueTrend && (periodRevenue > 0 || Number(previousRevenue) > 0)
     const max = Math.max(...values, 1)
-    const min = 0 // los ejes arrancan siempre en 0, más fácil de leer
+    const min = Math.min(0, ...values) // muestra reversas registradas por debajo de cero
 
     const w = Math.max(Math.round(wrapW), 240)
     const isNarrow = w < 520
@@ -324,160 +348,172 @@ function TurnitsDashboard_Chart({ stats, accentColor, monthRevenue = 0, range = 
                     width: "100%",
                     minWidth: 0,
                     maxWidth: "100%",
-                    height: hasActivity ? h : undefined,
+                    height: h,
                     minHeight: h,
                     overflow: "hidden",
                     marginTop: 0,
                 }}
             >
-                {hasActivity ? (
-                    <svg
-                        viewBox={`0 0 ${w} ${h}`}
-                        className="turnits-dashboard-chart-plot"
-                        preserveAspectRatio="none"
-                        width="100%"
-                        height={h}
-                        // En absoluto: el SVG nunca aporta ancho propio al
-                        // layout, así no puede ensanchar la tarjeta (overflow-x)
-                        // ni en el primer render, antes de medir el ancho.
-                        style={{
-                            display: "block",
-                            position: "absolute",
-                            top: 0,
-                            left: 0,
-                            width: "100%",
-                            height: h,
-                            maxWidth: "100%",
-                            touchAction: "pan-y",
-                            cursor: hasActivity ? "crosshair" : "default",
-                        }}
-                        role="group"
-                        aria-roledescription="gráfico interactivo"
-                        aria-label={hovered
-                            ? `${hovered.detailLabel}: ${fmtValue(hovered.value)}. Usa las flechas para recorrer las fechas.`
-                            : `Ingresos por ${range === "year" ? "mes" : "día"}. Toca o desliza para consultar cada fecha.`}
-                        tabIndex={data.length ? 0 : -1}
-                        onKeyDown={handleChartKeyDown}
-                        onPointerDown={(event) => {
-                            selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())
-                            if (event.pointerType === "touch") event.currentTarget.setPointerCapture(event.pointerId)
-                        }}
-                        onPointerMove={(event) => {
-                            if (event.pointerType !== "mouse" || event.buttons > 0) {
-                                selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())
-                            }
-                        }}
-                        onPointerLeave={(event) => {
-                            if (event.pointerType === "mouse") setHoveredPoint(null)
-                        }}
-                        onClick={(event) => selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())}
-                    >
-                        <rect
-                            x={marginLeft}
-                            y={marginTop}
-                            width={usableW}
-                            height={usableH}
-                            fill="transparent"
-                            pointerEvents="all"
-                        />
-                        <line
-                            x1={marginLeft}
-                            x2={w - marginRight}
-                            y1={plotBottom}
-                            y2={plotBottom}
-                            stroke="#cfd7cf"
-                            strokeWidth="1"
-                        />
-                        {hasActivity && (
-                            [0.25, 0.5, 0.75].map((step) => {
-                                const y = marginTop + usableH * (1 - step)
-                                return <line
-                                    key={`guide-${step}`}
-                                    x1={marginLeft}
-                                    x2={w - marginRight}
-                                    y1={y}
-                                    y2={y}
-                                    stroke="#e7ece7"
-                                    strokeWidth="1"
-                                />
-                            })
-                        )}
-                        {hovered && (
-                            <line
-                                x1={hovered.x}
-                                x2={hovered.x}
-                                y1={marginTop}
-                                y2={plotBottom}
-                                stroke={accentColor || "#1b6b1a"}
-                                strokeWidth="1"
-                                strokeDasharray="3 4"
-                                opacity=".42"
-                                pointerEvents="none"
-                            />
-                        )}
-                        {hasActivity && (
-                            <motion.path
-                                initial={false}
-                                animate={{ d: linePath }}
-                                transition={{ duration: prefersReducedMotion ? 0 : .42, ease: [.22, 1, .36, 1] }}
-                                fill="none"
-                                stroke={accentColor || "#1b6b1a"}
-                                strokeWidth="2.6"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                pointerEvents="none"
-                            />
-                        )}
-                        {pts.map((p: any, i: number) => (
-                            <g key={i}>
-                                {hasActivity && (!isNarrow || hoveredPoint === i) && (
-                                    <circle
-                                        cx={p.x}
-                                        cy={p.y}
-                                        r={hoveredPoint === i ? 4.5 : data.length > 20 ? 1.7 : 2.7}
-                                        fill={hoveredPoint === i ? accentColor : "#fff"}
-                                        stroke={accentColor || "#1b6b1a"}
-                                        strokeWidth="1.5"
-                                        pointerEvents="none"
-                                    >
-                                        <title>{`${p.label}: ${fmtValue(p.value)}`}</title>
-                                    </circle>
-                                )}
-                                {xLabelIdx.has(i) && (
-                                    <text
-                                        x={Math.min(Math.max(p.x, 20), w - 20)}
-                                        y={h - 8}
-                                        textAnchor="middle"
-                                        fontSize={fontSize}
-                                        fill="#94a3b8"
-                                    >
-                                        {p.label}
-                                    </text>
-                                )}
-                            </g>
-                        ))}
-                    </svg>
-                ) : (
-                    <PanelEmptyState>Todavía no hay suficiente actividad para mostrar el gráfico.</PanelEmptyState>
-                )}
-                {hasActivity && hovered && (
-                    <div
-                        className="turnits-dashboard-chart-tooltip"
-                        style={{
-                            left: `${Math.min(100, Math.max(0, (hovered.x / w) * 100))}%`,
-                            transform: hovered.x / w < 0.25
-                                ? "translateX(0)"
-                                : hovered.x / w > 0.75
-                                  ? "translateX(-100%)"
-                                  : "translateX(-50%)",
-                            top: `${Math.max(0, hovered.y - 52)}px`,
-                        }}
-                        aria-live="polite"
-                    >
-                        <strong>{fmtValue(hovered.value)}</strong>
-                        <span>{hovered.detailLabel || hovered.label}</span>
-                    </div>
-                )}
+                <AnimatePresence initial={false} mode="sync">
+                    <TurnitsDashboard_ChartLayer key={`${range}:${hasActivity ? data.length : "empty"}`} reducedMotion={prefersReducedMotion}>
+                        {(active) => <>
+                            {hasActivity ? (
+                                <svg
+                                    viewBox={`0 0 ${w} ${h}`}
+                                    className="turnits-dashboard-chart-plot"
+                                    preserveAspectRatio="none"
+                                    width="100%"
+                                    height={h}
+                                    // En absoluto: el SVG nunca aporta ancho propio al
+                                    // layout, así no puede ensanchar la tarjeta (overflow-x)
+                                    // ni en el primer render, antes de medir el ancho.
+                                    style={{
+                                        display: "block",
+                                        position: "absolute",
+                                        top: 0,
+                                        left: 0,
+                                        width: "100%",
+                                        height: h,
+                                        maxWidth: "100%",
+                                        touchAction: "pan-y",
+                                        cursor: hasActivity ? "crosshair" : "default",
+                                        pointerEvents: active ? "auto" : "none",
+                                    }}
+                                    role="group"
+                                    aria-roledescription="gráfico interactivo"
+                                    aria-label={active && hovered
+                                        ? `${hovered.detailLabel}: ${fmtValue(hovered.value)}. Usa las flechas para recorrer las fechas.`
+                                        : `Ingresos por ${range === "year" ? "mes" : "día"}. Toca o desliza para consultar cada fecha.`}
+                                    tabIndex={active && data.length ? 0 : -1}
+                                    onKeyDown={event => { if (active) handleChartKeyDown(event) }}
+                                    onPointerDown={(event) => {
+                                        if (!active) return
+                                        selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())
+                                        if (event.pointerType === "touch") event.currentTarget.setPointerCapture(event.pointerId)
+                                    }}
+                                    onPointerMove={(event) => {
+                                        if (!active) return
+                                        if (event.pointerType !== "mouse" || event.buttons > 0) {
+                                            selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect())
+                                        }
+                                    }}
+                                    onPointerLeave={(event) => {
+                                        if (active && event.pointerType === "mouse") setHoveredPoint(null)
+                                    }}
+                                    onClick={(event) => { if (active) selectPointAt(event.clientX, event.currentTarget.getBoundingClientRect()) }}
+                                >
+                                    <rect
+                                        x={marginLeft}
+                                        y={marginTop}
+                                        width={usableW}
+                                        height={usableH}
+                                        fill="transparent"
+                                        pointerEvents={active ? "all" : "none"}
+                                    />
+                                    <line
+                                        x1={marginLeft}
+                                        x2={w - marginRight}
+                                        y1={plotBottom}
+                                        y2={plotBottom}
+                                        stroke="#cfd7cf"
+                                        strokeWidth="1"
+                                    />
+                                    {hasActivity && (
+                                        [0.25, 0.5, 0.75].map((step) => {
+                                            const y = marginTop + usableH * (1 - step)
+                                            return <line
+                                                key={`guide-${step}`}
+                                                x1={marginLeft}
+                                                x2={w - marginRight}
+                                                y1={y}
+                                                y2={y}
+                                                stroke="#e7ece7"
+                                                strokeWidth="1"
+                                            />
+                                        })
+                                    )}
+                                    {active && hovered && (
+                                        <line
+                                            x1={hovered.x}
+                                            x2={hovered.x}
+                                            y1={marginTop}
+                                            y2={plotBottom}
+                                            stroke={accentColor || "#1b6b1a"}
+                                            strokeWidth="1"
+                                            strokeDasharray="3 4"
+                                            opacity=".42"
+                                            pointerEvents="none"
+                                        />
+                                    )}
+                                    {hasActivity && (
+                                        <motion.path
+                                            initial={false}
+                                            animate={{ d: linePath }}
+                                            transition={{ duration: prefersReducedMotion ? 0 : .42, ease: [.22, 1, .36, 1] }}
+                                            fill="none"
+                                            stroke={accentColor || "#1b6b1a"}
+                                            strokeWidth="2.6"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            pointerEvents="none"
+                                        />
+                                    )}
+                                    {pts.map((p: any, i: number) => (
+                                        <g key={i}>
+                                            {hasActivity && (!isNarrow || (active && hoveredPoint === i)) && (
+                                                <motion.circle
+                                                    initial={false}
+                                                    animate={{ cx: p.x, cy: p.y }}
+                                                    transition={{ duration: prefersReducedMotion ? 0 : .42, ease: [.22, 1, .36, 1] }}
+                                                    r={active && hoveredPoint === i ? 4.5 : data.length > 20 ? 1.7 : 2.7}
+                                                    fill={active && hoveredPoint === i ? accentColor : "#fff"}
+                                                    stroke={accentColor || "#1b6b1a"}
+                                                    strokeWidth="1.5"
+                                                    pointerEvents="none"
+                                                >
+                                                    <title>{`${p.label}: ${fmtValue(p.value)}`}</title>
+                                                </motion.circle>
+                                            )}
+                                            {xLabelIdx.has(i) && (
+                                                <text
+                                                    x={Math.min(Math.max(p.x, 20), w - 20)}
+                                                    y={h - 8}
+                                                    textAnchor="middle"
+                                                    fontSize={fontSize}
+                                                    fill="#94a3b8"
+                                                >
+                                                    {p.label}
+                                                </text>
+                                            )}
+                                        </g>
+                                    ))}
+                                </svg>
+                            ) : (
+                                <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                                    <PanelEmptyState>Todavía no hay suficiente actividad para mostrar el gráfico.</PanelEmptyState>
+                                </div>
+                            )}
+                            {active && hasActivity && hovered && (
+                                <div
+                                    className="turnits-dashboard-chart-tooltip"
+                                    style={{
+                                        left: `${Math.min(100, Math.max(0, (hovered.x / w) * 100))}%`,
+                                        transform: hovered.x / w < 0.25
+                                            ? "translateX(0)"
+                                            : hovered.x / w > 0.75
+                                              ? "translateX(-100%)"
+                                              : "translateX(-50%)",
+                                        top: `${Math.max(0, hovered.y - 52)}px`,
+                                    }}
+                                    aria-live="polite"
+                                >
+                                    <strong>{fmtValue(hovered.value)}</strong>
+                                    <span>{hovered.detailLabel || hovered.label}</span>
+                                </div>
+                            )}
+                        </>}
+                    </TurnitsDashboard_ChartLayer>
+                </AnimatePresence>
             </div>
         </div>
     )
@@ -488,15 +524,14 @@ function TurnitsDashboard_Upcoming({
     accentColor,
     onNavigate,
 }: any) {
-    const hoy = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/Argentina/Buenos_Aires",
-    }).format(new Date())
-    const items = (stats?.turnosLista || [])
-        .filter((t: any) => t.fecha === hoy && t.estado !== "cancelado")
-        .sort((a: any, b: any) =>
-            String(a.hora || "").localeCompare(String(b.hora || ""))
-        )
-        .slice(0, 5)
+    const [now, setNow] = React.useState(Date.now)
+    React.useEffect(() => {
+        const refresh = () => setNow(Date.now())
+        const timer = window.setInterval(refresh, 15000)
+        document.addEventListener("visibilitychange", refresh)
+        return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh) }
+    }, [])
+    const items = dashboardUpcoming(stats?.turnosLista, now)
     return (
         <div className="turnits-dashboard-upcoming"
             style={{
@@ -611,7 +646,7 @@ function TurnitsDashboard_Upcoming({
                                         color: "var(--turnits-ink)",
                                     }}
                                 >
-                                    {TurnitsDashboard_money(t.precio_cobrado)}
+                                    {hasKnownPrice(t.precio_cobrado) ? TurnitsDashboard_money(t.precio_cobrado) : "—"}
                                 </div>
                                 <span
                                     style={{
@@ -631,9 +666,7 @@ function TurnitsDashboard_Upcoming({
                                         fontWeight: 750,
                                     }}
                                 >
-                                    {t.estado === "pendiente"
-                                        ? "Pendiente"
-                                        : "Confirmado"}
+                                    {t.dashboardStatus}
                                 </span>
                             </div>
                         </div>
@@ -930,10 +963,17 @@ function TurnitsDashboard_ReferralPromo({
     )
 }
 
-function TurnitsDashboard_RecentClients({ stats }: any) {
+function TurnitsDashboard_RecentClients({ stats, employee = false }: any) {
     const seen = new Set<string>()
     const items: any[] = []
     for (const t of stats?.turnosLista || []) {
+        // Employee API already deduplicates normalized client identity. Don't
+        // collapse two same-name clients who use e-mail rather than phone.
+        if (employee) {
+            items.push(t)
+            if (items.length >= 4) break
+            continue
+        }
         const key = `${String(t.nombre || "")
             .trim()
             .toLowerCase()}|${String(t.telefono || "").trim()}`
@@ -972,7 +1012,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                     <div
                         style={{ fontSize: 12, color: "#94a3b8", marginTop: 3 }}
                     >
-                        Últimas personas que reservaron
+                        {employee ? "Últimas personas que atendiste" : "Últimas personas que reservaron"}
                     </div>
                 </div>
             </div>
@@ -1036,8 +1076,7 @@ function TurnitsDashboard_RecentClients({ stats }: any) {
                                             marginTop: 2,
                                         }}
                                     >
-                                        {t.servicio || "Servicio"} ·{" "}
-                                        {t.fecha || ""}
+                                        {[t.servicio || (employee ? "" : "Servicio"), t.fecha].filter(Boolean).join(" · ")}
                                     </div>
                                 </div>
                             </div>
@@ -2589,11 +2628,8 @@ function TurnitsDashboard_Content({
     const clientesAnteriores = Number(
         tramoAnterior?.clientes_nuevos ?? (range === "month" ? stats?.clientesNuevosMesAnterior : 0) ?? 0
     )
-    const ticketActual = employee ? (turnosActuales > 0 ? ingresosActuales / turnosActuales : 0) : tramoActual?.ticket ?? null
-    const ticketAnterior =
-        !employee ? tramoAnterior?.ticket ?? null : ingresosAnteriores != null && turnosAnteriores > 0
-            ? ingresosAnteriores / turnosAnteriores
-            : null
+    const ticketActual = employee ? stats?.comisionPromedio ?? null : tramoActual?.ticket ?? null
+    const ticketAnterior = !employee ? tramoAnterior?.ticket ?? null : null
     const servicioTop = tramoActual?.serviciosMasPedidos?.[0] || (range === "month" ? stats?.serviciosMasPedidos?.[0] : null) || null
     const metricCardMobile: React.CSSProperties | undefined = isMobile
         ? {
@@ -2691,7 +2727,7 @@ function TurnitsDashboard_Content({
                     valueSize={24}
                     trend={servicioTop ? {
                         tono: "sube",
-                        texto: `${Math.round(Number(servicioTop.porcentaje || 0))}% de tus reservas`,
+                        texto: `${Math.round(Number(servicioTop.porcentaje || 0))}% de tus ${employee ? "turnos atendidos" : "reservas"}`,
                     } : null}
                 />
             </div>
@@ -2714,7 +2750,7 @@ function TurnitsDashboard_Content({
                         ilustracionVacia={ilustracionProximosTurnosVacio}
                     />
                 </div>
-                <TurnitsDashboard_RecentClients stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
+                <TurnitsDashboard_RecentClients employee={employee} stats={employee ? { turnosLista: stats?.clientesRecientes } : stats} />
             </div>
 
             {!employee && <>

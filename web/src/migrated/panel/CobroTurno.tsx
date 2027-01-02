@@ -1,28 +1,25 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { useEffect, useRef, useState } from "react"
+import { medioLocalPreferido, pagoPresentacion } from "./finance-display"
 import { AgendaPanel_formatMonto, AgendaPanel_inputStyle, AgendaPanel_labelStyle } from "./common"
 
 export type EstadoCobro = "total" | "sena" | "otro" | "sin_cobro"
 const etiquetas = { total: "Pago completo", sena: "Seña", otro: "Otro importe", sin_cobro: "Sin pago" }
 
-export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, finalizado, onCobro }: {
+export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, porcentaje = 30, estado, editable, anulada, finalizado, estimado, verificado = 0, medioInicial, onCobro }: {
     api: string; slug: string; token: string; id: string; precio: number; cobrado: number; computado?: number; porcentaje?: number;
-    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; onCobro: (cobrado: number, computado: number, estado: EstadoCobro) => void
+    estado?: EstadoCobro | null; editable: boolean; anulada?: boolean; finalizado?: boolean; estimado?: boolean; verificado?: number; medioInicial?: string | null; onCobro: (cobrado: number, computado: number, estado: EstadoCobro, medio?: string | null) => void
 }) {
     const total = Math.round(precio * 100)
-    const porDefecto = !anulada && !estado && finalizado && total > cobrado
-    const calculado = porDefecto ? total : computado ?? cobrado
-    const tasa = porcentaje > 0 && porcentaje < 100 ? porcentaje : 30
-    const sena = Math.round(precio * tasa)
-    const automatico: EstadoCobro = calculado <= 0 ? "sin_cobro"
-        : calculado >= total && total > 0 ? "total"
-        : calculado === sena ? "sena" : "otro"
-    const valorGuardado = estado ?? automatico
+    const presentacion = pagoPresentacion({ total, recibido: cobrado, computado, estado, estimado, finalizado, anulado: anulada, porcentaje })
+    const { porDefecto, importe: calculado, sena } = presentacion
+    const valorGuardado = presentacion.tipo as EstadoCobro
     const [modo, setModo] = useState<EstadoCobro>(valorGuardado)
     const [importe, setImporte] = useState(valorGuardado === "otro" ? String(calculado / 100) : "")
     const [error, setError] = useState("")
     const [guardando, setGuardando] = useState(false)
-    const [medio, setMedio] = useState("transferencia")
+    const [medio, setMedio] = useState(() => medioLocalPreferido({ medio_cobro: medioInicial }))
+    useEffect(() => setMedio(medioLocalPreferido({ medio_cobro: medioInicial })), [medioInicial])
     const enCurso = useRef(false)
     const reducirMovimiento = useReducedMotion()
     const duracion = reducirMovimiento ? 0 : 0.2
@@ -37,6 +34,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
             setError("Ingresá un importe mayor a cero y menor que el precio del turno.")
             return
         }
+        if (centavos < verificado) { setError("No podés registrar menos de lo que confirmó Mercado Pago."); return }
         enCurso.current = true
         setGuardando(true)
         setError("")
@@ -51,7 +49,7 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
             if (!response.ok || !Number.isSafeInteger(data?.turno?.importe) || !Number.isSafeInteger(data?.turno?.computado_centavos)) {
                 throw new Error(data?.error || "No pudimos guardar el estado del pago.")
             }
-            onCobro(data.turno.importe, data.turno.computado_centavos, tipo)
+            onCobro(data.turno.importe, data.turno.computado_centavos, data.turno.estado_cobro ?? tipo, data.turno.medio_cobro)
             window.dispatchEvent(new Event("turno_actualizado"))
         } catch (e) {
             if (tipo !== "otro") setModo(valorGuardado)
@@ -94,11 +92,12 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
         initial={reducirMovimiento ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: duracion }}>
         <dl className="agenda-cobro-resumen">
             <div><dt>Importe del turno</dt><dd>{AgendaPanel_formatMonto(precio)}</dd></div>
-            <div><dt>{porDefecto ? "Importe del pago" : "Importe recibido"}</dt><dd>{AgendaPanel_formatMonto((porDefecto ? calculado : cobrado) / 100)}</dd></div>
-            {(!editable || total <= 0) && <div><dt>Estado del pago</dt><dd>{etiquetas[valorGuardado]}</dd></div>}
+            <div><dt>Importe recibido</dt><dd>{AgendaPanel_formatMonto(cobrado / 100)}</dd></div>
+            {(!editable || total <= 0) && <div><dt>Estado del pago</dt><dd>{presentacion.etiqueta}</dd></div>}
             {!anulada && <div><dt>Saldo pendiente</dt><dd>{AgendaPanel_formatMonto(Math.max(0, total - calculado) / 100)}</dd></div>}
 
         </dl>
+        {porDefecto && <small>Pago completo por defecto. El importe estimado todavía no figura contabilizado en Caja.</small>}
         {editable && total > 0 && <form className="agenda-cobro-form" aria-busy={guardando}
             onSubmit={event => {
                 event.preventDefault()
@@ -108,8 +107,8 @@ export function CobroTurno({ api, slug, token, id, precio, cobrado, computado, p
             <label className="agenda-payment-status" style={AgendaPanel_labelStyle}>Estado del pago
                 <select value={modo} disabled={guardando} style={AgendaPanel_inputStyle}
                     onChange={event => elegir(event.target.value as EstadoCobro)}>
-                    {Object.entries(etiquetas).map(([tipo, label]) => <option key={tipo} value={tipo}>
-                        {label}
+                    {Object.entries(etiquetas).map(([tipo, label]) => <option key={tipo} value={tipo} disabled={(tipo === "sin_cobro" && verificado > 0) || (tipo === "sena" && (sena < verificado || sena >= total || sena <= 0)) || (tipo === "otro" && verificado >= total)}>
+                        {tipo === "total" && porDefecto ? presentacion.etiqueta : tipo === "sin_cobro" && finalizado && !anulada ? "Sin pago (fiado)" : label}
                     </option>)}
                 </select>
             </label>

@@ -15,7 +15,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Local Android Studio releases use the next release code, overridable if Play requires a higher one.
-        versionCode = (findProperty("turnitsVersionCode") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "22").toInteger()
+        versionCode = (findProperty("turnitsVersionCode") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "23").toInteger()
         versionName "1.0.8"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

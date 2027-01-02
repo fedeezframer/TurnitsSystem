@@ -8,6 +8,7 @@ import LoadingRunner from "../../components/LoadingRunner"
 import { useOverlayPresence } from "./useOverlayPresence"
 import "./finanzas.css"
 import { CajaDeHoy } from "./CajaDeHoy"
+import { participacionColaborador } from "./finance-display"
 import {
     useState,
     useEffect,
@@ -23,7 +24,10 @@ type Colaborador = {
     id: string
     nombre: string
     neto: number
-    servicios: { nombre: string; turnos: number; cobrado: number; neto: number }[]
+    comision_por_servicio?: number | null
+    puede_recibir_pagos_personales?: boolean
+    liquidacion_estimada?: number | null
+    servicios: { nombre: string; turnos: number; cobrado: number; neto: number; liquidacion_estimada?: number | null }[]
 }
 
 function ColaboradoresFinanzas({ miembros, money }: { miembros: Colaborador[]; money: (n: number) => string }) {
@@ -32,25 +36,24 @@ function ColaboradoresFinanzas({ miembros, money }: { miembros: Colaborador[]; m
     const colores = ["#7951a8", "#176980", "#a74927", "#366c42", "#a13467"]
     return <section className="fin-colaboradores" aria-labelledby="fin-colaboradores-title">
         <h3 id="fin-colaboradores-title">Colaboradores</h3>
-        <p>Los importes muestran lo contabilizado después de comisiones. Ingresá el porcentaje acordado por servicio para estimar la liquidación del período.</p>
+        <p>Los importes muestran lo contabilizado después de comisiones, antes de liquidar a colaboradores. Se usa la participación configurada en Equipo; podés ajustarla aquí para estimar, sin registrar gastos.</p>
         {miembros.map((miembro, index) => {
-            const pagar = miembro.servicios.reduce((total, servicio) => {
-                const porcentaje = Number(porcentajes[JSON.stringify([miembro.id, servicio.nombre])] || 0)
-                return total + Math.round(Math.max(0, servicio.neto) * porcentaje) / 100
-            }, 0)
+            const participaciones = miembro.servicios.map(servicio => participacionColaborador(miembro, servicio, porcentajes))
+            const pagar = participaciones.every(participacion => participacion.importe != null)
+                ? participaciones.reduce((total, participacion) => total + participacion.importe, 0) : null
             return <details key={miembro.id}>
                 <summary><span className="fin-colaborador-color" style={{ background: colores[index % colores.length] }} /> {miembro.nombre} <strong>{money(miembro.neto)} netos</strong></summary>
-                {miembro.servicios.map(servicio => {
-                    const key = JSON.stringify([miembro.id, servicio.nombre])
+                {miembro.servicios.map((servicio, indice) => {
+                    const { key, valor } = participaciones[indice]
                     return <div key={key} className="fin-colaborador-servicio">
-                        <div><strong>{servicio.nombre}</strong><small>{servicio.turnos} turnos · {money(servicio.cobrado)} cobrados · {money(servicio.neto)} netos</small></div>
-                        <label>Participación (%) <input type="number" min="0" max="100" step="0.5" inputMode="decimal" value={porcentajes[key] ?? ""} onChange={event => {
+                        <div><strong>{servicio.nombre}</strong><small>{servicio.turnos} atendidos · {money(servicio.cobrado)} cobrados · {money(servicio.neto)} netos</small></div>
+                        <label>Participación (%) <input type="number" min="0" max="100" step="0.5" inputMode="decimal" value={valor} onChange={event => {
                             const valor = event.target.value
                             if (valor === "" || (Number(valor) >= 0 && Number(valor) <= 100)) setPorcentajes(prev => ({ ...prev, [key]: valor }))
                         }} /></label>
                     </div>
                 })}
-                <p><strong>A liquidar estimado: {miembro.servicios.some(servicio => porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== undefined && porcentajes[JSON.stringify([miembro.id, servicio.nombre])] !== "") ? money(pagar) : "Ingresá los porcentajes"}</strong></p>
+                <p><strong>A liquidar estimado: {pagar != null ? money(pagar) : "Ingresá los porcentajes"}</strong></p>
             </details>
         })}
     </section>
@@ -486,7 +489,7 @@ function FinanzasPanel({
                                 {label === "Cobros netos de los turnos" && <small className="fin-kpi-note">Después de Mercado Pago y las comisiones online de Turnits.</small>}
                                 {label === "Saldo pendiente" && <small className="fin-kpi-note">Después de descontar señas y pagos.</small>}
                                 {label === "Cobros de los turnos" && <small className="fin-kpi-note">Antes de comisiones</small>}
-                                {label === "Balance operativo estimado" && <small className="fin-kpi-note">Cobros brutos menos gastos totales, incluidas las comisiones.</small>}
+                                {label === "Balance operativo estimado" && <small className="fin-kpi-note">Cobros brutos menos gastos registrados, incluidas las comisiones. La liquidación estimada de colaboradores no se descuenta hasta registrar el gasto.</small>}
                                 {label === "Balance operativo estimado" && margenOperativo !== null && Number.isFinite(margenOperativo) && (
                                     <span className={`turnits-dashboard-revenue-trend turnits-dashboard-revenue-trend-${tonoMargen}`}>
                                         Margen operativo · {margenOperativo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%

@@ -13,6 +13,21 @@ export type ClienteAgenda = {
 export const nombreCliente = (c: ClienteAgenda) =>
     [c.nombre, c.apellido].filter(v => v && v !== "—").join(" ").trim()
 
+// Keep structured names as supplied. Legacy single-field names may already
+// contain both given names and surnames; never guess where to split them.
+export function camposNombreCliente(c?: Pick<ClienteAgenda, "nombre" | "apellido">) {
+    const limpiar = (value?: string) => {
+        const nombre = (value || "").trim()
+        return nombre === "—" ? "" : nombre.slice(0, 80)
+    }
+    return { nombre: limpiar(c?.nombre), apellido: limpiar(c?.apellido) }
+}
+
+export function payloadNombreCliente(c: Pick<ClienteAgenda, "nombre" | "apellido">) {
+    const { nombre, apellido } = camposNombreCliente(c)
+    return { nombre, ...(apellido ? { apellido } : {}) }
+}
+
 function normalizar(valor: string) {
     return valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
 }

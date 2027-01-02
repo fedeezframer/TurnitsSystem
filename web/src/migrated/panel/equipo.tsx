@@ -652,7 +652,7 @@ function TeamManager_MetricaNeto({
     return (
         <TeamManager_Field
             label="Ingresos netos"
-            hint="Neto = turnos cobrados menos las comisiones de Mercado Pago. Efectivo y transferencia no tienen comisión."
+            hint="Neto = cobros registrados menos las comisiones de Mercado Pago y Turnits, antes de la participación del colaborador."
         >
             <div style={{ display: "flex", gap: 6 }}>
                 {TeamManager_PERIODOS_NETO.map((p) => {
@@ -1032,8 +1032,8 @@ function TeamManager_MiembroForm({
                             [
                                 [
                                     "puede_registrar_turnos_manuales",
-                                    "Permitir que registre turnos manualmente",
-                                    "Puede agendar en su propia agenda. Cada turno usa un crédito del negocio.",
+                                    "Permitir que registre y gestione sus turnos",
+                                    "Puede agendar usando créditos del negocio, cambiar la asistencia y corregir los cobros de sus propios turnos. Los cambios se reflejan en Finanzas.",
                                 ],
                                 [
                                     "puede_configurar_horarios",

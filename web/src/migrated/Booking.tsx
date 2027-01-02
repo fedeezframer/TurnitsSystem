@@ -17,6 +17,7 @@ import { validNationalPhone, phoneLimit, parsePhoneInput, phoneHint, validIntern
 import { SoftRouteLoading, useStartupLoading } from "../components/BrandPreloader"
 import { consumerHeaders } from "../shared/consumer-session"
 import { bookingSteps, firstSlotAfterBasket, onlyBookableBranch, resolveBookingStep } from "../shared/booking-flow"
+import { loadBookingMpSdk } from "../shared/booking-mp-sdk.js"
 import * as React from "react"
 import { cardRadius, iconRadius, DEFAULT_BOOKING_THEME, storeTheme, type BusinessAppearance } from "../shared/appearance.js"
 import { promoAppliesOn, promoAppliesAt, promoDaysLabel } from "../shared/promotions.js"
@@ -1816,6 +1817,10 @@ export default function BookingFlow(props: any) {
     },[steps,stepId,loadingProf,browseOfferId,offerLoading,categoryFirst])
     const stepIndex = Math.max(0, steps.indexOf(stepId))
     const enCheckoutStep = stepId === "checkout"
+    const ofreceTarjeta = metodosDisponibles.some(method => method.key === "tarjeta")
+    React.useEffect(() => {
+        if (enCheckoutStep && ofreceTarjeta && !isCanvas) void loadBookingMpSdk().catch(() => {})
+    }, [enCheckoutStep, ofreceTarjeta, isCanvas])
     const proximoDia = buscarProximoTurno
         ? [...diasCandidatos].sort().find(dia => !diasCargando.some(pendiente => pendiente <= dia) &&
             firstSlotAfterBasket(dia, horariosLibresPorDia[dia] || [], basket, activeBasketId.current,
@@ -2304,6 +2309,7 @@ export default function BookingFlow(props: any) {
             }
 
             if (metodo === "mercadopago" || metodo === "tarjeta") {
+                if (metodo === "tarjeta") void loadBookingMpSdk().catch(() => {})
                 const res = await fetch(`${api}/api/create-preference`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json", ...bookingHeaders() },
@@ -5879,21 +5885,11 @@ const btnSecundario: React.CSSProperties = {
 
 
 // Los campos sensibles pertenecen al SDK de MP; Turnits recibe solamente el token.
-let bookingMpSdkPromise: Promise<void> | null = null
-function loadBookingMpSdk(): Promise<void> {
-    if((window as any).MercadoPago)return Promise.resolve()
-    if(!bookingMpSdkPromise)bookingMpSdkPromise=new Promise((resolve,reject)=>{
-        const script=document.createElement("script")
-        script.src="https://sdk.mercadopago.com/js/v2"
-        script.onload=()=>resolve()
-        script.onerror=()=>{script.remove();bookingMpSdkPromise=null;reject(new Error("No se pudo cargar el formulario de tarjeta."))}
-        document.head.appendChild(script)
-    })
-    return bookingMpSdkPromise
-}
 export function BookingCardPayment({session,api,accent,onClose,paymentPath="/api/card-payment",statusPath="/api/card-payment/status",authorization}:any) {
     const [message,setMessage]=React.useState("")
     const [ready,setReady]=React.useState(false)
+    const [loadError,setLoadError]=React.useState("")
+    const [slow,setSlow]=React.useState(false)
     const [busy,setBusy]=React.useState(false)
     const [state,setState]=React.useState("idle")
     const busyRef=React.useRef(false)
@@ -5912,6 +5908,11 @@ export function BookingCardPayment({session,api,accent,onClose,paymentPath="/api
     }
     React.useEffect(()=>{
         let cancelled=false,controller:any=null
+        let formReady=false
+        setReady(false);setLoadError("");setSlow(false)
+        const slowTimer=window.setTimeout(()=>{if(!cancelled&&!formReady)setSlow(true)},8000)
+        const deadline=window.setTimeout(()=>{if(!cancelled&&!formReady)setLoadError("El formulario está tardando demasiado. Podés volver y elegir Mercado Pago, o reintentar con tarjeta.")},25000)
+        const stopTimers=()=>{window.clearTimeout(slowTimer);window.clearTimeout(deadline)}
         loadBookingMpSdk().then(async()=>{
             if(cancelled)return
             const mp=new (window as any).MercadoPago(session.public_key,{locale:"es-AR"})
@@ -5919,8 +5920,11 @@ export function BookingCardPayment({session,api,accent,onClose,paymentPath="/api
                 initialization:{amount:session.monto,payer:{email:session.email}},
                 customization:{visual:{hideFormTitle:true,style:{theme:"default",customVariables:{baseColor:accent,borderRadiusMedium:"12px"}}}},
                 callbacks:{
-                    onReady:()=>{if(!cancelled)setReady(true)},
-                    onError:()=>{if(!cancelled)setMessage("Revisá los datos. Si el formulario no carga, podés pagar con la opción Mercado Pago.")},
+                    onReady:()=>{if(!cancelled){formReady=true;stopTimers();setReady(true);setSlow(false);setLoadError("")}},
+                    onError:()=>{if(!cancelled){
+                        if(!formReady){stopTimers();setLoadError("No se pudo cargar el formulario seguro. Volvé al checkout para reintentar o elegir Mercado Pago.")}
+                        else setMessage("Revisá los datos de la tarjeta.")
+                    }},
                     onSubmit:async(card:any)=>{
                         if(busyRef.current || stateRef.current!=="idle")throw new Error("Consultá el estado del pago.")
                         busyRef.current=true;setBusy(true);setMessage("")
@@ -5936,8 +5940,8 @@ export function BookingCardPayment({session,api,accent,onClose,paymentPath="/api
                 }
             })
             if(cancelled)instance.unmount();else controller=instance
-        }).catch(()=>{if(!cancelled)setMessage("No se pudo cargar el formulario. Volvé y elegí Mercado Pago.")})
-        return()=>{cancelled=true;controller?.unmount()}
+        }).catch(()=>{if(!cancelled){stopTimers();setLoadError("No se pudo cargar el formulario. Volvé al checkout y reintentá, o elegí Mercado Pago.")}})
+        return()=>{cancelled=true;stopTimers();controller?.unmount()}
     },[session,api,accent,paymentPath,headers])
     React.useEffect(()=>{
         if(state!=="pending" && state!=="unknown" && state!=="not_found")return
@@ -5963,7 +5967,9 @@ export function BookingCardPayment({session,api,accent,onClose,paymentPath="/api
                 {!busy && !unresolved && <button type="button" onClick={onClose} aria-label="Volver al checkout" style={{border:0,background:"transparent",color:"inherit",cursor:"pointer",fontSize:24}}>×</button>}
             </div>
             <p style={{fontSize:14}}>Importe a pagar: <strong>{formatearMoneda(session.monto)}</strong></p>
-            {!ready && state==="idle" && <InlineLoading label="Cargando formulario seguro…" />}
+            {!ready && state==="idle" && !loadError && <InlineLoading label={slow?"Mercado Pago está demorando en abrir el formulario…":"Cargando formulario seguro…"} />}
+            {!ready && state==="idle" && loadError && <p role="status" style={{fontSize:13,lineHeight:1.5}}>{loadError}</p>}
+            {!ready && state==="idle" && loadError && <button type="button" onClick={onClose} style={{background:accent,color:"#fff",border:0,borderRadius:10,padding:"12px 16px",cursor:"pointer"}}>Volver al checkout</button>}
             <div id={container.current} style={{display:state==="idle"?"block":"none"}} />
             {busy && <p role="status">Procesando, esperá un momento...</p>}
             {message && <p role="status" style={{fontSize:13,lineHeight:1.5}}>{message}</p>}

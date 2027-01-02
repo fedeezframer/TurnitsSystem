@@ -99,7 +99,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         props.iconosNotificaciones
     )
     const [searchParams, setSearchParams] = useSearchParams()
-    const [tabElegida, setTab] = React.useState<EmployeeSection>(() => readEmployeeSection(searchParams))
+    const tabElegida = readEmployeeSection(searchParams)
     const [data, setData] = React.useState<any>(null)
     const puedeHorarios = !!data?.perfil?.puede_configurar_horarios
     const puedePagos = !!data?.perfil?.puede_recibir_pagos_personales
@@ -115,8 +115,13 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     }
     const tab = secciones[tabElegida] ? tabElegida : "inicio"
     React.useEffect(() => {
-        if (data && tabElegida !== tab) setTab(tab)
-    }, [data, tab, tabElegida])
+        if (!data || tabElegida === tab) return
+        setSearchParams(previous => {
+            const next = new URLSearchParams(previous)
+            for (const key of ["seccion", "vista", "turno_id", "status", "reason"]) next.delete(key)
+            return next
+        }, { replace: true })
+    }, [data, tab, tabElegida, setSearchParams])
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState("")
     const [guardando, setGuardando] = React.useState(false)
@@ -141,7 +146,16 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     const [vistaHorarios, setVistaHorarios] = React.useState<"weekly" | "exceptions">(() => readScheduleView(searchParams.get("vista")))
     const [vistaPagos, setVistaPagos] = React.useState<VistaPagos>(() => seccionesPagos.find(item => item.id !== "costos" && item.id === searchParams.get("vista"))?.id || "metodos")
     const [vistaAgenda, setVistaAgenda] = React.useState<"calendario" | "turnos">(() => searchParams.get("vista") === "calendario" ? "calendario" : "turnos")
+    React.useEffect(() => {
+        const view = searchParams.get("vista")
+        if (tabElegida === "agenda") setVistaAgenda(view === "calendario" ? "calendario" : "turnos")
+        if (tabElegida === "servicios") setVistaCatalogo(readCatalogView(view, true) as "servicios" | "extras" | "promociones")
+        if (tabElegida === "horarios") setVistaHorarios(readScheduleView(view))
+        if (tabElegida === "pagos") setVistaPagos(seccionesPagos.find(item => item.id !== "costos" && item.id === view)?.id || "metodos")
+    }, [searchParams, tabElegida])
     const rootRef = React.useRef<HTMLDivElement>(null)
+    const summaryRequest = React.useRef(0)
+    const summaryAbort = React.useRef<AbortController | null>(null)
     const isMobile = ancho < 860
     const token =
         typeof window !== "undefined"
@@ -164,28 +178,39 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
     }, [])
 
     const cargar = React.useCallback(async () => {
-        setError("")
-        const res = await fetch(
-            `${api}/empleado/${encodeURIComponent(slug)}/resumen`,
-            {
-                headers: { Authorization: `Bearer ${token}` },
-                cache: "no-store",
+        const request = ++summaryRequest.current
+        summaryAbort.current?.abort()
+        const controller = new AbortController()
+        summaryAbort.current = controller
+        try {
+            const res = await fetch(
+                `${api}/empleado/${encodeURIComponent(slug)}/resumen`,
+                { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal }
+            )
+            const body = await res.json().catch(() => ({}))
+            if (controller.signal.aborted || request !== summaryRequest.current) return
+            if (!res.ok || !body.success) {
+                if ([401, 403].includes(res.status)) setData(null)
+                throw new Error(body.error || "No se pudo cargar tu panel.")
             }
-        )
-        const body = await res.json().catch(() => ({}))
-        if (!res.ok || !body.success)
-            throw new Error(body.error || "No se pudo cargar tu panel.")
-        setData(body)
+            setData(body)
+            setError("")
+        } catch (e: any) {
+            if (!controller.signal.aborted && request === summaryRequest.current)
+                setError(e.message || "No se pudo cargar tu panel.")
+        } finally {
+            if (!controller.signal.aborted && request === summaryRequest.current) setLoading(false)
+        }
     }, [api, slug, token])
 
     // Los permisos pueden cambiar mientras el empleado mantiene la sesión
     // abierta. Volver a consultar el perfil al navegar hace visible el cambio
     // al entrar a cada sección, sin reiniciar la app ni esperar al polling.
     const navegarA = (
-        seccion: EmployeeSection, vista?: string
+        seccion: EmployeeSection, vista?: string, turnoId?: string
     ) => {
         if (!secciones[seccion]) return
-        setTab(seccion)
+        setMenuExpandido(seccion)
         const views = { agenda: vistaAgenda, servicios: vistaCatalogo, horarios: vistaHorarios, pagos: vistaPagos }
         setSearchParams(previous => {
             const next = new URLSearchParams(previous)
@@ -194,29 +219,21 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
             const nextView = vista || views[seccion as keyof typeof views]
             if (nextView) next.set("vista", nextView)
             else next.delete("vista")
+            next.delete("turno_id")
+            if (seccion === "agenda" && turnoId) next.set("turno_id", turnoId)
             if (["mp_success", "mp_error"].includes(next.get("status") || "")) {
                 next.delete("status")
                 next.delete("reason")
             }
             return next
         }, { replace: true })
-        cargar().catch((e: any) =>
-            setError(e.message || "No se pudo actualizar tu panel.")
-        )
+        void cargar()
     }
 
     React.useEffect(() => {
-        let alive = true
         const refrescar = () => {
             if (document.visibilityState === "hidden") return
-            cargar()
-                .catch((e) => {
-                    if (alive)
-                        setError(e.message || "No se pudo cargar tu panel.")
-                })
-                .finally(() => {
-                    if (alive) setLoading(false)
-                })
+            void cargar()
         }
         refrescar()
         const intervalo = window.setInterval(refrescar, 30_000)
@@ -225,7 +242,8 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         window.addEventListener("turno_actualizado", refrescar)
         document.addEventListener("visibilitychange", refrescar)
         return () => {
-            alive = false
+            ++summaryRequest.current
+            summaryAbort.current?.abort()
             window.clearInterval(intervalo)
 
             window.removeEventListener("pageshow", refrescar)
@@ -418,6 +436,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
         turnosMes: inicio?.turnos,
         ventas: { volumenMes: inicio?.ingresos },
         clientesNuevos: inicio?.clientes,
+        comisionPromedio: inicio?.comision_promedio ?? inicio?.ticket_promedio ?? null,
     }), [inicio])
     const titulo = tab === "equipo" ? "Mi sucursal" : tab === "servicios" && vistaCatalogo === "servicios" ? "Servicios"
         : submenu[tab as keyof typeof submenu]?.find(item => item.id === vistas[tab as keyof typeof vistas])?.label
@@ -579,6 +598,10 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                     <SectionLoadingBoundary key={tab}>
                     {loading ? (
                         <LoadingRunner card label="Cargando tu información…" />
+                    ) : !data ? (
+                        <div style={{ textAlign: "center", padding: 24 }}>
+                            <button type="button" onClick={() => void cargar()}>Reintentar</button>
+                        </div>
                     ) : tab === "equipo" ? (
                         <SucursalEmpleado api={api} slug={slug} token={token}/>
                     ) : tab === "inicio" ? (
@@ -587,12 +610,12 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             stats={inicioStats}
                             accentColor={accentColor}
                             isMobile={isMobile}
-                            onNavigate={() => navegarA("agenda")}
+                            onNavigate={() => navegarA("agenda", "turnos")}
                             ilustracionProximosTurnosVacio={props.ilustracionProximosTurnosVacio}
                         />
                     ) : tab === "agenda" ? (
                         <section aria-label="Mi agenda">
-                            {data?.perfil?.id && <AgendaPanel key={vistaAgenda} baseUrl={api} accentColor={accentColor} vista={vistaAgenda}
+                            {data?.perfil?.id && <AgendaPanel key={vistaAgenda} baseUrl={api} accentColor={accentColor} vista={vistaAgenda} turnoInicial={searchParams.get("turno_id") || undefined}
                                 empleado={{ id: data.perfil.id, slug, token, puedeCrear: puedeRegistrarTurnos }} />}
                         </section>
                     ) : tab === "servicios" ? (
@@ -764,7 +787,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                         />
                     ) : null
                 }
-                onNavigate={(section) => {
+                onNavigate={(section, notification) => {
                     if (
                         [
                             "inicio",
@@ -774,7 +797,7 @@ function TurnitsEmpleadoPanel({ props, slug }: { props: any; slug: string }) {
                             "pagos",
                         ].includes(section)
                     )
-                        navegarA(section as any)
+                        navegarA(section as EmployeeSection, section === "agenda" ? "turnos" : undefined, section === "agenda" ? String(notification?.data?.turno_id || "") : undefined)
                     setMostrarNotificaciones(false)
                 }}
             />
