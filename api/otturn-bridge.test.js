@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_MODEL, interpretRemote, understandRemote } from "./otturn-bridge.js";
 import { OTturnKnowledge, findOtturnFaq } from "./otturn-knowledge.js";
+import { explicitServiceEdit } from "./otturn-language.js";
 
 test("el set de 50 preguntas frecuentes devuelve respuesta de ayuda o abstención", () => {
   assert.equal(OTturnKnowledge.length, 50);
@@ -25,17 +26,28 @@ test("Workers AI se usa sin depender de la URL del túnel para interpretar", asy
   process.env.CLOUDFLARE_API_TOKEN = "test-token";
   process.env.OTTURN_AI_MODEL = "@cf/example/another-model";
   delete process.env.OTTURN_BRIDGE_URL;
-  let request;
+  let request, calls=0, answer={kind:"read",id:"svc-1"};
   globalThis.fetch = async (url, options) => {
+    calls++;
     request = { url: String(url), options };
-    return { ok: true, json: async () => ({ result: { response: JSON.stringify({ kind: "propose", id: "svc-1", field: "duracion", value: 45 }) } }) };
+    return { ok: true, json: async () => ({ result: { response: JSON.stringify(answer) } }) };
   };
   try {
-    const intent = await interpretRemote("Corte dura 45", [{ id: "svc-1", nombre: "Corte" }]);
-    assert.deepEqual(intent, { kind: "propose", id: "svc-1", field: "duracion", value: 45 });
+    const services=[{ id: "svc-1", nombre: "Corte" }];
+    const intent = await interpretRemote("¿Cuánto dura Corte?", services);
+    assert.deepEqual(intent, { kind: "read", id: "svc-1" });
     assert.match(request.url, /\/ai\/run\/@cf\/meta\/llama-3\.1-8b-instruct-fp8-fast$/);
     assert.equal(request.options.headers.Authorization, "Bearer test-token");
     assert.equal(request.options.signal.aborted, false);
+    answer={kind:"propose",id:"svc-1",field:"duracion",value:45};
+    assert.deepEqual(await interpretRemote("Corte dura 45",services),{kind:"clarify"});
+    answer={kind:"propose",id:"otro",field:"duracion",value:45};
+    assert.deepEqual(await interpretRemote("Corte dura 45",services),{kind:"clarify"});
+    const expected={kind:"propose",id:"svc-1",field:"duracion",value:45};
+    assert.deepEqual(explicitServiceEdit("Cambiá duración de Corte a 45 minutos",services),expected);
+    const before=calls;
+    assert.deepEqual(await interpretRemote("Cambiá duración de Corte a 45 minutos",services),expected);
+    assert.equal(calls,before,"un cambio explícito no necesita proveedor");
   } finally {
     globalThis.fetch = originalFetch;
     if (previous.account === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID; else process.env.CLOUDFLARE_ACCOUNT_ID = previous.account;

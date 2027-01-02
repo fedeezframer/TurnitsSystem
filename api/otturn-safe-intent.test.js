@@ -36,6 +36,8 @@ test("la clasificación determinística bloquea negaciones, hipótesis, consulta
   assert.equal(parseOtturnMessage("¿Cuánto cuesta Corte?",services).kind,"read");
   assert.deepEqual(parseOtturnMessage("Cambiá el precio de Corte a 15.000",services),{kind:"propose",id:"s1",field:"precio",value:15000});
   assert.equal(explicitServiceEdit("Subí el precio de Corte 5000",services),null);
+  assert.equal(explicitServiceEdit("¿Podés cambiarme el precio de Corte a 15.000?",services).value,15000);
+  assert.equal(otturnNonCommandReason("No gasté 500 pesos"),"negative");
 });
 test("comprender/mensaje bloquean propuestas antes de DB o modelo; selección estructurada no elude guard",async()=>{
   const f=fixture();

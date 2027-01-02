@@ -18,7 +18,7 @@ export function otturnNonCommandReason(value) {
   const action="(?:agend|reserv|reprogram|reagend|mov|muev|pas|cancel|anul|borr|elimin|paus|suspend|activ|reactiv|desactiv|habilit|deshabilit|cambi|modific|ajust|actualiz|edit|cre|carg|registr|agreg|anot|sum|vend|cobr|confirm|aprob|pon|dej|cerr|abre|abr|quita|sac)\\w*"
   // A non-payment or absence is a factual detail, not negation of the command.
   if(new RegExp("\\b(?:no|nunca|jamas) (?:(?:me|lo|la|le|nos|los|las|te|se|quiero|quiere|necesito|necesita|hace falta|debes|tienes que|hay que|quieras|vayas a|vas a|que) )*"+action+"\\b").test(q)||
-     /\b(?:no (?:lo|la) hagas|mejor no|no hagas (?:el |ningun )?cambio|no hagamos cambios|no quiero que|no necesito que|no hace falta que)\b/.test(q))return "negative"
+     /\b(?:no (?:lo|la) hagas|mejor no|no hagas (?:el |ningun )?cambio|no hagamos cambios|no quiero que|no necesito que|no hace falta que)\b/.test(q)||/^(?:no|nunca) (?:gaste|pague|abone)\b/.test(q))return "negative"
   if(/\b(?:por ejemplo|supongamos|si yo|si quisiera|si quisieramos|si pudiera|si pudieramos|si fuera|si fuesen|si hubiera|si hubiese|que pasaria|que pasa si|en caso de|hipoteticamente|imaginemos|ponele que|digamos que)\b/.test(q)||
      /(?:^|\b(?:y|pero|a ver) )si (?:cambio|cambiara|cambiase|cambiamos|cancelo|cancelara|borro|elimino|activo|pauso|desactivo|reprogramo|agendo|reservo|registro|cargo|creo|muevo|vendo|cierro|abro|pago|quiero|necesito|no hay)\b/.test(q)||
      /^(?:podria|podriamos)\b/.test(q))return "hypothetical"
@@ -48,9 +48,9 @@ export function otturnMixedCommands(value) {
   if(/\b(?:cambi|actualiz|ajust|modific|pon|edit)\w*\b/.test(q)&&/\b(?:precio|valor)\b/.test(q)&&/\bduracion\b/.test(q))return true
   const intents=new Set()
   for(const part of clauses){
-    if(/\b(?:agend(?:a|ar|ame|alo|ala|ale|amelo|amelos|es)|reserv(?:a|ar|ame|alo|ala|ale|es)|sacame un turno|pone(?:me)? un turno)\b/.test(part))intents.add("reserve")
-    if(/\b(?:reprogram(?:a|ar|ame|alo|ala)|reagend(?:a|ar|ame|alo|ala)|mov(?:er|eme|elo|ela)|muev(?:e|elo|ela)|pas(?:a|alo|ala|ame))\b/.test(part)&&/\b(?:turno|reserva|cita)\b/.test(part))intents.add("move")
-    if(/\b(?:cancel(?:a|ame|alo|ala|ar)|anul(?:a|ame|alo|ar))\b/.test(part)&&/\b(?:turno|reserva|cita)\b/.test(part))intents.add("cancel")
+    if(/\b(?:agend(?:a|ar(?:me|le|lo|la|melo|melos)?|ame|alo|ala|ale|amelo|amelos|es)|reserv(?:a|ar(?:me|le|lo|la)?|ame|alo|ala|ale|es)|sacame un turno|pone(?:me)? un turno)\b/.test(part))intents.add("reserve")
+    if(/\b(?:reprogram(?:a|ar(?:me|le|lo|la)?|ame|alo|ala)|reagend(?:a|ar(?:me|le|lo|la)?|ame|alo|ala)|mov(?:er(?:me|le|lo|la)?|eme|elo|ela)|muev(?:e|elo|ela)|pas(?:a|alo|ala|ame))\b/.test(part)&&/\b(?:turno|reserva|cita)\b/.test(part))intents.add("move")
+    if(/\b(?:cancel(?:a|ame|alo|ala|ar(?:me|le|lo|la)?)|anul(?:a|ame|alo|ar(?:me|le|lo|la)?))\b/.test(part)&&/\b(?:turno|reserva|cita)\b/.test(part))intents.add("cancel")
     const change=/\b(?:cambi|actualiz|ajust|modific|subi|baj|pon|dej|fij|establec|edit)\w*\b/.test(part)
     if(change&&/\b(?:precio|valor)\b/.test(part))intents.add("price")
     if(change&&/\b(?:duracion|minutos)\b/.test(part))intents.add("duration")
@@ -58,8 +58,8 @@ export function otturnMixedCommands(value) {
     if(/\b(?:cierra|cerrame|cerrar|cerrala|cerra|hac(?:e|eme|er) (?:el |un )?cierre)\b/.test(part)&&/\bcaja\b/.test(part))intents.add("cash-close")
     if(/\b(?:registr|carg|anot|agreg)\w*\b.*\bgastos?\b|\b(?:gaste|pague)\s+\$?\d+.*\b(?:en|por|de)\b/.test(part))intents.add("expense")
     if(/\b(?:vend(?:i|imos|ieron)|registr\w* (?:una )?venta|carg\w* (?:una )?venta)\b/.test(part))intents.add("sale")
-    if(/\b(?:desactiv(?:a|ame|ar|alo|ala)|paus(?:a|ame|ar|alo|ala))\b/.test(part))intents.add("pause")
-    if(/\b(?:reactiv(?:a|ame|ar|alo|ala)|activ(?:a|ame|ar|alo|ala))\b/.test(part))intents.add("activate")
+    if(/\b(?:desactiv(?:a|ame|ar(?:me|le|lo|la)?|alo|ala)|paus(?:a|ame|ar(?:me|le|lo|la)?|alo|ala))\b/.test(part))intents.add("pause")
+    if(/\b(?:reactiv(?:a|ame|ar(?:me|le|lo|la)?|alo|ala)|activ(?:a|ame|ar(?:me|le|lo|la)?|alo|ala))\b/.test(part))intents.add("activate")
   }
   return intents.size>1
 }
@@ -97,7 +97,7 @@ export function explicitServiceEdit(message, services) {
   if(otturnNonCommandReason(message)||otturnMixedCommands(message))return null;
   const q=normalizeOtturnInput(message);
   if(/\b(?:productos?|promos?|promociones?|membresias?|extras?)\b/.test(q))return null;
-  if(!/\b(?:cambi(?:a|ar|ame|ale|alo|ala)|actualiz(?:a|ar|ame|ale)|modific(?:a|ar|ame|ale)|edit(?:a|ar|ame|ale)|pon(?:e|er|eme|ele)?|dej(?:a|ar|ame|ale)|ajust(?:a|ar|ame|ale)|sub(?:i|ir|ile|ime)|baj(?:a|ar|ale|ame)|fij(?:a|ar|ale|ame)|establec(?:e|er|ele|eme))\b/.test(q))return null;
+  if(!/\b(?:cambi(?:a|ar(?:me|le|lo|la)?|ame|ale|alo|ala)|actualiz(?:a|ar(?:me|le|lo|la)?|ame|ale)|modific(?:a|ar(?:me|le|lo|la)?|ame|ale)|edit(?:a|ar(?:me|le|lo|la)?|ame|ale)|pon(?:e|er(?:me|le|lo|la)?|eme|ele)?|dej(?:a|ar(?:me|le|lo|la)?|ame|ale)|ajust(?:a|ar(?:me|le|lo|la)?|ame|ale)|sub(?:i|ir(?:me|le|lo|la)?|ile|ime)|baj(?:a|ar(?:me|le|lo|la)?|ale|ame)|fij(?:a|ar(?:me|le|lo|la)?|ale|ame)|establec(?:e|er(?:me|le|lo|la)?|ele|eme))\b/.test(q))return null;
   const price=/\b(?:precio|valor|costo)\b/.test(q),duration=/\b(?:duracion|minutos)\b/.test(q);
   if(price===duration||/%|\b(?:por ciento|aumenta|incrementa|disminuye|descuenta)\b/.test(q))return null;
   const names=services.map(service=>({service,name:normalizeOtturnInput(service.nombre).trim()}))
@@ -106,7 +106,7 @@ export function explicitServiceEdit(message, services) {
   const {name,service}=names[0];
   const rest=q.replace(name," ");
   // "subí/bajá ... 500" can mean a difference; only an explicit target permits a change.
-  if(/\b(?:sub(?:i|ir|ile|ime)|baj(?:a|ar|ale|ame))\b/.test(rest)&&!/\b(?:a|al)\s+\$?\s*\d/.test(rest))return null;
+  if(/\b(?:sub(?:i|ir(?:me|le|lo|la)?|ile|ime)|baj(?:a|ar(?:me|le|lo|la)?|ale|ame))\b/.test(rest)&&!/\b(?:a|al)\s+\$?\s*\d/.test(rest))return null;
   if(/(?:^|\s)-\s*\d|\b(?:menos|mas)\s+\d|\b(?:por|en)\s+\d+\s*%/.test(rest))return null;
   const numbers=[...rest.matchAll(/\d+(?:\.\d+)*(?:,\d+)?/g)].map(m=>m[0]);
   if(numbers.length!==1||! /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(numbers[0]))return null;
@@ -149,7 +149,7 @@ const actions = [
   ["activar", /\b(?:activ\w*|reactiv\w*|reanuda\w*|habilit\w*|retom\w*|poner en marcha)\b/],
   ["eliminar", /\b(?:borr\w*|elimin\w*|quit\w*|sac(?:ale|arle))\b/],
   ["crear", /\b(?:cre(?:a|ar|ame|amele|ale|alo|ala|emos)|agreg\w*|a[nñ]ad\w*|sum(?:a|ar|ame|ale)|carg\w*|registr\w*|d(?:a|ar|ame) de alta|public\w*|incorpor\w*)\b/],
-  ["editar", /\b(?:cambi\w*|modific\w*|actualiz\w*|edit\w*|ajust\w*|sub(?:i|ir|ile|ime)|baj(?:a|ar|ale|ame)|pon(?:e|er|ele|eme)?|dej(?:a|ar|ale|ame))\b/],
+  ["editar", /\b(?:cambi\w*|modific\w*|actualiz\w*|edit\w*|ajust\w*|sub(?:i|ir(?:me|le|lo|la)?|ile|ime)|baj(?:a|ar(?:me|le|lo|la)?|ale|ame)|pon(?:e|er|ele|eme)?|dej(?:a|ar|ale|ame))\b/],
   ["confirmar", /\b(?:confirm\w*|aproba\w*)\b/],
   ["reservar", /\b(?:reserv(?:a|ar|ame|ale|en|emos)|agend(?:ar|ame|ale|en|emos)|agenda(?= un | una | el | la )|sac(?:ar|ame) un turno|pedir un turno)\b/],
   ["configurar", /\b(?:configur\w*|conect\w*|vincul\w*|establec\w*)\b/],
