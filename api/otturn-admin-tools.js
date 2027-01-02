@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { identificarTurnos } from "./customer-model.js";
-import { planTieneFuncionesPremium } from "./plan-access.js";
+import { planTieneFuncionesPremium, diasHastaVencer } from "./plan-access.js";
 
 const TZ="America/Argentina/Buenos_Aires", MAX=300, UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAYS=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
@@ -62,9 +62,9 @@ function cleanArgs(name,args,today){
 async function single(q){const {data,error}=await q.maybeSingle();if(error)throw Error("query failed");return data||null;}
 async function rows(q,limit=MAX){const {data,error}=await q.limit(limit+1);if(error||!Array.isArray(data))throw Error("query failed");return {data:data.slice(0,limit),more:data.length>limit};}
 const biz=(db,slug)=>single(db.from("usuarios").select("id,activo,plan,estado_suscripcion,fecha_vencimiento,horarios,excepciones").eq("slug",slug));
-function validBusiness(user,today){
+function validBusiness(user,now){
  if(!user||!active(user.activo)||user.estado_suscripcion==="suspendido")return false;
- if(user.fecha_vencimiento){const d=String(user.fecha_vencimiento).slice(0,10);if(!dateValid(d)||d<=today)return false;}
+ if(user.fecha_vencimiento){const remaining=diasHastaVencer(String(user.fecha_vencimiento),new Date(now).getTime());if(remaining===null||remaining<=0)return false;}
  return true;
 }
 function match(items,value,label){
@@ -219,7 +219,7 @@ async function waitSource(db,slug,cliente,canal,validators){
 async function waitAdd(args,user,db,req,validators,today){
  const slug=req.auth.slug;
  if(typeof validators.validarReservasPorComisiones!=="function"||typeof validators.obtenerIntervalosDia!=="function"||typeof validators.findOtturnAvailability!=="function")return failure();
- if(!validBusiness(user,today))return clarify("Agenda pausada","No hay una agenda activa para agregar una entrada.");
+ if(!active(user.activo)||user.estado_suscripcion==="suspendido")return clarify("Agenda pausada","No hay una agenda activa para agregar una entrada.");
  if(!(await validators.validarReservasPorComisiones(slug))?.permitido)return clarify("Agenda pausada","La agenda no está habilitada para nuevas reservas.");
  const dia=diaFecha(args.fecha),snapshot=daySnapshot(user,dia,args.fecha);
  if(!snapshot||snapshot.excepcionesDia.length>1||!validConfig(validators,user))return failure();
@@ -262,7 +262,7 @@ async function prepareInternal({name,args,req,db,now,timezone,validators}){
  const today=anchor(now,timezone),clean=cleanArgs(name,args,today);
  if(!clean)return clarify("Datos incompletos o inválidos","Indicame los datos exactos del cambio.");
  const slug=req.auth.slug,user=await biz(db,slug);
- if(!user||user.id!==req.auth.negocioId||!validBusiness(user,today))return forbidden();
+ if(!user||user.id!==req.auth.negocioId||!validBusiness(user,now))return forbidden();
  if(["bloquear_dia","desbloquear_dia","bloquear_franja","cambiar_horario_semanal"].includes(name))return schedulePrepare(name,clean,user,validators);
  if(["pausar_profesional","activar_profesional","renombrar_profesional"].includes(name))return professionalPrepare(name,clean,user,db,slug);
  if(name==="crear_colaborador")return collaboratorPrepare(clean,user,db,slug);
@@ -291,7 +291,7 @@ export async function applyOtturnAdmin({proposal,req,db,now=Date.now(),timezone=
    const common={p_cuenta:cuenta,p_slug:slug,p_nonce:nonce,p_accion:name,p_huella:huella};
    const {data:receipt,error:receiptError}=await db.rpc("otturn_admin_estado",common);
    if(receiptError)throw Error("receipt lookup failed");
-   if(receipt?.status==="repetido")return {success:true,reply:replyFor(name,true,receipt.resultado)};
+   if(receipt?.status==="repetido")return {success:true,repeated:true,reply:replyFor(name,true,receipt.resultado)};
    if(receipt?.status!=="nuevo")return rpcError(receipt);
    const fresh=await prepareInternal({name,args:payload.argumentos,req,db,now,timezone,validators});
    let contact=fresh.contacto||null;
@@ -305,6 +305,6 @@ export async function applyOtturnAdmin({proposal,req,db,now=Date.now(),timezone=
    if(error)throw Error("admin mutation failed");
    if(data?.status!=="aplicado"&&data?.status!=="repetido")return rpcError(data);
    if(data.status==="aplicado"&&data.resultado!=="ya_no_estaba")invalidateCache?.(slug);
-   return {success:true,reply:replyFor(name,data.status==="repetido",data.resultado)};
+   return {success:true,repeated:data.status==="repetido",reply:replyFor(name,data.status==="repetido",data.resultado)};
  }catch{return err(503,"No pude aplicar el cambio. Reintentalo en un momento.");}
 }

@@ -23,7 +23,7 @@ declare v_plan text;
 begin
  if new."es_dueño" is true then return new; end if;
  perform pg_advisory_xact_lock(hashtextextended('turnits-equipo:'||new.slug,0));
- select plan::text into v_plan from public.usuarios where slug=new.slug;
+ select plan::text into v_plan from public.usuarios where slug=new.slug for share;
  if v_plan is null or v_plan not in ('basico','premium') then
    raise exception 'El equipo requiere un plan Básico o Premium.' using errcode='P0001';
  end if;
@@ -60,7 +60,7 @@ declare u public.usuarios; m public.equipo; t public.turnos; w public.lista_espe
  v_target uuid; v_resultado text:='aplicado'; v_check jsonb; v_canal text; v_svc uuid;
 begin
  if p_nonce is null or p_huella is null or p_huella !~ '^[0-9a-f]{64}$'
-   or p_accion not in ('bloquear_dia','desbloquear_dia','bloquear_franja','cambiar_horario_semanal',
+   or p_accion is null or p_accion not in ('bloquear_dia','desbloquear_dia','bloquear_franja','cambiar_horario_semanal',
    'pausar_profesional','activar_profesional','renombrar_profesional','crear_colaborador','agregar_lista_espera','quitar_lista_espera')
  then return jsonb_build_object('error','invalida'); end if;
  perform pg_advisory_xact_lock(hashtextextended('otturn-admin:'||p_nonce::text,0));
@@ -69,7 +69,11 @@ begin
  -- Same ordering as the team quota trigger, account key then account row.
  if p_accion='crear_colaborador' then perform pg_advisory_xact_lock(hashtextextended('turnits-equipo:'||p_slug,0)); end if;
  select * into u from public.usuarios where id=p_cuenta and slug=p_slug and activo::text='true' for update;
- if not found then return jsonb_build_object('error','no_autorizado'); end if;
+ if not found or u.estado_suscripcion::text='suspendido' then return jsonb_build_object('error','no_autorizado'); end if;
+ if u.fecha_vencimiento is not null and (case when u.fecha_vencimiento::text ~ '^\d{4}-\d{2}-\d{2}$'
+     then ((u.fecha_vencimiento::text::date+1)::timestamp at time zone 'America/Argentina/Buenos_Aires')
+     else u.fecha_vencimiento::text::timestamptz end)<=now()
+   then return jsonb_build_object('error','no_autorizado'); end if;
 
  if p_accion in ('bloquear_dia','desbloquear_dia','bloquear_franja','cambiar_horario_semanal','agregar_lista_espera') then
    v_dia:=p_payload->>'dia';
@@ -134,8 +138,15 @@ begin
    select * into t from public.turnos where id=(p_payload->>'fuente_id')::uuid and slug=p_slug for share;
    if not found or jsonb_build_object('nombre',t.nombre,'apellido',t.apellido,'email',t.email,'telefono',t.telefono) is distinct from p_contacto->'original' then
      return jsonb_build_object('error','cambio'); end if;
-   if (v_canal in ('email','ambos') and nullif(p_contacto->>'email','') is null) or (v_canal in ('whatsapp','ambos') and nullif(p_contacto->>'telefono','') is null) then return jsonb_build_object('error','invalida'); end if;
-   if exists(select 1 from public.lista_espera where slug=p_slug and fecha=v_fecha and estado='pendiente'
+   -- Verify the normalized write values still derive from this exact row;
+   -- the tool may not manufacture a contact or combine different bookings.
+   if (v_canal in ('email','ambos') and (nullif(p_contacto->>'email','') is null or p_contacto->>'email' is distinct from lower(trim(t.email))))
+      or (v_canal='whatsapp' and p_contacto->>'email' is not null)
+      or (v_canal in ('whatsapp','ambos') and (nullif(p_contacto->>'telefono','') is null or
+          p_contacto->>'telefono' is distinct from trim(regexp_replace(t.telefono,'[\s()+-]','','g'))))
+      or (v_canal='email' and p_contacto->>'telefono' is not null)
+      then return jsonb_build_object('error','invalida'); end if;
+   if exists(select 1 from public.lista_espera where slug=p_slug and fecha::date=v_fecha and estado='pendiente'
        and (lower(trim(email))=p_contacto->>'email' or regexp_replace(telefono,'\D','','g')=regexp_replace(p_contacto->>'telefono','\D','','g')))
      then return jsonb_build_object('error','ya_en_espera'); end if;
    begin
