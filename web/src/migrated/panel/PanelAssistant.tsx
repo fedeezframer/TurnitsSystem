@@ -8,15 +8,17 @@ import { productIntent, productSalesQuery, soldQuantity, stockAfterSale, type Pr
 import { financeFollowup } from "./otturn-followup"
 import { insightIntent, insightReply } from "./otturn-insights"
 import { actionKind, prepareAction, quickReply, type Action } from "./otturn-actions"
+import { confirmarCobroAnulado } from "./ConfirmarCobroAnulado"
+import { bookingProposal, executeManualBooking, executeOtturnAnnulment, OTTURN_PROPOSAL_TTL, type ManualBookingProposal } from "./otturn-confirmations"
 import { TurnitsGlobalSaveManager_get } from "./common"
 import React, { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { MenuFooter_getSlug, MenuFooter_getToken, type SeccionId } from "./common"
 import { BackButton } from "../../components/BackButton"
 import "./PanelAssistant.css"
-import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, isAtOrAfterTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, dateFromText, timeFromText, containsName, nameFromReply, requiresClientIdentityConfirmation, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, bookingClientsFromText, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, sequentialBookingForClient } from "./otturn-language"
+import { normalizeOtturn as normalize, isBookingDismissal, isBookingConfirmation, asksForExplanation, cannotExecuteFromChat, unclearRequestReply, wantsNewBooking, needsMessageRepeated, bookingChoice, relativeMinutes, relativeBookingDirection, relativeBookingTime, isAtOrAfterTime, shiftBookingTime, moveClientName, moveTimePreference, wantsBookingMove, moveDestinationDate, paymentFromText, bookingPaymentAmount, type OtturnPayment, otturnNonCommandReason, otturnAmbiguousDate, otturnAmbiguousTime, otturnMixedCommands, dateFromText, timeFromText, containsName, nameFromReply, requiresClientIdentityConfirmation, matchOtturnServices, everydayOtturn, correctedBookingDetail, bookingClientFromText, bookingClientsFromText, sequentialBookingClientFromText, secondBookingTimeFromText, startsFromTime, sequentialBookingForClient } from "./otturn-language"
 
-type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string }
+type ServiceProposal = { name:string; field:"precio"|"duracion"; previous:number|null; value:number; token:string; business:string; expiresAt:number }
 
 type Interactive = {
  type:"suggestions"|"select"|"service_edit";
@@ -28,8 +30,8 @@ type Service = { id:string; nombre:string; precio:number; duracion:number; activ
 type Client = { bookingId?:string; nuevo?:boolean; nombre:string; apellido?:string; telefono?:string; email?:string }
 type Slot = {hora:string;equipo_id:string|null;disponibles:number;capacidad:number;ocupados:number;demanda_historica:number|null}
 type ExistingBooking = {id:string;nombre:string;apellido?:string;fecha:string;hora:string;servicio_id:string;servicio_nombre:string;equipo_id?:string|null;equipo_nombre?:string|null}
-type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string}
-type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; requestedTime?:string; earliestTime?:string; options?:Slot[]; followup?:string; followupClient?:string; followupTime?:string }
+type MoveDraft = {active?:boolean; offset?:number; preference?:ReturnType<typeof moveTimePreference>; name?:string; bookings?:ExistingBooking[]; selected?:ExistingBooking; date?:string; time?:string; token?:string; summary?:string; proposalBusiness?:string; expiresAt?:number}
+type Draft = { payment?:OtturnPayment; showOptions?:boolean; preferLatest?:boolean; active?:boolean; awaitingClient?:boolean; candidates?:Client[]; services?:Service[]; serviceChoices?:Service[]; client?:Client; service?:Service; date?:string; time?:string; requestedTime?:string; earliestTime?:string; options?:Slot[]; followup?:string; followupClient?:string; followupTime?:string; proposal?:ManualBookingProposal }
 
 type HintIconName = "calendar"|"service"|"phone"|"mail"|"money"|"person"|"spark"|"arrow"
 function HintIcon({name}:{name:HintIconName}) {
@@ -176,11 +178,17 @@ export function PanelAssistant(props: {baseUrl:string;onNavigate?:(section:Secci
 }
 
 function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:SeccionId,view?:string,create?:boolean)=>void}) {
- const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft>({}),[queuedPrompt,setQueuedPrompt]=useState<string>()
+ const [open,setOpen]=useState(false),[mounted,setMounted]=useState(false),[closing,setClosing]=useState(false),[position,setPosition]=useState<{left:number;top:number}|null>(null),[text,setText]=useState(""),[busy,setBusy]=useState(false),[draft,setDraftState]=useState<Draft>({}),[queuedPrompt,setQueuedPrompt]=useState<{text:string;echo:boolean}>()
  const [messages,setMessages]=useState<Message[]>([])
+ const applying=useRef(false)
+ const attemptedManual=useRef(new Map<string,string>())
+ const completedManual=useRef(new Set<string>())
+ const consumedActions=useRef(new WeakSet<object>())
+ const consumedMoveTokens=useRef(new Set<string>())
  const lastFinanceQuery=useRef<string|undefined>(undefined)
- const [productFlow,setProductFlow]=useState<{product:Product;intent:ProductIntent;quantity?:number;slug:string;review:boolean}|null>(null)
+ const [productFlow,setProductFlow]=useState<{product:Product;intent:ProductIntent;quantity?:number;slug:string;review:boolean;expiresAt?:number}|null>(null)
  const prepareProduct=(product:Product,intent:ProductIntent,quantity?:number)=>{
+  setAction(undefined);setServiceStatus(null);setMove({});setDraft({});setMessages(ms=>ms.map(m=>({...m,proposal:undefined})))
   if(intent==="sell"&&!quantity){
    setProductFlow({product,intent,slug,review:false})
    say("¿Cuántas unidades de "+product.nombre+" se vendieron?");return
@@ -192,13 +200,15 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     (product.activo===true||product.activo==="true")===(intent==="activate")){
    setProductFlow(null);say(product.nombre+" ya tiene ese estado.");return
   }
-  setProductFlow({product,intent,quantity,slug,review:true})
+  setProductFlow({product,intent,quantity,slug,review:true,expiresAt:Date.now()+OTTURN_PROPOSAL_TTL})
   say("Revisá el cambio de "+product.nombre+".")
  }
  const confirmProduct=async()=>{
-  if(!productFlow?.review||busy||applying.current)return
+  if(!productFlow?.review||busy||applying.current||consumedActions.current.has(productFlow))return
+  if(!productFlow.expiresAt||Date.now()>=productFlow.expiresAt){setProductFlow(null);say("La propuesta venció. Volvé a preparar el cambio.");return}
   applying.current=true
-  const {product,intent,quantity,slug:target}=productFlow
+  consumedActions.current.add(productFlow)
+   const {product,intent,quantity,slug:target}=productFlow
   setProductFlow(null);setBusy(true)
   try{
    if(target!==MenuFooter_getSlug())throw Error("Cambió el negocio. Volvé a preparar el cambio.")
@@ -211,15 +221,19 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   }catch(error){say(error instanceof Error?error.message:"No pude actualizar el producto.")}
   finally{applying.current=false;setBusy(false)}
  }
- const [serviceStatus,setServiceStatus]=useState<{service:Service;active:boolean;slug:string}|null>(null)
+ const [serviceStatus,setServiceStatus]=useState<{service:Service;active:boolean;slug:string;expiresAt:number}|null>(null)
  const proposeServiceStatus=(service:Service,active:boolean)=>{
+  setAction(undefined);setProductFlow(null);setMove({});setDraft({});setMessages(ms=>ms.map(m=>({...m,proposal:undefined})))
   const current=service.activo===true||service.activo==="true"
   if(current===active){setServiceStatus(null);say(service.nombre+" ya está "+(active?"activo":"pausado")+".");return}
-  setServiceStatus({service,active,slug})
+  setServiceStatus({service,active,slug,expiresAt:Date.now()+OTTURN_PROPOSAL_TTL})
   say("Revisá el cambio para "+service.nombre+".")
  }
  const confirmServiceStatus=async()=>{
-  if(!serviceStatus||busy)return
+  if(!serviceStatus||busy||applying.current||consumedActions.current.has(serviceStatus))return
+  if(Date.now()>=serviceStatus.expiresAt){setServiceStatus(null);say("La propuesta venció. Volvé a preparar el cambio.");return}
+  applying.current=true
+  consumedActions.current.add(serviceStatus)
   const {service,active,slug:target}=serviceStatus
   setServiceStatus(null);setBusy(true)
   try{
@@ -228,7 +242,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    say(service.nombre+" quedó "+(active?"activo":"pausado")+".")
    window.dispatchEvent(new Event("otturn_servicios_actualizados"))
   }catch(error){say(error instanceof Error?error.message:"No pude guardar el servicio.")}
-  finally{setBusy(false)}
+  finally{applying.current=false;setBusy(false)}
  }
  const [availability,setAvailability]=useState<{service?:string;date?:string}|null>(null)
  const [showAll,setShowAll]=useState(false)
@@ -248,7 +262,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
  useEffect(()=>{try{const raw=localStorage.getItem("turnits.otturn.launcher.position");if(raw){const saved=JSON.parse(raw);if(Number.isFinite(saved.left)&&Number.isFinite(saved.top))setPosition({left:Math.max(8,Math.min(innerWidth-74,saved.left)),top:Math.max(8,Math.min(innerHeight-74,saved.top))})}}catch{}},[])
  useEffect(()=>{const clamp=()=>setPosition(current=>current?{left:Math.max(8,Math.min(window.innerWidth-74,current.left)),top:Math.max(8,Math.min(window.innerHeight-74,current.top))}:current);window.addEventListener("resize",clamp);return()=>window.removeEventListener("resize",clamp)},[])
  const openChat=()=>{setClosing(false);setMounted(true);setOpen(true)}
- const closeChat=()=>{if(!open||closing)return;setClosing(true);window.setTimeout(()=>{setOpen(false);setMounted(false);setClosing(false)},460)}
+ const closeChat=()=>{if(!open||closing||busy||applying.current)return;discardPrepared();setClosing(true);window.setTimeout(()=>{setOpen(false);setMounted(false);setClosing(false)},460)}
  const pointerDown=(event:React.PointerEvent<HTMLButtonElement>)=>{
   if(open)return
   const rect=event.currentTarget.getBoundingClientRect()
@@ -285,6 +299,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",close)}
  },[open])
  const slug=MenuFooter_getSlug(),token=MenuFooter_getToken(),api=baseUrl.replace(/\/+$/,"")
+ const setDraft=(update:React.SetStateAction<Draft>)=>{
+  const newId=crypto.randomUUID(), now=Date.now()
+  setDraftState(previous=>{
+   const next=typeof update==="function"?update(previous):update
+   return {...next,proposal:bookingProposal(previous.proposal,next,slug,now,newId,key=>attemptedManual.current.get(key))}
+  })
+ }
  useEffect(()=>{
   if(!open)return
   nearBottom.current=true
@@ -317,17 +338,45 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   return data.cents===data.totalCents?{...payment,kind:"total",cents:undefined,configured:true}:{...payment,cents:data.cents,configured:true}
  }
  const confirmMove=async()=>{
-   if(!move.token||busy)return
-   setBusy(true)
-   try{
-     const response=await fetch(api+"/otturn/reprogramar",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({confirmar:true,token:move.token})})
-     const data=await response.json();if(!response.ok||!data.success)throw Error(data.error||"No pude reprogramar.")
-     setMove({});say("Turno reprogramado · "+move.summary);window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno.id}}))
-   }catch(error){setMove(m=>({...m,token:undefined}));say(error instanceof Error?error.message:"No pude reprogramar.")}
-   finally{setBusy(false)}
+  if(!move.token||busy||applying.current||consumedMoveTokens.current.has(move.token))return
+  if(!move.expiresAt||Date.now()>=move.expiresAt||move.proposalBusiness!==MenuFooter_getSlug()){
+   setMove({});say("La propuesta venció o cambió el negocio. Volvé a preparar la reprogramación.");return
+  }
+  const target=move.token
+  applying.current=true;setBusy(true)
+  try{
+   const data=await requestAction("/otturn/reprogramar",{confirmar:true,token:target})
+   if(typeof data?.turno?.id!=="string"||!data.turno.id)throw Error("No pude verificar si se reprogramó. Revisá Agenda.")
+   consumedMoveTokens.current.add(target);setMove({});say("Turno reprogramado · "+move.summary);window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno.id}}))
+  }catch(error){
+   // A network error is not proof that the server rejected the move. Preserve
+   // the signed token for a retry; definitive conflict requires a new proposal.
+   if((error as any)?.status>=400&&(error as any)?.status<500){consumedMoveTokens.current.add(target);setMove({})}
+   say(error instanceof Error?error.message:"No pude verificar la reprogramación. Revisá Agenda.")
+  }finally{applying.current=false;setBusy(false)}
  }
- const [action,setAction] = useState<Action | FinanceAction>()
- const applying = useRef(false)
+ type TimedAction=(Action|FinanceAction)&{proposalBusiness?:string;expiresAt?:number}
+ const [action,setActionState]=useState<TimedAction>()
+ const setAction=(next:Action|FinanceAction|undefined)=>setActionState(next?{...next,proposalBusiness:slug,expiresAt:next.review?Date.now()+OTTURN_PROPOSAL_TTL:undefined}:undefined)
+ const discardPrepared=()=>{
+  setDraft({});setMove({});setAction(undefined);setProductFlow(null);setServiceStatus(null);setAvailability(null);setQueuedPrompt(undefined)
+  setMessages(ms=>ms.map(m=>({...m,proposal:undefined,interactive:undefined,clientOptions:undefined,newClientAllowed:undefined,statusOptions:undefined,productChoices:undefined})))
+ }
+ const priorBusiness=useRef(slug)
+ useEffect(()=>{if(priorBusiness.current!==slug){priorBusiness.current=slug;discardPrepared()}},[slug])
+ useEffect(()=>{
+  const timer=window.setInterval(()=>{
+   if(applying.current||busy)return
+   const now=Date.now()
+   if(draft.proposal&&now>=draft.proposal.expiresAt){setDraft({});say("La propuesta de turno venció. Volvé a prepararla antes de confirmar.")}
+   if(action?.review&&action.expiresAt&&now>=action.expiresAt){setAction(undefined);say("La propuesta de cambio venció.")}
+   if(move.token&&move.expiresAt&&now>=move.expiresAt){setMove({});say("La propuesta de reprogramación venció.")}
+   if(productFlow?.review&&productFlow.expiresAt&&now>=productFlow.expiresAt)setProductFlow(null)
+   if(serviceStatus&&now>=serviceStatus.expiresAt)setServiceStatus(null)
+   setMessages(ms=>ms.some(m=>m.proposal&&now>=m.proposal.expiresAt)?ms.map(m=>m.proposal&&now>=m.proposal.expiresAt?{...m,proposal:undefined}:m):ms)
+  },1000)
+  return()=>window.clearInterval(timer)
+ },[draft.proposal,action,move,productFlow,serviceStatus,busy,slug])
  const requestAction = async (path:string, body?:object, method="POST") => {
   if (!token || !slug) throw Error("Volvé a iniciar sesión en el panel.")
   if (!body) return getJson(api+path,token)
@@ -335,28 +384,39 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    method, headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
    body:JSON.stringify(body)
   })
-  const data = await response.json()
-  if (!response.ok || !data.success) throw Error(data.error || "No pude completar el cambio. Revisá el panel.")
+  const data = await response.json().catch(()=>null)
+  if (!response.ok || data?.success!==true) throw Object.assign(Error(data?.error || "No pude verificar si se guardó el cambio. Revisá el panel."),{status:response.status})
   return data
  }
  const applyAction = async () => {
-  if (!action?.review || busy || applying.current) return
-  const {path,body,done} = action.review
+  if (!action?.review || busy || applying.current || consumedActions.current.has(action.review)) return
+  const reviewed=action, review=action.review
+  if (!reviewed.expiresAt || Date.now()>=reviewed.expiresAt || reviewed.proposalBusiness!==MenuFooter_getSlug()){
+   setAction(undefined);say("La propuesta venció o cambió el negocio. Volvé a preparar el cambio.");return
+  }
+  consumedActions.current.add(review)
   applying.current = true
   setBusy(true)
   setAction(undefined)
   try {
-   if (action.kind === "hours" && TurnitsGlobalSaveManager_get()?.getPending("excepciones"))
+   if (reviewed.kind === "hours" && TurnitsGlobalSaveManager_get()?.getPending("excepciones"))
     throw Error("Tenés horarios especiales sin guardar. Guardalos o descartalos antes de volver a pedir el cambio.")
-   if ("slug" in action && action.slug !== MenuFooter_getSlug()) throw Error("Cambió el negocio. Volvé a preparar la operación.")
-   if (action.kind==="payment" && TurnitsGlobalSaveManager_get()?.getPending("pagos"))
+   if ("slug" in reviewed && reviewed.slug !== MenuFooter_getSlug()) throw Error("Cambió el negocio. Volvé a preparar la operación.")
+   if (reviewed.kind==="payment" && TurnitsGlobalSaveManager_get()?.getPending("pagos"))
     throw Error("Tenés cambios sin guardar en Cobros. Revisalos antes de continuar.")
-   const post = action.kind==="price" || action.kind==="expense"
-   await requestAction(path,body,post?"POST":"PUT")
-   if (action.kind==="expense" || action.kind==="absence" || action.kind==="cancel")
+   if (!("slug" in reviewed) && reviewed.review?.annulment) {
+    const result=await executeOtturnAnnulment(reviewed.review,requestAction,confirmarCobroAnulado,MenuFooter_getSlug)
+    if(!result.applied){say("Descarté la propuesta. No envié ningún cambio de turno ni de cobro.");return}
+   } else {
+    // Cancellation and absence must always use the shared payment review.
+    if(reviewed.kind==="absence"||reviewed.kind==="cancel")throw Error("Volvé a buscar el turno para revisar su cobro.")
+    const post = reviewed.kind==="price" || reviewed.kind==="expense"
+    await requestAction(review.path,review.body,post?"POST":"PUT")
+   }
+   if (reviewed.kind==="expense" || reviewed.kind==="absence" || reviewed.kind==="cancel")
     window.dispatchEvent(new Event("turno_actualizado"))
-   if (action.kind==="payment") window.dispatchEvent(new Event("otturn_cobros_guardados"))
-   say(done)
+   if (reviewed.kind==="payment") window.dispatchEvent(new Event("otturn_cobros_guardados"))
+   say(review.done)
   } catch (error) {
    say(error instanceof Error ? error.message : "Revisá el panel para verificar si se guardó el cambio.")
   } finally {
@@ -365,26 +425,56 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   }
  }
  const prepareInteractive=async(field:"precio"|"duracion",id:string,value:number)=>{
-  if(busy||!id||!Number.isSafeInteger(value)||value<(field==="precio"?2500:1)||value>(field==="precio"?1000000000:1440))return
-  setBusy(true)
+  if(busy||applying.current||!id||!Number.isSafeInteger(value)||value<(field==="precio"?2500:1)||value>(field==="precio"?1000000000:1440))return
+  discardPrepared();setBusy(true)
   try{
    const data=await requestAction("/otturn/mensaje",{mensaje:"Preparar cambio de servicio",
     [field==="precio"?"precioServicio":"duracionServicio"]:{id,value}})
    if(data.kind!=="proposal")throw Error("No pude preparar la propuesta.")
-   setMessages(ms=>[...ms.map(m=>({...m,interactive:undefined,proposal:undefined})),{role:"assistant",text:"Revisá el cambio antes de confirmarlo.",proposal:data}])
+   setMessages(ms=>[...ms.map(m=>({...m,interactive:undefined,proposal:undefined})),{role:"assistant",text:"Revisá el cambio antes de confirmarlo.",proposal:{...data,business:slug,expiresAt:Date.now()+OTTURN_PROPOSAL_TTL}}])
   }catch(error){say(error instanceof Error?error.message:"No pude preparar el cambio.")}
   finally{setBusy(false)}
  }
- const send=async(override?:string)=>{
+ const send=async(override?:string,echo=true)=>{
   const prompt=(override??text).trim()
-  if(!prompt||busy)return
+  if(!prompt||busy||applying.current)return
   nearBottom.current=true
-  setText("");setMessages(items=>[...items,{role:"user",text:prompt}])
+  setText("");if(echo)setMessages(items=>[...items,{role:"user",text:prompt}])
   const q=everydayOtturn(prompt)
   const contextualFinance=financeFollowup(prompt,lastFinanceQuery.current)
   lastFinanceQuery.current=undefined
-  if(productFlow?.review&&/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)){await confirmProduct();return}
-  if(productFlow&&/^(?:descartar|cancelar|no|dejalo)[.!]*$/.test(q)){setProductFlow(null);say("Descarté el cambio.");return}
+  const exactConfirm=/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)
+  const exactDismiss=/^(?:no|cancelar|dejalo|descartar|descarta|olvidalo|mejor no|salir)[.!]*$/.test(q)
+  const serviceProposal=[...messages].reverse().find(m=>m.proposal)?.proposal
+  const prepared=Number(!!productFlow?.review)+Number(!!serviceStatus)+Number(!!action?.review)+Number(!!move.token)+Number(!!draft.proposal)+Number(!!serviceProposal)
+  const pending=!!(prepared||draft.active||move.active||action||productFlow||serviceStatus)
+  if((exactDismiss||isBookingDismissal(prompt))&&pending){
+   discardPrepared();say("Listo, descarté la propuesta. No envié ningún cambio.");return
+  }
+  if(exactConfirm||(draft.proposal&&isBookingConfirmation(prompt))){
+   if(prepared>1){discardPrepared();say("Había más de una propuesta pendiente. Pedime un solo cambio para revisar.");return}
+   if(productFlow?.review){await confirmProduct();return}
+   if(serviceStatus){await confirmServiceStatus();return}
+   if(action?.review){await applyAction();return}
+   if(move.token){await confirmMove();return}
+   if(draft.proposal){await confirm();return}
+   if(serviceProposal){await confirmService(serviceProposal);return}
+   if(!pending&&/^(?:confirmar|confirmo)/.test(q)){say("No hay ningún cambio listo para confirmar. Decime qué querés hacer.");return}
+  }
+  const commandReason=otturnNonCommandReason(prompt)
+  if(commandReason==="negative"||commandReason==="hypothetical"){
+   discardPrepared();say(commandReason==="negative"?"Entendido. No voy a ejecutar ningún cambio.":"Eso es una hipótesis; no voy a modificar el negocio. Decime qué querés consultar.");return
+  }
+  if(otturnMixedCommands(prompt)){
+   discardPrepared();say("Hay dos cambios distintos. Pedime uno por vez para revisarlos.");return
+  }
+  const readOnly=commandReason==="explanation"||commandReason==="query"
+  // A new query cannot accidentally confirm a previous unrelated mutation.
+  // Re-enter read-only routing after clearing the stale draft, without echoing.
+  if(readOnly&&pending){discardPrepared();setQueuedPrompt({text:prompt,echo:false});return}
+  const newAction=actionKind(q)
+  const distinctMutation=action&&!readOnly&&(wantsNewBooking(prompt)||wantsBookingMove(prompt)||!!productIntent(prompt)||serviceStatusIntent(prompt)!==undefined||(newAction&&newAction!==action.kind))
+  if(distinctMutation){discardPrepared();setQueuedPrompt({text:prompt,echo:false});return}
   if(productFlow&&!productFlow.review){
    const quantity=soldQuantity(prompt)
    if(quantity){prepareProduct(productFlow.product,productFlow.intent,quantity);return}
@@ -393,7 +483,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    say("Hoy puedo consultar el stock actual. Todavía no hay un historial independiente de ventas de productos para calcular ese total.");return
   }
   const productRequest=productIntent(prompt)
-  if(productRequest&&!draft.active&&!move.active){
+  if(productRequest&&!draft.active&&!move.active&&(!readOnly||productRequest==="list"||productRequest==="stock")){
    setProductFlow(null);setBusy(true)
    try{
     const data=await getJson(api+"/admin/extras/"+encodeURIComponent(slug),token)
@@ -414,7 +504,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(productFlow?.review)setProductFlow(null)
   if(serviceStatus&&/^(?:confirmar|confirmo|si|dale)[.!]*$/.test(q)){await confirmServiceStatus();return}
   if(serviceStatus&&/^(?:descartar|cancelar|no|dejalo)[.!]*$/.test(q)){setServiceStatus(null);say("Descarté el cambio.");return}
-  const active=serviceStatusIntent(prompt)
+  const active=readOnly?undefined:serviceStatusIntent(prompt)
   if(active!==undefined&&!draft.active&&!move.active){
    setServiceStatus(null);setBusy(true)
    try{
@@ -468,8 +558,9 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    return
   }
   const availabilityRequest=asksAvailability(prompt)
-  const availabilityDay=dateFromText(prompt)
-  if(availabilityRequest||(availability && !wantsNewBooking(prompt) && !wantsBookingMove(prompt) && (availabilityDay||availability.service===prompt))) {
+  const availabilityDay=otturnAmbiguousDate(prompt)?undefined:dateFromText(prompt)
+  if(availabilityRequest||(availability && !wantsNewBooking(prompt) && !wantsBookingMove(prompt) && (availabilityDay||availability.service===prompt||otturnAmbiguousDate(prompt)))) {
+   if(otturnAmbiguousDate(prompt)||otturnAmbiguousTime(prompt)){setAvailability(current=>current?{...current,date:undefined}:{});say("Necesito una fecha y hora inequívocas para consultar la disponibilidad. Indicame el día exacto y, si corresponde, la hora en formato de 24 horas.");return}
    setBusy(true)
    try {
     const data=await getJson(api+"/servicios/"+encodeURIComponent(slug),token)
@@ -587,6 +678,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     const financePrompt=contextualFinance||prompt
     const result = await financeReply(financePrompt,slug,path=>getJson(api+path,token),pending)
     if (result) {
+     if(readOnly&&result.next){setAction(undefined);say("Es una consulta, no un cambio. Decime qué dato querés revisar sin modificar el negocio.");return}
      if(!result.next&&!pending&&/\b(?:finanzas|balance|gastos?|gaste|gano|gane|facturacion|facture|ingresos|cobre|cobrado|cobros|rentabilidad|ganancias?|ticket|margen|pendiente|negocio|mejor dia|peor dia)\b/.test(everydayOtturn(financePrompt)))
       lastFinanceQuery.current=financePrompt
      setAction(result.next)
@@ -605,15 +697,15 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    say("Descarté la propuesta. Decime qué querés hacer ahora.")
    return
   }
-  const wantsMove=wantsBookingMove(prompt)
+  const wantsMove=!readOnly&&wantsBookingMove(prompt)
   const kind = actionKind(q)
-  if (action || (kind && kind!=="price" && !wantsMove && !move.active && !move.selected && !move.name && (!draft.active || (kind === "cancel" && !isBookingDismissal(prompt))))) {
+  if (!readOnly&&(action || (kind && kind!=="price" && !wantsMove && !move.active && !move.selected && !move.name && (!draft.active || (kind === "cancel" && !isBookingDismissal(prompt)))))) {
    setBusy(true)
    try {
     const current = action && !("slug" in action) && (!kind || kind === action.kind) ? action : {kind:kind!}
     const result = await prepareAction(current,prompt,slug,requestAction)
     if (kind === "cancel") setDraft({})
-    setAction(result.next)
+    setProductFlow(null);setServiceStatus(null);setMove({});setAction(result.next)
     const choices=result.next.visits?.length
      ? result.next.visits.map((visit,index)=>({label:[visit.nombre,visit.apellido,visit.fecha,visit.hora,visit.servicio,visit.equipo_nombre].filter(Boolean).join(" · "),message:String(index+1)}))
      : result.next.services?.length
@@ -649,7 +741,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    }catch{assistantOffline=true}
    finally{setBusy(false)}
   }
-  if(interactive && !wantsNewBooking(prompt) && !draft.active && !move.active && !wantsMove &&
+  if(interactive && !wantsNewBooking(prompt) && !draft.active && !move.active && !wantsMove && (!readOnly||interactive.type!=="service_edit") &&
      (interactive.type==="service_edit" || interactive.type==="suggestions" ||
        (interactive.type==="select" && interactive.purpose==="deposit"))){
    setMessages(items=>[...items,{role:"assistant",text:understanding?.reply||"Elegí una opción para continuar.",interactive}])
@@ -665,11 +757,11 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     return
   }
   const localDestination=panelDestination(prompt)
-  if(localDestination?.create && !wantsMove && !move.active && !wantsNewBooking(prompt) && !/\b(?:turno|reserva|reservacion)\b/.test(q)){
+  if(!readOnly&&localDestination?.create && !wantsMove && !move.active && !wantsNewBooking(prompt) && !/\b(?:turno|reserva|reservacion)\b/.test(q)){
     setMessages(items=>[...items,{role:"assistant",text:"Puedo llevarte directo a esa parte del panel.",destination:localDestination}])
     return
   }
-  if(wantsMove||move.active||move.name||move.selected){
+  if(!readOnly&&(wantsMove||move.active||move.name||move.selected)){
     if(/\b(no lo hagas|descarta\w*|cancelar cambio|dejalo asi|no lo reprogrames)\b/.test(q)){
       setMove({});say("Listo, descarté el cambio. El turno original sigue igual.");return
     }
@@ -679,12 +771,16 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     const next:MoveDraft={...move,active:true,token:undefined,summary:undefined}
     const choice=move.bookings&&!move.selected?bookingChoice(prompt):undefined
     const sameDay=/\b(?:ese dia|mismo dia|misma fecha)\b/.test(q)
-    const day=choice===undefined?moveDestinationDate(prompt):undefined
-    if(sameDay)next.date=undefined
+    const ambiguousDate=choice===undefined&&otturnAmbiguousDate(prompt)
+    const ambiguousTime=choice===undefined&&otturnAmbiguousTime(prompt)&&
+      (!!move.selected||/\b(?:a las?|para las?|desde las?)\b/.test(q))
+    const day=choice===undefined&&!ambiguousDate?moveDestinationDate(prompt):undefined
+    if(sameDay||ambiguousDate)next.date=undefined
     else if(day)next.date=day
-    const offset=relativeMinutes(prompt)
-    const clock=timeFromText(prompt)
-    const preference=moveTimePreference(prompt)
+    const offset=ambiguousTime?undefined:relativeMinutes(prompt)
+    const clock=ambiguousTime?undefined:timeFromText(prompt)
+    const preference=ambiguousTime?undefined:moveTimePreference(prompt)
+    if(ambiguousTime){next.time=undefined;next.offset=undefined;next.preference=undefined}
     if(offset!==undefined){
       next.offset=offset;next.time=undefined;next.preference=undefined;next.date=undefined
     } else if(clock){
@@ -703,6 +799,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       if(candidate&&!wantsMove)next.name=candidate
     }
     setDraft({})
+    if(ambiguousDate||ambiguousTime){setMove(next);say(ambiguousDate?"¿Qué fecha exacta querés?":"¿Te referís a la mañana o a la tarde? Indicame la hora en formato de 24 horas.");return}
     if(!next.name){setMove(next);say("¿De quién es el turno que querés reprogramar?");return}
     setBusy(true)
     try{
@@ -739,7 +836,10 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
       const data=await response.json()
       if(!response.ok||!data.success){next.time=undefined;setMove(next);say(data.error||"Ese horario no está disponible. Indicame otro.");return}
       next.time=data.turno.hora
+      if(typeof data.token!=="string"||!data.token||!data.turno?.hora||!data.turno?.fecha)throw Error("No pude verificar la propuesta de reprogramación.")
       next.token=data.token
+      next.proposalBusiness=slug
+      next.expiresAt=Date.now()+OTTURN_PROPOSAL_TTL
       next.summary=next.selected.nombre+" · "+next.selected.servicio_nombre+" · "+data.turno.fecha+" "+data.turno.hora
       setMove(next)
       const proposedTime=next.preference==="primero"?"El horario disponible más temprano es a las "+next.time+". ":next.preference==="ultimo"?"El horario disponible más tarde es a las "+next.time+". ":""
@@ -749,7 +849,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   }
   const greeting=q.replace(/[¡!¿?.,]/g," ").trim().replace(/\s+/g," ")
   const clearGreeting=/^(hola+|buenas|buen dia|hola+ otturn|hola+ otturn como andas|hola+ otturn como estas|hola+ como andas|hola+ como estas|como andas|como estas|gracias)$/.test(greeting)
-  const explicitBooking=wantsNewBooking(q)
+  const explicitBooking=!readOnly&&wantsNewBooking(q)
   if(clearGreeting || (understanding?.intent==="greeting"&&!explicitBooking)){
     say(greeting==="gracias"?"¡De nada!":"¡Hola! Todo bien 😊 ¿En qué te ayudo?");return
   }
@@ -757,9 +857,9 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     if(!draft.active){say("¿Querés cancelar un turno ya agendado? Para evitar cancelar uno equivocado, revisalo en la Agenda.");return}
     setDraft({});say("Listo, descarté la preparación del turno.");return
   }
-  const bookingIntent=explicitBooking||(!asksForExplanation(prompt) && !/^[¿¡]?(?:que|cuando|cual|cuantos?|quien|tengo|hay|mostrame|consulta)\b/.test(q) &&
+  const bookingIntent=!readOnly&&(explicitBooking||(!asksForExplanation(prompt) && !/^[¿¡]?(?:que|cuando|cual|cuantos?|quien|tengo|hay|mostrame|consulta)\b/.test(q) &&
     understanding?.intent==="booking" && !!understanding.client && !!understanding.service &&
-    !!(understanding.date || understanding.time))
+    !!(understanding.date || understanding.time)))
   if(!bookingIntent&&!draft.active&&!move.active&&/\b(?:cuanto (?:sale|vale|cobran?|est[aá])|que precio tiene)\b/.test(q)){
    setBusy(true)
    try{
@@ -778,7 +878,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
     const response=await fetch(api+"/otturn/mensaje",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({mensaje:prompt}),signal:AbortSignal.timeout(95000)})
     const data=await response.json()
     if(!response.ok||!data.success)throw Error(data.error||"No pude consultar los servicios.")
-    if(data.kind==="proposal"){setMessages(ms=>[...ms,{role:"assistant",text:"Revisá el cambio antes de confirmarlo.",proposal:data}]);return}
+    if(data.kind==="proposal"){if(readOnly){say("No modifiqué el servicio. Si querés hacer un cambio, pedímelo expresamente.");return}discardPrepared();setMessages(ms=>[...ms,{role:"assistant",text:"Revisá el cambio antes de confirmarlo.",proposal:{...data,business:slug,expiresAt:Date.now()+OTTURN_PROPOSAL_TTL}}]);return}
     if(data.kind==="list"){
      const catalog=await getJson(api+"/servicios/"+encodeURIComponent(slug),token)
      const services:Service[]=catalog.servicios||data.services||[]
@@ -789,7 +889,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    }catch(error){say(error instanceof Error?error.message:"No pude consultar los servicios.");return}
    finally{setBusy(false)}
   }
-  if(!draft.active&&!bookingIntent){
+  if(readOnly||(!draft.active&&!bookingIntent)){
     say(understanding?.intent==="help" && understanding.reply ? understanding.reply : unclearRequestReply(understanding?.intent,assistantOffline))
     return
   }
@@ -807,8 +907,14 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    }
    if(/\b(ultimo|ultima|mas tarde|final del dia)\b/.test(q)&&/horario|hora|turno|disponible|tarde/.test(q))next.preferLatest=true
    const detail=correctedBookingDetail(prompt)
-   const day=dateFromText(detail)|| (detail===prompt&&understanding?.date?dateFromText(understanding.date):undefined);if(day){if(next.date&&day!==next.date)next.time=undefined;next.date=day;next.options=undefined}
-   const clock=timeFromText(detail)|| (detail===prompt&&understanding?.time?timeFromText(understanding.time):undefined)
+   const choosingOption=bookingChoice(prompt)!==undefined&&(!!draft.candidates?.length||!!draft.serviceChoices?.length)
+   const ambiguousDate=otturnAmbiguousDate(detail)
+   const ambiguousTime=!choosingOption&&otturnAmbiguousTime(detail)&&
+     (!!draft.client&&!!draft.service&&!!draft.date||/\b(?:a las?|para las?|desde las?)\b/.test(q))
+   if(ambiguousDate){next.date=undefined;next.options=undefined;next.time=undefined}
+   if(ambiguousTime){next.time=undefined;next.earliestTime=undefined;next.preferLatest=false;next.requestedTime=undefined}
+   const day=ambiguousDate?undefined:dateFromText(detail)|| (detail===prompt&&understanding?.date&&!otturnAmbiguousDate(understanding.date)?dateFromText(understanding.date):undefined);if(day){if(next.date&&day!==next.date)next.time=undefined;next.date=day;next.options=undefined}
+   const clock=ambiguousTime||choosingOption?undefined:timeFromText(detail)|| (detail===prompt&&understanding?.time&&!otturnAmbiguousTime(understanding.time)?timeFromText(understanding.time):undefined)
    if(clock&&startsFromTime(prompt))next.earliestTime=clock
    const [serviceData,clientData]=await Promise.all([
     getJson(api+"/servicios/"+encodeURIComponent(slug),token),
@@ -863,6 +969,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      interactive:{type:"select",options:services.map(s=>({label:s.nombre,image:serviceImage(s),icon:"service",message:s.nombre}))}}])
     return
    }
+   if(ambiguousDate){setDraft(next);say("¿Qué fecha exacta querés? No voy a elegir un día por vos.");return}
    if(!next.date){setDraft(next);say(draft.active && draft.service && !draft.date ? "No pude identificar el día. Probá con «mañana», un día de la semana o una fecha como «24/12»." : "Paso 3 · ¿Qué día le queda bien? Elegí una fecha o escribí mañana o un día de la semana.");return}
    const params=new URLSearchParams({fecha:next.date,servicio_id:next.service.id})
    const availability=await getJson(api+"/otturn/horarios/"+encodeURIComponent(slug)+"?"+params,token)
@@ -871,6 +978,7 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
    }))
    if(next.followupClient&&next.service&&next.date&&next.time)
     next.followup=sequentialBookingForClient(next.followupClient,next.service.nombre,next.date,next.time,Number(next.service.duracion||0),next.followupTime,next.payment?.method==="efectivo"||next.payment?.method==="transferencia"?next.payment.method:undefined,next.payment?.kind==="sena")
+   if(ambiguousTime){next.time=undefined;next.showOptions=!!next.options?.length;setDraft(next);say("¿Te referís a la mañana o a la tarde? Indicame la hora en formato de 24 horas o elegí un horario.");return}
    const relativeDirection=relativeBookingDirection(prompt)
    const relativeTime=relativeBookingTime(prompt,next.options.map(slot=>slot.hora),next.requestedTime)
    if(relativeDirection&&next.requestedTime&&!relativeTime){setDraft(next);say("No encontré otro horario disponible "+(relativeDirection==="earlier"?"antes de ":"después de ")+next.requestedTime+". Elegí uno de los horarios sugeridos.");return}
@@ -912,18 +1020,21 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   finally{setBusy(false)}
  }
  const confirmService=async(proposal:ServiceProposal)=>{
-  if(busy)return
+  if(busy||applying.current||consumedActions.current.has(proposal))return
+  if(Date.now()>=proposal.expiresAt||proposal.business!==MenuFooter_getSlug()){setMessages(ms=>ms.map(m=>({...m,proposal:undefined})));say("La propuesta venció o cambió el negocio.");return}
+  consumedActions.current.add(proposal)
+  applying.current=true
   setBusy(true);setMessages(ms=>ms.map(m=>({...m,proposal:undefined})))
   try{
-   const response=await fetch(api+"/otturn/confirmar",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({token:proposal.token})})
-   const data=await response.json();if(!response.ok||!data.success)throw Error(data.error||"No se pudo aplicar el cambio.")
+   await requestAction("/otturn/confirmar",{token:proposal.token})
    say("Actualicé "+proposal.name+".")
-  }catch(error){say(error instanceof Error?error.message:"No se pudo confirmar el cambio.")}finally{setBusy(false)}
+  }catch(error){say(error instanceof Error?error.message:"No pude verificar si se confirmó el cambio.")}finally{applying.current=false;setBusy(false)}
  }
  const hasHistory=!!draft.options?.some(s=>s.demanda_historica!==null)
  const selectableOptions=(draft.options||[]).filter(option=>isAtOrAfterTime(option.hora,draft.earliestTime))
  const recommended=[...selectableOptions].sort((a,b)=>(hasHistory?((a.demanda_historica??Infinity)-(b.demanda_historica??Infinity)):0)||(a.ocupados/a.capacidad)-(b.ocupados/b.capacidad)||a.hora.localeCompare(b.hora)).slice(0,3)
  const chooseTime=async(time:string)=>{
+  if(busy||applying.current||!draft.active)return
   const next={...draft,time,showOptions:false,preferLatest:false}
   if(!isAtOrAfterTime(time,next.earliestTime)){setDraft(current=>({...current,showOptions:true}));say("Ese horario es anterior a las "+next.earliestTime+". Elegí uno desde esa hora en adelante.");return}
   if(next.followupClient&&next.service&&next.date)
@@ -948,26 +1059,35 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
   if(!queuedPrompt||busy||draft.active)return
   const prompt=queuedPrompt
   setQueuedPrompt(undefined)
-  void send(prompt)
+  void send(prompt.text,prompt.echo)
  },[queuedPrompt,busy,draft.active])
  const confirm=async()=>{
-  if(!draft.client||!draft.service||!draft.date||!draft.time||busy)return
-  if(draft.payment&&draft.payment.method!=="none"&&(!draft.payment.method||!draft.payment.kind||(draft.payment.kind!=="total"&&!draft.payment.cents))){say("Completá el importe y el medio de pago antes de confirmar.");return}
-  if(draft.payment&&bookingPaymentAmount(draft.payment,Number(draft.service.precio)).error){say("Revisá el importe pagado antes de confirmar.");return}
+  const proposal=draft.proposal
+  if(busy||applying.current||!proposal||completedManual.current.has(proposal.solicitudId))return
+  if(Date.now()>=proposal.expiresAt||proposal.business!==MenuFooter_getSlug()){
+   setDraft({});say("La propuesta venció o cambió el negocio. Volvé a preparar el turno.");return
+  }
+  applying.current=true
+  attemptedManual.current.set(proposal.key,proposal.solicitudId)
   setBusy(true)
   try {
    const followup=draft.followup
-   const choice=draft.options?.find(s=>s.hora===draft.time)
-   const response=await fetch(api+"/admin/turnos/manual",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({slug,solicitud_id:crypto.randomUUID(),nombre:draft.client.nombre,apellido:draft.client.apellido||undefined,telefono:draft.client.telefono||"",email:draft.client.email||"",fecha:draft.date,hora:draft.time,servicio_id:draft.service.id,equipo_id:choice?.equipo_id||null,medio_cobro:draft.payment?.method||"none",sena_centavos:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.cents:undefined,tipo_pago_manual:draft.payment?.kind==="sena"||draft.payment?.kind==="otro"?draft.payment.kind:undefined})})
-   const data=await response.json()
-   if(!response.ok||!data.success)throw Error(data.error||"No pude crear el turno.")
-   say("Turno creado para "+[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")+" · "+draft.date+" · "+draft.time+".")
+   const data=await executeManualBooking(proposal,requestAction,MenuFooter_getSlug)
+   completedManual.current.add(proposal.solicitudId)
+   attemptedManual.current.delete(proposal.key)
+   say("Turno creado para "+[draft.client?.nombre,draft.client?.apellido].filter(Boolean).join(" ")+" · "+draft.date+" · "+draft.time+".")
    try{sessionStorage.setItem("turnits.otturn.created_turn_id",String(data.turno_id))}catch{}
-   window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno_id}}));setDraft({});if(followup)setQueuedPrompt(followup)
-  }catch(error){say(error instanceof Error?error.message:"No se pudo crear el turno.")}
-  finally{setBusy(false)}
+   window.dispatchEvent(new CustomEvent("turno_actualizado",{detail:{id:data.turno_id}}));setDraft({});if(followup)setQueuedPrompt({text:followup,echo:true})
+  }catch(error){
+   // Keep the same request id after an ambiguous network/response failure.
+   // A definitive conflict asks for a new review, never a blind second write.
+   const status=Number((error as any)?.status)
+   if(status>=400&&status<500){setDraft({});say(error instanceof Error?error.message:"El turno no se pudo confirmar. Volvé a prepararlo.")}
+   else say("No pude verificar si se creó el turno. Revisá Agenda; si reintentás esta propuesta usaré la misma solicitud para evitar duplicados.")
+  }finally{applying.current=false;setBusy(false)}
  }
- const submit=async()=>{const value=normalize(text);if(isBookingConfirmation(value)&&draft.client&&draft.service&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method&&(draft.payment.kind==="total"||!!draft.payment.cents)))){setText("");setMessages(items=>[...items,{role:"user",text:"Confirmar turno"}]);await confirm();return}await send()}
+ const submit=async()=>{if(!busy&&!applying.current)await send()}
+
  return <div className={"panel-assistant"+(open?" is-open":"")+(closing?" is-closing":"")}>
   {mounted&&<div className={"panel-assistant-expansion"+(closing?" is-closing":"")} aria-hidden="true" />}
   {mounted&&<section ref={list} tabIndex={0} className={"panel-assistant-window"+(closing?" is-closing":"")} aria-label="Asistente de Turnits"
@@ -1058,11 +1178,13 @@ function OtturnChat({baseUrl,onNavigate}:{baseUrl:string;onNavigate?:(section:Se
      onConfirm={()=>void confirmServiceStatus()} onCancel={()=>{setServiceStatus(null);say("Descarté el cambio.")}}>
       <span>{serviceStatus.active?"Volverá a estar disponible para nuevas reservas.":"Dejará de ofrecerse para nuevas reservas."}</span>
     </ReviewCard>}
-    {action?.review && <ReviewCard title={action.review.title} button="Confirmar cambio" busy={busy} onConfirm={()=>void applyAction()} onCancel={()=>{setAction(undefined);say("Descarté la propuesta.")}}/>}
+    {action?.review && <ReviewCard title={action.review.title} button={!("slug" in action)&&action.review.annulment?.requiresPayment?"Revisar cobro":"Confirmar cambio"} busy={busy} onConfirm={()=>void applyAction()} onCancel={()=>{setAction(undefined);say("Descarté la propuesta.")}}>
+       {!("slug" in action)&&action.review.annulment?.requiresPayment&&<span>Vas a elegir el importe recibido y el medio antes de cambiar el turno.</span>}
+     </ReviewCard>}
     {move.token&&<ReviewCard title="Reprogramar turno" button="Confirmar reprogramación" busy={busy} onConfirm={()=>void confirmMove()} onCancel={()=>{setMove({});say("Descarté la reprogramación.")}}><span>{move.summary}</span></ReviewCard>}
-    {draft.client&&draft.service&&draft.date&&draft.time&&(!draft.payment||draft.payment.method==="none"||(draft.payment.method && (draft.payment.kind==="total" || !!draft.payment.cents)))&&<ReviewCard title={[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")} button="Confirmar y agendar" busy={busy} onConfirm={()=>void confirm()} onCancel={()=>{setDraft({});say("Descarté la preparación del turno.")}}>
+    {draft.proposal&&draft.client&&draft.service&&draft.date&&draft.time&&<ReviewCard title={[draft.client.nombre,draft.client.apellido].filter(Boolean).join(" ")} button="Confirmar y agendar" busy={busy} onConfirm={()=>void confirm()} onCancel={()=>{setDraft({});say("Descarté la preparación del turno.")}}>
       <span>{draft.service.nombre} · {draft.date} · {draft.time}</span>
-      <span>{draft.payment?.method&&draft.payment.method!=="none"?`${draft.payment.kind==="sena"?"Seña":draft.payment.kind==="otro"?"Pago parcial":"Pago total"} · ${draft.payment.method} ${draft.payment.cents?"· $"+(draft.payment.cents/100).toLocaleString("es-AR"):""}`:"Sin cobro registrado"}</span>
+      <span>{draft.payment?.method&&draft.payment.method!=="none"?`${draft.payment.kind==="sena"?"Seña":draft.payment.kind==="otro"?"Pago parcial":"Pago total"} · ${draft.payment.method} ${draft.payment.cents?"· $"+(draft.payment.cents/100).toLocaleString("es-AR"):""}`:draft.payment?.method==="none"?"Sin pago (excepción manual)":"Pago completo por defecto al finalizar"}</span>
     </ReviewCard>}
    </div>
    <form onSubmit={e=>{e.preventDefault();void submit()}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Hablá con Otturn" aria-label="Hablá con Otturn"/><button className="panel-assistant-send" type="submit" disabled={busy||!text.trim()} aria-label="Enviar mensaje"><img src="/assets/boxicons_arrow-down-right-stroke-filled.svg" alt="" width="20" height="20" /></button></form>
