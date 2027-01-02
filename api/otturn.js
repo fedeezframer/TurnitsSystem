@@ -1,6 +1,8 @@
 import { buildOtturnPresentation, requestedServiceEdit, serviceEditPresentation } from "./otturn-presentation.js";
 import { understandRemote, interpretRemote as interpretWithModel } from "./otturn-bridge.js";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+import { otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit, inferPanelRequest } from "./otturn-language.js";
+import { findOtturnFaq } from "./otturn-knowledge.js";
 
 function normalizeMessage(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -38,26 +40,22 @@ export function parseOtturnMessage(message, services) {
   const text = String(message || "").trim();
   if (!text || text.length > 500) return { kind: "help" };
   if (/^(hola|ayuda|help|que podes hacer|qué podés hacer)[.!¿? ]*$/i.test(text)) return { kind: "help" };
-  const normalize = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const q = normalize(text);
-  const price = /\b(precio|precios|cuesta|cuestan|valor)\b/.test(q);
-  const duration = /\b(duracion|dura|minutos|duracion)\b/.test(q);
-  const change = /\b(cambia|cambiar|cambiale|actualiza|actualizar|pone|poner|pon|subi|baja|bajale|deja|ajusta|modifica|modificar)\b/.test(q);
-  if (/\b(lista|listar|servicios|catalogo)\b/.test(q) && !change && !price && !duration) return { kind: "list" };
-  const matches = services.filter(s => {
-    const name = normalize(s.nombre).trim();
-    return name.length > 1 && q.includes(name);
+  const reason=otturnNonCommandReason(text);
+  if(reason==="negative"||reason==="hypothetical"||otturnMixedCommands(text))return {kind:"clarify"};
+  if(reason==="explanation")return {kind:"help"};
+  const proposal=explicitServiceEdit(text,services);
+  if(proposal)return proposal;
+  const q=normalizeMessage(text);
+  const price=/\b(precio|precios|cuesta|cuestan|valor|costo)\b/.test(q);
+  const duration=/\b(duracion|dura|minutos)\b/.test(q);
+  const change=/\b(cambi\w*|actualiz\w*|pon\w*|subi\w*|baj\w*|dej\w*|ajust\w*|modific\w*|edit\w*)\b/.test(q);
+  if(/\b(lista|listar|servicios|catalogo)\b/.test(q)&&!change&&!price&&!duration)return {kind:"list"};
+  const matches=services.filter(service=>{
+    const name=normalizeMessage(service.nombre).trim();
+    return name.length>1&&new RegExp("(^|[^\\p{L}\\p{N}])"+name.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&")+"(?=$|[^\\p{L}\\p{N}])","u").test(q);
   });
-  if (matches.length !== 1) return { kind: "clarify" };
-  if (!change && (price || duration)) return { kind: "read", id: matches[0].id };
-  if (!change || price === duration) return { kind: "clarify" };
-  // Require one unambiguous integer. Formatting and percentages need a separate flow.
-  const numbers = q.match(/\d+/g) || [];
-  if (numbers.length !== 1 || /[%.,-]/.test(q)) return { kind: "clarify" };
-  const value = Number(numbers[0]);
-  const field = price ? "precio" : "duracion";
-  if (!Number.isSafeInteger(value) || (price ? value < 2500 || value > 1000000000 : value < 1 || value > 1440)) return { kind: "clarify" };
-  return { kind: "propose", id: matches[0].id, field, value };
+  if(matches.length===1&&(!change||reason==="query")&&(price||duration))return {kind:"read",id:matches[0].id};
+  return {kind:"clarify"};
 }
 
 function signature(body, secret) {
@@ -122,7 +120,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
       if(apply)return res.json({success:true,turno:result.turno});
       const t=result.turno;
       const token=signProposal({kind:"move",slug:req.auth.slug,owner:req.auth.negocioId,id:t.id,
-        originalFecha:t.originalFecha,originalHora:t.originalHora,fecha:t.fecha,hora:t.hora,expires:Date.now()+300000},process.env.JWT_SECRET);
+        solicitud_id:randomUUID(),originalFecha:t.originalFecha,originalHora:t.originalHora,originalEquipo:t.originalEquipo,originalSucursal:t.originalSucursal,originalEstado:t.originalEstado,originalServicio:t.originalServicio,originalDuracion:t.originalDuracion,fecha:t.fecha,hora:t.hora,expires:Date.now()+300000},process.env.JWT_SECRET);
       return res.json({success:true,turno:t,token});
     }catch{return fail(res,503,"No se pudo preparar o confirmar la reprogramación.");}
   });
@@ -161,7 +159,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     const message=typeof req.body?.mensaje==="string"?req.body.mensaje.trim():"";
     if(!message || message.length>500) return fail(res,400,"Mensaje inválido.");
     const raw=req.body?.contexto || {};
-    const short=v=>typeof v==="string"?v.slice(0,100).replace(/\d{7,15}/g,"[teléfono]"):null;
+    const short=v=>typeof v==="string"?v.slice(0,100):null;
     const context={active:raw.active===true,awaiting:short(raw.awaiting),client:short(raw.client),
       service:short(raw.service),date:short(raw.date),time:short(raw.time)};
     let availableServices;
@@ -178,7 +176,17 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     };
     const smallTalk = !context.active && !context.awaiting && readSmallTalk(message);
     if (smallTalk) return respond({ success: true, understanding: smallTalk });
-    const editField = requestedServiceEdit(message);
+    const reason=otturnNonCommandReason(message);
+    const inferred=inferPanelRequest(message);
+    if(reason==="negative"||reason==="hypothetical"||otturnMixedCommands(message))
+      return res.json({success:true,understanding:{intent:"clarify",area:inferred.area,action:"ayuda",
+        reply:otturnMixedCommands(message)?"Hay más de un cambio distinto. Pedime uno por vez para poder revisarlo.":"No preparé ningún cambio. Decime si querés consultar algo o pedir una operación concreta."}});
+    if((context.active||inferred.area==="turnos"||["reservar","reprogramar"].includes(inferred.action))&&(otturnAmbiguousDate(message)||otturnAmbiguousTime(message)))
+      return res.json({success:true,understanding:{intent:"clarify",area:"turnos",action:"ayuda",
+        reply:otturnAmbiguousDate(message)?"¿Qué fecha exacta querés? Indicame el día y mes.":"¿Te referís a la mañana o a la tarde/noche? Indicame la hora exacta."}});
+    const faq=findOtturnFaq(message);
+    if(reason&&faq)return respond({success:true,understanding:{intent:faq.supported?"help":"unsupported",area:inferred.area,action:"ayuda",reply:faq.answer}});
+    const editField = !reason && requestedServiceEdit(message);
     if (editField) {
       try {
         const services = await read(req.auth.slug);
@@ -192,7 +200,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
         return respond({ success: true, understanding: { intent: "clarify", reply: "No pude consultar los servicios ahora." } });
       }
     }
-    if (señaQuery(message)) {
+    if (reason === "query" && señaQuery(message)) {
       try {
         const services = availableServices = await read(req.auth.slug);
         const q = normalizeMessage(message);
@@ -249,8 +257,8 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     }
     const clarification = clarificationFor(message);
     try {
-      const understanding=await understandRemote(message.replace(/\d{7,15}/g,"[teléfono]"),context);
-      if (["other", "clarify"].includes(understanding.intent)) understanding.reply = clarification;
+      const understanding=await understandRemote(message,context);
+      if (["other", "clarify"].includes(understanding.intent) && !understanding.reply) understanding.reply = clarification;
       if (understanding.intent === "unsupported" && !understanding.reply)
         understanding.reply = "Esa acción todavía no la puedo hacer desde el chat.";
       return respond({success:true,understanding});
@@ -290,6 +298,14 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
       if (!message || message.length > 500) return fail(res, 400, "Mensaje inválido.");
       const smallTalk = readSmallTalk(message);
       if (smallTalk) return res.json({ success: true, kind: "answer", answer: smallTalk.reply });
+      const reason=otturnNonCommandReason(message);
+      if(reason==="negative"||reason==="hypothetical"||otturnMixedCommands(message))
+        return res.json({success:true,kind:"answer",answer:otturnMixedCommands(message)?"Pedime un cambio por vez para poder revisarlo.":"No preparé ningún cambio. Decime si querés consultar algo o pedir una operación concreta."});
+      const explicitSelection=req.body.precioServicio!==undefined||req.body.duracionServicio!==undefined;
+      if(req.body.precioServicio!==undefined&&req.body.duracionServicio!==undefined)return fail(res,400,"Prepará un solo cambio por vez.");
+      if(reason&&explicitSelection)return fail(res,400,"Una consulta no autoriza preparar un cambio.");
+      const faq=findOtturnFaq(message);
+      if(reason&&faq)return res.json({success:true,kind:"answer",answer:faq.answer});
       const services = await read(req.auth.slug);
       let intent;
       if (req.body.precioServicio !== undefined) {
@@ -311,8 +327,13 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
       if (intent.kind === "answer") return res.json({ success: true, kind: "answer", answer: /[$€]|\b(?:ARS|USD)\s*\d/i.test(intent.answer) ? "Para consultar un precio, indicame el servicio que querés revisar." : intent.answer });
       if (intent.kind === "list") return res.json({ success: true, kind: "list", services });
       if (intent.kind === "read") return res.json({ success: true, kind: "read", service: services.find(s => s.id === intent.id) });
-      if (intent.kind !== "propose")
+      if (intent.kind !== "propose" || reason || (!explicitSelection && !explicitServiceEdit(message, services)))
         return res.json({ success: true, kind: "answer", answer: clarificationFor(message) });
+      if (!explicitSelection) {
+        const verified=explicitServiceEdit(message,services);
+        if(!verified||verified.id!==intent.id||verified.field!==intent.field||verified.value!==intent.value)
+          return res.json({success:true,kind:"answer",answer:clarificationFor(message)});
+      }
       if (intent.field === "precio" && await isQuoteMode(req.auth.slug))
         return fail(res, 400, "Este negocio trabaja con presupuestos. Editá el precio desde el panel correspondiente.");
       const service = services.find(s => s.id === intent.id);

@@ -1,5 +1,5 @@
 import { findOtturnFaq } from "./otturn-knowledge.js";
-import { inferPanelRequest, findPanelGuidance } from "./otturn-language.js";
+import { inferPanelRequest, findPanelGuidance, otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit, redactOtturnExternalText, otturnExternalContext } from "./otturn-language.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const INTENTS = new Set(["greeting", "booking", "cancel", "confirm", "deposit", "help", "other", "clarify", "unsupported"]);
@@ -48,6 +48,10 @@ function normalizeUnderstanding(value) {
 
 // Keep the server's proposal confirmation and range checks authoritative.
 export async function interpretRemote(message, services) {
+  const reason=otturnNonCommandReason(message);
+  if(reason==="negative"||reason==="hypothetical"||otturnMixedCommands(message))return {kind:"clarify"};
+  const deterministicProposal=explicitServiceEdit(message,services);
+  if(deterministicProposal)return deterministicProposal;
   const intent = await runModel([
     {
       role: "system",
@@ -67,8 +71,8 @@ export async function interpretRemote(message, services) {
       ].join(" ")
     },
     { role: "user", content: JSON.stringify({
-      message,
-      services: services.map(({ id, nombre }) => ({ id, nombre }))
+      message: redactOtturnExternalText(message),
+      services: services.map(({ id, nombre }) => ({ id, nombre: redactOtturnExternalText(nombre) }))
     }) }
   ]);
   if (!intent || !["answer", "list", "read", "propose", "clarify"].includes(intent.kind)) return { kind: "clarify" };
@@ -76,18 +80,22 @@ export async function interpretRemote(message, services) {
   if (intent.kind === "list" || intent.kind === "clarify") return { kind: intent.kind };
   if (!services.some(service => service.id === intent.id)) return { kind: "clarify" };
   if (intent.kind === "read") return { kind: "read", id: intent.id };
-  if (!["precio", "duracion"].includes(intent.field) || !Number.isSafeInteger(intent.value) ||
-      (intent.field === "precio" ? intent.value < 2500 || intent.value > 1000000000 : intent.value < 1 || intent.value > 1440)) return { kind: "clarify" };
-  return { kind: "propose", id: intent.id, field: intent.field, value: intent.value };
+  // Only the deterministic service/field/final amount can authorize a proposal.
+  // The model may advise/read, never invent a write from a vague message.
+  return { kind: "clarify" };
 }
 
 export async function understandRemote(message, context) {
   const inferred = inferPanelRequest(message);
-  if (inferred.action === "ayuda" && inferred.area !== "general") return {
-    intent: "clarify", ...inferred, target: null, client: null, service: null,
-    date: null, time: null, payment: null,
-    reply: "¿Querés consultar algo del panel o preparar un cambio? Decime qué necesitás."
-  };
+  const reason = otturnNonCommandReason(message);
+  const clarify = reply => ({
+    intent:"clarify",...inferred,action:"ayuda",target:null,client:null,service:null,
+    date:null,time:null,payment:null,reply
+  });
+  if(reason==="negative"||reason==="hypothetical")return clarify("No preparé ningún cambio. ¿Querés consultar algo del panel o pedir una operación concreta?");
+  if(otturnMixedCommands(message))return clarify("Hay más de un cambio distinto. Pedime uno por vez para poder revisarlo.");
+  if((context?.active||inferred.area==="turnos"||["reservar","reprogramar"].includes(inferred.action))&&(otturnAmbiguousDate(message)||otturnAmbiguousTime(message)))
+    return clarify(otturnAmbiguousDate(message)?"Indicame la fecha exacta, día y mes.":"¿Qué hora exacta? Aclarame si es de mañana o de tarde/noche.");
   const faq = findOtturnFaq(message);
   if (faq) return { intent: faq.supported ? "help" : "unsupported", ...inferred, target: null, client: null, service: null, date: null, time: null, payment: null, reply: faq.answer };
   const guidance = findPanelGuidance(message);
@@ -116,9 +124,18 @@ export async function understandRemote(message, context) {
         "Respondé en español rioplatense, breve y claro."
       ].join(" ")
     },
-    { role: "user", content: JSON.stringify({ message, context }) }
+    { role: "user", content: JSON.stringify({ message: redactOtturnExternalText(message), context: otturnExternalContext(context) }) }
   ]);
-  return normalizeUnderstanding({ area: inferred.area, action: inferred.action, ...understanding });
+  const result=normalizeUnderstanding({ area: inferred.area, action: inferred.action, ...understanding });
+  const readActions=new Set(["consultar","listar","resumir","ayuda",null]);
+  if(reason&&(!readActions.has(result.action)||["booking","cancel","confirm"].includes(result.intent)))
+    return clarify("Entendí que querés consultar. Decime qué dato o procedimiento querés revisar; no preparé ningún cambio.");
+  // A model prediction is not permission to create/cancel/confirm a reservation.
+  if(result.intent==="booking"&&!context?.active&&inferred.action!=="reservar"&&!/\b(?:quiere|quieren|necesita|necesitan|pide|piden)\b/i.test(message))
+    return clarify("¿Querés agendar un turno o solo consultar disponibilidad?");
+  if(result.intent==="cancel"&&inferred.action!=="cancelar")return clarify("¿Querés consultar el turno o pedir la cancelación de uno existente?");
+  if(result.intent==="confirm"&&!/^(?:confirmar|confirmo|si|sí|dale)[.! ]*$/i.test(message.trim()))return clarify("No hay una confirmación explícita del cambio.");
+  return result;
 }
 
 export { DEFAULT_MODEL };

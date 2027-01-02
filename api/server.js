@@ -1,4 +1,5 @@
 import { registerOtturn } from "./otturn.js";
+import { manualBookingFingerprint, moveProposalArgs, moveProposalMatches, bookingSnapshotMatches, preserveBookingSnapshot, isBookingCapacityConflict } from "./otturn-write-safety.js";
 import { verificarDestinatariosMP } from "./platform-payment-recipient.js";
 import { checkoutReturnUrls, registerPlatformCheckout } from "./platform-checkout.js";
 import { cardRejectionDetail } from "./card-rejection.js";
@@ -3047,14 +3048,43 @@ async function moveOtturnBooking(req, input, apply=false) {
       (preference === undefined ? !HORA_REGEX.test(String(hora)) : !["primero", "ultimo"].includes(preference)))
     return { error: "Fecha u horario inválido.", status: 400 };
   const slug=req.auth.slug;
+  if (req.auth.rol !== "owner") return { error: "No autorizado.", status: 403 };
+  if (apply && (!UUID_REGEX.test(String(input.solicitud_id)) || !esFechaAgenda(originalFecha) ||
+      !HORA_REGEX.test(String(originalHora)) || !ESTADOS_GESTION_TURNO.includes(input.originalEstado) ||
+      ![input.originalEquipo,input.originalSucursal,input.originalServicio].every(value => value === null || UUID_REGEX.test(String(value))) ||
+      !(input.originalDuracion === null || Number.isInteger(input.originalDuracion))))
+    return { error: "La propuesta no es válida. Preparala de nuevo.", status: 400 };
+  const executeMove = async (write) => {
+    const {data,error}=await supabase.rpc("mover_turno_otturn",moveProposalArgs(input,slug,write));
+    if(error){
+      if(isBookingCapacityConflict(error))return {error:"conflicto"};
+      throw error;
+    }
+    return data;
+  };
+  const replay = apply ? await executeMove(false) : null;
+  const changed = () => ({error:"El turno cambió. Prepará la reprogramación de nuevo.",status:409});
   const {data:t,error}=await branchPanel.from(req,"turnos")
-    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,sucursal_id,duracion_reservada,estado,ausente,email")
+    .select("id,nombre,apellido,fecha,hora,servicio_id,servicio_nombre,equipo_id,sucursal_id,duracion_reservada,estado,ausente,email,promocion")
     .eq("slug",slug).eq("id",id).maybeSingle();
   if(error)throw error;
+  const responseTurn = (repetido = false) => ({turno:{id:t.id,nombre:t.nombre,apellido:t.apellido,servicio_nombre:t.servicio_nombre,
+    originalFecha:apply ? originalFecha : t.fecha,originalHora:apply ? originalHora : String(t.hora).slice(0,5),
+    originalEquipo:apply ? input.originalEquipo : t.equipo_id ?? null,
+    originalSucursal:apply ? input.originalSucursal : t.sucursal_id ?? null,
+    originalEstado:apply ? input.originalEstado : t.estado,
+    originalServicio:apply ? input.originalServicio : t.servicio_id ?? null,
+    originalDuracion:apply ? input.originalDuracion : t.duracion_reservada ?? null,fecha,hora}, ...(repetido ? {repetido:true} : {})});
+  const recover = async (fallback) => {
+    if (!apply || !t) return fallback;
+    const result = await executeMove(false);
+    return result?.id && result.repetido ? responseTurn(true) : fallback;
+  };
+  if (replay?.error) return changed();
+  if (replay?.id && replay.repetido && t) return responseTurn(true);
   if(!t||!ESTADOS_GESTION_TURNO.includes(t.estado)||t.ausente||!horarioDeReprogramacionVigente(t.fecha,t.hora))
-    return {error:"El turno ya no está vigente.",status:409};
-  if(apply&&(t.fecha!==originalFecha||String(t.hora).slice(0,5)!==originalHora))
-    return {error:"El turno cambió. Prepará la reprogramación de nuevo.",status:409};
+    return recover({error:"El turno ya no está vigente.",status:409});
+  if(apply&&!moveProposalMatches(t,input)) return recover(changed());
   const currentTime = String(t.hora).slice(0, 5);
   const sameDay = t.fecha === fecha;
   if (!preference && sameDay && currentTime === hora)
@@ -3064,7 +3094,7 @@ async function moveOtturnBooking(req, input, apply=false) {
     params: { slug },
     query: { fecha, servicio_id: t.servicio_id, equipo_id: t.equipo_id || "", sucursal_id: t.sucursal_id || "principal" },
     path: "/otturn/horarios/" + slug,
-    turnoReprogramado: { id: t.id, duracion: t.duracion_reservada }
+    turnoReprogramado: { id: t.id, duracion: t.duracion_reservada, capacidad: t.promocion?.capacidad }
   }, { status(n) { status = n; return this; }, json(v) { result = v; return this; } });
   if (status >= 500) return { error: "No pude consultar los horarios disponibles. Probá de nuevo.", status: 503 };
   if (status !== 200 || !result?.success)
@@ -3078,20 +3108,20 @@ async function moveOtturnBooking(req, input, apply=false) {
     return { error: "No encontré un horario libre" + description + " para ese día. ¿Probamos otro día?", status: 409 };
   }
   if (!available.some(slot => slot.hora === hora))
-    return { error: "Ese horario no está disponible para el turno.", status: 409 };
+    return recover({ error: "Ese horario no está disponible para el turno.", status: 409 });
   if(apply){
-    const {data:updated,error:writeError}=await branchPanel.from(req,"turnos").update({fecha,hora})
-      .eq("slug",slug).eq("id",id).eq("fecha",t.fecha).eq("hora",t.hora).eq("estado",t.estado).or("ausente.is.null,ausente.eq.false").select("id").maybeSingle();
-    if(writeError)throw writeError;
-    if(!updated)return {error:"El turno cambió. Revisalo antes de reintentar.",status:409};
-    invalidateCache(slug);
-    if(emailEnabled&&t.email)sendNotificationEmail({action:"reprogramacionAprobada",emailCliente:t.email,nombreCliente:t.nombre,
-      fechaNueva:fecha+" "+hora,servicio:t.servicio_nombre||"",slug}).catch(()=>{});
+    const result=await executeMove(true);
+    if(result?.error==="conflicto") return {error:"Ese horario ya no está disponible para el turno.",status:409};
+    if(!result?.id)return changed();
+    if(!result.repetido){
+      invalidateCache(slug);
+      if(emailEnabled&&t.email)sendNotificationEmail({action:"reprogramacionAprobada",emailCliente:t.email,nombreCliente:t.nombre,
+        fechaNueva:fecha+" "+hora,servicio:t.servicio_nombre||"",slug}).catch(()=>{});
+    }
+    return responseTurn(result.repetido);
   }
-  return {turno:{id:t.id,nombre:t.nombre,apellido:t.apellido,servicio_nombre:t.servicio_nombre,
-    originalFecha:t.fecha,originalHora:String(t.hora).slice(0,5),fecha,hora}};
+  return responseTurn();
 }
-
 const slotsDisponiblesHandler = async (req, res) => {
   try {
     const slug = cleanSlug(req.params.slug);
@@ -3198,7 +3228,7 @@ const slotsDisponiblesHandler = async (req, res) => {
       const duracionGuardada = Number(req.turnoReprogramado?.duracion);
       const duracionSolicitada = (Number.isInteger(duracionGuardada) && duracionGuardada > 0 ? duracionGuardada : null)
         || promocionSlots?.duracion || servicioBase?.duracion || user.duracion_turno || 30;
-      const capacidad = promocionSlots?.capacidad || servicioBase?.capacidad || user.capacidad_por_turno || 1;
+      const capacidad = Number(req.turnoReprogramado?.capacidad) > 0 ? Number(req.turnoReprogramado.capacidad) : promocionSlots?.capacidad || servicioBase?.capacidad || user.capacidad_por_turno || 1;
       const intervalosDia = obtenerIntervalosDia(configAgenda.horarios, configAgenda.excepciones, fecha);
       if (!intervalosDia) continue;
       const slotsGenerados = new Set();
@@ -4801,7 +4831,7 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, mutacionCaja(async (r
       return res.status(400).json({ success: false, error: "Indicá si el turno fue completo o ausente." });
     }
     const consultaTurno = limitarTurnoPropio(branchPanel.from(req, "turnos")
-      .select("id, equipo_id, estado, fecha, hora, ausente, duracion_reservada, sucursal_id, precio_cobrado, monto_pagado, pago_estado, metodo_pago, ajuste_cobro")
+      .select("id, equipo_id, estado, fecha, hora, ausente, duracion_reservada, sucursal_id, precio_cobrado, monto_pagado, pago_estado, metodo_pago, ajuste_cobro, fecha_pago, servicio_id")
       .eq("id", id).eq("slug", slug), req);
     const { data: turno, error: turnoError } = await consultaTurno.maybeSingle();
     if (turnoError) throw turnoError;
@@ -4810,7 +4840,7 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, mutacionCaja(async (r
       return res.status(409).json({ success: false, error: "Solo podés actualizar la asistencia de un turno confirmado." });
     }
     const expected = req.body.turnoEsperado;
-    if (expected && (expected.fecha !== turno.fecha || expected.hora !== turno.hora.slice(0, 5) || expected.estado !== turno.estado))
+    if (!bookingSnapshotMatches(turno,expected))
       return res.status(409).json({ success: false, error: "El turno cambió. Volvé a buscarlo antes de confirmar." });
     const edad = edadTurno(turno.fecha, turno.hora);
     if (!Number.isFinite(edad) || edad < 0) return res.status(409).json({ error: "El turno todavía no empezó." });
@@ -4831,6 +4861,7 @@ app.put("/admin/turnos/:slug/:id/asistencia", requireAuth, mutacionCaja(async (r
       .eq("estado", turno.estado).eq("fecha", turno.fecha).eq("hora", turno.hora), req), req, turno);
     if (turno.ausente == null) actualizar.is("ausente", null); else actualizar.eq("ausente", turno.ausente);
     if (cambios.ajuste_cobro) compararCobroOriginal(actualizar, turno);
+    if (expected != null) preserveBookingSnapshot(actualizar, turno);
     const { data: actualizado, error: updateError } = await actualizar.select("id,estado,ausente,fecha,hora,duracion_reservada,precio_cobrado,monto_pagado,pago_estado,metodo_pago,ajuste_cobro").maybeSingle();
     if (updateError) throw updateError;
     if (!actualizado) return res.status(409).json({ success: false, error: "El turno cambió mientras se actualizaba. Volvé a abrirlo." });
@@ -4889,7 +4920,7 @@ app.put("/turnos/:id", requireAuth, mutacionCaja(async (req, res) => {
     }
 
   const consultaExistente = limitarTurnoPropio(branchPanel.from(req, "turnos")
-  .select("id, slug, equipo_id, estado, fecha, hora, nombre, apellido, email, telefono, servicio_nombre, equipo_nombre, metodo_pago, pago_estado, precio_cobrado, tipo_cobro, porcentaje_sena, extras, gestion_token, monto_pagado, ajuste_cobro, sucursal_id, ausente, duracion_reservada, servicio_id")
+  .select("id, slug, equipo_id, estado, fecha, hora, nombre, apellido, email, telefono, servicio_nombre, equipo_nombre, metodo_pago, pago_estado, precio_cobrado, tipo_cobro, porcentaje_sena, extras, gestion_token, monto_pagado, ajuste_cobro, sucursal_id, ausente, duracion_reservada, servicio_id, fecha_pago")
   .eq("id", id).eq("slug", slugClean), req);
   const { data: turnoExistente, error: fetchError } = await consultaExistente.maybeSingle();
 
@@ -4903,7 +4934,7 @@ app.put("/turnos/:id", requireAuth, mutacionCaja(async (req, res) => {
     }
 
     const expected = req.body.turnoEsperado;
-    if (expected && (expected.fecha !== turnoExistente.fecha || expected.hora !== turnoExistente.hora.slice(0, 5) || expected.estado !== turnoExistente.estado))
+    if (!bookingSnapshotMatches(turnoExistente,expected))
       return res.status(409).json({ success: false, error: "El turno cambió. Volvé a buscarlo antes de confirmar." });
     const cambiaAsistenciaOCancela = estado === "cancelado" || estado === "no_asistio";
     if (cambiaAsistenciaOCancela) {
@@ -5016,6 +5047,7 @@ app.put("/turnos/:id", requireAuth, mutacionCaja(async (req, res) => {
       if (!cambiaAsistenciaOCancela) actualizar.eq("fecha", turnoExistente.fecha).eq("hora", turnoExistente.hora).eq("estado", turnoExistente.estado);
       compararCobroOriginal(actualizar, turnoExistente);
     }
+    if (expected != null) preserveBookingSnapshot(actualizar, turnoExistente);
     const { data: turnoActualizado, error: updateError } = await actualizar.select().maybeSingle();
     if (updateError) throw updateError;
     if (!turnoActualizado) return res.status(409).json({ success: false, error: "El turno cambió. Actualizá la agenda y volvé a intentar." });
@@ -5149,6 +5181,9 @@ app.post("/admin/turnos/manual", requireAuth, mutacionCaja(async (req, res) => {
   try {
     const { nombre, apellido, telefono, email, fecha, hora, servicio_id, extra_ids = [], extra_cantidades = {} } = req.body || {};
     const solicitud = req.body?.solicitud_id || crypto.randomUUID();
+    if (req.body?.forzar !== undefined && typeof req.body.forzar !== "boolean")
+      return res.status(400).json({ success:false,error:"Opción de cupo inválida." });
+    const forzar = req.body?.forzar !== false; // preserve existing panel behavior; Otturn explicitly opts into strict capacity.
     if (typeof solicitud !== "string" || !UUID_REGEX.test(solicitud)) return res.status(400).json({ error: "Solicitud inválida." });
     let { equipo_id } = req.body || {};
     const slugClean = cleanSlug(req.body?.slug || req.auth?.slug || "");
@@ -5213,6 +5248,20 @@ app.post("/admin/turnos/manual", requireAuth, mutacionCaja(async (req, res) => {
     if (req.sucursalAdmin && sedeDelDia(miembroManual, fecha) !== req.sucursalAdmin.id) {
       return res.status(409).json({ success: false, error: "El profesional trabaja en otra sucursal en esa fecha." });
     }
+    const sede = miembroManual ? sedeDelDia(miembroManual, fecha) : "principal";
+    const sucursal = sede === "principal" ? null : sede;
+    const huella = manualBookingFingerprint(req.body || {}, {
+      slug:slugClean, actor:req.empleado?.id || req.auth?.negocioId || "owner",
+      equipoId:miembroManual?.id, sucursalId:sucursal, forzar,
+    });
+    const { data: reintento, error: errorReintento } = await supabase.rpc("consultar_reintento_turno_manual", {
+      p_slug:slugClean,p_solicitud:solicitud,p_equipo:miembroManual?.id || null,p_sucursal:sucursal,p_huella:huella,
+    });
+    if(errorReintento)throw errorReintento;
+    if(reintento?.id)return res.status(201).json({success:true,turno_id:reintento.id,
+      gestion_url:!esPasado&&reintento.gestion_token?armarReprogramarUrl(reintento.id,reintento.gestion_token,slugClean):null});
+    if(reintento?.error)return res.status(409).json({success:false,error:"Esta solicitud ya fue utilizada. Volvé a abrir el formulario."});
+    if(!reintento || reintento.status!=="nuevo")throw Error("Respuesta de reintento inválida.");
     if (!esPasado && req.auth?.rol === "empleado" && !req.sucursalAdmin) {
       const configEmpleado = configNegocioParaEquipo(user, miembroManual);
       if (!horaDentroDeIntervalos(configEmpleado.horarios, configEmpleado.excepciones, fecha, hora)) {
@@ -5261,7 +5310,9 @@ app.post("/admin/turnos/manual", requireAuth, mutacionCaja(async (req, res) => {
     }
 
     const total = Math.round((precio + montoExtras) * 100) / 100;
-    const sede = miembroManual ? sedeDelDia(miembroManual, fecha) : "principal";
+    if (req.body?.precio_esperado !== undefined && (typeof req.body.precio_esperado !== "number" ||
+      !Number.isFinite(req.body.precio_esperado) || Math.round(req.body.precio_esperado*100) !== Math.round(total*100)))
+      return res.status(409).json({success:false,error:"El precio cambió. Prepará el turno nuevamente."});
     const pago = await prepararPagoManual(supabase, {
       fecha, hora: hora + ":00", duracion_reservada: duracion, precio_cobrado: total,
       sucursal_id: sede === "principal" ? null : sede,
@@ -5287,6 +5338,8 @@ app.post("/admin/turnos/manual", requireAuth, mutacionCaja(async (req, res) => {
 
     const filaTurno = {
       slug:            slugClean,
+      sucursal_id:     sucursal,
+      _solicitud_huella: huella,
       equipo_id:       miembroManual?.id || null,
       equipo_nombre:   miembroManual ? `${miembroManual.nombre}${miembroManual.apellido ? " " + miembroManual.apellido : ""}` : null,
       nombre:          nombreClean || "Sin nombre",
@@ -5314,14 +5367,15 @@ app.post("/admin/turnos/manual", requireAuth, mutacionCaja(async (req, res) => {
       importe: importeComisionTurnits,
       periodo: periodoArgentina(),
     } : null;
-    const { data: turno, error: insertError } = await supabase.rpc("crear_turno_con_credito", {
+    const { data: turno, error: insertError } = await supabase.rpc("crear_turno_con_credito_v2", {
       p_turno: filaTurno,
       p_comision: comision,
       p_solicitud: solicitud,
-      p_forzar: true,
+      p_forzar: forzar,
       p_capacidad: capacidad,
       p_duracion_default: user.duracion_turno || 30,
     });
+    if (isBookingCapacityConflict(insertError)) return res.status(409).json({success:false,conflicto:true,error:"Ese horario ya fue reservado. Elegí otro."});
     if (insertError) throw insertError;
     if (turno?.error === "sin_creditos") {
       return res.status(409).json({ success: false, codigo: "sin_creditos", error: "Te quedaste sin créditos para registrar turnos manuales." });
