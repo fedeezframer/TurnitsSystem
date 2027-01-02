@@ -1,9 +1,12 @@
 // Native Otturn tool responses are display-only, except an explicit user's
 // review click may hand the server's canonical command to the legacy reviewer.
 export type ConversationContext = { active:boolean; awaiting?:string; client?:string; service?:string; date?:string; time?:string; reference?:string }
-export type ConversationResult = { kind:"read"|"draft"|"clarify"|"unsupported"; title:string; lines:string[]; command?:string }
+export const NATIVE_ADMIN_ACTIONS=["bloquear_dia","desbloquear_dia","bloquear_franja","cambiar_horario_semanal","pausar_profesional","activar_profesional","renombrar_profesional","crear_colaborador","agregar_lista_espera","quitar_lista_espera"] as const
+export type NativeAdminAction=(typeof NATIVE_ADMIN_ACTIONS)[number]
+const nativeAction=(value:unknown):NativeAdminAction|undefined=>NATIVE_ADMIN_ACTIONS.find(action=>action===value)
+export type ConversationResult = { kind:"read"|"draft"|"clarify"|"unsupported"; title:string; lines:string[]; command?:string; proposalToken?:string; actionType?:NativeAdminAction }
 export type ConversationAnswer = { handled:false } | { handled:true; reply:string; results:ConversationResult[]; contexto?:ConversationContext; supersedesReference?:string }
-export type ConversationCard = { key:string; business:string; expiresAt:number; title:string; lines:string[]; command:string; contextReference?:string }
+export type ConversationCard = { key:string; business:string; expiresAt:number; title:string; lines:string[]; contextReference?:string } & ({command:string;proposalToken?:never;actionType?:never}|{command?:never;proposalToken:string;actionType:NativeAdminAction})
 
 const bounded=(value:unknown, max:number)=>typeof value==="string"&&value.length<=max?value.trim():undefined
 export function conversationContext(value:unknown):ConversationContext|undefined {
@@ -30,8 +33,16 @@ export function parseConversationAnswer(value:unknown):ConversationAnswer {
   if(!Array.isArray(rawLines)||rawLines.length>40)throw Error("La respuesta no es válida.")
   const lines=rawLines.map(line=>{const text=bounded(line,2000);if(text===undefined)throw Error("La respuesta no es válida.");return text})
   const command=row.kind==="draft"?bounded(row.command,500):undefined
-  if(row.kind==="draft"&&(!command||/^(?:confirmar|confirmo|sí|si|dale|cancelar|descartar)[.!]*$/iu.test(command)))throw Error("La propuesta no es válida.")
-  return {kind:row.kind,title,lines,command}
+  const proposalToken=row.kind==="draft"?bounded(row.proposalToken,24000):undefined
+  const actionType=proposalToken?nativeAction(row.actionType):undefined
+  if(row.kind==="draft"){
+   // Exactly one review mechanism is legal; never treat a signed token as
+   // natural language or send a command to the native confirmation endpoint.
+   const hasCommand=row.command!==undefined, hasToken=row.proposalToken!==undefined
+   if(hasCommand===hasToken||(hasCommand&&(!command||/^(?:confirmar|confirmo|sí|si|dale|cancelar|descartar)[.!]*$/iu.test(command)))||
+      (hasToken&&(!proposalToken||proposalToken!==row.proposalToken||/\s/.test(proposalToken)||!actionType)))throw Error("La propuesta no es válida.")
+  }
+  return {kind:row.kind,title,lines,command,proposalToken,actionType}
  })
  return {handled:true,reply,results,contexto:conversationContext(raw.contexto),supersedesReference:bounded(raw.supersedesReference,4096)}
 }
@@ -43,8 +54,34 @@ export async function requestConversation(api:string, token:string, mensaje:stri
 }
 export function conversationCards(answer:ConversationAnswer,business:string,now:number,ttl:number,id:()=>string):ConversationCard[]{
  if(!answer.handled)return []
- return answer.results.flatMap(result=>result.kind==="draft"&&result.command?[{key:id(),business,expiresAt:now+ttl,title:result.title,lines:result.lines,command:result.command,contextReference:answer.contexto?.reference}]:[])
+ return answer.results.flatMap((result):ConversationCard[]=>{
+  if(result.kind!=="draft")return []
+  const common={key:id(),business,expiresAt:now+ttl,title:result.title,lines:result.lines,contextReference:answer.contexto?.reference}
+  if(result.proposalToken&&!result.command&&result.actionType)return [{...common,proposalToken:result.proposalToken,actionType:result.actionType}]
+  if(result.command&&!result.proposalToken)return [{...common,command:result.command}]
+  return []
+ })
 }
 export function canReviewCard(card:ConversationCard,business:string,now:number,pending:boolean,busy:boolean):boolean {
  return !pending&&!busy&&card.business===business&&now<card.expiresAt
+}
+
+export async function confirmNativeProposal(card:ConversationCard,request:(path:string,body:object,method:string)=>Promise<unknown>):Promise<{reply:string;repeated?:boolean}>{
+ if(!card.proposalToken||card.command)throw Error("La propuesta no es válida.")
+ const data=await request("/otturn/confirmar-herramienta",{token:card.proposalToken},"POST")
+ if(!data||typeof data!=="object"||Array.isArray(data))throw Error("No pude verificar si se guardó el cambio.")
+ const raw=data as Record<string,unknown>, reply=bounded(raw.reply,12000)
+ if(raw.success!==true||!reply||(raw.repeated!==undefined&&typeof raw.repeated!=="boolean"))throw Error("No pude verificar si se guardó el cambio.")
+ return {reply,repeated:raw.repeated as boolean|undefined}
+}
+export function definitiveNativeRejection(error:unknown):boolean {
+ const status=typeof error==="object"&&error!==null?Number((error as {status?:unknown}).status):NaN
+ return status>=400&&status<500&&![408,425,429].includes(status)
+}
+
+export function nativePendingKey(card:ConversationCard):"horarios"|"excepciones"|"equipo"|undefined {
+ if(card.actionType==="cambiar_horario_semanal")return "horarios"
+ if(card.actionType==="bloquear_dia"||card.actionType==="desbloquear_dia"||card.actionType==="bloquear_franja")return "excepciones"
+ if(card.actionType==="pausar_profesional"||card.actionType==="activar_profesional"||card.actionType==="renombrar_profesional"||card.actionType==="crear_colaborador")return "equipo"
+ return undefined
 }
