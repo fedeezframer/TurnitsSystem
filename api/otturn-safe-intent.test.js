@@ -23,7 +23,7 @@ function fixture() {
 }
 
 test("la clasificación determinística bloquea negaciones, hipótesis, consultas y fechas ambiguas",()=>{
-  for(const message of ["No cambies el precio de Corte a 15000","Si cambio el precio de Corte a 15000","¿Cómo cambio el precio de Corte a 15000?","¿Puedo cambiar el precio de Corte a 15000?"]){
+  for(const message of ["No cambies el precio de Corte a 15000","Si cambio el precio de Corte a 15000","Si cambia el precio de Corte a 15000","¿Cómo cambio el precio de Corte a 15000?","¿Puedo cambiar el precio de Corte a 15000?"]){
     assert.notEqual(parseOtturnMessage(message,services).kind,"propose",message);
     assert.equal(explicitServiceEdit(message,services),null);
     assert.ok(otturnNonCommandReason(message),message);
@@ -38,6 +38,9 @@ test("la clasificación determinística bloquea negaciones, hipótesis, consulta
   assert.equal(explicitServiceEdit("Subí el precio de Corte 5000",services),null);
   assert.equal(explicitServiceEdit("¿Podés cambiarme el precio de Corte a 15.000?",services).value,15000);
   assert.equal(otturnNonCommandReason("No gasté 500 pesos"),"negative");
+  assert.equal(otturnNonCommandReason("Si cancela el turno"),"hypothetical");
+  assert.equal(otturnNonCommandReason("Si activa el efectivo"),"hypothetical");
+  assert.equal(otturnNonCommandReason("sí, cambiá el precio a 15000"),undefined);
 });
 test("comprender/mensaje bloquean propuestas antes de DB o modelo; selección estructurada no elude guard",async()=>{
   const f=fixture();

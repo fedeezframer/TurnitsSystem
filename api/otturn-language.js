@@ -20,7 +20,7 @@ export function otturnNonCommandReason(value) {
   if(new RegExp("\\b(?:no|nunca|jamas) (?:(?:me|lo|la|le|nos|los|las|te|se|quiero|quiere|necesito|necesita|hace falta|debes|tienes que|hay que|quieras|vayas a|vas a|que) )*"+action+"\\b").test(q)||
      /\b(?:no (?:lo|la) hagas|mejor no|no hagas (?:el |ningun )?cambio|no hagamos cambios|no quiero que|no necesito que|no hace falta que)\b/.test(q)||/^(?:no|nunca) (?:gaste|pague|abone)\b/.test(q))return "negative"
   if(/\b(?:por ejemplo|supongamos|si yo|si quisiera|si quisieramos|si pudiera|si pudieramos|si fuera|si fuesen|si hubiera|si hubiese|que pasaria|que pasa si|en caso de|hipoteticamente|imaginemos|ponele que|digamos que)\b/.test(q)||
-     /(?:^|\b(?:y|pero|a ver) )si (?:cambio|cambiara|cambiase|cambiamos|cancelo|cancelara|borro|elimino|activo|pauso|desactivo|reprogramo|agendo|reservo|registro|cargo|creo|muevo|vendo|cierro|abro|pago|quiero|necesito|no hay)\b/.test(q)||
+     (!/^(?:(?:hola|che|otturn|bueno)[,\s]+)*(?:sí(?=[,\s.!])|si\s*,)/iu.test(value.trim()) && /(?:^|\b(?:y|pero|a ver) )si (?:cambi(?:a|o|an|amos|ara|ase)|cancel(?:a|o|an|amos|ara)|borr(?:a|o|an)|elimin(?:a|o|an)|activ(?:a|o|an)|paus(?:a|o|an)|desactiv(?:a|o|an)|reprogram(?:a|o|an)|agend(?:a|o|an)|reserv(?:a|o|an)|registr(?:a|o|an)|carg(?:a|o|an)|cre(?:a|o|an)|muev(?:e|o|en)|vend(?:e|o|en)|cierr(?:a|o|an)|abr(?:e|o|en)|pag(?:a|o|an)|quier(?:e|o|en)|necesit(?:a|o|an)|no hay)\b/.test(q))||
      /^(?:podria|podriamos)\b/.test(q))return "hypothetical"
   const request=q.replace(/^(?:me (?:podes|podrias) (?:decir|explicar|mostrar)|me (?:decis|explicas|mostras)|decime|explicame|mostrame|quiero saber|necesito saber|quisiera saber) +/,"")
   if(/^(?:como|donde|en que (?:parte|seccion)|que significa|por que|que tengo que hacer para|que hay que hacer para)\b/.test(request))return "explanation"
@@ -101,7 +101,7 @@ export function explicitServiceEdit(message, services) {
   const price=/\b(?:precio|valor|costo)\b/.test(q),duration=/\b(?:duracion|minutos)\b/.test(q);
   if(price===duration||/%|\b(?:por ciento|aumenta|incrementa|disminuye|descuenta)\b/.test(q))return null;
   const names=services.map(service=>({service,name:normalizeOtturnInput(service.nombre).trim()}))
-    .filter(x=>x.name.length>1&&new RegExp("(^|[^\\p{L}\\p{N}])"+x.name.replace(/[.*+?^$()|[\]{}\\]/g,"\\export function normalizeOtturnQuestion(value) {")+"(?=$|[^\\p{L}\\p{N}])","u").test(q));
+    .filter(x=>x.name.length>1&&new RegExp("(^|[^\\p{L}\\p{N}])"+x.name.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&")+"(?=$|[^\\p{L}\\p{N}])","u").test(q));
   if(names.length!==1)return null;
   const {name,service}=names[0];
   const rest=q.replace(name," ");
@@ -114,6 +114,41 @@ export function explicitServiceEdit(message, services) {
   const field=price?"precio":"duracion";
   if(!Number.isSafeInteger(value)||(price?value<2500||value>1000000000:value<1||value>1440))return null;
   return {kind:"propose",id:service.id,field,value};
+}
+
+// Only provider-bound text is redacted; local intent and exact amounts still
+// use the original input. Names remain for booking interpretation (further
+// tool/data minimization belongs to the next stage).
+export function redactOtturnExternalText(value) {
+  if(typeof value!=="string")return value;
+  let text=value.replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/giu,"[correo]");
+  const digitsOf=candidate=>candidate.replace(/\D/g,"");
+  const clearPhone=candidate=>{const n=digitsOf(candidate).length;return n>=7&&n<=15};
+  // Labeled contact details may use parentheses, spaces or hyphens.
+  text=text.replace(/(\b(?:tel[eé]fonos?|tel\.?|celulares?|cel\.?|whats?app|wpp|wsp|n[uú]mero de (?:tel[eé]fono|celular))\b[\s:#=.-]*)(\+?[\d(][\d() .-]{5,29}\d)(?!\d)/giu,
+    (whole,label,phone)=>clearPhone(phone)?label+"[teléfono]":whole);
+  const monetary=(whole,index,source)=>{
+    const before=source.slice(Math.max(0,index-38),index).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    const after=source.slice(index+whole.length,index+whole.length+16).toLowerCase();
+    return /\$\s*$|\b(?:precio|valor|monto|importe|costo|sale|pago|pague|cobre|gaste|pesos|ars)(?:\s+(?:de|a|es|fue|en))?\s*[:=]?\s*$/.test(before)||/^\s*(?:pesos|ars|mil|lucas|k)\b/.test(after);
+  };
+  // International numbers and common grouped phone forms. ISO/DD-MM dates
+  // and HH:MM are excluded by grouping and boundaries.
+  text=text.replace(/(?<![\p{L}\p{N}])\+[\d(][\d() .-]{6,28}\d(?![\d:/-])/gu,
+    (phone,index,source)=>clearPhone(phone)&&!monetary(phone,index,source)?"[teléfono]":phone);
+  text=text.replace(/(?<![\d:/.-])\(?\d{2,4}\)?[ .-]+(?:\d{2}[ .-]+)?\d{3,4}[ .-]?\d{4}(?![\d:/.-])/g,
+    (phone,index,source)=>digitsOf(phone).length>=10&&clearPhone(phone)&&!monetary(phone,index,source)?"[teléfono]":phone);
+  // Long contiguous values are potential contact numbers, but never hide an
+  // explicit money amount. A short numeric date/time is not a phone candidate.
+  text=text.replace(/(?<![\d:/.-])\d{10,15}(?![\d:/.-])/g,
+    (phone,index,source)=>!monetary(phone,index,source)?"[teléfono]":phone);
+  return text;
+}
+
+export function otturnExternalContext(context={}) {
+  const short=value=>typeof value==="string"?redactOtturnExternalText(value.slice(0,100)):null;
+  return {active:context?.active===true,awaiting:short(context?.awaiting),client:short(context?.client),
+    service:short(context?.service),date:short(context?.date),time:short(context?.time)};
 }
 
 export function normalizeOtturnQuestion(value) {

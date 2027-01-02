@@ -159,7 +159,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     const message=typeof req.body?.mensaje==="string"?req.body.mensaje.trim():"";
     if(!message || message.length>500) return fail(res,400,"Mensaje inválido.");
     const raw=req.body?.contexto || {};
-    const short=v=>typeof v==="string"?v.slice(0,100).replace(/\d{7,15}/g,"[teléfono]"):null;
+    const short=v=>typeof v==="string"?v.slice(0,100):null;
     const context={active:raw.active===true,awaiting:short(raw.awaiting),client:short(raw.client),
       service:short(raw.service),date:short(raw.date),time:short(raw.time)};
     let availableServices;
@@ -257,7 +257,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     }
     const clarification = clarificationFor(message);
     try {
-      const understanding=await understandRemote(message.replace(/\d{7,15}/g,"[teléfono]"),context);
+      const understanding=await understandRemote(message,context);
       if (["other", "clarify"].includes(understanding.intent) && !understanding.reply) understanding.reply = clarification;
       if (understanding.intent === "unsupported" && !understanding.reply)
         understanding.reply = "Esa acción todavía no la puedo hacer desde el chat.";

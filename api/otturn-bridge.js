@@ -1,5 +1,5 @@
 import { findOtturnFaq } from "./otturn-knowledge.js";
-import { inferPanelRequest, findPanelGuidance, otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit } from "./otturn-language.js";
+import { inferPanelRequest, findPanelGuidance, otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit, redactOtturnExternalText, otturnExternalContext } from "./otturn-language.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const INTENTS = new Set(["greeting", "booking", "cancel", "confirm", "deposit", "help", "other", "clarify", "unsupported"]);
@@ -71,8 +71,8 @@ export async function interpretRemote(message, services) {
       ].join(" ")
     },
     { role: "user", content: JSON.stringify({
-      message,
-      services: services.map(({ id, nombre }) => ({ id, nombre }))
+      message: redactOtturnExternalText(message),
+      services: services.map(({ id, nombre }) => ({ id, nombre: redactOtturnExternalText(nombre) }))
     }) }
   ]);
   if (!intent || !["answer", "list", "read", "propose", "clarify"].includes(intent.kind)) return { kind: "clarify" };
@@ -124,7 +124,7 @@ export async function understandRemote(message, context) {
         "Respondé en español rioplatense, breve y claro."
       ].join(" ")
     },
-    { role: "user", content: JSON.stringify({ message, context }) }
+    { role: "user", content: JSON.stringify({ message: redactOtturnExternalText(message), context: otturnExternalContext(context) }) }
   ]);
   const result=normalizeUnderstanding({ area: inferred.area, action: inferred.action, ...understanding });
   const readActions=new Set(["consultar","listar","resumir","ayuda",null]);
