@@ -5,20 +5,15 @@ import {
   matchOtturnServices,
   normalizeOtturn,
   everydayOtturn,
+  otturnNonCommandReason,
+  otturnMixedCommands,
+  otturnAmbiguousDate,
+  otturnAmbiguousTime,
   timeFromText,
 } from "./otturn-language.ts"
+import { canAnnulVisit, requiresAnnulmentPayment, annulmentExpected, OTTURN_PROPOSAL_TTL, type OtturnVisit, type OtturnActionReview } from "./otturn-confirmations.ts"
 
-type Visit = {
-  id: string
-  nombre: string
-  apellido?: string
-  fecha: string
-  hora: string
-  servicio?: string
-  equipo_nombre?: string
-  estado: string
-  ausente?: boolean
-}
+type Visit = OtturnVisit
 type Service = { id: string; nombre: string; precio: number }
 type Kind = "absence" | "cancel" | "hours" | "price"
 export type Action = {
@@ -32,7 +27,7 @@ export type Action = {
   name?: string
   time?: string
   last?: string
-  review?: { title: string; path: string; body: object; done: string }
+  review?: OtturnActionReview
 }
 type Request = (path: string, body?: object, method?: string) => Promise<any>
 
@@ -53,6 +48,7 @@ export function quickReply(text: string) {
 const cannotAttend = /\bno\s+(?:va\s+a\s+(?:poder\s+)?|(?:puede|podra|pueden)\s+)(?:venir|venr|asistir|llegar|ir)\b/
 
 export function actionKind(text: string): Kind | undefined {
+  if (otturnNonCommandReason(text) || otturnMixedCommands(text)) return
   const q = everydayOtturn(text)
   if (
     /\b(no quiero|no cancel|no cambi|no trabaj|no atiendo|no laburo|no me cancel|no se ausent|no falto|no voy a trabajar)/.test(
@@ -132,6 +128,21 @@ export async function prepareAction(
   const ask = (question: string, example: string) => {
     next.last = action.last === question ? example : question
     return { next, reply: next.last }
+  }
+  const reason = otturnNonCommandReason(text)
+  if (reason || otturnMixedCommands(text)) {
+    delete next.visits; delete next.services; delete next.service; delete next.amount
+    delete next.date; delete next.time; delete next.name; delete next.range
+    return ask(reason ? "No preparé ningún cambio. Decime qué querés hacer expresamente." : "Hay dos cambios distintos. Pedime uno por vez.", "Indicame un único cambio para revisar.")
+  }
+  const isOptionChoice = !!action.visits && bookingChoice(q) !== undefined
+  if (next.kind !== "price" && !isOptionChoice && otturnAmbiguousDate(text)) {
+    delete next.date; delete next.visits
+    return ask("¿Qué día exacto? No quiero modificar el turno equivocado.", "Indicame la fecha, por ejemplo 24/12.")
+  }
+  if (["absence","cancel"].includes(next.kind) && !isOptionChoice && otturnAmbiguousTime(text)) {
+    delete next.time; delete next.visits
+    return ask("¿Te referís a la mañana o a la tarde?", "Indicame la hora exacta en formato de 24 horas, por ejemplo 05:00 o 17:00.")
   }
   const business = encodeURIComponent(slug)
   if (next.kind === "price") {
@@ -295,14 +306,7 @@ export async function prepareAction(
       !next.name.split(" ").every((word) => containsName(v.nombre + " " + (v.apellido || ""), word))
     )
       return false
-    const age = now.getTime() - Date.parse(v.fecha + "T" + v.hora + ":00-03:00")
-    return (
-      !v.ausente &&
-      age < 86400000 &&
-      (absent
-        ? age >= 0 && ["confirmado", "completado"].includes(v.estado)
-        : ["confirmado", "pendiente"].includes(v.estado))
-    )
+    return canAnnulVisit(v, absent, now.getTime())
   })
   if (!matches.length) {
     delete next.visits
@@ -328,7 +332,8 @@ export async function prepareAction(
   const visit = matches[0]
   next.name = normalizeOtturn([visit.nombre, visit.apellido].filter(Boolean).join(" "))
   const id = encodeURIComponent(visit.id)
-  const turnoEsperado = { fecha: visit.fecha, hora: visit.hora, estado: visit.estado }
+  const turnoEsperado = annulmentExpected(visit)
+  const requiresPayment = requiresAnnulmentPayment(visit, absent)
   next.review = {
     title: describe(visit),
     path: absent ? "/admin/turnos/" + business + "/" + id + "/asistencia" : "/turnos/" + id,
@@ -336,6 +341,7 @@ export async function prepareAction(
       ? { ausente: true, completado: false, turnoEsperado }
       : { estado: "cancelado", slug, turnoEsperado },
     done: (absent ? "Registré la ausencia de " : "Cancelé el turno de ") + describe(visit) + ".",
+    annulment: { visit, business: slug, absent, requiresPayment, expiresAt: now.getTime() + OTTURN_PROPOSAL_TTL },
   }
-  return { next, reply: absent ? "¿Marco la ausencia?" : "¿Cancelo este turno?" }
+  return { next, reply: requiresPayment ? "Revisá el turno. Para confirmar, primero elegí qué importe quedó cobrado." : "¿Cancelo este turno pendiente?" }
 }

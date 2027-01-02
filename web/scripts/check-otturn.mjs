@@ -52,8 +52,9 @@ assert.equal(quickReply("Hola, Ana no vino"), undefined)
 assert.equal(actionKind("agendame un turno mañana"), undefined)
 assert.equal((await chat("Ana me canceló", "el 2")).review.path, "/turnos/1")
 assert.equal((await chat("un cliente se ausentó", "Ana", "la primera")).review.body.ausente, true)
-assert.equal((await chat("Ana no vino a las 10")).review.path, "/admin/turnos/demo/0/asistencia")
+assert.equal((await chat("Ana no vino a las 10:00")).review.path, "/admin/turnos/demo/0/asistencia")
 assert.equal((await chat("Ana no vino a las 20")).review, undefined)
+assert.equal((await chat("Ana no vino a las 10")).review, undefined, "ambiguous 12-hour time needs clarification")
 assert.equal(
   (await chat("quiero cambiar el precio de un servicio", "Corte", "12 mil")).review.body.token,
   "test"
@@ -71,7 +72,7 @@ assert.equal((await chat("el 20 de diciembre trabajo de 8 a 14")).review.body.fe
 assert.equal((await chat("mañana trabajo de 20 a 9")).review, undefined)
 assert.equal((await chat("todos los viernes trabajo de 9 a 16")).review, undefined)
 assert.equal((await chat("mañana de 9 a 16", "mejor hasta las 18")).review.body.fin, "18:00")
-assert.equal((await chat("Ana me canceló el de las 10")).review.path, "/turnos/0")
+assert.equal((await chat("Ana me canceló el de las 10:00")).review.path, "/turnos/0")
 assert.equal(actionKind("No quiero cancelar el turno"), undefined)
 
 import { financeReply } from "../src/migrated/panel/otturn-finance.ts"
