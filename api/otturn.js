@@ -4,6 +4,8 @@ import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { otturnNonCommandReason, otturnMixedCommands, otturnAmbiguousDate, otturnAmbiguousTime, explicitServiceEdit, inferPanelRequest } from "./otturn-language.js";
 import { findOtturnFaq } from "./otturn-knowledge.js";
 import { converseOtturn } from "./otturn-tool-conversation.js";
+import { OTTURN_ADMIN_TOOLS,applyOtturnAdmin } from "./otturn-admin-tools.js";
+import {verifyAdminProposalToken} from "./otturn-admin-proposal.js";
 
 function normalizeMessage(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -82,7 +84,7 @@ export function verifyProposal(token, secret, now = Date.now()) {
   } catch { return null; }
 }
 
-export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode, invalidateCache, limiter, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, toolProvider, toolCallingEnabled = () => process.env.OTTURN_TOOL_CALLING_ENABLED === "true" }) {
+export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking, requireAuth, isQuoteMode, invalidateCache, limiter, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, toolProvider, toolValidators={}, adminExecutor=applyOtturnAdmin, toolCallingEnabled = () => process.env.OTTURN_TOOL_CALLING_ENABLED === "true" }) {
   const ownerOnly = (req, res, next) => {
     if (req.auth?.rol !== "owner" || !req.auth.slug || !req.auth.negocioId)
       return res.status(403).json({ success: false, error: "Disponible para el titular del negocio." });
@@ -106,7 +108,7 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     const message=typeof req.body?.mensaje==="string"?req.body.mensaje.trim():"";
     if(!message||message.length>500)return fail(res,400,"Mensaje inválido.");
     const local=readSmallTalk(message);
-    if(local)return res.json({success:true,handled:true,reply:local.intent==="help"?"Puedo consultar tu agenda, catálogo, equipo, horarios, señas y finanzas del mes, y preparar cambios de turnos, servicios, gastos y stock. Los cambios requieren revisión y confirmación.":local.reply,results:[]});
+    if(local)return res.json({success:true,handled:true,reply:local.intent==="help"?"Puedo consultar tu agenda, clientes, historial, lista de espera, catálogo, equipo, horarios, señas y finanzas del mes; preparar turnos individuales o recurrentes, cambios de horarios, profesionales, servicios, gastos, stock y lista de espera. Los cambios requieren revisión y confirmación.":local.reply,results:[]});
     const now=Date.now(),key=req.auth.negocioId;
     if(attemptsByOwner.size>=10000)for(const [owner,value] of attemptsByOwner)if(now-value.since>=60000)attemptsByOwner.delete(owner);
     let count=attemptsByOwner.get(key);
@@ -115,9 +117,26 @@ export function registerOtturn({ app, db, findOtturnBookings, moveOtturnBooking,
     count.n++;
     try{
       const response=await converseOtturn({message,context:req.body?.contexto,req,db,findOtturnBookings:findOtturnBookingsRead||findOtturnBookings,findOtturnAvailability,findOtturnFinance,
-        now:new Date(now),...(toolProvider?{provider:toolProvider}:{})});
+        now:new Date(now),adminValidators:toolValidators,...(toolProvider?{provider:toolProvider}:{})});
       return res.status(response.success?200:400).json(response);
     }catch{return fail(res,503,"No pude preparar la respuesta de Otturn. No se ejecutó ningún cambio.");}
+  });
+  // Explicit final confirmation. Only the server-encrypted proposal is
+  // accepted, never a model argument, raw payload, URL, table or identity.
+  const adminNames=new Set(OTTURN_ADMIN_TOOLS.map(t=>t.function.name));
+  app.post("/otturn/confirmar-herramienta",limiter,requireAuth,ownerOnly,async(req,res)=>{
+    if(!toolCallingEnabled()||req.empleado||req.sucursalAdmin)return fail(res,403,"La herramienta no está habilitada.");
+    if(!req.body||Object.keys(req.body).length!==1||typeof req.body.token!=="string")return fail(res,400,"Propuesta inválida.");
+    const proposal=verifyAdminProposalToken({token:req.body.token,auth:req.auth,secret:process.env.JWT_SECRET,allowedNames:adminNames});
+    if(!proposal)return fail(res,400,"La propuesta venció o no es válida. Prepará un cambio nuevo.");
+    try{
+      const result=await adminExecutor({proposal,req,db,now:new Date(),timezone:"America/Argentina/Buenos_Aires",validators:{...toolValidators,findOtturnAvailability},invalidateCache});
+      if(!result?.success||typeof result.reply!=="string"){
+        const status=Number.isInteger(result?.status)&&result.status>=400&&result.status<=599?result.status:503;
+        return fail(res,status,result?.error||"No pude verificar el cambio.");
+      }
+      return res.json({success:true,reply:result.reply,repeated:result.repeated===true});
+    }catch{return fail(res,503,"No pude verificar el resultado. Podés reintentar esta misma propuesta o revisar el panel.");}
   });
   app.get("/otturn/turnos", limiter, requireAuth, ownerOnly, async (req,res) => {
     const name=String(req.query.nombre||"").trim();

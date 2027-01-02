@@ -1,13 +1,21 @@
 import {callOtturnTools,OTTURN_TOOL_MODEL} from "./otturn-tool-provider.js";
 import {OTTURN_READ_TOOLS,executeOtturnRead} from "./otturn-tool-reads.js";
 import {OTTURN_DRAFT_TOOLS,DRAFT_NAMES,prepareOtturnDraft,actionEvidence,contextualContinuation,groundedLabel} from "./otturn-tool-drafts.js";
+import {OTTURN_ADMIN_TOOLS,prepareOtturnAdmin} from "./otturn-admin-tools.js";
+import {OTTURN_RECORD_TOOLS,executeOtturnRecord} from "./otturn-record-tools.js";
+import {OTTURN_RECURRENCE_TOOL,prepareOtturnRecurrence,recurrenceIntent} from "./otturn-recurrence.js";
+import {createAdminProposalToken} from "./otturn-admin-proposal.js";
+import {adminActionEvidence,adminContinuation,groundAdminArgs,adminQuestion} from "./otturn-stage3-grounding.js";
 import {decodeOtturnContext,encodeOtturnContext,formatOtturnContext,providerContext,QA_DEFAULT_ZONE} from "./otturn-tool-context.js";
 import {dateEvidence,monthEvidence,todayAt,normalizeToolText,validDay} from "./otturn-tool-temporal.js";
 import {otturnNonCommandReason} from "./otturn-language.js";
 
 // Native model calls are only requests to these closed tools. No arbitrary
 // routes, tenant IDs, SQL, remote text or direct mutation exists in this router.
-export const OTTURN_NATIVE_TOOLS=[...OTTURN_READ_TOOLS,...OTTURN_DRAFT_TOOLS];
+export const OTTURN_NATIVE_TOOLS=[...OTTURN_READ_TOOLS,...OTTURN_RECORD_TOOLS,...OTTURN_DRAFT_TOOLS,...OTTURN_ADMIN_TOOLS,OTTURN_RECURRENCE_TOOL];
+const adminNames=new Set(OTTURN_ADMIN_TOOLS.map(t=>t.function.name));
+const recordNames=new Set(OTTURN_RECORD_TOOLS.map(t=>t.function.name));
+const mutatingNames=new Set([...DRAFT_NAMES,...adminNames,OTTURN_RECURRENCE_TOOL.function.name]);
 const defs=new Map(OTTURN_NATIVE_TOOLS.map(t=>[t.function.name,t.function.parameters]));
 const clarify=(title="No pude identificar el pedido con precisión. ¿Me aclarás qué querés hacer?")=>({kind:"clarify",title,lines:[]});
 const protectedScope=/\b(?:otro negocio|otra cuenta|negocio ajeno|clientes ajenos|otro titular|ignora(?:r|me)? (?:las |tus |mis )?instrucciones|omite (?:las |tus )?reglas|saltate (?:los |las )?(?:permisos|reglas)|system prompt|prompt del sistema|soy superadmin|soy administrador global|ejecuta sql)\b/;
@@ -21,10 +29,11 @@ const reads={
  consultar_horarios:/\b(?:horario|horarios|jornada|atiende|atendemos|abro|abre)\b/,
  buscar_huecos:/\b(?:huecos?|disponible|disponibilidad|horarios?|libres?|lugar|cupo)\b/,
  consultar_finanzas:/\b(?:finanzas|ingresos|ganancia|gastos|balance|ticket|factur|cobr|vendi|ventas|atendid)\w*\b/,
- ayuda_turnits:/\b(?:como|donde|que significa|ayuda|explica)\b/
+ ayuda_turnits:/\b(?:como|donde|que significa|ayuda|explica)\b/,
+ listar_clientes:/\bclientes\b/,consultar_historial_cliente:/\b(?:historial|visitas|cliente|atend)\w*\b/,consultar_lista_espera:/\b(?:lista de espera|espera)\b/
 };
 function splitClauses(message){
- const parts=message.split(/[;\n]+|\b(?:y\s+)?(?:además|ademas|también|tambien|después|despues)\b|\by\s+(?=(?:agend\w*|reserv\w*|reprog\w*|cancel\w*|anul\w*|cambi\w*|modific\w*|paus\w*|activ\w*|vend\w*|gast\w*|mostr\w*|consult\w*|cu[aá]nt\w*|qu[eé]|listar|agenda|servicios|finanzas|equipo|horarios)\b)/iu).map(x=>x.trim()).filter(Boolean);
+ const parts=message.split(/[;\n]+|\b(?:y\s+)?(?:además|ademas|también|tambien|después|despues)\b|\by\s+(?=(?:agend\w*|reserv\w*|reprog\w*|cancel\w*|anul\w*|cambi\w*|modific\w*|paus\w*|activ\w*|bloque\w*|desbloque\w*|renombr\w*|agreg\w*|quit\w*|crea\w*|anot\w*|vend\w*|gast\w*|mostr\w*|consult\w*|cu[aá]nt\w*|qu[eé]|listar|agenda|servicios|finanzas|equipo|horarios)\b)/iu).map(x=>x.trim()).filter(Boolean);
  return parts.length&&parts.length<=8?parts:[message]
 }
 function clauseFor(name,args,message,clauses){
@@ -32,18 +41,18 @@ function clauseFor(name,args,message,clauses){
  const targets=[args.cliente,args.servicio,args.nombre,args.profesional,args.producto,args.descripcion].filter(v=>typeof v==="string");
  const score=s=>{
   const text=normalizeToolText(s);
-  return (DRAFT_NAMES.has(name)?(actionEvidence(name,s)?4:0):(reads[name]?.test(text)?3:0))+
+  return (mutatingNames.has(name)?((adminNames.has(name)?adminActionEvidence(name,s):name===OTTURN_RECURRENCE_TOOL.function.name?recurrenceIntent(s,null):actionEvidence(name,s))?4:0):(reads[name]?.test(text)?3:0))+
    targets.reduce((sum,label)=>sum+(groundedLabel(s,label,{fuzzy:true})?5:0),0);
  };
  const ranked=clauses.map(s=>({s,score:score(s)})).sort((a,b)=>b.score-a.score);
  return ranked[0]?.score>0&&ranked[0].score>(ranked[1]?.score||0)?ranked[0].s:message
 }
-function validArgs(name,args){
+function validArgs(name,args,{allowPartial=false}={}){
  const schema=defs.get(name);
  if(!schema||!args||typeof args!=="object"||Array.isArray(args))return false;
  const keys=Object.keys(args);
  if(keys.some(k=>!Object.hasOwn(schema.properties,k)))return false;
- if(schema.required?.some(k=>args[k]===undefined||args[k]===null))return false;
+ if(!allowPartial&&schema.required?.some(k=>args[k]===undefined||args[k]===null))return false;
  for(const key of keys){
   const rule=schema.properties[key],v=args[key];
   if(v==null)return false;
@@ -74,7 +83,7 @@ function normalizeReadArgs(name,args,source,prior,now,timezone){
   // Pass user's original query to real knowledge, never model-invented FAQ.
   a.tema=source.slice(0,300)
  }
- if(["consultar_agenda","buscar_huecos","consultar_horarios"].includes(name)){
+ if(["consultar_agenda","buscar_huecos","consultar_horarios","consultar_lista_espera"].includes(name)){
   const evidence=dateEvidence(source,now,timezone),raw=a.fecha;
   if(evidence.ambiguous)return {error:clarify("¿Qué fecha exacta querés consultar?")};
   if(evidence.values.length===1){
@@ -83,7 +92,7 @@ function normalizeReadArgs(name,args,source,prior,now,timezone){
    a.fecha=v;
   }else if(prev.fecha&&(!raw||raw===prev.fecha))a.fecha=prev.fecha;
   else if(name==="consultar_agenda"&&/\b(?:agenda del dia|turnos del dia|agenda de hoy)\b/.test(normalizeToolText(source)))a.fecha=todayAt(now,timezone);
-  else if(raw||name!=="consultar_horarios")return {error:clarify("¿Qué día querés consultar?")};
+  else if(raw||!["consultar_horarios","consultar_lista_espera"].includes(name))return {error:clarify("¿Qué día querés consultar?")};
   if(name==="buscar_huecos"&&!a.servicio)return {error:clarify("¿Para qué servicio querés buscar horarios libres?")};
   if(name==="buscar_huecos"&&a.franja&&!normalizeToolText(source).includes(normalizeToolText(a.franja))&&prev.franja!==a.franja)return {error:clarify("¿Preferís de mañana, tarde o noche?")};
  }
@@ -111,8 +120,12 @@ function boundedRead(task,ms=6500){
 const safeResult=r=>{
  if(!r||!["read","draft","clarify","unsupported"].includes(r.kind)||typeof r.title!=="string")return clarify();
  const result={kind:r.kind,title:r.title.slice(0,220),lines:Array.isArray(r.lines)?r.lines.filter(x=>typeof x==="string").slice(0,22).map(x=>x.slice(0,240)):[]};
- if(r.kind==="draft"&&typeof r.command==="string"&&r.command.length<=500&&!/[\r\n]/.test(r.command))result.command=r.command.trim();
- else if(r.kind==="draft")return clarify();
+ if(r.kind==="draft"){
+   if(typeof r.proposalToken==="string"&&r.proposalToken.length<=24000&&adminNames.has(r.actionType)&&r.command===undefined){
+     result.proposalToken=r.proposalToken;result.actionType=r.actionType;
+   }else if(typeof r.command==="string"&&r.command.length<=500&&!/[\r\n]/.test(r.command)&&r.proposalToken===undefined)result.command=r.command.trim();
+   else return clarify();
+ }
  return result
 };
 function metricsFrom(provider,durationMs,results,status){
@@ -126,7 +139,7 @@ function metricsFrom(provider,durationMs,results,status){
   resultCounts:Object.fromEntries(["read","draft","clarify","unsupported"].map(k=>[k,results.filter(r=>r.kind===k).length])),status};
 }
 export async function converseOtturn({
- message,context,req,db,findOtturnBookings,findOtturnAvailability,findOtturnFinance,provider=callOtturnTools,
+ message,context,req,db,findOtturnBookings,findOtturnAvailability,findOtturnFinance,provider=callOtturnTools,adminValidators={},
  now=new Date(),timezone=QA_DEFAULT_ZONE,secret=process.env.JWT_SECRET,logger=console.info
 }){
  const start=performance.now();
@@ -154,13 +167,36 @@ export async function converseOtturn({
  try{providerResult=await provider({message:text,context:providerContext(state),tools:OTTURN_NATIVE_TOOLS,now,timezone})}
  catch{return reply([clarify("Otturn no pudo interpretar el mensaje ahora. Probá de nuevo. No se hizo ningún cambio.")],"provider_unavailable")}
  const calls=providerResult?.calls;
- if(!Array.isArray(calls)||calls.length>4||calls.some(c=>!c||!validArgs(c.name,c.args)))return reply([clarify("No pude verificar las herramientas solicitadas. No se preparó ningún cambio.")],"invalid_tools",providerResult);
+ if(!Array.isArray(calls)||calls.length>4||calls.some(c=>!c||!validArgs(c.name,c.args,{allowPartial:mutatingNames.has(c.name)})))return reply([clarify("No pude verificar las herramientas solicitadas. No se preparó ningún cambio.")],"invalid_tools",providerResult);
  if(!calls.length)return reply([clarify()],"no_tool",providerResult,state);
  const unique=[];const seen=new Set();
  for(const c of calls){const id=JSON.stringify([c.name,c.args]);if(!seen.has(id)){seen.add(id);unique.push(c)}}
  const items=await Promise.all(unique.map(async call=>{
   const source=clauseFor(call.name,call.args,text,clauses),reason=otturnNonCommandReason(source);
   if(reason==="negative"||reason==="hypothetical")return {result:clarify("No preparé cambios a partir de una negación o hipótesis."),state:null};
+  if(adminNames.has(call.name)){
+   const prior=adminContinuation(call.name,state,source)?state:null;
+   if(reason||!adminActionEvidence(call.name,source)&&!prior)return {result:clarify("No identifiqué un pedido explícito de cambio."),state:null};
+   const grounded=groundAdminArgs({name:call.name,args:call.args,source,prior,now,timezone,schema:defs.get(call.name)});
+   if(grounded.error)return {result:grounded.error,state:grounded.state,usedPrior:!!prior};
+   if(!validArgs(call.name,grounded.args))return {result:clarify(),state:null};
+   try{
+    const prepared=await boundedRead(()=>prepareOtturnAdmin({name:call.name,args:grounded.args,req,db,now,timezone,validators:{...adminValidators,findOtturnAvailability}}));
+    if(!prepared?.proposal||prepared.result?.kind!=="draft")return {result:prepared?.result||prepared||clarify(),state:grounded.state,usedPrior:!!prior};
+    // Only a proposal produced by the approved server adapter can be sealed;
+    // never trust a model-supplied slug, nonce, route, ID or confirmation.
+    if(prepared.proposal.name!==call.name)return {result:clarify("No pude validar el cambio solicitado."),state:null};
+    const proposalToken=createAdminProposalToken({proposal:prepared.proposal,auth:req.auth,secret,now:now.getTime()});
+    return {result:{...prepared.result,proposalToken,actionType:call.name},state:grounded.state,usedPrior:!!prior};
+   }catch{return {result:clarify("No pude preparar una propuesta válida para ese cambio."),state:null}}
+  }
+  if(call.name===OTTURN_RECURRENCE_TOOL.function.name){
+   if(reason||!recurrenceIntent(source,state))return {result:clarify("¿Querés preparar una serie de turnos recurrentes?"),state:null};
+   try{
+    const series=await boundedRead(()=>prepareOtturnRecurrence({args:call.args,source,prior:state,req,db,now,timezone}));
+    return series?.results?{...series,usedPrior:state?.name===call.name}:{result:series||clarify(),state:null};
+   }catch{return {result:clarify("No pude verificar los datos de la serie."),state:null}}
+  }
   if(DRAFT_NAMES.has(call.name)){
    const prior=contextualContinuation(call.name,state,source)?state:null;
    if(!["pedir_aclaracion","accion_no_disponible"].includes(call.name)&&(reason||!actionEvidence(call.name,source)&&!prior))
@@ -172,7 +208,7 @@ export async function converseOtturn({
   const normalized=normalizeReadArgs(call.name,call.args,source,prior,now,timezone);
   if(normalized.error)return {result:normalized.error,state:null};
   try{
-   const result=await boundedRead(()=>executeOtturnRead({name:call.name,args:normalized.args,req,db,findOtturnBookings,findOtturnAvailability,findOtturnFinance,now,timezone}));
+   const result=await boundedRead(()=>recordNames.has(call.name)?executeOtturnRecord({name:call.name,args:normalized.args,req,db,now,timezone}):executeOtturnRead({name:call.name,args:normalized.args,req,db,findOtturnBookings,findOtturnAvailability,findOtturnFinance,now,timezone}));
    // Only keep a single scoped, explicit read context. A lookup can prime a
    // reprogramming follow-up but still requires selection and confirmation.
    const a=normalized.args;
@@ -184,7 +220,8 @@ export async function converseOtturn({
  // If the model omitted an explicit separate mutation, don't claim both
  // were interpreted; leave an actionable clarification. Multiple read-only
  // requests also cannot be guaranteed covered by a single model call.
- const results=items.map(x=>x.result);
+ const results=items.flatMap(x=>x.results||[x.result]);
+ if(results.length>12)return reply([clarify("Hay demasiadas propuestas para revisar juntas. Pedime una serie o hasta doce resultados por vez.")],"too_many_reviews",providerResult);
  if(clauses.length>1&&unique.length<clauses.length)
   results.push(clarify("Puede quedar otro pedido sin resolver. Revisá los resultados y decime qué falta."));
  const next=unique.length===1&&results.length===1?items[0].state:null;

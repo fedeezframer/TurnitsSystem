@@ -30,7 +30,7 @@ function fixture(){
   async maybeSingle(){const r=this.exec();return {data:r.data[0]||null,error:null}}
  }
  const db={from:table=>new Query(table),rpc(){writes++;throw Error("Unexpected RPC")}};
- const provider=calls=>async({message,context,tools,timezone})=>{modelCalls++;assert.equal(timezone,QA_DEFAULT_ZONE);assert.equal(tools.length,22);return {calls,usage:{inputTokens:1000,outputTokens:200},durationMs:35}};
+ const provider=calls=>async({message,context,tools,timezone})=>{modelCalls++;assert.equal(timezone,QA_DEFAULT_ZONE);assert.equal(tools.length,36);return {calls,usage:{inputTokens:1000,outputTokens:200},durationMs:35}};
  const findOtturnBookings=async(req,name)=>{assert.equal(req.auth.slug,"ficticio");return {turnos:fixtures.turnos.filter(t=>t.slug===req.auth.slug&&t.nombre.toLowerCase()===name.split(" ")[0].toLowerCase())}};
  const findOtturnAvailability=async(req,params)=>{assert.equal(req.auth.slug,"ficticio");assert.equal(params.servicio_id,id(1));return {slots:[{hora:"09:00",disponibles:1,lleno:false},{hora:"16:00",disponibles:1,lleno:false},{hora:"17:00",disponibles:0,lleno:true}]}};
  const findOtturnFinance=async(req,{mes})=>{assert.equal(req.auth.slug,"ficticio");return {periodo:mes,summary:{ingresosBrutos:12000,ingresosNetos:10000,gastosTotales:2000,balance:10000,ticket:12000,turnosAtendidos:1}}};

@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
+import {applyOtturnAdmin} from "../api/otturn-admin-tools.js";
+import {verifyAdminProposalToken} from "../api/otturn-admin-proposal.js";
 import {converseOtturn} from "../api/otturn-tool-conversation.js";
 const {JSDOM}=await import(process.env.OTTURN_JSDOM_MODULE||"jsdom");
 const root=resolve(process.argv[2],"web");
@@ -22,14 +24,20 @@ localStorage.setItem("access_token","qa-token");
 const RealDate=Date, fixed=Date.parse("2027-01-01T18:00:00-03:00");
 class FixedDate extends RealDate{constructor(...a){super(...(a.length?a:[fixed]))}static now(){return fixed}}
 globalThis.Date=w.Date=FixedDate;
-const now=new Date(), auth={rol:"owner",slug:"qa",negocioId:"owner-qa"},secret="testing-only";
+const now=new Date(), auth={rol:"owner",slug:"qa",negocioId:"12345678-1234-4234-8234-123456789000"},secret="testing-only";
 const service={id:"12345678-1234-4234-8234-123456789abc",nombre:"Corte",precio:12000,duracion:30,activo:true,owner_equipo_id:null};
 const client={nombre:"Juan",apellido:"Prueba",telefono:"0000000000",email:"qa@example.invalid"};
 const visit={id:"12345678-1234-4234-8234-123456789abd",...client,fecha:"2027-01-02",hora:"15:00",estado:"confirmado",ausente:false,servicio:"Corte",servicio_nombre:"Corte",servicio_id:service.id,precio_cobrado:12000,monto_pagado:0,pago_estado:"sin_pago",metodo_pago:"none",cobrado_centavos:0,computado_centavos:0,medio_cobro:"otros",estado_cobro:"sin_cobro",porcentaje_sena:30,tipo_cobro:null,equipo_id:null,sucursal_id:null};
-const db={from(table){assert.equal(table,"servicios");return{select(){return this},eq(k,v){assert.equal(k,"slug");assert.equal(v,"qa");return this},order(){return this},limit(){return {data:[service]}}}}};
+const biz={id:auth.negocioId,slug:"qa",activo:true,plan:"premium",estado_suscripcion:"activo",horarios:{sabado:{activo:true,jornada:["09:00","18:00"],descanso:[null,null]}},excepciones:[]};
+const receipts=new Map();
+const adminValidators={validarHorarios:()=>true,validarExcepciones:()=>true,obtenerIntervalosDia:()=>[[540,1080]],validarReservasPorComisiones:async()=>({permitido:true})};
+const db={from(table){assert.ok(["servicios","usuarios"].includes(table),table);let rows=table==="usuarios"?[biz]:[{...service,slug:"qa"}];return{select(){return this},eq(k,v){rows=rows.filter(x=>x[k]===v);return this},order(){return this},limit(){return {data:rows}},maybeSingle(){return {data:rows[0]||null}}}},
+async rpc(name,args){assert.equal(args.p_slug,"qa");assert.equal(args.p_cuenta,auth.negocioId);if(name==="otturn_admin_estado")return {data:receipts.get(args.p_nonce)||{status:"nuevo"}};assert.equal(name,"otturn_admin_aplicar");mutations.push({path:name,body:args});receipts.set(args.p_nonce,{status:"repetido",resultado:"aplicado"});return {data:{status:"aplicado",resultado:"aplicado"}}}};
 let scenario,calls,mutations,unexpected;
 const endpoint=(name,args={})=>({name,args});
 function providerFor(message){
+ if(message==="bloqueá mañana")return [endpoint("bloquear_dia",{fecha:"2027-01-02"})];
+ if(message==="agendame Corte para Juan Prueba todos los lunes a las 17:00, 3 turnos")return [endpoint("preparar_serie_turnos",{cliente:"Juan Prueba",servicio:"Corte",fecha_inicio:"2027-01-04",hora:"17:00",frecuencia:"semanal",cantidad:3})];
  if(message==="Mostrame servicios y cambiá el precio de Corte a 15000")return [endpoint("listar_servicios"),endpoint("preparar_edicion_servicio",{servicio:"Corte",campo:"precio",valor:15000})];
  if(message==="cancelame el turno de Juan Prueba mañana a las 15")return [endpoint("preparar_cancelacion",{cliente:"Juan Prueba",fecha:"2027-01-02",hora:"15:00"})];
  if(message==="agendame Corte para Juan Prueba mañana a las 17")return [endpoint("preparar_reserva",{cliente:"Juan Prueba",servicio:"Corte",fecha:"2027-01-02",hora:"17:00"})];
@@ -46,7 +54,12 @@ globalThis.fetch=w.fetch=async(input,options={})=>{
  if(path==="/otturn/conversar"&&method==="POST"){
   if(scenario==="disabled")return respond({success:true,handled:false});
   if(scenario==="outage")return respond({success:false,error:"QA outage"},503);
-  return respond(await converseOtturn({message:body.mensaje,context:body.contexto,req:{auth},db,provider:async()=>({calls:providerFor(body.mensaje),usage:null,durationMs:1}),now,secret,logger:()=>{}}));
+  return respond(await converseOtturn({message:body.mensaje,context:body.contexto,req:{auth},db,provider:async()=>({calls:providerFor(body.mensaje),usage:null,durationMs:1}),now,secret,adminValidators,logger:()=>{}}));
+ }
+ if(path==="/otturn/confirmar-herramienta"&&method==="POST"){
+  assert.deepEqual(Object.keys(body),["token"]);const proposal=verifyAdminProposalToken({token:body.token,auth,secret,now:now.getTime(),allowedNames:new Set(["bloquear_dia"])});assert.ok(proposal);
+  if(scenario==="admin-network"&&calls.filter(c=>c.path===path).length===1)return respond({success:false,error:"QA outage"},503);
+  const result=await applyOtturnAdmin({proposal,req:{auth},db,now,validators:adminValidators});return respond(result,result.success?200:result.status);
  }
  if(path==="/otturn/comprender"){if(scenario!=="disabled"){unexpected.push(path);throw Error("Native review must not call legacy model")}return respond({success:true,understanding:{intent:"other"}})}
  if(path==="/otturn/mensaje"&&method==="POST"){
@@ -127,5 +140,17 @@ await test("handled outage never falls back or writes",async()=>{
 await test("disabled flag retains existing deterministic service listing",async()=>{
  await send("Mostrame los servicios");assert.equal(mutations.length,0);assert.ok(calls.some(c=>c.path!=="/otturn/conversar"));assert.match(text(),/Corte/);
 },{scenario:"disabled"});
+await test("admin signed proposal: review, explicit confirmation and safe retry",async()=>{
+ await send("bloqueá mañana");assert.equal(buttons("Revisar").length,1);assert.equal(mutations.length,0);
+ await click("Revisar");assert.equal(mutations.length,0);assert.equal(calls.filter(c=>c.path==="/otturn/confirmar-herramienta").length,0);
+ await click("Confirmar cambio");assert.equal(mutations.length,0);
+ await click("Confirmar cambio");assert.equal(mutations.length,1);
+ const requests=calls.filter(c=>c.path==="/otturn/confirmar-herramienta");
+ assert.equal(requests.length,2);assert.equal(requests[0].body.token,requests[1].body.token);assert.match(text(),/Día bloqueado/);
+},{scenario:"admin-network"});
+await test("recurrence delivers three independent signed-scope review cards; no writes on drafting",async()=>{
+ await send("agendame Corte para Juan Prueba todos los lunes a las 17:00, 3 turnos");assert.equal(buttons("Revisar").length,3);assert.equal(mutations.length,0);
+ await click("Descartar");assert.equal(buttons("Revisar").length,2);assert.equal(mutations.length,0);
+});
 await vite.close();w.close();globalThis.Date=RealDate;
 console.log(JSON.stringify(results,null,2));if(results.some(r=>!r.passed))process.exitCode=1;

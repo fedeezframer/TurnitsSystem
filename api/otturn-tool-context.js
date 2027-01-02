@@ -2,7 +2,7 @@
 // storage; the client cannot supply authoritative entity, scope or action.
 import {createHmac,timingSafeEqual} from "node:crypto";
 const CONTEXT_TTL=10*60*1000;
-const FIELDS=new Set(["cliente","servicio","nombre","fecha","hora","profesional","pago","campo","valor","activo","inicio","fin","descripcion","monto","cantidad","producto","fecha_original","hora_original","franja","mes","metrica"]);
+const FIELDS=new Set(["cliente","servicio","nombre","fecha","hora","profesional","pago","campo","valor","activo","inicio","fin","descripcion","monto","cantidad","producto","fecha_original","hora_original","franja","mes","metrica","fecha_inicio","frecuencia","dia","canal","apellido","descanso","descanso_inicio","descanso_fin"]);
 export const QA_DEFAULT_ZONE="America/Argentina/Buenos_Aires";
 export function toolLabel(value,max=80){
  if(typeof value!=="string")return undefined;
@@ -41,10 +41,10 @@ export function decodeOtturnContext(token,auth,secret,now=Date.now()){
 export function formatOtturnContext(state,reference){
  if(!state||!reference)return undefined;
  const a=state.args||{};
- return {active:true,awaiting:state.awaiting||null,client:a.cliente||null,service:a.servicio||a.nombre||null,date:a.fecha||null,time:a.hora||null,reference};
+ return {active:true,awaiting:state.awaiting||null,client:a.cliente||null,service:a.servicio||a.nombre||null,date:a.fecha||a.fecha_inicio||a.dia||null,time:a.hora||a.inicio||null,reference};
 }
 export function providerContext(state){
  if(!state)return {};
  const a=state.args||{};
- return {active:true,awaiting:state.awaiting,client:a.cliente,service:a.servicio||a.nombre,date:a.fecha,time:a.hora,professional:a.profesional,intent:state.name,period:a.mes,action:state.name};
+ return {active:true,awaiting:state.awaiting,client:a.cliente,service:a.servicio||a.nombre,date:a.fecha||a.fecha_inicio||a.dia,time:a.hora||a.inicio,professional:a.profesional,intent:state.name,period:a.mes,action:state.name};
 }

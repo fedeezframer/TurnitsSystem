@@ -1091,7 +1091,7 @@ async function requireAuth(req, res, next) {
 // COMISIONES TURNITS — saldo mensual por efectivo / transferencia
 // ══════════════════════════════════════════════════════════════
 const sucursalesApp=crearSucursales({app,supabase,requireAuth,cleanSlug,isActivo,invalidateCache,multer});
-if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, findOtturnBookings, moveOtturnBooking, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}) });
+if (process.env.OTTURN_ENABLED === "true") registerOtturn({ app, db: supabase, findOtturnBookings, moveOtturnBooking, findOtturnAvailability, findOtturnFinance, findOtturnBookingsRead, toolValidators: {validarHorarios,validarExcepciones,obtenerIntervalosDia,isActivo,diasHastaVencer,validarReservasPorComisiones,validateEmail,validatePhone,cleanPhone,planTieneFuncionesPremium}, requireAuth, isQuoteMode: esAgendaPresupuesto, invalidateCache, limiter: rateLimit({windowMs:60000,max:60,standardHeaders:true,legacyHeaders:false,message:{success:false,error:"Demasiadas solicitudes. Probá de nuevo en un momento."}}) });
 const branchPanel=createBranchPanel({app,supabase,requireAuth,cleanSlug,sedesParaHorarios:sucursalesApp.sedesParaHorarios});
 allowsAccountPush = registerAccountPreferences({app,db:supabase,requireAuth});
 registerAccountPasswordCode({ app, db: supabase, requireAuth, limiter: limiterAuth, bcrypt, rounds: BCRYPT_ROUNDS, validatePassword, passwordError: PASSWORD_ERROR });
