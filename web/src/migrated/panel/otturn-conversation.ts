@@ -79,9 +79,18 @@ export function definitiveNativeRejection(error:unknown):boolean {
  return status>=400&&status<500&&![408,425,429].includes(status)
 }
 
-export function nativePendingKey(card:ConversationCard):"horarios"|"excepciones"|"equipo"|undefined {
- if(card.actionType==="cambiar_horario_semanal")return "horarios"
- if(card.actionType==="bloquear_dia"||card.actionType==="desbloquear_dia"||card.actionType==="bloquear_franja")return "excepciones"
- if(card.actionType==="pausar_profesional"||card.actionType==="activar_profesional"||card.actionType==="renombrar_profesional"||card.actionType==="crear_colaborador")return "equipo"
+export function nativeAdminSection(actionType:unknown):"horarios"|"excepciones"|"equipo"|"lista_espera"|undefined {
+ if(actionType==="cambiar_horario_semanal")return "horarios"
+ if(actionType==="bloquear_dia"||actionType==="desbloquear_dia"||actionType==="bloquear_franja")return "excepciones"
+ if(actionType==="pausar_profesional"||actionType==="activar_profesional"||actionType==="renombrar_profesional"||actionType==="crear_colaborador")return "equipo"
+ if(actionType==="agregar_lista_espera"||actionType==="quitar_lista_espera")return "lista_espera"
  return undefined
+}
+export function nativePendingKey(card:ConversationCard):"horarios"|"excepciones"|"equipo"|undefined {
+ const section=nativeAdminSection(card.actionType)
+ return section==="lista_espera"?undefined:section
+}
+export function isNativeAdminRefresh(event:Event,business:string,section:NonNullable<ReturnType<typeof nativeAdminSection>>):boolean {
+ const detail=(event as CustomEvent).detail
+ return !!business&&event.type==="otturn_admin_actualizado"&&detail?.business===business&&nativeAdminSection(detail?.actionType)===section
 }
